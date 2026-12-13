@@ -42,7 +42,18 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Compiler et analyser
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+        # Réessais : Maven Central limite parfois les téléchargements (429).
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:assembleDebug :app:lintDebug; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Échec (tentative $attempt), nouvel essai dans 60 s..."
+            sleep 60
+          done
 
       - name: Publier l'APK de débogage
         uses: actions/upload-artifact@v4
