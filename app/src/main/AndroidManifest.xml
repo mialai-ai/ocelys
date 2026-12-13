@@ -1,8 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Attention : Code généré par IA -->
-<!-- Aucune permission déclarée pour l'instant, et jamais de permission INTERNET :
-     scripts/check_project.py le vérifie en CI. -->
+<!-- Permissions minimales : superposition (zones de gestes) et vibration.
+     Jamais de permission INTERNET : scripts/check_project.py le vérifie en CI. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Visibilité limitée aux applications lançables, pour le sélecteur
+         « Ouvrir une application ». Pas de QUERY_ALL_PACKAGES. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -21,6 +33,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".service.OrbitAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
     </application>
 
 </manifest>

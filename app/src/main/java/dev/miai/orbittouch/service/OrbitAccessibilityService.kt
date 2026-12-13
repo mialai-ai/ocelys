@@ -1,0 +1,76 @@
+// Attention : Code généré par IA
+package dev.miai.orbittouch.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.view.accessibility.AccessibilityEvent
+import dev.miai.orbittouch.data.SettingsStore
+import dev.miai.orbittouch.gestures.ActionExecutor
+import dev.miai.orbittouch.gestures.GestureOverlayController
+
+/**
+ * Service d'accessibilité d'Orbit Touch.
+ *
+ * Il ne lit jamais le contenu de l'écran (canRetrieveWindowContent=false
+ * dans la configuration) : il reçoit uniquement les changements de fenêtre
+ * pour savoir quelle application est au premier plan, héberge les zones
+ * de gestes et exécute les actions globales demandées par l'utilisateur.
+ */
+class OrbitAccessibilityService : AccessibilityService() {
+
+    private lateinit var store: SettingsStore
+    private lateinit var overlay: GestureOverlayController
+    private lateinit var executor: ActionExecutor
+    private var foregroundPackage: String? = null
+
+    private val prefsListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshOverlay() }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        store = SettingsStore(this)
+        executor = ActionExecutor(this)
+        overlay = GestureOverlayController(this) { zone, trigger ->
+            executor.execute(zone.choiceFor(trigger))
+        }
+        store.addListener(prefsListener)
+        refreshOverlay()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val packageName = event.packageName?.toString()
+            if (packageName != null && packageName != foregroundPackage) {
+                foregroundPackage = packageName
+                refreshOverlay()
+            }
+        }
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::overlay.isInitialized) refreshOverlay()
+    }
+
+    override fun onDestroy() {
+        if (::store.isInitialized) store.removeListener(prefsListener)
+        if (::overlay.isInitialized) overlay.removeAll()
+        super.onDestroy()
+    }
+
+    private fun refreshOverlay() {
+        if (!::overlay.isInitialized || !::store.isInitialized) return
+        val settings = store.loadGestures()
+        val accent = store.loadAccentColor(DEFAULT_ACCENT).toInt()
+        // Zones masquées dans Orbit Touch pour ne pas gêner les réglages.
+        val visible = foregroundPackage != packageName
+        overlay.update(settings, accent, visible)
+    }
+
+    companion object {
+        private const val DEFAULT_ACCENT = 0xFF6750A4L
+    }
+}

@@ -1,0 +1,105 @@
+// Attention : Code généré par IA
+package dev.miai.orbittouch.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import dev.miai.orbittouch.model.ActionChoice
+import dev.miai.orbittouch.model.GestureSettings
+import dev.miai.orbittouch.model.ZoneSettings
+
+/**
+ * Stockage local des réglages (SharedPreferences, aucune dépendance).
+ * Le service d'accessibilité écoute les changements pour appliquer
+ * les réglages en direct, sans redémarrage.
+ */
+class SettingsStore(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadGestures(): GestureSettings {
+        val defaults = GestureSettings()
+        return defaults.copy(
+            enabled = prefs.getBoolean(KEY_GESTURES_ENABLED, defaults.enabled),
+            thicknessDp = prefs.getFloat(KEY_THICKNESS, defaults.thicknessDp),
+            segmentLengthPercent = prefs.getFloat(KEY_SEGMENT_LENGTH, defaults.segmentLengthPercent),
+            thresholdDp = prefs.getFloat(KEY_THRESHOLD, defaults.thresholdDp),
+            vibration = prefs.getBoolean(KEY_VIBRATION, defaults.vibration),
+            visualFeedback = prefs.getBoolean(KEY_VISUAL_FEEDBACK, defaults.visualFeedback),
+            showZones = prefs.getBoolean(KEY_SHOW_ZONES, defaults.showZones),
+            zones = defaults.zones.map { zone -> loadZone(zone) },
+        )
+    }
+
+    private fun loadZone(default: ZoneSettings): ZoneSettings = default.copy(
+        enabled = prefs.getBoolean("zone_${default.key}_enabled", default.enabled),
+        swipe = ActionChoice.decode(
+            prefs.getString("zone_${default.key}_swipe", null) ?: default.swipe.encode(),
+        ),
+        tap = ActionChoice.decode(
+            prefs.getString("zone_${default.key}_tap", null) ?: default.tap.encode(),
+        ),
+        longPress = ActionChoice.decode(
+            prefs.getString("zone_${default.key}_long", null) ?: default.longPress.encode(),
+        ),
+    )
+
+    fun saveGestures(settings: GestureSettings) {
+        prefs.edit().apply {
+            putBoolean(KEY_GESTURES_ENABLED, settings.enabled)
+            putFloat(KEY_THICKNESS, settings.thicknessDp)
+            putFloat(KEY_SEGMENT_LENGTH, settings.segmentLengthPercent)
+            putFloat(KEY_THRESHOLD, settings.thresholdDp)
+            putBoolean(KEY_VIBRATION, settings.vibration)
+            putBoolean(KEY_VISUAL_FEEDBACK, settings.visualFeedback)
+            putBoolean(KEY_SHOW_ZONES, settings.showZones)
+            settings.zones.forEach { zone ->
+                putBoolean("zone_${zone.key}_enabled", zone.enabled)
+                putString("zone_${zone.key}_swipe", zone.swipe.encode())
+                putString("zone_${zone.key}_tap", zone.tap.encode())
+                putString("zone_${zone.key}_long", zone.longPress.encode())
+            }
+            apply()
+        }
+    }
+
+    fun loadAccentColor(defaultArgb: Long): Long = prefs.getLong(KEY_ACCENT, defaultArgb)
+
+    fun saveAccentColor(argb: Long) {
+        prefs.edit().putLong(KEY_ACCENT, argb).apply()
+    }
+
+    fun loadCornerRadius(default: Float): Float = prefs.getFloat(KEY_CORNER_RADIUS, default)
+
+    fun saveCornerRadius(radius: Float) {
+        prefs.edit().putFloat(KEY_CORNER_RADIUS, radius).apply()
+    }
+
+    fun loadFeatureEnabled(name: String, default: Boolean): Boolean =
+        prefs.getBoolean("feature_$name", default)
+
+    fun saveFeatureEnabled(name: String, enabled: Boolean) {
+        prefs.edit().putBoolean("feature_$name", enabled).apply()
+    }
+
+    fun addListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun removeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
+    companion object {
+        private const val PREFS_NAME = "orbit_touch_settings"
+        private const val KEY_GESTURES_ENABLED = "gestures_enabled"
+        private const val KEY_THICKNESS = "gestures_thickness_dp"
+        private const val KEY_SEGMENT_LENGTH = "gestures_segment_length_percent"
+        private const val KEY_THRESHOLD = "gestures_threshold_dp"
+        private const val KEY_VIBRATION = "gestures_vibration"
+        private const val KEY_VISUAL_FEEDBACK = "gestures_visual_feedback"
+        private const val KEY_SHOW_ZONES = "gestures_show_zones"
+        private const val KEY_ACCENT = "appearance_accent_argb"
+        private const val KEY_CORNER_RADIUS = "appearance_corner_radius"
+    }
+}

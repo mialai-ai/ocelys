@@ -12,13 +12,13 @@ Chaque élément vise une personnalisation poussée : taille, position, forme, c
 
 ## État du projet
 
-Phase 1 — socle de l'application. L'interface de réglages Material 3 est en place ; les moteurs de gestes, d'overlays et de Smart Island arrivent dans les phases suivantes (voir [docs/PLAN.md](docs/PLAN.md)).
+Phase 2 — gestes. Zones personnalisables sur les 4 bords de l'écran (3 segments par bord), trois déclencheurs par zone (glisser vers l'intérieur, tap, appui long) et actions assignables : retour, accueil, applications récentes, notifications, réglages rapides, écran partagé, capture d'écran, verrouillage, lampe torche, volume, média et ouverture d'application. Épaisseur, longueur des segments, distance de déclenchement, vibration et retour visuel réglables. Les boutons flottants et la Smart Island arrivent dans les phases suivantes (voir [docs/PLAN.md](docs/PLAN.md)).
 
 ## Principes
 
 - **Aucune autorisation réseau** : l'application ne déclare pas la permission `INTERNET` et ne contient ni analytics, ni publicité, ni service propriétaire.
 - **Dépendances open source uniquement** : chaque dépendance directe et sa licence sont listées dans [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). Aucun Google Play Services, aucun Firebase.
-- **Permissions minimales et expliquées** : superposition, accessibilité (sans lecture du contenu de l'écran) et accès aux notifications ne seront demandés que pour les fonctions qui en ont besoin, chacune désactivable séparément.
+- **Permissions minimales et expliquées** : superposition et accessibilité (sans lecture du contenu de l'écran, `canRetrieveWindowContent=false`) pour les gestes ; l'accès aux notifications ne sera demandé que pour la Smart Island, chacune désactivable séparément.
 - **Optimisation** : fonctionnement événementiel, aucune boucle d'interrogation, overlays créés uniquement quand ils sont visibles.
 
 ## Compilation

@@ -3,6 +3,7 @@ package dev.miai.orbittouch
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -37,6 +38,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,10 +47,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.miai.orbittouch.data.SettingsStore
+import dev.miai.orbittouch.ui.GesturesScreen
 
 private data class Feature(
     @DrawableRes val icon: Int,
@@ -71,19 +77,38 @@ private val accentColors = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private var resumeTick = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            OrbitTouchApp()
+            OrbitTouchApp(resumeTick = resumeTick.intValue)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick.intValue++
     }
 }
 
 @Composable
-private fun OrbitTouchApp() {
-    var accent by remember { mutableStateOf(accentColors.first()) }
-    var cornerRadius by remember { mutableFloatStateOf(28f) }
-    val enabled = remember { mutableStateListOf(false, false, false) }
+private fun OrbitTouchApp(resumeTick: Int) {
+    val context = LocalContext.current
+    val store = remember { SettingsStore(context) }
+    var accent by remember {
+        mutableStateOf(Color(store.loadAccentColor(accentColors.first().toArgb().toLong()).toInt()))
+    }
+    var cornerRadius by remember { mutableFloatStateOf(store.loadCornerRadius(28f)) }
+    var gestureSettings by remember { mutableStateOf(store.loadGestures()) }
+    var showGestures by remember { mutableStateOf(false) }
+    val enabled = remember {
+        mutableStateListOf(
+            false,
+            store.loadFeatureEnabled("island", false),
+            store.loadFeatureEnabled("floating", false),
+        )
+    }
     val darkTheme = isSystemInDarkTheme()
 
     val colorScheme = if (darkTheme) {
@@ -94,6 +119,20 @@ private fun OrbitTouchApp() {
 
     MaterialTheme(colorScheme = colorScheme) {
         Surface(modifier = Modifier.fillMaxSize()) {
+            if (showGestures) {
+                BackHandler { showGestures = false }
+                GesturesScreen(
+                    settings = gestureSettings,
+                    onSettingsChange = { updated ->
+                        gestureSettings = updated
+                        store.saveGestures(updated)
+                    },
+                    cornerRadius = cornerRadius,
+                    resumeTick = resumeTick,
+                    onBack = { showGestures = false },
+                )
+                return@Surface
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -114,19 +153,42 @@ private fun OrbitTouchApp() {
                 Spacer(modifier = Modifier.height(4.dp))
 
                 features.forEachIndexed { index, feature ->
+                    val checked = if (index == 0) gestureSettings.enabled else enabled[index]
                     FeatureCard(
                         feature = feature,
-                        checked = enabled[index],
+                        checked = checked,
                         cornerRadius = cornerRadius,
-                        onCheckedChange = { enabled[index] = it },
+                        onClick = if (index == 0) {
+                            { showGestures = true }
+                        } else {
+                            null
+                        },
+                        onCheckedChange = { value ->
+                            if (index == 0) {
+                                gestureSettings = gestureSettings.copy(enabled = value)
+                                store.saveGestures(gestureSettings)
+                            } else {
+                                enabled[index] = value
+                                store.saveFeatureEnabled(
+                                    if (index == 1) "island" else "floating",
+                                    value,
+                                )
+                            }
+                        },
                     )
                 }
 
                 AppearanceCard(
                     accent = accent,
-                    onAccentChange = { accent = it },
+                    onAccentChange = {
+                        accent = it
+                        store.saveAccentColor(it.toArgb().toLong())
+                    },
                     cornerRadius = cornerRadius,
-                    onCornerRadiusChange = { cornerRadius = it },
+                    onCornerRadiusChange = {
+                        cornerRadius = it
+                        store.saveCornerRadius(it)
+                    },
                 )
 
                 Text(
@@ -145,6 +207,7 @@ private fun FeatureCard(
     feature: Feature,
     checked: Boolean,
     cornerRadius: Float,
+    onClick: (() -> Unit)?,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Card(
@@ -152,7 +215,9 @@ private fun FeatureCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Row(
             modifier = Modifier.padding(18.dp),

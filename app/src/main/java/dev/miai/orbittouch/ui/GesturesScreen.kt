@@ -1,0 +1,621 @@
+// Attention : Code généré par IA
+package dev.miai.orbittouch.ui
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.miai.orbittouch.model.ActionChoice
+import dev.miai.orbittouch.model.Edge
+import dev.miai.orbittouch.model.GestureAction
+import dev.miai.orbittouch.model.GestureSettings
+import dev.miai.orbittouch.model.Trigger
+import dev.miai.orbittouch.model.ZoneSettings
+import dev.miai.orbittouch.service.OrbitAccessibilityService
+
+private data class LaunchableApp(val label: String, val packageName: String)
+
+@Composable
+fun GesturesScreen(
+    settings: GestureSettings,
+    onSettingsChange: (GestureSettings) -> Unit,
+    cornerRadius: Float,
+    resumeTick: Int,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    var selectedEdge by remember { mutableStateOf(Edge.LEFT) }
+    var selectedSegment by remember { mutableStateOf(1) }
+    var selectedTrigger by remember { mutableStateOf(Trigger.SWIPE) }
+    var showActionPicker by remember { mutableStateOf(false) }
+    var showAppPicker by remember { mutableStateOf(false) }
+
+    val overlayGranted = remember(resumeTick) { Settings.canDrawOverlays(context) }
+    val accessibilityGranted = remember(resumeTick) { isAccessibilityEnabled(context) }
+    val selectedZone = settings.zone(selectedEdge, selectedSegment)
+    val selectedChoice = selectedZone.choiceFor(selectedTrigger)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TextButton(onClick = onBack) { Text("‹ Retour") }
+        Text(
+            text = "Gestes",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "Glissez depuis un bord, touchez ou maintenez une zone pour déclencher une action.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        PermissionCard(
+            overlayGranted = overlayGranted,
+            accessibilityGranted = accessibilityGranted,
+            cornerRadius = cornerRadius,
+        )
+
+        SettingsCard(cornerRadius) {
+            SwitchRow(
+                title = "Activer les gestes",
+                subtitle = if (overlayGranted && accessibilityGranted) {
+                    "Les zones sont actives hors d'Orbit Touch"
+                } else {
+                    "Autorisations ci-dessus requises"
+                },
+                checked = settings.enabled,
+                onCheckedChange = { onSettingsChange(settings.copy(enabled = it)) },
+            )
+        }
+
+        SettingsCard(cornerRadius) {
+            Text(
+                text = "Zones",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Touchez une zone de l'aperçu pour la régler.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ZonePreview(
+                settings = settings,
+                selectedEdge = selectedEdge,
+                selectedSegment = selectedSegment,
+                onSelect = { edge, segment ->
+                    selectedEdge = edge
+                    selectedSegment = segment
+                },
+            )
+            Text(
+                text = zoneTitle(selectedZone),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            SwitchRow(
+                title = "Zone activée",
+                subtitle = null,
+                checked = selectedZone.enabled,
+                onCheckedChange = {
+                    onSettingsChange(settings.withZone(selectedZone.copy(enabled = it)))
+                },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TriggerChip("Glisser", selectedTrigger == Trigger.SWIPE) {
+                    selectedTrigger = Trigger.SWIPE
+                }
+                TriggerChip("Tap", selectedTrigger == Trigger.TAP) {
+                    selectedTrigger = Trigger.TAP
+                }
+                TriggerChip("Appui long", selectedTrigger == Trigger.LONG_PRESS) {
+                    selectedTrigger = Trigger.LONG_PRESS
+                }
+            }
+            Button(
+                onClick = { showActionPicker = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Action : ${choiceLabel(context, selectedChoice)}")
+            }
+        }
+
+        SettingsCard(cornerRadius) {
+            Text(
+                text = "Réglages des zones",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            SliderRow(
+                title = "Épaisseur des zones",
+                valueText = "${settings.thicknessDp.toInt()} dp",
+                value = settings.thicknessDp,
+                range = 8f..40f,
+                onValueChange = { onSettingsChange(settings.copy(thicknessDp = it)) },
+            )
+            SliderRow(
+                title = "Longueur des segments",
+                valueText = "${settings.segmentLengthPercent.toInt()} %",
+                value = settings.segmentLengthPercent,
+                range = 30f..100f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(segmentLengthPercent = it))
+                },
+            )
+            SliderRow(
+                title = "Distance de déclenchement",
+                valueText = "${settings.thresholdDp.toInt()} dp",
+                value = settings.thresholdDp,
+                range = 24f..120f,
+                onValueChange = { onSettingsChange(settings.copy(thresholdDp = it)) },
+            )
+            SwitchRow(
+                title = "Vibration",
+                subtitle = "Retour haptique au déclenchement",
+                checked = settings.vibration,
+                onCheckedChange = { onSettingsChange(settings.copy(vibration = it)) },
+            )
+            SwitchRow(
+                title = "Retour visuel",
+                subtitle = "Pilule colorée pendant le glisser",
+                checked = settings.visualFeedback,
+                onCheckedChange = { onSettingsChange(settings.copy(visualFeedback = it)) },
+            )
+            SwitchRow(
+                title = "Afficher les zones",
+                subtitle = "Surbrillance pour les positionner",
+                checked = settings.showZones,
+                onCheckedChange = { onSettingsChange(settings.copy(showZones = it)) },
+            )
+        }
+
+        Text(
+            text = "Sur MIUI (Redmi) : si les gestes s'arrêtent, autorisez aussi le " +
+                "démarrage automatique d'Orbit Touch, mettez sa batterie en « Aucune " +
+                "restriction » et autorisez les fenêtres contextuelles dans les " +
+                "réglages de l'application.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    if (showActionPicker) {
+        ActionPickerDialog(
+            current = selectedChoice.action,
+            onDismiss = { showActionPicker = false },
+            onSelect = { action ->
+                showActionPicker = false
+                if (action == GestureAction.OPEN_APP) {
+                    showAppPicker = true
+                } else {
+                    val updated = selectedZone.withChoice(
+                        selectedTrigger,
+                        ActionChoice(action),
+                    )
+                    onSettingsChange(settings.withZone(updated))
+                }
+            },
+        )
+    }
+
+    if (showAppPicker) {
+        AppPickerDialog(
+            onDismiss = { showAppPicker = false },
+            onSelect = { app ->
+                showAppPicker = false
+                val updated = selectedZone.withChoice(
+                    selectedTrigger,
+                    ActionChoice(GestureAction.OPEN_APP, app.packageName),
+                )
+                onSettingsChange(settings.withZone(updated))
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(cornerRadius: Float, content: @Composable () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(cornerRadius.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun PermissionCard(
+    overlayGranted: Boolean,
+    accessibilityGranted: Boolean,
+    cornerRadius: Float,
+) {
+    val context = LocalContext.current
+    SettingsCard(cornerRadius) {
+        Text(
+            text = "Autorisations",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "Orbit Touch a besoin de deux autorisations : afficher les zones " +
+                "par-dessus les applications, et l'accessibilité pour exécuter les " +
+                "actions (retour, accueil…). Le service ne lit jamais le contenu " +
+                "de l'écran.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        PermissionRow(
+            title = "Affichage par-dessus les apps",
+            granted = overlayGranted,
+            buttonText = "Autoriser",
+            onClick = {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}"),
+                )
+                runCatching { context.startActivity(intent) }
+            },
+        )
+        PermissionRow(
+            title = "Service d'accessibilité Orbit Touch",
+            granted = accessibilityGranted,
+            buttonText = "Activer",
+            onClick = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            },
+        )
+        if (!accessibilityGranted) {
+            Text(
+                text = "Android 13 peut bloquer l'accessibilité des apps installées " +
+                    "hors Play Store : dans Infos de l'application, menu ⋮, choisissez " +
+                    "« Autoriser les paramètres restreints », puis revenez activer le service.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    granted: Boolean,
+    buttonText: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = if (granted) "✓" else "•",
+            color = if (granted) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(text = title, modifier = Modifier.weight(1f))
+        if (!granted) {
+            OutlinedButton(onClick = onClick) { Text(buttonText) }
+        }
+    }
+}
+
+@Composable
+private fun ZonePreview(
+    settings: GestureSettings,
+    selectedEdge: Edge,
+    selectedSegment: Int,
+    onSelect: (Edge, Int) -> Unit,
+) {
+    val previewThickness = settings.thicknessDp.coerceIn(10f, 28f).dp
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(220.dp)
+                .height(360.dp)
+                .clip(RoundedCornerShape(36.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    2.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                    RoundedCornerShape(36.dp),
+                ),
+        ) {
+            settings.zones.forEach { zone ->
+                val selected = zone.edge == selectedEdge && zone.segment == selectedSegment
+                val color = when {
+                    !zone.enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                    selected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                }
+                val segmentOffset = (zone.segment - 1) * 112
+                val modifier = when (zone.edge) {
+                    Edge.LEFT -> Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(y = segmentOffset.dp)
+                        .size(width = previewThickness, height = 104.dp)
+                    Edge.RIGHT -> Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(y = segmentOffset.dp)
+                        .size(width = previewThickness, height = 104.dp)
+                    Edge.BOTTOM -> Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(x = ((zone.segment - 1) * 68).dp)
+                        .size(width = 62.dp, height = previewThickness)
+                    Edge.TOP -> Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(x = ((zone.segment - 1) * 68).dp)
+                        .size(width = 62.dp, height = previewThickness)
+                }
+                Box(
+                    modifier = modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(color)
+                        .clickable { onSelect(zone.edge, zone.segment) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriggerChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SliderRow(
+    title: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text(text = title, modifier = Modifier.weight(1f))
+            Text(
+                text = valueText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = range)
+    }
+}
+
+@Composable
+private fun ActionPickerDialog(
+    current: GestureAction,
+    onDismiss: () -> Unit,
+    onSelect: (GestureAction) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choisir une action") },
+        text = {
+            LazyColumn(modifier = Modifier.height(420.dp)) {
+                items(GestureAction.entries) { action ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(action) }
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = if (action == current) "✓  " else "     ",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(text = action.label)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Annuler") }
+        },
+    )
+}
+
+@Composable
+private fun AppPickerDialog(
+    onDismiss: () -> Unit,
+    onSelect: (LaunchableApp) -> Unit,
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val apps = remember { loadLaunchableApps(context) }
+    val filtered = apps.filter {
+        query.isBlank() || it.label.contains(query, ignoreCase = true)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ouvrir quelle application ?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Rechercher") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(modifier = Modifier.height(360.dp)) {
+                    items(filtered) { app ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(app) }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                        ) {
+                            Text(text = app.label)
+                            Text(
+                                text = app.packageName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Annuler") }
+        },
+    )
+}
+
+private fun loadLaunchableApps(context: Context): List<LaunchableApp> {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return context.packageManager.queryIntentActivities(intent, 0)
+        .map { info ->
+            LaunchableApp(
+                label = info.loadLabel(context.packageManager).toString(),
+                packageName = info.activityInfo.packageName,
+            )
+        }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase() }
+}
+
+private fun isAccessibilityEnabled(context: Context): Boolean {
+    val enabled = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+    ) ?: return false
+    val component = ComponentName(context, OrbitAccessibilityService::class.java)
+    return enabled.split(':').any { entry ->
+        ComponentName.unflattenFromString(entry) == component
+    }
+}
+
+private fun zoneTitle(zone: ZoneSettings): String {
+    val edgeLabel = when (zone.edge) {
+        Edge.LEFT -> "Bord gauche"
+        Edge.RIGHT -> "Bord droit"
+        Edge.BOTTOM -> "Bord bas"
+        Edge.TOP -> "Bord haut"
+    }
+    val segmentLabel = when (zone.edge) {
+        Edge.LEFT, Edge.RIGHT -> listOf("haut", "milieu", "bas")[zone.segment]
+        Edge.BOTTOM, Edge.TOP -> listOf("gauche", "milieu", "droite")[zone.segment]
+    }
+    return "$edgeLabel · $segmentLabel"
+}
+
+private fun choiceLabel(context: Context, choice: ActionChoice): String {
+    if (choice.action != GestureAction.OPEN_APP) return choice.action.label
+    val appLabel = runCatching {
+        val info = context.packageManager.getApplicationInfo(choice.packageName, 0)
+        context.packageManager.getApplicationLabel(info).toString()
+    }.getOrNull()
+    return if (appLabel != null) "Ouvrir $appLabel" else "Ouvrir une application"
+}
+

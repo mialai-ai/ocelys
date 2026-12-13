@@ -9,8 +9,8 @@ Redmi Note 10S, Android 13 (MIUI). Points d'attention propres à MIUI : démarra
 ## Phases
 
 0. **Validation** — concept, nom, licence GPL-3.0, dépôt public. ✅
-1. **Socle** — squelette Kotlin/Compose Material 3, CI GitHub Actions produisant un APK, modèle de données, onboarding des permissions, exécuteur d'actions de base.
-2. **Gestes** — zones de bord et de coin découpables en segments ; glisser, glisser + maintenir, tap, double tap, appui long ; sensibilité, angle, vibration, retour visuel ; apps exclues ; profils portrait/paysage.
+1. **Socle** — squelette Kotlin/Compose Material 3, CI GitHub Actions produisant un APK. ✅ (interface validée sur l'appareil de référence)
+2. **Gestes** — zones sur les 4 bords, 3 segments par bord ; glisser vers l'intérieur, tap, appui long ; épaisseur, longueur, distance de déclenchement, vibration, retour visuel ; onboarding des permissions avec notes MIUI. Livré en 0.2.0, en attente de validation sur l'appareil. Restent pour une itération ultérieure : double tap, glisser + maintenir, apps exclues, profils portrait/paysage.
 3. **Boutons et barres flottants** — formes, icônes, couleurs, ancrage, masquage automatique, menus radial/arc/grille/liste, sous-menus, curseurs volume/luminosité.
 4. **Smart Island** — états compact/déployé, alignement sur le poinçon caméra, file de priorité ; modules média, notifications filtrées, charge/batterie, minuteur, lampe torche.
 5. **Personnalisation avancée** — profils nommés et conditions d'activation, import/export JSON validé, préréglages, thème et arrondis de l'app elle-même.
@@ -22,7 +22,7 @@ Chaque phase est testée sur l'appareil de référence et validée avant de pass
 
 - Kotlin natif, module unique au départ, découpage par domaines (gestes, overlays, actions, island, réglages).
 - Réglages en Jetpack Compose Material 3 ; overlays en vues personnalisées (Canvas) pour la légèreté et la précision tactile.
-- Stockage local DataStore + JSON versionné ; pas de base de données lourde, pas de framework d'injection.
+- Stockage local SharedPreferences (aucune dépendance ajoutée) ; pas de base de données lourde, pas de framework d'injection. Import/export JSON prévu en phase 5.
 - Android 10 (API 29) minimum, cible API 35.
 - Aucune dépendance propriétaire ; voir [DEPENDENCIES.md](DEPENDENCIES.md).
 - Aucune permission `INTERNET` ; un script de contrôle (`scripts/check_project.py`) le vérifie en CI, ainsi que la documentation des licences des dépendances directes.
