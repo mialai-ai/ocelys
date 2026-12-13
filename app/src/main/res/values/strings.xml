@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Attention : Code généré par IA -->
+<resources>
+    <string name="app_name">Orbit Touch</string>
+    <string name="home_title">Bonjour</string>
+    <string name="home_subtitle">Ton téléphone, à ta façon.</string>
+    <string name="feature_gestures">Gestes</string>
+    <string name="feature_gestures_sub">Bords et coins de l\'écran</string>
+    <string name="feature_island">Smart Island</string>
+    <string name="feature_island_sub">Média et notifications</string>
+    <string name="feature_floating">Boutons flottants</string>
+    <string name="feature_floating_sub">Barres et raccourcis</string>
+    <string name="appearance">Apparence</string>
+    <string name="accent_color">Couleur d\'accent</string>
+    <string name="corner_radius">Arrondi des cartes</string>
+    <string name="phase_note">Phase 1 : socle de l\'application. Aucune permission n\'est demandée pour l\'instant ; les moteurs de gestes, de boutons flottants et de Smart Island arrivent dans les phases suivantes.</string>
+</resources>
