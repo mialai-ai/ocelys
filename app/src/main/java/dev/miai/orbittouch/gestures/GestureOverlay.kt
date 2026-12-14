@@ -41,12 +41,18 @@ class GestureOverlayController(
     var activeZoneCount: Int = 0
         private set
 
+    private var lastState: String? = null
+
     fun update(settings: GestureSettings, accentColor: Int, visible: Boolean) {
+        val metrics = context.resources.displayMetrics
+        val state = "$settings|$accentColor|$visible|" +
+            "${metrics.widthPixels}x${metrics.heightPixels}"
+        if (state == lastState) return
+        lastState = state
         removeAll()
         activeZoneCount = 0
         if (!settings.enabled || !visible) return
 
-        val metrics = context.resources.displayMetrics
         val screenWidth = metrics.widthPixels
         val screenHeight = metrics.heightPixels
         val density = metrics.density

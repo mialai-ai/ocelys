@@ -26,8 +26,16 @@ class OrbitAccessibilityService : AccessibilityService() {
     private lateinit var executor: ActionExecutor
     private var foregroundPackage: String? = null
 
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshRunnable = Runnable { refreshOverlay() }
+
+    // Une sauvegarde écrit des dizaines de clés : on regroupe les
+    // rafraîchissements pour ne pas recréer les zones à chaque clé.
     private val prefsListener =
-        SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshOverlay() }
+        SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            handler.removeCallbacks(refreshRunnable)
+            handler.postDelayed(refreshRunnable, 250)
+        }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -41,16 +49,26 @@ class OrbitAccessibilityService : AccessibilityService() {
         refreshOverlay()
         // Deuxième passe différée : au premier démarrage, la fenêtre au
         // premier plan n'est pas toujours connue immédiatement.
-        Handler(Looper.getMainLooper()).postDelayed({ refreshOverlay() }, 600)
+        handler.postDelayed(refreshRunnable, 600)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val packageName = event.packageName?.toString()
-            if (packageName != null && packageName != foregroundPackage) {
-                foregroundPackage = packageName
-                refreshOverlay()
-            }
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val eventPackage = event.packageName?.toString() ?: return
+        val eventClass = event.className?.toString().orEmpty()
+        // Nos zones overlay émettent elles-mêmes des événements de fenêtre
+        // avec notre paquet : sans ce filtre, le service croit qu'Orbit Touch
+        // passe au premier plan, masque les zones, puis les réaffiche en
+        // boucle (clignotement rapide, gestes impossibles).
+        if (eventPackage == packageName &&
+            eventClass != "dev.miai.orbittouch.MainActivity"
+        ) {
+            return
+        }
+        if (eventPackage == "com.android.systemui") return
+        if (eventPackage != foregroundPackage) {
+            foregroundPackage = eventPackage
+            refreshOverlay()
         }
     }
 
