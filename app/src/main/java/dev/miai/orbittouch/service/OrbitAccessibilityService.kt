@@ -4,6 +4,8 @@ package dev.miai.orbittouch.service
 import android.accessibilityservice.AccessibilityService
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import dev.miai.orbittouch.data.SettingsStore
 import dev.miai.orbittouch.gestures.ActionExecutor
@@ -34,8 +36,12 @@ class OrbitAccessibilityService : AccessibilityService() {
         overlay = GestureOverlayController(this) { zone, trigger ->
             executor.execute(zone.choiceFor(trigger))
         }
+        isRunning = true
         store.addListener(prefsListener)
         refreshOverlay()
+        // Deuxième passe différée : au premier démarrage, la fenêtre au
+        // premier plan n'est pas toujours connue immédiatement.
+        Handler(Looper.getMainLooper()).postDelayed({ refreshOverlay() }, 600)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -56,6 +62,8 @@ class OrbitAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        isRunning = false
+        activeZoneCount = 0
         if (::store.isInitialized) store.removeListener(prefsListener)
         if (::overlay.isInitialized) overlay.removeAll()
         super.onDestroy()
@@ -68,9 +76,19 @@ class OrbitAccessibilityService : AccessibilityService() {
         // Zones masquées dans Orbit Touch pour ne pas gêner les réglages.
         val visible = foregroundPackage != packageName
         overlay.update(settings, accent, visible)
+        activeZoneCount = overlay.activeZoneCount
     }
 
     companion object {
         private const val DEFAULT_ACCENT = 0xFF6750A4L
+
+        /** État du service, lu par l'écran de réglages pour le diagnostic. */
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        @Volatile
+        var activeZoneCount: Int = 0
+            private set
     }
 }

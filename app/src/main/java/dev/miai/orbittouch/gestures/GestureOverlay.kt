@@ -5,10 +5,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -37,10 +37,14 @@ class GestureOverlayController(
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val views = mutableListOf<View>()
 
+    /** Nombre de zones actuellement affichées (diagnostic dans les réglages). */
+    var activeZoneCount: Int = 0
+        private set
+
     fun update(settings: GestureSettings, accentColor: Int, visible: Boolean) {
         removeAll()
+        activeZoneCount = 0
         if (!settings.enabled || !visible) return
-        if (!Settings.canDrawOverlays(context)) return
 
         val metrics = context.resources.displayMetrics
         val screenWidth = metrics.widthPixels
@@ -62,7 +66,10 @@ class GestureOverlayController(
                 segmentLengthPercent = settings.segmentLengthPercent,
             )
             runCatching { windowManager.addView(view, params) }
-                .onSuccess { views.add(view) }
+                .onSuccess {
+                    views.add(view)
+                    activeZoneCount = views.size
+                }
         }
     }
 
@@ -98,10 +105,12 @@ class GestureOverlayController(
             else -> segmentStart
         }
 
+        // Fenêtre d'accessibilité : le type prévu pour les services comme le
+        // nôtre, plus fiable sur MIUI qu'une superposition classique.
         return WindowManager.LayoutParams(
             width,
             height,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -133,6 +142,13 @@ private class GestureZoneView(
     private var downTime = 0L
     private var triggered = false
     private var progress = 0f
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Empêche la navigation gestuelle du système de voler le glisser
+        // qui commence sur la zone (retour arrière système, etc.).
+        systemGestureExclusionRects = listOf(Rect(0, 0, w, h))
+    }
 
     private val longPressRunnable = Runnable {
         if (!triggered && zone.longPress.action != GestureAction.NONE) {

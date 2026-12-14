@@ -100,6 +100,12 @@ fun GesturesScreen(
         PermissionCard(
             overlayGranted = overlayGranted,
             accessibilityGranted = accessibilityGranted,
+            serviceRunning = remember(resumeTick) {
+                OrbitAccessibilityService.isRunning
+            },
+            activeZoneCount = remember(resumeTick) {
+                OrbitAccessibilityService.activeZoneCount
+            },
             cornerRadius = cornerRadius,
         )
 
@@ -283,6 +289,8 @@ private fun SettingsCard(cornerRadius: Float, content: @Composable () -> Unit) {
 private fun PermissionCard(
     overlayGranted: Boolean,
     accessibilityGranted: Boolean,
+    serviceRunning: Boolean,
+    activeZoneCount: Int,
     cornerRadius: Float,
 ) {
     val context = LocalContext.current
@@ -321,6 +329,17 @@ private fun PermissionCard(
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }
             },
+        )
+        Text(
+            text = when {
+                !accessibilityGranted -> "Service : en attente d'activation"
+                serviceRunning ->
+                    "Service : actif · $activeZoneCount zone(s) affichée(s) hors de l'app"
+                else -> "Service : autorisé mais pas démarré (essayez de le " +
+                    "désactiver puis réactiver dans les réglages d'accessibilité)"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (!accessibilityGranted) {
             Text(
