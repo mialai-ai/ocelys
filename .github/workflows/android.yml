@@ -59,9 +59,11 @@ jobs:
 
       - name: Compiler et analyser
         # Réessais : Maven Central limite parfois les téléchargements (429).
+        # Pas de --refresh-dependencies : il force le retéléchargement et
+        # déclenche justement ces limites ; le cache Gradle suffit.
         run: |
           for attempt in 1 2 3; do
-            if gradle --no-daemon --refresh-dependencies :app:assembleDebug :app:lintDebug; then
+            if gradle --no-daemon :app:assembleDebug :app:lintDebug; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
