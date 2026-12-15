@@ -73,6 +73,7 @@ jobs:
         run: |
           mkdir -p ~/.android
           keytool -genkeypair -v \
+            -storetype JKS \
             -keystore ~/.android/debug.keystore \
             -storepass android -keypass android \
             -alias androiddebugkey \
@@ -112,6 +113,29 @@ jobs:
               exit 1
             fi
           fi
+
+      # La clé restaurée a été créée par keytool au format PKCS12 (défaut
+      # Java 17), alors que la configuration de signature debug du plugin
+      # Android attend un keystore JKS : sans conversion, Gradle ignore la
+      # clé restaurée et en génère une autre, d'où des APK incompatibles
+      # avec l'app installée (réinstallation forcée). La conversion conserve
+      # la même clé et la même empreinte.
+      - name: Convertir la clé au format JKS attendu par Gradle
+        run: |
+          type="$(keytool -list -keystore ~/.android/debug.keystore -storepass android \
+            | grep -i 'Keystore type:' | head -n 1 | sed -E 's/.*:[[:space:]]*//' | tr -d '[:space:]\r')"
+          echo "Type du keystore restauré : ${type:-inconnu}"
+          if [ "$type" != "JKS" ]; then
+            keytool -importkeystore -noprompt \
+              -srckeystore ~/.android/debug.keystore -srcstorepass android \
+              -srcalias androiddebugkey -srckeypass android \
+              -destkeystore ~/.android/debug-jks.keystore -deststoretype JKS \
+              -deststorepass android -destkeypass android -destalias androiddebugkey
+            mv ~/.android/debug-jks.keystore ~/.android/debug.keystore
+            echo "Keystore converti en JKS (même clé, même empreinte)."
+          fi
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
+            | grep -E 'Keystore type:|SHA-?256:'
 
       - name: Compiler et analyser
         # Réessais : Maven Central limite parfois les téléchargements (429).
