@@ -91,8 +91,9 @@ class OrbitAccessibilityService : AccessibilityService() {
         if (!::overlay.isInitialized || !::store.isInitialized) return
         val settings = store.loadGestures()
         val accent = store.loadAccentColor(DEFAULT_ACCENT).toInt()
-        // Zones masquées dans Orbit Touch pour ne pas gêner les réglages.
-        val visible = foregroundPackage != packageName
+        // Zones masquées dans Orbit Touch pour ne pas gêner les réglages,
+        // sauf si l'utilisateur les active aussi dans l'app pour tester.
+        val visible = settings.activeInApp || foregroundPackage != packageName
         overlay.update(settings, accent, visible)
         activeZoneCount = overlay.activeZoneCount
     }

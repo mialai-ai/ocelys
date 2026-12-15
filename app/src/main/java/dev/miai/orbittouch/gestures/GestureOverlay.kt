@@ -2,6 +2,7 @@
 package dev.miai.orbittouch.gestures
 
 import android.content.Context
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -53,8 +54,15 @@ class GestureOverlayController(
         activeZoneCount = 0
         if (!settings.enabled || !visible) return
 
-        val screenWidth = metrics.widthPixels
-        val screenHeight = metrics.heightPixels
+        // Taille physique complète : displayMetrics exclut la barre de
+        // navigation, ce qui laissait les zones du bas trop hautes.
+        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.maximumWindowMetrics.bounds
+        } else {
+            null
+        }
+        val screenWidth = bounds?.width() ?: metrics.widthPixels
+        val screenHeight = bounds?.height() ?: metrics.heightPixels
         val density = metrics.density
         val thicknessPx = (settings.thicknessDp * density).toInt().coerceAtLeast(8)
 
@@ -70,6 +78,9 @@ class GestureOverlayController(
                 screenHeight = screenHeight,
                 thicknessPx = thicknessPx,
                 segmentLengthPercent = settings.segmentLengthPercent,
+                insetPx = (settings.edgeInsetDp * density).toInt(),
+                offsetXPx = (settings.offsetXDp * density).toInt(),
+                offsetYPx = (settings.offsetYDp * density).toInt(),
             )
             runCatching { windowManager.addView(view, params) }
                 .onSuccess {
@@ -90,6 +101,9 @@ class GestureOverlayController(
         screenHeight: Int,
         thicknessPx: Int,
         segmentLengthPercent: Float,
+        insetPx: Int,
+        offsetXPx: Int,
+        offsetYPx: Int,
     ): WindowManager.LayoutParams {
         val vertical = zone.edge == Edge.LEFT || zone.edge == Edge.RIGHT
         val edgeLength = if (vertical) screenHeight else screenWidth
@@ -101,15 +115,15 @@ class GestureOverlayController(
         val width = if (vertical) thicknessPx else segmentLength
         val height = if (vertical) segmentLength else thicknessPx
         val x = when (zone.edge) {
-            Edge.LEFT -> 0
-            Edge.RIGHT -> screenWidth - thicknessPx
+            Edge.LEFT -> insetPx
+            Edge.RIGHT -> screenWidth - thicknessPx - insetPx
             else -> segmentStart
-        }
+        } + offsetXPx
         val y = when (zone.edge) {
-            Edge.TOP -> 0
-            Edge.BOTTOM -> screenHeight - thicknessPx
+            Edge.TOP -> insetPx
+            Edge.BOTTOM -> screenHeight - thicknessPx - insetPx
             else -> segmentStart
-        }
+        } + offsetYPx
 
         // Fenêtre d'accessibilité : le type prévu pour les services comme le
         // nôtre, plus fiable sur MIUI qu'une superposition classique.
@@ -119,7 +133,8 @@ class GestureOverlayController(
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START

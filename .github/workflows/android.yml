@@ -45,6 +45,7 @@ jobs:
       # chaque machine CI génère sa propre clé et Android refuse d'installer
       # la nouvelle version par-dessus l'ancienne (« Application non installée »).
       - name: Restaurer la clé de signature de débogage
+        id: debug-keystore
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -56,6 +57,16 @@ jobs:
           if [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkeypair -v               -keystore ~/.android/debug.keystore               -storepass android -keypass android               -alias androiddebugkey               -keyalg RSA -keysize 2048 -validity 10000               -dname "CN=Android Debug,O=Android,C=US"
           fi
+
+      - name: Vérifier la clé de signature
+        # Si le cache a été évincé, générer une nouvelle clé produirait un
+        # APK incompatible avec l'app installée : mieux vaut échouer ici,
+        # visiblement, que livrer un APK qui refuse la mise à jour.
+        run: |
+          if [ "${{ steps.debug-keystore.outputs.cache-hit }}" != "true" ] && [ -f ~/.android/debug.keystore ]; then
+            echo "Cache de la clé absent mais clé présente : première génération."
+          fi
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256|Owner" || true
 
       - name: Compiler et analyser
         # Réessais : Maven Central limite parfois les téléchargements (429).

@@ -215,11 +215,38 @@ fun GesturesScreen(
                 checked = settings.visualFeedback,
                 onCheckedChange = { onSettingsChange(settings.copy(visualFeedback = it)) },
             )
+            SliderRow(
+                title = "Distance au bord",
+                valueText = "${settings.edgeInsetDp.toInt()} dp",
+                value = settings.edgeInsetDp,
+                range = -24f..48f,
+                onValueChange = { onSettingsChange(settings.copy(edgeInsetDp = it)) },
+            )
+            SliderRow(
+                title = "Décalage horizontal (X)",
+                valueText = "${settings.offsetXDp.toInt()} dp",
+                value = settings.offsetXDp,
+                range = -60f..60f,
+                onValueChange = { onSettingsChange(settings.copy(offsetXDp = it)) },
+            )
+            SliderRow(
+                title = "Décalage vertical (Y)",
+                valueText = "${settings.offsetYDp.toInt()} dp",
+                value = settings.offsetYDp,
+                range = -60f..60f,
+                onValueChange = { onSettingsChange(settings.copy(offsetYDp = it)) },
+            )
             SwitchRow(
                 title = "Afficher les zones",
                 subtitle = "Surbrillance pour les positionner",
                 checked = settings.showZones,
                 onCheckedChange = { onSettingsChange(settings.copy(showZones = it)) },
+            )
+            SwitchRow(
+                title = "Activer aussi dans Orbit Touch",
+                subtitle = "Pour tester et régler les zones sans sortir de l'app",
+                checked = settings.activeInApp,
+                onCheckedChange = { onSettingsChange(settings.copy(activeInApp = it)) },
             )
         }
 

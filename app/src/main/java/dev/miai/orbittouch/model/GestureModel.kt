@@ -79,6 +79,10 @@ data class GestureSettings(
     val vibration: Boolean = true,
     val visualFeedback: Boolean = true,
     val showZones: Boolean = false,
+    val edgeInsetDp: Float = 0f,
+    val offsetXDp: Float = 0f,
+    val offsetYDp: Float = 0f,
+    val activeInApp: Boolean = false,
     val zones: List<ZoneSettings> = defaultZones(),
 ) {
     fun zone(edge: Edge, segment: Int): ZoneSettings =

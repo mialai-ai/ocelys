@@ -27,6 +27,10 @@ class SettingsStore(context: Context) {
             vibration = prefs.getBoolean(KEY_VIBRATION, defaults.vibration),
             visualFeedback = prefs.getBoolean(KEY_VISUAL_FEEDBACK, defaults.visualFeedback),
             showZones = prefs.getBoolean(KEY_SHOW_ZONES, defaults.showZones),
+            edgeInsetDp = prefs.getFloat(KEY_EDGE_INSET, defaults.edgeInsetDp),
+            offsetXDp = prefs.getFloat(KEY_OFFSET_X, defaults.offsetXDp),
+            offsetYDp = prefs.getFloat(KEY_OFFSET_Y, defaults.offsetYDp),
+            activeInApp = prefs.getBoolean(KEY_ACTIVE_IN_APP, defaults.activeInApp),
             zones = defaults.zones.map { zone -> loadZone(zone) },
         )
     }
@@ -53,6 +57,10 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_VIBRATION, settings.vibration)
             putBoolean(KEY_VISUAL_FEEDBACK, settings.visualFeedback)
             putBoolean(KEY_SHOW_ZONES, settings.showZones)
+            putFloat(KEY_EDGE_INSET, settings.edgeInsetDp)
+            putFloat(KEY_OFFSET_X, settings.offsetXDp)
+            putFloat(KEY_OFFSET_Y, settings.offsetYDp)
+            putBoolean(KEY_ACTIVE_IN_APP, settings.activeInApp)
             settings.zones.forEach { zone ->
                 putBoolean("zone_${zone.key}_enabled", zone.enabled)
                 putString("zone_${zone.key}_swipe", zone.swipe.encode())
@@ -99,6 +107,10 @@ class SettingsStore(context: Context) {
         private const val KEY_VIBRATION = "gestures_vibration"
         private const val KEY_VISUAL_FEEDBACK = "gestures_visual_feedback"
         private const val KEY_SHOW_ZONES = "gestures_show_zones"
+        private const val KEY_EDGE_INSET = "gestures_edge_inset_dp"
+        private const val KEY_OFFSET_X = "gestures_offset_x_dp"
+        private const val KEY_OFFSET_Y = "gestures_offset_y_dp"
+        private const val KEY_ACTIVE_IN_APP = "gestures_active_in_app"
         private const val KEY_ACCENT = "appearance_accent_argb"
         private const val KEY_CORNER_RADIUS = "appearance_corner_radius"
     }
