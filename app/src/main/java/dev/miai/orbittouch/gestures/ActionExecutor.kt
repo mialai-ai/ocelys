@@ -19,6 +19,8 @@ import dev.miai.orbittouch.model.GestureAction
 class ActionExecutor(
     private val service: AccessibilityService,
     private val previousPackageProvider: () -> String? = { null },
+    /** Actions 0.6.0 gérées par le service (widgets, macros, profils…). */
+    private val onPhase6Action: (ActionChoice) -> Unit = {},
 ) {
 
     fun execute(choice: ActionChoice) {
@@ -51,6 +53,19 @@ class ActionExecutor(
             GestureAction.OPEN_APP -> openApp(choice.packageName)
             GestureAction.PREVIOUS_APP -> openPreviousApp()
             GestureAction.OPEN_FILE -> openFile(choice)
+            GestureAction.TOGGLE_WIDGET,
+            GestureAction.VOLUME_PANEL,
+            GestureAction.BRIGHTNESS_PANEL,
+            GestureAction.RUN_MACRO,
+            GestureAction.PASTE_TEXT,
+            GestureAction.CLIPBOARD_PANEL,
+            GestureAction.ROTATION_AUTO,
+            GestureAction.DO_NOT_DISTURB,
+            GestureAction.TIMER_EXPRESS,
+            GestureAction.OPEN_SETTING,
+            GestureAction.SWITCH_PROFILE,
+            GestureAction.SUBMENU,
+            GestureAction.INPUT_METHOD -> onPhase6Action(choice)
         }
     }
 

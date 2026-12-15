@@ -6,6 +6,13 @@
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Agenda du widget, opt-in : demandée seulement si l'utilisateur
+         active le widget agenda. Lecture locale, jamais stockée/envoyée. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- État Wi-Fi pour l'événement système de l'île (permission normale).
+         La vitesse réseau utilise TrafficStats, sans INTERNET ni
+         ACCESS_NETWORK_STATE. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <!-- Visibilité limitée aux applications lançables, pour le sélecteur
          « Ouvrir une application ». Pas de QUERY_ALL_PACKAGES. -->
@@ -33,6 +40,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".island.IslandReplyActivity"
+            android:exported="false"
+            android:theme="@style/Theme.OrbitTouch" />
 
         <service
             android:name=".service.OrbitAccessibilityService"

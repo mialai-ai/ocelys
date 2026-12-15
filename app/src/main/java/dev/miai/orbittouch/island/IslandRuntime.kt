@@ -4,7 +4,20 @@ package dev.miai.orbittouch.island
 import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.media.session.MediaController
+import android.app.RemoteInput
+import android.content.Context
+import android.content.Intent
 import android.media.session.PlaybackState
+import android.os.Bundle
+
+/** Action d'une notification, en mémoire seulement. */
+data class IslandNotificationAction(
+    val title: String,
+    val pendingIntent: PendingIntent?,
+    val remoteInputs: List<RemoteInput> = emptyList(),
+) {
+    val isReply: Boolean get() = remoteInputs.isNotEmpty()
+}
 
 /** Notification affichable dans l'île. En mémoire seulement, jamais stockée. */
 data class IslandNotification(
@@ -17,7 +30,15 @@ data class IslandNotification(
     val contentIntent: PendingIntent?,
     /** Icône de l'app ou grande icône, en mémoire seulement. */
     val icon: Bitmap? = null,
-)
+    val category: String? = null,
+    /** Progression 0..1 (téléchargement), null si absente/indéterminée. */
+    val progress: Float? = null,
+    val actions: List<IslandNotificationAction> = emptyList(),
+) {
+    val isCall: Boolean get() = category == "call"
+    val replyAction: IslandNotificationAction?
+        get() = actions.firstOrNull { it.isReply }
+}
 
 /** Session média active. En mémoire seulement, jamais stockée. */
 data class IslandMedia(
@@ -93,6 +114,31 @@ object IslandRuntime {
         runCatching { cancelNotification?.invoke(key) }
         notifications = notifications.filter { it.key != key }
         notifyListeners()
+    }
+
+    fun sendNotificationAction(key: String, index: Int) {
+        val action = notifications.firstOrNull { it.key == key }
+            ?.actions?.getOrNull(index) ?: return
+        runCatching { action.pendingIntent?.send() }
+    }
+
+    /** Réponse rapide via RemoteInput, quand la notification la propose. */
+    fun sendReply(context: Context, key: String, text: String): Boolean {
+        val action = notifications.firstOrNull { it.key == key }
+            ?.replyAction ?: return false
+        val pendingIntent = action.pendingIntent ?: return false
+        val intent = Intent()
+        val bundle = Bundle()
+        action.remoteInputs.forEach { remoteInput ->
+            bundle.putCharSequence(remoteInput.resultKey, text)
+        }
+        RemoteInput.addResultsToIntent(
+            action.remoteInputs.toTypedArray(), intent, bundle,
+        )
+        return runCatching {
+            pendingIntent.send(context, 0, intent)
+            true
+        }.getOrDefault(false)
     }
 
     fun mediaPlayPause() {

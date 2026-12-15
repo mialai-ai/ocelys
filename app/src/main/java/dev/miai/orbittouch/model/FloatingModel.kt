@@ -98,6 +98,8 @@ data class FloatingItem(
     val menuTrigger: MenuTrigger = MenuTrigger.NONE,
     val menuLayout: MenuLayout = MenuLayout.RADIAL,
     val menuActions: List<ActionChoice> = emptyList(),
+    /** Second niveau du menu, ouvert par une entrée « Sous-menu ». */
+    val submenuActions: List<ActionChoice> = emptyList(),
 ) {
     val widthDp: Float
         get() = if (customWidthDp > 0f) customWidthDp else when (shape) {
@@ -115,6 +117,7 @@ data class FloatingItem(
 
     fun choiceFor(trigger: Trigger): ActionChoice = when (trigger) {
         Trigger.TAP -> tap
+        Trigger.DOUBLE_TAP -> ActionChoice()
         Trigger.LONG_PRESS -> longPress
         Trigger.SWIPE_LONG -> swipeLong
         Trigger.SWIPE_HOLD -> swipeHold
@@ -127,6 +130,7 @@ data class FloatingItem(
 
     fun withChoice(trigger: Trigger, choice: ActionChoice): FloatingItem = when (trigger) {
         Trigger.TAP -> copy(tap = choice)
+        Trigger.DOUBLE_TAP -> this
         Trigger.LONG_PRESS -> copy(longPress = choice)
         Trigger.SWIPE_LONG -> copy(swipeLong = choice)
         Trigger.SWIPE_HOLD -> copy(swipeHold = choice)
@@ -182,6 +186,8 @@ data class FloatingItem(
         autoHideOpacityPercent.toString(),
         // v4 (0.5.0) : glissé long en temps, ajouté en fin de ligne.
         encodeChoice(swipeHold),
+        // v5 (0.6.0) : sous-menu, ajouté en fin de ligne.
+        submenuActions.take(MAX_MENU_ACTIONS).joinToString(",") { encodeChoice(it) },
     ).joinToString(";")
 
     companion object {
@@ -255,6 +261,10 @@ data class FloatingItem(
                 autoHideOpacityPercent = field(28).toFloatOrNull()
                     ?.coerceIn(5f, 90f) ?: 30f,
                 swipeHold = decodeChoice(field(29)),
+                submenuActions = field(30).split(",")
+                    .filter { it.isNotBlank() }
+                    .take(MAX_MENU_ACTIONS)
+                    .map { decodeChoice(it) },
             )
         }
     }

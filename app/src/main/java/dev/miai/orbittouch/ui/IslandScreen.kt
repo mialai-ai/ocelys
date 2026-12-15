@@ -289,10 +289,26 @@ fun IslandScreen(
                     repeat(3 - rowWidgets.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
             }
+            SwitchRow(
+                title = "Heure au repos / compact",
+                subtitle = "Désactivez pour ne pas dupliquer la barre de statut",
+                checked = settings.idleShowClock,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(idleShowClock = it))
+                },
+            )
+            SwitchRow(
+                title = "Batterie au repos / compact",
+                subtitle = "Désactivez pour ne pas dupliquer la barre de statut",
+                checked = settings.idleShowBattery,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(idleShowBattery = it))
+                },
+            )
             Text(
                 text = "Au repos, « Discret » ne duplique ni l'heure ni la " +
                     "batterie de la barre de statut. « Rotation » alterne " +
-                    "horloge, batterie et date.",
+                    "horloge, batterie et date (selon les interrupteurs ci-dessus).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -422,6 +438,24 @@ fun IslandScreen(
                 subtitle = "Titre en cours et contrôles (accès aux notifications requis)",
                 checked = settings.mediaModule,
                 onCheckedChange = { onSettingsChange(settings.copy(mediaModule = it)) },
+            )
+            SwitchRow(
+                title = "Vitesse réseau",
+                subtitle = "Débit descendant/montant calculé localement " +
+                    "(TrafficStats, toutes les 2 s), aucune permission réseau",
+                checked = settings.networkSpeedModule,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(networkSpeedModule = it))
+                },
+            )
+            SwitchRow(
+                title = "Événements système",
+                subtitle = "Casque, silencieux/vibreur, Wi-Fi, Bluetooth, " +
+                    "batterie faible, affichés quelques secondes",
+                checked = settings.systemEventsModule,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(systemEventsModule = it))
+                },
             )
             SwitchRow(
                 title = "Notifications",

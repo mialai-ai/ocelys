@@ -17,6 +17,10 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.bluetooth.BluetoothAdapter
+import android.media.AudioManager
+import android.net.TrafficStats
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -43,19 +47,22 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-private enum class IslandKind { TIMER, NOTIFICATION, MEDIA, CHARGING, TORCH, IDLE }
+private enum class IslandKind { TIMER, CALL, NOTIFICATION, MEDIA, NETWORK, SYSTEM, CHARGING, TORCH, IDLE }
 
-private enum class IslandControl(val glyph: String) {
-    TIMER_PAUSE_RESUME("⏯"),
-    TIMER_RESET("↺"),
-    TIMER_START("▶"),
-    NOTIFICATION_OPEN("↗"),
-    NOTIFICATION_DISMISS("✕"),
-    MEDIA_PREVIOUS("⏮"),
-    MEDIA_PLAY_PAUSE("⏯"),
-    MEDIA_NEXT("⏭"),
-    TORCH_TOGGLE("⚡"),
-    OPEN_SETTINGS("⚙"),
+private enum class IslandControl(val glyph: String, val label: String) {
+    TIMER_PAUSE_RESUME("⏯", "Pause"),
+    TIMER_RESET("↺", "Réinitialiser"),
+    TIMER_START("▶", "Démarrer"),
+    NOTIFICATION_OPEN("↗", "Ouvrir"),
+    NOTIFICATION_DISMISS("✕", "Masquer"),
+    NOTIFICATION_REPLY("↩", "Répondre"),
+    NOTIFICATION_ACTION_1("•", "Action"),
+    NOTIFICATION_ACTION_2("•", "Action"),
+    MEDIA_PREVIOUS("⏮", "Précédent"),
+    MEDIA_PLAY_PAUSE("⏯", "Lecture"),
+    MEDIA_NEXT("⏭", "Suivant"),
+    TORCH_TOGGLE("⚡", "Torche"),
+    OPEN_SETTINGS("⚙", "Réglages"),
 }
 
 private data class IslandContent(
@@ -112,6 +119,15 @@ class IslandOverlayController(
     private var batteryPercent: Int? = null
     private var batteryCharging = false
     private var batteryReceiver: BroadcastReceiver? = null
+    private var systemReceiver: BroadcastReceiver? = null
+    private var systemEventGlyph = ""
+    private var systemEventTitle = ""
+    private var systemEventUntilMs = 0L
+    private var lastRxBytes = -1L
+    private var lastTxBytes = -1L
+    private var lastTrafficMs = 0L
+    private var downloadRateBps = 0L
+    private var uploadRateBps = 0L
 
     var activeCount: Int = 0
         private set
@@ -123,12 +139,15 @@ class IslandOverlayController(
         override fun run() {
             if (view == null) return
             checkTimerFinished()
+            updateNetworkSpeed()
             relayout(animate = false)
             val now = System.currentTimeMillis()
             val mediaPlaying = IslandRuntime.media?.isPlaying == true
             val delay = when {
                 settings.timerRunning || mediaPlaying || now < bannerUntilMs -> 250L
                 now < hiddenUntilMs -> 1_000L
+                now < systemEventUntilMs -> 1_000L
+                settings.networkSpeedModule -> 2_000L
                 settings.idleWidget == IslandIdleWidget.ROTATING -> 5_000L
                 else -> 20_000L
             }
@@ -209,8 +228,100 @@ class IslandOverlayController(
             batteryReceiver = receiver
             readBattery(sticky)
         }
+        if (settings.systemEventsModule && systemReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    onSystemEvent(intent ?: return)
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_HEADSET_PLUG)
+                addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(Intent.ACTION_BATTERY_LOW)
+            }
+            runCatching { context.registerReceiver(receiver, filter) }
+            systemReceiver = receiver
+        }
         handler.removeCallbacks(tickRunnable)
         handler.postDelayed(tickRunnable, 300L)
+    }
+
+    private fun onSystemEvent(intent: Intent) {
+        val event = when (intent.action) {
+            Intent.ACTION_HEADSET_PLUG -> {
+                val plugged = intent.getIntExtra("state", 0) == 1
+                "🎧" to if (plugged) "Casque branché" else "Casque débranché"
+            }
+            AudioManager.RINGER_MODE_CHANGED_ACTION -> {
+                val mode = intent.getIntExtra(
+                    AudioManager.EXTRA_RINGER_MODE, AudioManager.RINGER_MODE_NORMAL,
+                )
+                "🔕" to when (mode) {
+                    AudioManager.RINGER_MODE_SILENT -> "Mode silencieux"
+                    AudioManager.RINGER_MODE_VIBRATE -> "Mode vibreur"
+                    else -> "Sonnerie activée"
+                }
+            }
+            WifiManager.WIFI_STATE_CHANGED_ACTION -> {
+                val state = intent.getIntExtra(
+                    WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN,
+                )
+                when (state) {
+                    WifiManager.WIFI_STATE_ENABLED -> "📶" to "Wi-Fi activé"
+                    WifiManager.WIFI_STATE_DISABLED -> "📶" to "Wi-Fi désactivé"
+                    else -> return
+                }
+            }
+            BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                val state = intent.getIntExtra(
+                    BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR,
+                )
+                when (state) {
+                    BluetoothAdapter.STATE_ON -> "ᛒ" to "Bluetooth activé"
+                    BluetoothAdapter.STATE_OFF -> "ᛒ" to "Bluetooth désactivé"
+                    else -> return
+                }
+            }
+            Intent.ACTION_BATTERY_LOW -> "▰" to "Batterie faible"
+            else -> return
+        }
+        systemEventGlyph = event.first
+        systemEventTitle = event.second
+        systemEventUntilMs = System.currentTimeMillis() + 6_000L
+        bannerUntilMs = systemEventUntilMs
+        relayout(animate = true)
+    }
+
+    /** Débit local via TrafficStats, échantillonné au tick (2 s). */
+    private fun updateNetworkSpeed() {
+        if (!settings.networkSpeedModule) return
+        val rx = TrafficStats.getTotalRxBytes()
+        val tx = TrafficStats.getTotalTxBytes()
+        val now = System.currentTimeMillis()
+        if (rx < 0L || tx < 0L) {
+            downloadRateBps = 0L
+            uploadRateBps = 0L
+            return
+        }
+        if (lastRxBytes >= 0L && now > lastTrafficMs) {
+            val seconds = (now - lastTrafficMs) / 1000.0
+            downloadRateBps = ((rx - lastRxBytes).coerceAtLeast(0L) / seconds).toLong()
+            uploadRateBps = ((tx - lastTxBytes).coerceAtLeast(0L) / seconds).toLong()
+        }
+        lastRxBytes = rx
+        lastTxBytes = tx
+        lastTrafficMs = now
+    }
+
+    private fun formatRate(bytesPerSecond: Long): String = when {
+        bytesPerSecond < 1_000L -> "$bytesPerSecond o/s"
+        bytesPerSecond < 1_000_000L ->
+            String.format(Locale.FRANCE, "%.0f Ko/s", bytesPerSecond / 1_000.0)
+        bytesPerSecond < 1_000_000_000L ->
+            String.format(Locale.FRANCE, "%.1f Mo/s", bytesPerSecond / 1_000_000.0)
+        else -> String.format(Locale.FRANCE, "%.1f Go/s", bytesPerSecond / 1_000_000_000.0)
     }
 
     private fun stopObservers() {
@@ -220,6 +331,10 @@ class IslandOverlayController(
             runCatching { context.unregisterReceiver(receiver) }
         }
         batteryReceiver = null
+        systemReceiver?.let { receiver ->
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+        systemReceiver = null
     }
 
     private fun readBattery(intent: Intent?) {
@@ -380,10 +495,13 @@ class IslandOverlayController(
         }
         val widthDp = (mainWidthDp + bubbleDp) * scale
         val heightDp = when {
-            expanded -> when (content.kind) {
-                IslandKind.MEDIA -> 172f
-                IslandKind.TIMER, IslandKind.CHARGING -> 162f
-                else -> 152f
+            expanded -> when {
+                quickLauncher -> 168f
+                content.kind == IslandKind.NOTIFICATION -> 184f
+                content.kind == IslandKind.MEDIA -> 176f
+                content.kind == IslandKind.TIMER -> 170f
+                content.kind == IslandKind.CHARGING -> 158f
+                else -> 160f
             }
             banner -> 78f
             content.kind == IslandKind.IDLE -> 34f
@@ -499,27 +617,67 @@ class IslandOverlayController(
                 )
             }
         }
+        if (settings.systemEventsModule && now < systemEventUntilMs) {
+            result.add(
+                IslandContent(
+                    "system", IslandKind.SYSTEM, systemEventGlyph,
+                    systemEventTitle, "Événement système", "",
+                    emptyList(), 196f,
+                ),
+            )
+        }
         if (settings.notificationsModule) {
             IslandRuntime.notifications
                 .filter { it.packageName != foregroundPackage }
+                .sortedWith(
+                    compareByDescending<IslandNotification> { it.isCall }
+                        .thenByDescending { it.postTime },
+                )
                 .forEach { notification ->
                     result.add(
                         IslandContent(
                             id = "notif:${notification.key}",
-                            kind = IslandKind.NOTIFICATION,
-                            glyph = "✉",
+                            kind = if (notification.isCall) {
+                                IslandKind.CALL
+                            } else {
+                                IslandKind.NOTIFICATION
+                            },
+                            glyph = when {
+                                notification.isCall -> "☎"
+                                notification.progress != null -> "↓"
+                                else -> "✉"
+                            },
                             title = notification.title.ifBlank { notification.appLabel },
-                            subtitle = listOf(notification.appLabel, notification.text)
-                                .filter { it.isNotBlank() }
+                            subtitle = listOf(
+                                notification.appLabel,
+                                notification.text,
+                                notification.progress?.let {
+                                    "${(it * 100).toInt()} %"
+                                }.orEmpty(),
+                            ).filter { it.isNotBlank() }
                                 .distinct()
                                 .joinToString(" — "),
-                            compactRight = notification.appLabel.take(12),
-                            controls = listOf(
-                                IslandControl.NOTIFICATION_OPEN,
-                                IslandControl.NOTIFICATION_DISMISS,
-                            ),
+                            compactRight = notification.progress?.let {
+                                "${(it * 100).toInt()} %"
+                            } ?: notification.appLabel.take(12),
+                            controls = buildList {
+                                add(IslandControl.NOTIFICATION_OPEN)
+                                if (notification.replyAction != null) {
+                                    add(IslandControl.NOTIFICATION_REPLY)
+                                }
+                                val plainActions = notification.actions
+                                    .filter { !it.isReply }
+                                if (plainActions.isNotEmpty()) {
+                                    add(IslandControl.NOTIFICATION_ACTION_1)
+                                }
+                                if (plainActions.size > 1) {
+                                    add(IslandControl.NOTIFICATION_ACTION_2)
+                                }
+                                add(IslandControl.NOTIFICATION_DISMISS)
+                            }.take(4),
                             compactWidthDp = 210f,
                             bitmap = notification.icon,
+                            progress = notification.progress,
                             notificationKey = notification.key,
                         ),
                     )
@@ -553,7 +711,18 @@ class IslandOverlayController(
                 )
             }
         }
-        if (settings.batteryModule && batteryCharging) {
+        if (settings.networkSpeedModule) {
+            result.add(
+                IslandContent(
+                    "network", IslandKind.NETWORK, "⇅",
+                    "↓ ${formatRate(downloadRateBps)}",
+                    "↑ ${formatRate(uploadRateBps)} · vitesse réseau locale",
+                    "↓ ${formatRate(downloadRateBps)}",
+                    emptyList(), 216f,
+                ),
+            )
+        }
+        if (settings.batteryModule && settings.idleShowBattery && batteryCharging) {
             result.add(
                 IslandContent(
                     "charging", IslandKind.CHARGING, "⚡",
@@ -579,12 +748,26 @@ class IslandOverlayController(
         // choisit un widget de repos (ou la rotation, comme Smart Island).
         val clock = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(now))
         val date = SimpleDateFormat("EEE d MMM", Locale.FRANCE).format(Date(now))
+        val rotationWidgets = buildList {
+            if (settings.idleShowClock) add(IslandIdleWidget.CLOCK)
+            if (settings.idleShowBattery) add(IslandIdleWidget.BATTERY)
+            add(IslandIdleWidget.DATE)
+        }
         val idleWidget = when (settings.idleWidget) {
-            IslandIdleWidget.ROTATING -> when ((now / 15_000L) % 3L) {
-                0L -> IslandIdleWidget.CLOCK
-                1L -> IslandIdleWidget.BATTERY
-                else -> IslandIdleWidget.DATE
-            }
+            IslandIdleWidget.ROTATING ->
+                rotationWidgets[((now / 15_000L) % rotationWidgets.size).toInt()]
+            IslandIdleWidget.CLOCK ->
+                if (settings.idleShowClock) {
+                    IslandIdleWidget.CLOCK
+                } else {
+                    IslandIdleWidget.MINIMAL
+                }
+            IslandIdleWidget.BATTERY ->
+                if (settings.idleShowBattery) {
+                    IslandIdleWidget.BATTERY
+                } else {
+                    IslandIdleWidget.MINIMAL
+                }
             else -> settings.idleWidget
         }
         val idle = when (idleWidget) {
@@ -657,12 +840,26 @@ class IslandOverlayController(
                 IslandControl.OPEN_SETTINGS,
             )
         }
-        val controls = content.controls.toMutableList()
-        if (settings.torchModule && IslandControl.TORCH_TOGGLE !in controls) {
-            controls.add(IslandControl.TORCH_TOGGLE)
+        // Boutons strictement contextuels : une carte notification ne
+        // montre que ses propres actions, jamais la torche ni les réglages.
+        return content.controls.distinct().take(4)
+    }
+
+    private fun controlLabel(
+        content: IslandContent,
+        control: IslandControl,
+    ): String {
+        if (control != IslandControl.NOTIFICATION_ACTION_1 &&
+            control != IslandControl.NOTIFICATION_ACTION_2
+        ) {
+            return control.label
         }
-        controls.add(IslandControl.OPEN_SETTINGS)
-        return controls.distinct().take(5)
+        val notification = IslandRuntime.notifications.firstOrNull {
+            it.key == content.notificationKey
+        }
+        val plainActions = notification?.actions?.filter { !it.isReply }.orEmpty()
+        val index = if (control == IslandControl.NOTIFICATION_ACTION_1) 0 else 1
+        return plainActions.getOrNull(index)?.title?.take(18) ?: control.label
     }
 
     private fun executeControl(control: IslandControl) {
@@ -727,6 +924,38 @@ class IslandOverlayController(
                 expanded = false
                 selectedActivityId = null
             }
+            IslandControl.NOTIFICATION_REPLY -> {
+                content.notificationKey?.let { key ->
+                    runCatching {
+                        context.startActivity(
+                            Intent(context, IslandReplyActivity::class.java)
+                                .putExtra(IslandReplyActivity.EXTRA_KEY, key)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+                expanded = false
+            }
+            IslandControl.NOTIFICATION_ACTION_1,
+            IslandControl.NOTIFICATION_ACTION_2 -> {
+                val notification = IslandRuntime.notifications.firstOrNull {
+                    it.key == content.notificationKey
+                }
+                val plainActions = notification?.actions
+                    ?.filter { !it.isReply }.orEmpty()
+                val wanted = if (control == IslandControl.NOTIFICATION_ACTION_1) {
+                    plainActions.getOrNull(0)
+                } else {
+                    plainActions.getOrNull(1)
+                }
+                val index = notification?.actions?.indexOf(wanted) ?: -1
+                if (content.notificationKey != null && index >= 0) {
+                    IslandRuntime.sendNotificationAction(
+                        content.notificationKey, index,
+                    )
+                }
+                expanded = false
+            }
             IslandControl.NOTIFICATION_DISMISS -> {
                 content.notificationKey?.let { IslandRuntime.dismissNotification(it) }
                 selectedActivityId = null
@@ -767,6 +996,7 @@ class IslandOverlayController(
         }
         private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private var controlRects: List<Pair<RectF, IslandControl>> = emptyList()
+        private var pressedControl: IslandControl? = null
         private var downX = 0f
         private var downY = 0f
         private var downTime = 0L
@@ -1171,8 +1401,8 @@ class IslandOverlayController(
                 cursorY += subtitleLines * subtitlePaint.textSize * 1.25f
             }
             val controls = expandedControls(content)
-            val controlDiameter = 42f * density * scale
-            val controlsTop = rect.bottom - controlDiameter - 12f * density * scale
+            val controlHeight = 40f * density * scale
+            val controlsTop = rect.bottom - controlHeight - 14f * density * scale
             // Progression entre le texte et les actions, jamais dessous.
             val progress = shown.progress
             if (progress != null && !quickLauncher) {
@@ -1205,20 +1435,30 @@ class IslandOverlayController(
             }
             controlRects = computeControlRects(rect, controls, scale)
             controlRects.forEach { (controlRect, control) ->
+                val pressed = pressedControl == control
+                val primary = control == IslandControl.NOTIFICATION_OPEN ||
+                    control == IslandControl.MEDIA_PLAY_PAUSE ||
+                    control == IslandControl.TIMER_START
                 fillPaint.shader = null
-                fillPaint.color = Color.WHITE
-                fillPaint.alpha = (alpha * 0.12f).toInt()
-                canvas.drawCircle(
-                    controlRect.centerX(), controlRect.centerY(),
-                    controlRect.width() / 2f, fillPaint,
+                fillPaint.color = if (primary) resolveAccent() else Color.WHITE
+                fillPaint.alpha = (alpha * when {
+                    pressed -> 0.42f
+                    primary -> 0.92f
+                    else -> 0.13f
+                }).toInt()
+                canvas.drawRoundRect(
+                    controlRect, controlRect.height() / 2f,
+                    controlRect.height() / 2f, fillPaint,
                 )
-                glyphPaint.color = textColor()
+                glyphPaint.color = if (primary) Color.WHITE else textColor()
                 glyphPaint.alpha = alpha
-                glyphPaint.textSize = 17f * density * scale
+                glyphPaint.textSize = 14f * density * scale
+                glyphPaint.isFakeBoldText = true
                 drawCenteredText(
-                    canvas, control.glyph,
+                    canvas, "${control.glyph}  ${controlLabel(content, control)}",
                     controlRect.centerX(), controlRect.centerY(), glyphPaint,
                 )
+                glyphPaint.isFakeBoldText = false
             }
             fillPaint.alpha = 255
         }
@@ -1255,14 +1495,31 @@ class IslandOverlayController(
             scale: Float,
         ): List<Pair<RectF, IslandControl>> {
             if (controls.isEmpty()) return emptyList()
-            val diameter = 42f * density * scale
-            val gap = 14f * density * scale
-            val totalWidth = controls.size * diameter + (controls.size - 1) * gap
-            var left = rect.centerX() - totalWidth / 2f
-            val top = rect.bottom - diameter - 12f * density * scale
-            return controls.map { control ->
-                val controlRect = RectF(left, top, left + diameter, top + diameter)
-                left += diameter + gap
+            val height = 40f * density * scale
+            val gap = 10f * density * scale
+            val pad = 16f * density * scale
+            glyphPaint.textSize = 14f * density * scale
+            glyphPaint.isFakeBoldText = true
+            val naturalWidths = controls.map { control ->
+                (glyphPaint.measureText(
+                    "${control.glyph}  ${controlLabel(currentContent(), control)}",
+                ) +
+                    30f * density * scale)
+                    .coerceAtLeast(76f * density * scale)
+            }
+            glyphPaint.isFakeBoldText = false
+            val available = rect.width() - pad * 2f - gap * (controls.size - 1)
+            val totalNatural = naturalWidths.sum()
+            val widths = if (totalNatural <= available) {
+                naturalWidths
+            } else {
+                naturalWidths.map { it * available / totalNatural }
+            }
+            var left = rect.centerX() - (widths.sum() + gap * (controls.size - 1)) / 2f
+            val top = rect.bottom - height - 14f * density * scale
+            return controls.mapIndexed { index, control ->
+                val controlRect = RectF(left, top, left + widths[index], top + height)
+                left += widths[index] + gap
                 controlRect to control
             }
         }
@@ -1342,6 +1599,10 @@ class IslandOverlayController(
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
                     downY = event.y
+                    pressedControl = controlRects.firstOrNull {
+                        it.first.contains(event.x, event.y)
+                    }?.second
+                    if (pressedControl != null) invalidate()
                     downTime = event.eventTime
                     longPressed = false
                     handler.postDelayed(longPressRunnable, 480L)
@@ -1355,6 +1616,8 @@ class IslandOverlayController(
                 }
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPressRunnable)
+                    pressedControl = null
+                    invalidate()
                     if (longPressed) return true
                     val dx = event.x - downX
                     val dy = event.y - downY

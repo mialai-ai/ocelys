@@ -128,10 +128,20 @@ class FloatingOverlayController(
             return
         }
         val choice = item.choiceFor(trigger)
+        if (choice.action == GestureAction.SUBMENU &&
+            item.submenuActions.isNotEmpty()
+        ) {
+            openMenu(item, anchorParams, submenuOnly = true)
+            return
+        }
         if (choice.action != GestureAction.NONE) onAction(choice)
     }
 
-    private fun openMenu(item: FloatingItem, anchorParams: WindowManager.LayoutParams) {
+    private fun openMenu(
+        item: FloatingItem,
+        anchorParams: WindowManager.LayoutParams,
+        submenuOnly: Boolean = false,
+    ) {
         closeMenu()
         val (screenWidth, screenHeight) = screenSize()
         val view = FloatingMenuView(
@@ -142,6 +152,11 @@ class FloatingOverlayController(
             anchorCenterY = anchorParams.y + anchorParams.height / 2f,
             screenWidth = screenWidth,
             screenHeight = screenHeight,
+            initialActions = if (submenuOnly) {
+                item.submenuActions
+            } else {
+                item.menuActions
+            },
             onSelect = { choice ->
                 closeMenu()
                 onAction(choice)
@@ -572,12 +587,17 @@ private class FloatingMenuView(
     private val anchorCenterY: Float,
     private val screenWidth: Int,
     private val screenHeight: Int,
+    private val initialActions: List<ActionChoice>,
     private val onSelect: (ActionChoice) -> Unit,
     private val onDismiss: () -> Unit,
 ) : View(context) {
 
     private val density = resources.displayMetrics.density
-    private val entrySize = 60f * density
+    private val entrySize = 56f * density
+    private var actions: List<ActionChoice> = initialActions
+    private var inSubmenu = initialActions === item.submenuActions &&
+        item.submenuActions.isNotEmpty() && initialActions != item.menuActions
+    private var pressedIndex = -1
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (item.colorArgb != 0L) item.colorArgb.toInt() else accentColor
         alpha = 235
@@ -592,10 +612,10 @@ private class FloatingMenuView(
         textSize = 10f * density
     }
 
-    private val entryRects: List<RectF> = computeEntryRects()
+    private var entryRects: List<RectF> = computeEntryRects()
 
     private fun computeEntryRects(): List<RectF> {
-        val actions = item.menuActions
+        val actions = this.actions
         if (actions.isEmpty()) return emptyList()
         return when (item.menuLayout) {
             MenuLayout.RADIAL -> {
@@ -648,10 +668,22 @@ private class FloatingMenuView(
         super.onDraw(canvas)
         // Voile léger pour détacher le menu du fond.
         canvas.drawColor(Color.argb(70, 0, 0, 0))
-        item.menuActions.forEachIndexed { index, choice ->
+        actions.forEachIndexed { index, choice ->
             val rect = entryRects.getOrNull(index) ?: return@forEachIndexed
             val radius = min(rect.width(), rect.height()) / 2f
-            canvas.drawRoundRect(rect, radius, radius, fillPaint)
+            val previousAlpha = fillPaint.alpha
+            fillPaint.alpha = if (index == pressedIndex) 255 else 235
+            // Fond noir OLED sobre pour les entrées en liste, accent sinon.
+            if (item.menuLayout == MenuLayout.LIST) {
+                val accent = fillPaint.color
+                fillPaint.color = Color.BLACK
+                fillPaint.alpha = if (index == pressedIndex) 255 else 242
+                canvas.drawRoundRect(rect, radius, radius, fillPaint)
+                fillPaint.color = accent
+            } else {
+                canvas.drawRoundRect(rect, radius, radius, fillPaint)
+            }
+            fillPaint.alpha = previousAlpha
             val label = shortLabel(choice)
             if (item.menuLayout == MenuLayout.LIST) {
                 glyphPaint.textSize = 18f * density
@@ -675,20 +707,56 @@ private class FloatingMenuView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            val index = entryRects.indexOfFirst { it.contains(event.x, event.y) }
-            if (index >= 0) {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                onSelect(item.menuActions[index])
-            } else {
-                onDismiss()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pressedIndex = entryRects.indexOfFirst {
+                    it.contains(event.x, event.y)
+                }
+                invalidate()
+                return true
             }
-            return true
+            MotionEvent.ACTION_UP -> {
+                val index = entryRects.indexOfFirst {
+                    it.contains(event.x, event.y)
+                }
+                pressedIndex = -1
+                if (index >= 0) {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    val choice = actions[index]
+                    if (choice.action == GestureAction.SUBMENU &&
+                        !inSubmenu && item.submenuActions.isNotEmpty()
+                    ) {
+                        // Second niveau : même disposition, entrées du sous-menu.
+                        actions = item.submenuActions
+                        inSubmenu = true
+                        entryRects = computeEntryRects()
+                        invalidate()
+                    } else if (choice.action == GestureAction.SUBMENU) {
+                        onDismiss()
+                    } else {
+                        onSelect(choice)
+                    }
+                } else {
+                    onDismiss()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                pressedIndex = -1
+                invalidate()
+                return true
+            }
         }
-        return event.actionMasked == MotionEvent.ACTION_DOWN
+        return false
     }
 
-    private fun shortLabel(choice: ActionChoice): String = when (choice.action) {
+    private fun shortLabel(choice: ActionChoice): String {
+        if (choice.label.isNotBlank() &&
+            choice.action != GestureAction.OPEN_APP
+        ) {
+            return choice.label.take(18)
+        }
+        return when (choice.action) {
         GestureAction.OPEN_APP -> "App"
         GestureAction.PREVIOUS_APP -> "App précédente"
         GestureAction.OPEN_FILE -> choice.label.ifBlank { "Fichier" }
@@ -698,7 +766,21 @@ private class FloatingMenuView(
         GestureAction.MEDIA_PLAY_PAUSE -> "Lecture"
         GestureAction.MEDIA_NEXT -> "Suivant"
         GestureAction.MEDIA_PREVIOUS -> "Précédent"
+        GestureAction.TOGGLE_WIDGET -> "Widget"
+        GestureAction.VOLUME_PANEL -> "Volume"
+        GestureAction.BRIGHTNESS_PANEL -> "Luminosité"
+        GestureAction.RUN_MACRO -> "Macro"
+        GestureAction.PASTE_TEXT -> "Coller"
+        GestureAction.CLIPBOARD_PANEL -> "Presse-papiers"
+        GestureAction.ROTATION_AUTO -> "Rotation"
+        GestureAction.DO_NOT_DISTURB -> "Ne pas déranger"
+        GestureAction.TIMER_EXPRESS -> "Minuteur"
+        GestureAction.OPEN_SETTING -> "Réglage"
+        GestureAction.SWITCH_PROFILE -> "Profil"
+        GestureAction.SUBMENU -> "Sous-menu ›"
+        GestureAction.INPUT_METHOD -> "Clavier"
         else -> choice.action.label
+        }
     }
 
     private fun actionGlyph(action: GestureAction): String = when (action) {
@@ -721,5 +803,18 @@ private class FloatingMenuView(
         GestureAction.OPEN_APP -> "▦"
         GestureAction.PREVIOUS_APP -> "⇄"
         GestureAction.OPEN_FILE -> "▤"
+        GestureAction.TOGGLE_WIDGET -> "▩"
+        GestureAction.VOLUME_PANEL -> "🔊"
+        GestureAction.BRIGHTNESS_PANEL -> "☀"
+        GestureAction.RUN_MACRO -> "▶▶"
+        GestureAction.PASTE_TEXT -> "⧉"
+        GestureAction.CLIPBOARD_PANEL -> "⧉"
+        GestureAction.ROTATION_AUTO -> "⟳"
+        GestureAction.DO_NOT_DISTURB -> "🔕"
+        GestureAction.TIMER_EXPRESS -> "◷"
+        GestureAction.OPEN_SETTING -> "⚙"
+        GestureAction.SWITCH_PROFILE -> "◎"
+        GestureAction.SUBMENU -> "›"
+        GestureAction.INPUT_METHOD -> "⌨"
     }
 }

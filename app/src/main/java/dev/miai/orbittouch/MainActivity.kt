@@ -1,7 +1,9 @@
 // Attention : Code généré par IA
 package dev.miai.orbittouch
 
+import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -77,6 +79,7 @@ import dev.miai.orbittouch.ui.FloatingScreen
 import dev.miai.orbittouch.ui.SwitchRow
 import dev.miai.orbittouch.ui.IslandScreen
 import dev.miai.orbittouch.ui.GesturesScreen
+import dev.miai.orbittouch.ui.Phase6Screen
 
 private data class Feature(
     @DrawableRes val icon: Int,
@@ -88,6 +91,7 @@ private val features = listOf(
     Feature(R.drawable.ic_gestures, R.string.feature_gestures, R.string.feature_gestures_sub),
     Feature(R.drawable.ic_island, R.string.feature_island, R.string.feature_island_sub),
     Feature(R.drawable.ic_floating, R.string.feature_floating, R.string.feature_floating_sub),
+    Feature(R.drawable.ic_widgets, R.string.feature_phase6, R.string.feature_phase6_sub),
 )
 
 private val defaultAccent = Color(0xFF6750A4)
@@ -120,9 +124,11 @@ private fun OrbitTouchApp(resumeTick: Int) {
     var gestureSettings by remember { mutableStateOf(store.loadGestures()) }
     var floatingSettings by remember { mutableStateOf(store.loadFloating()) }
     var islandSettings by remember { mutableStateOf(store.loadIsland()) }
+    var phase6Settings by remember { mutableStateOf(store.loadPhase6()) }
     var showGestures by remember { mutableStateOf(false) }
     var showFloating by remember { mutableStateOf(false) }
     var showIsland by remember { mutableStateOf(false) }
+    var showPhase6 by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<SettingsImportResult?>(null) }
     var backupError by remember { mutableStateOf<String?>(null) }
     val darkTheme = isSystemInDarkTheme()
@@ -137,6 +143,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
             gestureSettings = store.loadGestures()
             floatingSettings = store.loadFloating()
             islandSettings = store.loadIsland()
+            phase6Settings = store.loadPhase6()
         }
     }
     DisposableEffect(store) {
@@ -148,6 +155,10 @@ private fun OrbitTouchApp(resumeTick: Int) {
             if (key != null && key.startsWith("island")) {
                 val loaded = store.loadIsland()
                 if (loaded != islandSettings) islandSettings = loaded
+            }
+            if (key == "phase6_settings_json") {
+                val loaded = store.loadPhase6()
+                if (loaded != phase6Settings) phase6Settings = loaded
             }
         }
         store.addListener(listener)
@@ -163,12 +174,13 @@ private fun OrbitTouchApp(resumeTick: Int) {
         if (uri != null) {
             val appVersion = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "0.5.0"
+            }.getOrNull() ?: "0.6.0"
             val json = SettingsBackup.export(
                 SettingsBackupData(
                     gestures = gestureSettings,
                     floating = floatingSettings,
                     island = islandSettings,
+                    phase6 = phase6Settings,
                     accentArgb = accent.toArgb().toLong(),
                     cornerRadius = cornerRadius,
                     useMaterialYou = useMaterialYou,
@@ -216,7 +228,13 @@ private fun OrbitTouchApp(resumeTick: Int) {
     val colorScheme = if (useMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if (darkTheme) {
-        darkColorScheme(primary = accent, primaryContainer = accent.copy(alpha = 0.35f))
+        darkColorScheme(
+            primary = accent,
+            primaryContainer = accent.copy(alpha = 0.35f),
+            background = Color.Black,
+            surface = Color(0xFF0B0B0D),
+            surfaceVariant = Color(0xFF1D1D20),
+        )
     } else {
         lightColorScheme(primary = accent, primaryContainer = accent.copy(alpha = 0.15f))
     }
@@ -227,6 +245,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 BackHandler { showGestures = false }
                 GesturesScreen(
                     settings = gestureSettings,
+                    phase6 = phase6Settings,
                     onSettingsChange = { updated ->
                         gestureSettings = updated
                         store.saveGestures(updated)
@@ -241,6 +260,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 BackHandler { showFloating = false }
                 FloatingScreen(
                     settings = floatingSettings,
+                    phase6 = phase6Settings,
                     onSettingsChange = { updated ->
                         floatingSettings = updated
                         store.saveFloating(updated)
@@ -262,6 +282,20 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     cornerRadius = cornerRadius,
                     resumeTick = resumeTick,
                     onBack = { showIsland = false },
+                )
+                return@Surface
+            }
+            if (showPhase6) {
+                BackHandler { showPhase6 = false }
+                Phase6Screen(
+                    settings = phase6Settings,
+                    onSettingsChange = { updated ->
+                        phase6Settings = updated
+                        store.savePhase6(updated)
+                    },
+                    cornerRadius = cornerRadius,
+                    resumeTick = resumeTick,
+                    onBack = { showPhase6 = false },
                 )
                 return@Surface
             }
@@ -289,6 +323,8 @@ private fun OrbitTouchApp(resumeTick: Int) {
                         0 -> gestureSettings.enabled
                         1 -> islandSettings.enabled
                         2 -> floatingSettings.enabled
+                        3 -> phase6Settings.freeZonesEnabled ||
+                            phase6Settings.widgetsEnabled
                         else -> false
                     }
                     FeatureCard(
@@ -299,6 +335,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                             0 -> ({ showGestures = true })
                             1 -> ({ showIsland = true })
                             2 -> ({ showFloating = true })
+                            3 -> ({ showPhase6 = true })
                             else -> null
                         },
                         onCheckedChange = { value ->
@@ -314,6 +351,13 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                 2 -> {
                                     floatingSettings = floatingSettings.copy(enabled = value)
                                     store.saveFloating(floatingSettings)
+                                }
+                                3 -> {
+                                    phase6Settings = phase6Settings.copy(
+                                        freeZonesEnabled = value,
+                                        widgetsEnabled = value,
+                                    )
+                                    store.savePhase6(phase6Settings)
                                 }
                                 else -> Unit
                             }
@@ -353,6 +397,8 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     },
                 )
 
+                AboutCard(cornerRadius = cornerRadius)
+
                 Text(
                     text = stringResource(R.string.phase_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -368,7 +414,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     text = {
                         Text(
                             buildString {
-                                append("Les réglages actuels (gestes, boutons, ")
+                                append("Les réglages actuels (gestes, boutons, zones, widgets, ")
                                 append("Smart Island, animations, apparence) seront ")
                                 append("remplacés par ceux du fichier.")
                                 result.appVersion?.let {
@@ -397,12 +443,14 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                 gestureSettings = data.gestures
                                 floatingSettings = data.floating
                                 islandSettings = data.island
+                                phase6Settings = data.phase6
                                 accent = Color(data.accentArgb.toInt())
                                 cornerRadius = data.cornerRadius
                                 useMaterialYou = data.useMaterialYou
                                 store.saveGestures(data.gestures)
                                 store.saveFloating(data.floating)
                                 store.saveIsland(data.island)
+                                store.savePhase6(data.phase6)
                                 store.saveAccentColor(data.accentArgb)
                                 store.saveCornerRadius(data.cornerRadius)
                                 store.saveUseMaterialYou(data.useMaterialYou)
@@ -649,6 +697,74 @@ private fun AppearanceCard(
                 value = cornerRadius,
                 onValueChange = onCornerRadiusChange,
                 valueRange = 12f..40f,
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun AboutCard(cornerRadius: Float) {
+    val context = LocalContext.current
+    Card(
+        shape = RoundedCornerShape(cornerRadius.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "À propos et crédits open source",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Orbit Touch — Attention : Code généré par IA. " +
+                    "Licence GPL-3.0.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "La Smart Island d'Orbit Touch est inspirée du design " +
+                    "et des interactions de Smart Island, application open " +
+                    "source d'Animesh Gupta (agupta07505), sous licence " +
+                    "GPL-3.0 : pilule autour du poinçon, bannière et carte " +
+                    "déployée, bulle secondaire, widgets de repos, gestes " +
+                    "et préréglages. Le code d'Orbit Touch est une " +
+                    "réécriture adaptée, sans dépendance à Smart Island.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(
+                                    "https://github.com/agupta07505/SmartIsland",
+                                ),
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Smart Island sur GitHub (GPL-3.0)",
+                    maxLines = 1, softWrap = false,
+                )
+            }
+            Text(
+                text = "Icônes dérivées de Material Symbols (Apache-2.0). " +
+                    "Dépendances open source listées dans le dépôt " +
+                    "(docs/DEPENDENCIES.md).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

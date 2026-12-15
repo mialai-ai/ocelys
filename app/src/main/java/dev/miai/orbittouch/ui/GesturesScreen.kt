@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +73,7 @@ internal data class LaunchableApp(val label: String, val packageName: String)
 @Composable
 fun GesturesScreen(
     settings: GestureSettings,
+    phase6: dev.miai.orbittouch.model.Phase6Settings,
     onSettingsChange: (GestureSettings) -> Unit,
     cornerRadius: Float,
     resumeTick: Int,
@@ -82,7 +84,7 @@ fun GesturesScreen(
     var selectedSegment by remember { mutableStateOf(1) }
     var selectedTrigger by remember { mutableStateOf(Trigger.SWIPE) }
     var showActionPicker by remember { mutableStateOf(false) }
-    var showAppPicker by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<GestureAction?>(null) }
 
     // Sélecteur de fichiers système pour l'action « Raccourci vers un
     // fichier » : permission persistante demandée pour rouvrir le fichier
@@ -393,30 +395,23 @@ fun GesturesScreen(
             onDismiss = { showActionPicker = false },
             onSelect = { action ->
                 showActionPicker = false
-                if (action == GestureAction.OPEN_APP) {
-                    showAppPicker = true
-                } else if (action == GestureAction.OPEN_FILE) {
+                if (action == GestureAction.OPEN_FILE) {
                     filePicker.launch(arrayOf("*/*"))
                 } else {
-                    val updated = selectedZone.withChoice(
-                        selectedTrigger,
-                        ActionChoice(action),
-                    )
-                    onSettingsChange(settings.withZone(updated))
+                    pendingAction = action
                 }
             },
         )
     }
 
-    if (showAppPicker) {
-        AppPickerDialog(
-            onDismiss = { showAppPicker = false },
-            onSelect = { app ->
-                showAppPicker = false
-                val updated = selectedZone.withChoice(
-                    selectedTrigger,
-                    ActionChoice(GestureAction.OPEN_APP, app.packageName),
-                )
+    pendingAction?.let { action ->
+        ActionTargetDialog(
+            action = action,
+            phase6 = phase6,
+            onDismiss = { pendingAction = null },
+            onSelect = { choice ->
+                pendingAction = null
+                val updated = selectedZone.withChoice(selectedTrigger, choice)
                 onSettingsChange(settings.withZone(updated))
             },
         )
@@ -633,7 +628,8 @@ internal fun ChoiceChip(
                 shape = RoundedCornerShape(24.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -924,7 +920,13 @@ internal fun choiceLabel(context: Context, choice: ActionChoice): String {
             "Raccourci vers un fichier"
         }
     }
-    if (choice.action != GestureAction.OPEN_APP) return choice.action.label
+    if (choice.action != GestureAction.OPEN_APP) {
+        return if (choice.label.isNotBlank()) {
+            "${choice.action.label} : ${choice.label}"
+        } else {
+            choice.action.label
+        }
+    }
     val appLabel = runCatching {
         val info = context.packageManager.getApplicationInfo(choice.packageName, 0)
         context.packageManager.getApplicationLabel(info).toString()

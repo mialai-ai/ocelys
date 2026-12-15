@@ -17,6 +17,7 @@ enum class Trigger(val label: String) {
     SWIPE_UP("Vers le haut"),
     SWIPE_DOWN("Vers le bas"),
     TAP("Tap"),
+    DOUBLE_TAP("Double tap"),
     LONG_PRESS("Appui long"),
 }
 
@@ -49,6 +50,21 @@ enum class GestureAction(val label: String) {
     OPEN_APP("Ouvrir une application"),
     PREVIOUS_APP("Application précédente"),
     OPEN_FILE("Raccourci vers un fichier"),
+    // 0.6.0 : widgets, macros, presse-papiers et actions rapides.
+    // La cible est dans ActionChoice.packageName, le libellé dans label.
+    TOGGLE_WIDGET("Afficher / masquer un widget"),
+    VOLUME_PANEL("Curseur de volume"),
+    BRIGHTNESS_PANEL("Curseur de luminosité"),
+    RUN_MACRO("Lancer une macro"),
+    PASTE_TEXT("Coller un texte enregistré"),
+    CLIPBOARD_PANEL("Presse-papiers"),
+    ROTATION_AUTO("Rotation automatique"),
+    DO_NOT_DISTURB("Ne pas déranger"),
+    TIMER_EXPRESS("Minuteur express"),
+    OPEN_SETTING("Ouvrir un réglage précis"),
+    SWITCH_PROFILE("Basculer de profil"),
+    SUBMENU("Sous-menu"),
+    INPUT_METHOD("Changer de mode de saisie"),
 }
 
 /**
@@ -111,6 +127,7 @@ data class ZoneSettings(
         Trigger.SWIPE_UP -> swipeUp
         Trigger.SWIPE_DOWN -> swipeDown
         Trigger.TAP -> tap
+        Trigger.DOUBLE_TAP -> ActionChoice()
         Trigger.LONG_PRESS -> longPress
     }
 
@@ -123,6 +140,7 @@ data class ZoneSettings(
         Trigger.SWIPE_UP -> copy(swipeUp = choice)
         Trigger.SWIPE_DOWN -> copy(swipeDown = choice)
         Trigger.TAP -> copy(tap = choice)
+        Trigger.DOUBLE_TAP -> this
         Trigger.LONG_PRESS -> copy(longPress = choice)
     }
 

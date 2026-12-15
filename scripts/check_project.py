@@ -24,6 +24,10 @@ ALLOWED_PERMISSIONS = {
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    # Agenda opt-in (widget), lecture locale uniquement.
+    "android.permission.READ_CALENDAR",
+    # État Wi-Fi pour l'événement système de l'île ; pas d'accès réseau.
+    "android.permission.ACCESS_WIFI_STATE",
 }
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 for permission in re.findall(r'uses-permission[^>]*android:name="([^"]+)"', manifest):

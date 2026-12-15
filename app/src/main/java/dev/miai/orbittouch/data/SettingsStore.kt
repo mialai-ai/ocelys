@@ -10,6 +10,8 @@ import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
+import dev.miai.orbittouch.model.Phase6Settings
+import org.json.JSONObject
 import dev.miai.orbittouch.model.FloatingItem
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.GestureSettings
@@ -227,12 +229,20 @@ class SettingsStore(context: Context) {
             landscapeSizePercent = prefs.getFloat(
                 KEY_ISLAND_LANDSCAPE_SIZE, defaults.landscapeSizePercent,
             ),
+            idleShowClock = prefs.getBoolean(KEY_ISLAND_IDLE_CLOCK, defaults.idleShowClock),
+            idleShowBattery = prefs.getBoolean(KEY_ISLAND_IDLE_BATTERY, defaults.idleShowBattery),
             batteryModule = prefs.getBoolean(KEY_ISLAND_BATTERY, defaults.batteryModule),
             torchModule = prefs.getBoolean(KEY_ISLAND_TORCH, defaults.torchModule),
             timerModule = prefs.getBoolean(KEY_ISLAND_TIMER, defaults.timerModule),
             mediaModule = prefs.getBoolean(KEY_ISLAND_MEDIA, defaults.mediaModule),
             notificationsModule = prefs.getBoolean(
                 KEY_ISLAND_NOTIFICATIONS, defaults.notificationsModule,
+            ),
+            networkSpeedModule = prefs.getBoolean(
+                KEY_ISLAND_NETWORK, defaults.networkSpeedModule,
+            ),
+            systemEventsModule = prefs.getBoolean(
+                KEY_ISLAND_SYSTEM_EVENTS, defaults.systemEventsModule,
             ),
             notificationPackages = prefs.getString(KEY_ISLAND_NOTIF_PACKAGES, "")
                 ?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
@@ -271,11 +281,15 @@ class SettingsStore(context: Context) {
             putFloat(KEY_ISLAND_LANDSCAPE_X, settings.landscapePositionXPercent)
             putFloat(KEY_ISLAND_LANDSCAPE_Y, settings.landscapeOffsetYDp)
             putFloat(KEY_ISLAND_LANDSCAPE_SIZE, settings.landscapeSizePercent)
+            putBoolean(KEY_ISLAND_IDLE_CLOCK, settings.idleShowClock)
+            putBoolean(KEY_ISLAND_IDLE_BATTERY, settings.idleShowBattery)
             putBoolean(KEY_ISLAND_BATTERY, settings.batteryModule)
             putBoolean(KEY_ISLAND_TORCH, settings.torchModule)
             putBoolean(KEY_ISLAND_TIMER, settings.timerModule)
             putBoolean(KEY_ISLAND_MEDIA, settings.mediaModule)
             putBoolean(KEY_ISLAND_NOTIFICATIONS, settings.notificationsModule)
+            putBoolean(KEY_ISLAND_NETWORK, settings.networkSpeedModule)
+            putBoolean(KEY_ISLAND_SYSTEM_EVENTS, settings.systemEventsModule)
             putString(
                 KEY_ISLAND_NOTIF_PACKAGES,
                 settings.notificationPackages.sorted().joinToString(","),
@@ -286,6 +300,16 @@ class SettingsStore(context: Context) {
             putLong(KEY_ISLAND_TIMER_REMAINING, settings.timerRemainingMs)
             apply()
         }
+    }
+
+    fun loadPhase6(): Phase6Settings {
+        val raw = prefs.getString(KEY_PHASE6, null) ?: return Phase6Settings()
+        return runCatching { Phase6Settings.fromJson(JSONObject(raw)) }
+            .getOrDefault(Phase6Settings())
+    }
+
+    fun savePhase6(settings: Phase6Settings) {
+        prefs.edit().putString(KEY_PHASE6, settings.toJson().toString()).apply()
     }
 
     fun loadAccentColor(defaultArgb: Long): Long = prefs.getLong(KEY_ACCENT, defaultArgb)
@@ -378,6 +402,11 @@ class SettingsStore(context: Context) {
         private const val KEY_ISLAND_TIMER_RUNNING = "island_timer_running"
         private const val KEY_ISLAND_TIMER_END = "island_timer_end_epoch_ms"
         private const val KEY_ISLAND_TIMER_REMAINING = "island_timer_remaining_ms"
+        private const val KEY_ISLAND_IDLE_CLOCK = "island_idle_show_clock"
+        private const val KEY_ISLAND_IDLE_BATTERY = "island_idle_show_battery"
+        private const val KEY_ISLAND_NETWORK = "island_module_network_speed"
+        private const val KEY_ISLAND_SYSTEM_EVENTS = "island_module_system_events"
+        private const val KEY_PHASE6 = "phase6_settings_json"
         private const val KEY_ACCENT = "appearance_accent_argb"
         private const val KEY_MATERIAL_YOU = "appearance_material_you"
         private const val KEY_CORNER_RADIUS = "appearance_corner_radius"

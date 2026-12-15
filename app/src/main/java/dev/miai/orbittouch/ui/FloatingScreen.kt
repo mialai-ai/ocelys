@@ -67,11 +67,13 @@ private enum class ActionTarget(val trigger: Trigger?) {
     SWIPE_UP(Trigger.SWIPE_UP),
     SWIPE_DOWN(Trigger.SWIPE_DOWN),
     MENU(null),
+    SUBMENU(null),
 }
 
 @Composable
 fun FloatingScreen(
     settings: FloatingSettings,
+    phase6: dev.miai.orbittouch.model.Phase6Settings,
     onSettingsChange: (FloatingSettings) -> Unit,
     cornerRadius: Float,
     resumeTick: Int,
@@ -81,7 +83,7 @@ fun FloatingScreen(
     var selectedId by remember { mutableStateOf(settings.items.firstOrNull()?.id) }
     var pickerTarget by remember { mutableStateOf<ActionTarget?>(null) }
     var pickerMenuIndex by remember { mutableStateOf(0) }
-    var showAppPicker by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<GestureAction?>(null) }
 
     val item = settings.items.firstOrNull { it.id == selectedId }
         ?: settings.items.firstOrNull()
@@ -96,6 +98,14 @@ fun FloatingScreen(
         val trigger = target.trigger
         if (trigger != null) {
             updateItem(current.withChoice(trigger, choice))
+        } else if (target == ActionTarget.SUBMENU) {
+            val actions = current.submenuActions.toMutableList()
+            if (pickerMenuIndex in actions.indices) {
+                actions[pickerMenuIndex] = choice
+            } else if (actions.size < FloatingItem.MAX_MENU_ACTIONS) {
+                actions.add(choice)
+            }
+            updateItem(current.copy(submenuActions = actions))
         } else {
             val actions = current.menuActions.toMutableList()
             if (pickerMenuIndex in actions.indices) {
@@ -680,6 +690,73 @@ fun FloatingScreen(
                         ) { Text("Ajouter une entrée au menu") }
                     }
                 }
+                Text(
+                    text = "Sous-menu (action « Sous-menu » du menu ou d'un déclencheur)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                item.submenuActions.forEachIndexed { index, choice ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    pickerMenuIndex = index
+                                    pickerTarget = ActionTarget.SUBMENU
+                                }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = "✓ ${choiceLabel(context, choice)}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Toucher pour changer",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        MenuRowButton("↑", enabled = index > 0) {
+                            val actions = item.submenuActions.toMutableList()
+                            val moved = actions.removeAt(index)
+                            actions.add(index - 1, moved)
+                            updateItem(item.copy(submenuActions = actions))
+                        }
+                        MenuRowButton(
+                            "↓",
+                            enabled = index < item.submenuActions.lastIndex,
+                        ) {
+                            val actions = item.submenuActions.toMutableList()
+                            val moved = actions.removeAt(index)
+                            actions.add(index + 1, moved)
+                            updateItem(item.copy(submenuActions = actions))
+                        }
+                        MenuRowButton("✕", enabled = true) {
+                            updateItem(
+                                item.copy(
+                                    submenuActions = item.submenuActions
+                                        .filterIndexed { i, _ -> i != index },
+                                ),
+                            )
+                        }
+                    }
+                }
+                if (item.submenuActions.size < FloatingItem.MAX_MENU_ACTIONS) {
+                    OutlinedButton(
+                        onClick = {
+                            pickerMenuIndex = item.submenuActions.size
+                            pickerTarget = ActionTarget.SUBMENU
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Ajouter une entrée au sous-menu") }
+                }
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -688,33 +765,35 @@ fun FloatingScreen(
     val target = pickerTarget
     if (target != null && item != null) {
         val current = target.trigger?.let { item.choiceFor(it).action }
-            ?: item.menuActions.getOrNull(pickerMenuIndex)?.action
-            ?: GestureAction.NONE
+            ?: if (target == ActionTarget.SUBMENU) {
+                item.submenuActions.getOrNull(pickerMenuIndex)?.action
+            } else {
+                item.menuActions.getOrNull(pickerMenuIndex)?.action
+            } ?: GestureAction.NONE
         ActionPickerDialog(
             current = current,
             onDismiss = { pickerTarget = null },
             onSelect = { action ->
-                if (action == GestureAction.OPEN_APP) {
-                    showAppPicker = true
-                } else if (action == GestureAction.OPEN_FILE) {
+                if (action == GestureAction.OPEN_FILE) {
                     filePicker.launch(arrayOf("*/*"))
                 } else {
-                    applyChoice(ActionChoice(action))
-                    pickerTarget = null
+                    pendingAction = action
                 }
             },
         )
     }
 
-    if (showAppPicker) {
-        AppPickerDialog(
+    pendingAction?.let { action ->
+        ActionTargetDialog(
+            action = action,
+            phase6 = phase6,
             onDismiss = {
-                showAppPicker = false
+                pendingAction = null
                 pickerTarget = null
             },
-            onSelect = { app ->
-                showAppPicker = false
-                applyChoice(ActionChoice(GestureAction.OPEN_APP, app.packageName))
+            onSelect = { choice ->
+                pendingAction = null
+                applyChoice(choice)
                 pickerTarget = null
             },
         )

@@ -13,8 +13,8 @@ android {
         applicationId = "dev.miai.orbittouch"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.5.1"
+        versionCode = 12
+        versionName = "0.6.0"
     }
 
     // Signature de débogage explicite : sans elle, Gradle peut générer sa

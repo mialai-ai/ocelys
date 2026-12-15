@@ -68,6 +68,10 @@ data class IslandSettings(
     /** Bordure/halo autour de l'île. Désactivé par défaut (rendu OLED sobre). */
     val glowEnabled: Boolean = false,
     val idleWidget: IslandIdleWidget = IslandIdleWidget.MINIMAL,
+    /** Afficher l'heure au repos/compact (sinon jamais dupliquée). */
+    val idleShowClock: Boolean = true,
+    /** Afficher la batterie au repos/compact. */
+    val idleShowBattery: Boolean = true,
     val useMaterialYou: Boolean = false,
     /** Vitesse des animations de morphing, en pourcentage. */
     val animationSpeedPercent: Float = 100f,
@@ -83,6 +87,10 @@ data class IslandSettings(
     val timerModule: Boolean = true,
     val mediaModule: Boolean = false,
     val notificationsModule: Boolean = false,
+    /** Vitesse réseau locale (TrafficStats), désactivée par défaut. */
+    val networkSpeedModule: Boolean = false,
+    /** Événements système transitoires (casque, silencieux, Wi-Fi…). */
+    val systemEventsModule: Boolean = false,
     /**
      * Applications dont les notifications peuvent apparaître dans l'île.
      * Vide = aucune notification affichée (filtrage strict, opt-in par app).

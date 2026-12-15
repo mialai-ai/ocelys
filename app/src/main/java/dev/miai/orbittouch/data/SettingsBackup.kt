@@ -13,6 +13,7 @@ import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
+import dev.miai.orbittouch.model.Phase6Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -28,6 +29,7 @@ data class SettingsBackupData(
     val accentArgb: Long,
     val cornerRadius: Float,
     val useMaterialYou: Boolean = false,
+    val phase6: Phase6Settings = Phase6Settings(),
 )
 
 data class SettingsImportResult(
@@ -76,6 +78,7 @@ object SettingsBackup {
         root.put("gestures", exportGestures(data.gestures))
         root.put("floating", exportFloating(data.floating))
         root.put("island", exportIsland(data.island))
+        root.put("phase6", data.phase6.toJson())
         return root.toString(2)
     }
 
@@ -118,6 +121,7 @@ object SettingsBackup {
                 ?: DEFAULT_ACCENT,
             cornerRadius = appearance.floatOr("cornerRadius", 28f, 12f, 40f),
             useMaterialYou = appearance.boolOr("useMaterialYou", false),
+            phase6 = Phase6Settings.fromJson(root.optJSONObject("phase6")),
         )
         return SettingsImportResult(
             data = data,
@@ -235,6 +239,9 @@ object SettingsBackup {
                     put("menuActions", JSONArray().apply {
                         item.menuActions.forEach { put(exportChoice(it)) }
                     })
+                    put("submenuActions", JSONArray().apply {
+                        item.submenuActions.forEach { put(exportChoice(it)) }
+                    })
                 })
             }
         })
@@ -263,11 +270,15 @@ object SettingsBackup {
         put("landscapePositionXPercent", settings.landscapePositionXPercent.toDouble())
         put("landscapeOffsetYDp", settings.landscapeOffsetYDp.toDouble())
         put("landscapeSizePercent", settings.landscapeSizePercent.toDouble())
+        put("idleShowClock", settings.idleShowClock)
+        put("idleShowBattery", settings.idleShowBattery)
         put("batteryModule", settings.batteryModule)
         put("torchModule", settings.torchModule)
         put("timerModule", settings.timerModule)
         put("mediaModule", settings.mediaModule)
         put("notificationsModule", settings.notificationsModule)
+        put("networkSpeedModule", settings.networkSpeedModule)
+        put("systemEventsModule", settings.systemEventsModule)
         put("notificationPackages", JSONArray(settings.notificationPackages.sorted()))
         put("timerDurationMinutes", settings.timerDurationMinutes.toDouble())
         // Le compte à rebours en cours n'est pas exporté : seul le réglage
@@ -388,6 +399,15 @@ object SettingsBackup {
                         menuActions.add(parseChoice(menuJson.optJSONObject(menuIndex)))
                     }
                 }
+                val submenuActions = mutableListOf<ActionChoice>()
+                val submenuJson = itemJson.optJSONArray("submenuActions")
+                if (submenuJson != null) {
+                    for (menuIndex in 0 until minOf(
+                        submenuJson.length(), FloatingItem.MAX_MENU_ACTIONS,
+                    )) {
+                        submenuActions.add(parseChoice(submenuJson.optJSONObject(menuIndex)))
+                    }
+                }
                 items.add(
                     base.copy(
                         name = itemJson.optString("name", base.name)
@@ -433,6 +453,7 @@ object SettingsBackup {
                         menuTrigger = itemJson.enumOr("menuTrigger", base.menuTrigger),
                         menuLayout = itemJson.enumOr("menuLayout", base.menuLayout),
                         menuActions = menuActions,
+                        submenuActions = submenuActions,
                     ),
                 )
             }
@@ -504,6 +525,8 @@ object SettingsBackup {
             landscapeSizePercent = json.floatOr(
                 "landscapeSizePercent", defaults.landscapeSizePercent, 60f, 140f,
             ),
+            idleShowClock = json.boolOr("idleShowClock", defaults.idleShowClock),
+            idleShowBattery = json.boolOr("idleShowBattery", defaults.idleShowBattery),
             batteryModule = json.boolOr("batteryModule", defaults.batteryModule),
             torchModule = json.boolOr("torchModule", defaults.torchModule),
             timerModule = json.boolOr("timerModule", defaults.timerModule),
@@ -511,6 +534,8 @@ object SettingsBackup {
             notificationsModule = json.boolOr(
                 "notificationsModule", defaults.notificationsModule,
             ),
+            networkSpeedModule = json.boolOr("networkSpeedModule", defaults.networkSpeedModule),
+            systemEventsModule = json.boolOr("systemEventsModule", defaults.systemEventsModule),
             notificationPackages = packages,
             timerDurationMinutes = json.floatOr(
                 "timerDurationMinutes", defaults.timerDurationMinutes, 1f, 120f,

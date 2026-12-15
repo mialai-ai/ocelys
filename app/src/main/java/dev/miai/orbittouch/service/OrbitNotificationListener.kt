@@ -16,6 +16,7 @@ import android.service.notification.StatusBarNotification
 import dev.miai.orbittouch.data.SettingsStore
 import dev.miai.orbittouch.island.IslandMedia
 import dev.miai.orbittouch.island.IslandNotification
+import dev.miai.orbittouch.island.IslandNotificationAction
 import dev.miai.orbittouch.island.IslandRuntime
 
 /**
@@ -93,6 +94,22 @@ class OrbitNotificationListener : NotificationListenerService() {
             large ?: notification.smallIcon?.loadDrawable(this@OrbitNotificationListener)?.toBitmap(96)
                 ?: packageManager.getApplicationIcon(packageName).toBitmap(96)
         }.getOrNull()
+        val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val progressValue = extras.getInt(Notification.EXTRA_PROGRESS, 0)
+        val progressIndeterminate =
+            extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val progress = if (progressMax > 0 && !progressIndeterminate) {
+            (progressValue.toFloat() / progressMax).coerceIn(0f, 1f)
+        } else {
+            null
+        }
+        val actions = notification.actions.orEmpty().map { action ->
+            IslandNotificationAction(
+                title = action.title?.toString().orEmpty(),
+                pendingIntent = action.actionIntent,
+                remoteInputs = action.remoteInputs?.toList().orEmpty(),
+            )
+        }.filter { it.title.isNotBlank() }
         return IslandNotification(
             key = key,
             packageName = packageName,
@@ -102,6 +119,9 @@ class OrbitNotificationListener : NotificationListenerService() {
             postTime = postTime,
             contentIntent = notification.contentIntent,
             icon = iconBitmap,
+            category = notification.category,
+            progress = progress,
+            actions = actions,
         )
     }
 
