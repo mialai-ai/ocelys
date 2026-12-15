@@ -19,6 +19,14 @@ enum class Trigger(val label: String) {
     LONG_PRESS("Appui long"),
 }
 
+/** Animation affichée uniquement au moment de l'activation. */
+enum class ActivationAnimation(val label: String) {
+    NONE("Aucune"),
+    CLASSIC("Classique"),
+    HALO("Halo"),
+    BOUNCE("Rebond"),
+}
+
 /** Action assignable à un déclencheur. */
 enum class GestureAction(val label: String) {
     NONE("Aucune"),
@@ -129,6 +137,7 @@ data class GestureSettings(
     val longPressMs: Float = 450f,
     val vibration: Boolean = true,
     val visualFeedback: Boolean = true,
+    val activationAnimation: ActivationAnimation = ActivationAnimation.HALO,
     val showZones: Boolean = false,
     val edgeInsetDp: Float = 0f,
     val offsetXDp: Float = 0f,

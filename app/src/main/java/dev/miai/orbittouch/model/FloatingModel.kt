@@ -26,7 +26,12 @@ enum class FloatingIcon(val label: String, val glyph: String) {
     LOCK("Verrouiller", "⚿"),
 }
 
-/** Masquage automatique après quelques secondes sans toucher l'élément. */
+/**
+ * Ancien mode exclusif de masquage (avant la 0.4.0), conservé uniquement
+ * pour migrer les réglages existants vers les deux interrupteurs
+ * indépendants [FloatingItem.autoHideFade] et [FloatingItem.autoHideEdge],
+ * qui peuvent désormais être actifs en même temps.
+ */
 enum class AutoHide(val label: String) {
     NONE("Aucun"),
     FADE("Semi-transparent"),
@@ -83,6 +88,11 @@ data class FloatingItem(
     val customHeightDp: Float = 0f,
     val draggable: Boolean = true,
     val autoHide: AutoHide = AutoHide.NONE,
+    // Masquage automatique : deux effets indépendants, combinables.
+    val autoHideFade: Boolean = false,
+    val autoHideEdge: Boolean = false,
+    val autoHideDelaySec: Float = 4f,
+    val autoHideOpacityPercent: Float = 30f,
     val menuTrigger: MenuTrigger = MenuTrigger.NONE,
     val menuLayout: MenuLayout = MenuLayout.RADIAL,
     val menuActions: List<ActionChoice> = emptyList(),
@@ -144,7 +154,13 @@ data class FloatingItem(
         encodeChoice(tap),
         encodeChoice(longPress),
         draggable.toString(),
-        autoHide.name,
+        // Champ historique : dérivé des deux interrupteurs pour qu'un
+        // retour à une ancienne version garde un masquage approchant.
+        when {
+            autoHideEdge -> AutoHide.EDGE.name
+            autoHideFade -> AutoHide.FADE.name
+            else -> AutoHide.NONE.name
+        },
         menuTrigger.name,
         menuLayout.name,
         menuActions.take(MAX_MENU_ACTIONS).joinToString(",") { encodeChoice(it) },
@@ -155,6 +171,11 @@ data class FloatingItem(
         encodeChoice(swipeRight),
         encodeChoice(swipeUp),
         encodeChoice(swipeDown),
+        // v3 (0.4.0) : masquage combinable, ajoutés en fin de ligne.
+        autoHideFade.toString(),
+        autoHideEdge.toString(),
+        autoHideDelaySec.toString(),
+        autoHideOpacityPercent.toString(),
     ).joinToString(";")
 
     companion object {
@@ -216,6 +237,17 @@ data class FloatingItem(
                 swipeRight = decodeChoice(field(22)),
                 swipeUp = decodeChoice(field(23)),
                 swipeDown = decodeChoice(field(24)),
+                // Migration : sans les champs v3, l'ancien mode exclusif
+                // active l'interrupteur correspondant.
+                autoHideFade = field(25).toBooleanStrictOrNull()
+                    ?: (runCatching { AutoHide.valueOf(field(14)) }
+                        .getOrDefault(AutoHide.NONE) == AutoHide.FADE),
+                autoHideEdge = field(26).toBooleanStrictOrNull()
+                    ?: (runCatching { AutoHide.valueOf(field(14)) }
+                        .getOrDefault(AutoHide.NONE) == AutoHide.EDGE),
+                autoHideDelaySec = field(27).toFloatOrNull()?.coerceIn(1f, 30f) ?: 4f,
+                autoHideOpacityPercent = field(28).toFloatOrNull()
+                    ?.coerceIn(5f, 90f) ?: 30f,
             )
         }
     }
@@ -228,6 +260,7 @@ data class FloatingSettings(
     val longPressMs: Float = 450f,
     val longSwipeThresholdDp: Float = 120f,
     val visualFeedback: Boolean = true,
+    val activationAnimation: ActivationAnimation = ActivationAnimation.HALO,
     val items: List<FloatingItem> = listOf(defaultItem()),
 ) {
     fun withItem(updated: FloatingItem): FloatingSettings =

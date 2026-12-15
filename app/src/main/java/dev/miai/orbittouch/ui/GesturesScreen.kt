@@ -51,9 +51,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.miai.orbittouch.gestures.ActivationFeedback
 import dev.miai.orbittouch.model.ActionChoice
+import dev.miai.orbittouch.model.ActivationAnimation
 import dev.miai.orbittouch.model.Edge
 import dev.miai.orbittouch.model.GestureAction
 import dev.miai.orbittouch.model.GestureSettings
@@ -189,16 +193,22 @@ fun GesturesScreen(
                 },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("Glisser", selectedTrigger == Trigger.SWIPE) {
+                ChoiceChip("Glisser", selectedTrigger == Trigger.SWIPE, Modifier.weight(1f)) {
                     selectedTrigger = Trigger.SWIPE
                 }
-                ChoiceChip("Glisser long", selectedTrigger == Trigger.SWIPE_LONG) {
+                ChoiceChip(
+                    "Glisser long", selectedTrigger == Trigger.SWIPE_LONG, Modifier.weight(1f),
+                ) {
                     selectedTrigger = Trigger.SWIPE_LONG
                 }
-                ChoiceChip("Tap", selectedTrigger == Trigger.TAP) {
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Tap", selectedTrigger == Trigger.TAP, Modifier.weight(1f)) {
                     selectedTrigger = Trigger.TAP
                 }
-                ChoiceChip("Appui long", selectedTrigger == Trigger.LONG_PRESS) {
+                ChoiceChip(
+                    "Appui long", selectedTrigger == Trigger.LONG_PRESS, Modifier.weight(1f),
+                ) {
                     selectedTrigger = Trigger.LONG_PRESS
                 }
             }
@@ -207,16 +217,18 @@ fun GesturesScreen(
                 style = MaterialTheme.typography.labelLarge,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("← Gauche", selectedTrigger == Trigger.SWIPE_LEFT) {
+                ChoiceChip("← Gauche", selectedTrigger == Trigger.SWIPE_LEFT, Modifier.weight(1f)) {
                     selectedTrigger = Trigger.SWIPE_LEFT
                 }
-                ChoiceChip("→ Droite", selectedTrigger == Trigger.SWIPE_RIGHT) {
+                ChoiceChip("→ Droite", selectedTrigger == Trigger.SWIPE_RIGHT, Modifier.weight(1f)) {
                     selectedTrigger = Trigger.SWIPE_RIGHT
                 }
-                ChoiceChip("↑ Haut", selectedTrigger == Trigger.SWIPE_UP) {
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("↑ Haut", selectedTrigger == Trigger.SWIPE_UP, Modifier.weight(1f)) {
                     selectedTrigger = Trigger.SWIPE_UP
                 }
-                ChoiceChip("↓ Bas", selectedTrigger == Trigger.SWIPE_DOWN) {
+                ChoiceChip("↓ Bas", selectedTrigger == Trigger.SWIPE_DOWN, Modifier.weight(1f)) {
                     selectedTrigger = Trigger.SWIPE_DOWN
                 }
             }
@@ -286,11 +298,16 @@ fun GesturesScreen(
                 checked = settings.vibration,
                 onCheckedChange = { onSettingsChange(settings.copy(vibration = it)) },
             )
-            SwitchRow(
-                title = "Retour visuel",
-                subtitle = "Halo coloré uniquement au moment de l'activation",
-                checked = settings.visualFeedback,
-                onCheckedChange = { onSettingsChange(settings.copy(visualFeedback = it)) },
+            ActivationAnimationRow(
+                selected = settings.activationAnimation,
+                onSelect = { animation ->
+                    onSettingsChange(
+                        settings.copy(
+                            activationAnimation = animation,
+                            visualFeedback = animation != ActivationAnimation.NONE,
+                        ),
+                    )
+                },
             )
             SliderRow(
                 title = "Distance au bord",
@@ -546,23 +563,71 @@ private fun ZonePreview(
 }
 
 @Composable
-internal fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(50.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.surfaceVariant,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center),
         )
+    }
+}
+
+/** Choix de l'animation d'activation, avec aperçu immédiat. */
+@Composable
+internal fun ActivationAnimationRow(
+    selected: ActivationAnimation,
+    onSelect: (ActivationAnimation) -> Unit,
+) {
+    val context = LocalContext.current
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Animation d'activation",
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Text(
+            text = "Affichée uniquement au moment du déclenchement. " +
+                "« Classique » est l'ancienne pilule des glissements.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ActivationAnimation.entries.chunked(2).forEach { rowAnimations ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowAnimations.forEach { animation ->
+                    ChoiceChip(
+                        animation.label,
+                        selected == animation,
+                        Modifier.weight(1f),
+                    ) { onSelect(animation) }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { ActivationFeedback.showPreview(context, selected, accent) },
+            enabled = selected != ActivationAnimation.NONE,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Aperçu de l'animation") }
     }
 }
 
@@ -729,7 +794,7 @@ internal fun AppPickerDialog(
     )
 }
 
-private fun loadLaunchableApps(context: Context): List<LaunchableApp> {
+internal fun loadLaunchableApps(context: Context): List<LaunchableApp> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     return context.packageManager.queryIntentActivities(intent, 0)
         .map { info ->

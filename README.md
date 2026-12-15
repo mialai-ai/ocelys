@@ -4,7 +4,7 @@
 
 Application Android open source de personnalisation :
 
-- **Smart Island** : média, notifications, charge et activités en cours dans une pilule dynamique. *(phase suivante, pas encore livrée)*
+- **Smart Island** : média, notifications, charge et activités en cours dans une pilule dynamique.
 - **Boutons et barres flottants** : raccourcis déplaçables et menus (radial, grille, liste).
 - **Gestes** : zones personnalisables sur les bords et les coins de l'écran.
 
@@ -12,17 +12,23 @@ Chaque élément vise une personnalisation poussée : taille, position, forme, c
 
 ## État du projet
 
-Phase 3 — boutons et barres flottants, version 0.3.1. Éléments déplaçables au doigt par-dessus les applications : forme (cercle, carré arrondi, pilule, barre), icône, longueur et largeur réglables séparément, opacité, couleur et position réglables, tap et appui long (durée réglable) assignables aux mêmes actions que les gestes, masquage automatique et menu jusqu'à 6 actions (radial, grille ou liste), réordonnables. Les gestes de bord de la phase 2 restent disponibles : zones personnalisables sur les 4 bords, déclencheurs tap, appui long, glisser vers l'intérieur, glisser long et glissement directionnel.
+Phase 4 — Smart Island, version 0.4.0. Pilule en superposition en haut de l'écran, états compact et déployé au toucher, alignement sur le poinçon caméra quand il est détecté, position, taille et opacité réglables. File de priorité : minuteur, notification, média, charge, lampe torche, puis horloge et batterie au repos. Modules désactivables séparément : batterie/charge, lampe torche (état et bascule depuis l'île déployée), minuteur (durée, démarrage, pause, réinitialisation), média et notifications filtrées en opt-in.
 
-La 0.3.1 intègre les retours sur la 0.3.0 : déclencheur « glisser long » et glissement directionnel, longueur/largeur séparées des boutons, effets d'activation améliorés, action « raccourci vers un fichier » (choisi via le sélecteur du système) et action « application précédente », durée d'appui long réglable, correctif de la position des boutons déplacés au doigt, cartes de réglages plus lisibles, indicateur de chargement de la liste des applications et réordonnancement des actions du menu.
+La 0.4.0 intègre aussi les retours sur la 0.3.1 : écran de configuration du menu des boutons refait (déclencheurs en grille lisible, entrées pleine largeur), masquage automatique rétractable **et** semi-transparent combinables (délai et opacité réglables), choix de l'animation d'activation (aucune, classique — l'ancienne pilule des glissements —, halo ou rebond, avec aperçu), et sauvegarde manuelle des paramètres.
 
-La Smart Island arrive dans la phase suivante (voir [docs/PLAN.md](docs/PLAN.md)) : pilule compacte/déployée alignée sur le poinçon caméra, modules batterie/charge, torche, minuteur, média et notifications filtrées en opt-in.
+Les gestes de bord (phase 2) et les boutons/barres flottants (phase 3) restent disponibles : zones personnalisables sur les 4 bords, déclencheurs tap, appui long, glisser, glisser long et directionnel ; éléments déplaçables au doigt, longueur et largeur séparées, menus radial/grille/liste jusqu'à 6 actions réordonnables.
+
+## Sauvegarde des paramètres
+
+Export et import **manuels, uniquement à la demande** depuis l'écran d'accueil — aucune sauvegarde automatique en arrière-plan. Le fichier est un JSON lisible (`orbit-touch-parametres.json`) choisi via le sélecteur de fichiers du système, sans permission de stockage large. Il contient `schemaVersion`, la version de l'app et la date d'export, puis les réglages des gestes, des boutons flottants, de la Smart Island, des animations et de l'apparence, sous des clés stables.
+
+Compatibilité entre versions : l'import ignore les champs inconnus, remplace les champs manquants ou illisibles par les valeurs par défaut, borne les valeurs numériques et demande confirmation avant de remplacer les réglages actuels. Un fichier invalide ou un schéma plus récent que celui compris par l'app est refusé avec un message clair. Les raccourcis vers un fichier contiennent une URI : après restauration, il peut falloir rechoisir le fichier, car la permission d'accès accordée par le système n'est pas transférable d'un appareil ou d'une installation à l'autre. Le compte à rebours du minuteur en cours n'est pas exporté, seule sa durée l'est.
 
 ## Principes
 
 - **Aucune autorisation réseau** : l'application ne déclare pas la permission `INTERNET` et ne contient ni analytics, ni publicité, ni service propriétaire.
 - **Dépendances open source uniquement** : chaque dépendance directe et sa licence sont listées dans [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). Aucun Google Play Services, aucun Firebase.
-- **Permissions minimales et expliquées** : superposition et accessibilité (sans lecture du contenu de l'écran, `canRetrieveWindowContent=false`) pour les gestes et les boutons ; l'accès aux notifications ne sera demandé que pour les modules média/notifications de la Smart Island, en opt-in, chaque module désactivable séparément.
+- **Permissions minimales et expliquées** : superposition et accessibilité (sans lecture du contenu de l'écran, `canRetrieveWindowContent=false`) pour les gestes et les boutons ; l'accès aux notifications n'est demandé que si un module média/notifications de la Smart Island est activé, en opt-in, chaque module désactivable séparément, notifications filtrées par applications choisies.
 - **Optimisation** : fonctionnement événementiel, aucune boucle d'interrogation, overlays créés uniquement quand ils sont visibles.
 
 ## Compilation

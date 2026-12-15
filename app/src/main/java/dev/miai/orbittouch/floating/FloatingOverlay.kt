@@ -17,7 +17,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import dev.miai.orbittouch.model.ActionChoice
-import dev.miai.orbittouch.model.AutoHide
 import dev.miai.orbittouch.model.FloatingItem
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.FloatingShape
@@ -263,7 +262,7 @@ private class FloatingItemView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val baseColor = if (item.colorArgb != 0L) item.colorArgb.toInt() else accentColor
-        val alphaFactor = if (dimmed) 0.3f else 1f
+        val alphaFactor = if (dimmed) item.autoHideOpacityPercent / 100f else 1f
         fillPaint.color = baseColor
         fillPaint.alpha = (item.opacityPercent / 100f * alphaFactor * 255).toInt()
             .coerceIn(0, 255)
@@ -411,7 +410,9 @@ private class FloatingItemView(
     }
 
     private fun flash() {
-        if (!settings.visualFeedback) return
+        if (settings.activationAnimation ==
+            dev.miai.orbittouch.model.ActivationAnimation.NONE
+        ) return
         flashUntil = System.currentTimeMillis() + FLASH_MS
         invalidate()
         handler.postDelayed({ invalidate() }, FLASH_MS + 20)
@@ -421,34 +422,36 @@ private class FloatingItemView(
             centerY = params.y + params.height / 2f,
             startRadiusPx = max(params.width, params.height) / 2f,
             color = if (item.colorArgb != 0L) item.colorArgb.toInt() else accentColor,
+            style = settings.activationAnimation,
         )
     }
 
     private fun scheduleAutoHide() {
         handler.removeCallbacks(autoHideRunnable)
-        if (item.autoHide != AutoHide.NONE) {
-            handler.postDelayed(autoHideRunnable, AUTO_HIDE_DELAY_MS)
+        if (item.autoHideFade || item.autoHideEdge) {
+            handler.postDelayed(
+                autoHideRunnable,
+                (item.autoHideDelaySec * 1000f).toLong().coerceIn(1_000L, 30_000L),
+            )
         }
     }
 
+    /** Les deux effets sont indépendants et peuvent se combiner. */
     private fun applyAutoHide() {
-        when (item.autoHide) {
-            AutoHide.NONE -> Unit
-            AutoHide.FADE -> {
-                dimmed = true
-                invalidate()
+        if (item.autoHideFade) {
+            dimmed = true
+            invalidate()
+        }
+        if (item.autoHideEdge && !tuckedToEdge) {
+            baseX = params.x
+            val centerX = params.x + params.width / 2
+            params.x = if (centerX < screenWidth / 2) {
+                -params.width / 2
+            } else {
+                screenWidth - params.width / 2
             }
-            AutoHide.EDGE -> {
-                baseX = params.x
-                val centerX = params.x + params.width / 2
-                params.x = if (centerX < screenWidth / 2) {
-                    -params.width / 2
-                } else {
-                    screenWidth - params.width / 2
-                }
-                tuckedToEdge = true
-                updateLayout(this)
-            }
+            tuckedToEdge = true
+            updateLayout(this)
         }
     }
 
@@ -470,7 +473,6 @@ private class FloatingItemView(
         private const val SWIPE_MIN_DP = 48f
         private const val SWIPE_MAX_MS = 400L
         private const val FLASH_MS = 260L
-        private const val AUTO_HIDE_DELAY_MS = 4_000L
     }
 }
 

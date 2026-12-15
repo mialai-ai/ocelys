@@ -2,6 +2,7 @@
 package dev.miai.orbittouch.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Handler
@@ -10,7 +11,9 @@ import android.view.accessibility.AccessibilityEvent
 import dev.miai.orbittouch.data.SettingsStore
 import dev.miai.orbittouch.gestures.ActionExecutor
 import dev.miai.orbittouch.floating.FloatingOverlayController
+import dev.miai.orbittouch.MainActivity
 import dev.miai.orbittouch.gestures.GestureOverlayController
+import dev.miai.orbittouch.island.IslandOverlayController
 
 /**
  * Service d'accessibilité d'Orbit Touch.
@@ -25,6 +28,7 @@ class OrbitAccessibilityService : AccessibilityService() {
     private lateinit var store: SettingsStore
     private lateinit var overlay: GestureOverlayController
     private lateinit var floatingOverlay: FloatingOverlayController
+    private lateinit var islandOverlay: IslandOverlayController
     private lateinit var executor: ActionExecutor
     private var foregroundPackage: String? = null
 
@@ -56,6 +60,18 @@ class OrbitAccessibilityService : AccessibilityService() {
             onAction = { choice -> executor.execute(choice) },
             onPositionChanged = { itemId, xPercent, yPercent ->
                 store.saveFloatingPosition(itemId, xPercent, yPercent)
+            },
+        )
+        islandOverlay = IslandOverlayController(
+            context = this,
+            onSettingsChanged = { updated -> store.saveIsland(updated) },
+            onOpenSettings = {
+                runCatching {
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
             },
         )
         isRunning = true
@@ -103,9 +119,11 @@ class OrbitAccessibilityService : AccessibilityService() {
         isRunning = false
         activeZoneCount = 0
         activeFloatingCount = 0
+        activeIslandCount = 0
         if (::store.isInitialized) store.removeListener(prefsListener)
         if (::overlay.isInitialized) overlay.removeAll()
         if (::floatingOverlay.isInitialized) floatingOverlay.removeAll()
+        if (::islandOverlay.isInitialized) islandOverlay.removeAll()
         super.onDestroy()
     }
 
@@ -125,6 +143,12 @@ class OrbitAccessibilityService : AccessibilityService() {
             floatingOverlay.update(floating, accent, floatingVisible)
             activeFloatingCount = floatingOverlay.activeItemCount
         }
+        if (::islandOverlay.isInitialized) {
+            val island = store.loadIsland()
+            val islandVisible = island.activeInApp || foregroundPackage != packageName
+            islandOverlay.update(island, accent, islandVisible, foregroundPackage)
+            activeIslandCount = islandOverlay.activeCount
+        }
     }
 
     companion object {
@@ -141,6 +165,10 @@ class OrbitAccessibilityService : AccessibilityService() {
 
         @Volatile
         var activeFloatingCount: Int = 0
+            private set
+
+        @Volatile
+        var activeIslandCount: Int = 0
             private set
     }
 }

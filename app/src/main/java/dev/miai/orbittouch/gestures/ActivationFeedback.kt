@@ -13,91 +13,135 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import dev.miai.orbittouch.model.ActivationAnimation
 import dev.miai.orbittouch.model.Edge
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * Retour visuel d'activation : une fenêtre plein écran non tactile,
- * affichée uniquement pendant ~450 ms au moment où un geste ou un bouton
- * se déclenche. Rien ne reste à l'écran en permanence.
+ * Retour visuel d'activation : fenêtre plein écran non tactile affichée
+ * ~450 ms au déclenchement. Styles : CLASSIC (pilule pleine d'origine),
+ * HALO (halo diffus / anneau), BOUNCE (dépassement élastique).
  */
 object ActivationFeedback {
-
     private var currentView: View? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    /** Halo le long d'un bord, centré sur le point de départ du geste. */
     fun showEdge(
         context: Context,
         edge: Edge,
         centerX: Float,
         centerY: Float,
         color: Int,
+        style: ActivationAnimation,
     ) {
+        if (style == ActivationAnimation.NONE) return
         show(context) { canvas, progress, width, height, density ->
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-            val thickness = (10f + 26f * progress) * density
-            val length = (120f + 180f * progress) * density
-            val alpha = ((1f - progress) * 230).toInt().coerceIn(0, 255)
+            val eased = if (style == ActivationAnimation.BOUNCE) {
+                progress + 0.35f * sin(progress * Math.PI).toFloat() * (1f - progress)
+            } else {
+                progress
+            }
+            val thickness = if (style == ActivationAnimation.CLASSIC) {
+                14f * density
+            } else {
+                (10f + 26f * eased) * density
+            }
+            val length = if (style == ActivationAnimation.CLASSIC) {
+                (90f + 150f * eased) * density
+            } else {
+                (120f + 180f * eased) * density
+            }
+            val alpha = ((1f - progress) * 235).toInt().coerceIn(0, 255)
             val rect = when (edge) {
                 Edge.LEFT -> RectF(0f, centerY - length / 2, thickness, centerY + length / 2)
                 Edge.RIGHT -> RectF(
-                    width - thickness, centerY - length / 2, width.toFloat(), centerY + length / 2,
+                    width - thickness, centerY - length / 2,
+                    width.toFloat(), centerY + length / 2,
                 )
                 Edge.TOP -> RectF(centerX - length / 2, 0f, centerX + length / 2, thickness)
                 Edge.BOTTOM -> RectF(
-                    centerX - length / 2, height - thickness, centerX + length / 2, height.toFloat(),
+                    centerX - length / 2, height - thickness,
+                    centerX + length / 2, height.toFloat(),
                 )
             }
             paint.alpha = alpha
             val radius = min(rect.width(), rect.height()) / 2f
             canvas.drawRoundRect(rect, radius, radius, paint)
-            // Point lumineux au centre du halo.
-            paint.alpha = min(255, alpha + 40)
-            canvas.drawCircle(centerX, centerY, (7f + 9f * progress) * density, paint)
+            if (style != ActivationAnimation.CLASSIC) {
+                paint.alpha = min(255, alpha + 40)
+                canvas.drawCircle(centerX, centerY, (7f + 9f * eased) * density, paint)
+            }
         }
     }
 
-    /** Anneau qui s'étend autour d'un bouton flottant activé. */
     fun showRing(
         context: Context,
         centerX: Float,
         centerY: Float,
         startRadiusPx: Float,
         color: Int,
+        style: ActivationAnimation,
     ) {
+        if (style == ActivationAnimation.NONE) return
         show(context) { canvas, progress, _, _, density ->
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                style = Paint.Style.STROKE
-                strokeWidth = max(2f, (5f - 3f * progress) * density)
-                alpha = ((1f - progress) * 255).toInt().coerceIn(0, 255)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            if (style == ActivationAnimation.CLASSIC) {
+                val halfWidth = startRadiusPx + 34f * density * progress
+                val halfHeight = startRadiusPx * (1f - 0.25f * progress)
+                paint.alpha = ((1f - progress) * 200).toInt().coerceIn(0, 255)
+                canvas.drawRoundRect(
+                    RectF(
+                        centerX - halfWidth, centerY - halfHeight,
+                        centerX + halfWidth, centerY + halfHeight,
+                    ),
+                    halfHeight, halfHeight, paint,
+                )
+            } else {
+                val eased = if (style == ActivationAnimation.BOUNCE) {
+                    progress + 0.45f * sin(progress * Math.PI).toFloat() * (1f - progress)
+                } else {
+                    progress
+                }
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = max(2f, (5f - 3f * progress) * density)
+                paint.alpha = ((1f - progress) * 255).toInt().coerceIn(0, 255)
+                canvas.drawCircle(centerX, centerY, startRadiusPx + 46f * density * eased, paint)
+                paint.style = Paint.Style.FILL
+                paint.alpha = ((1f - progress) * 110).toInt().coerceIn(0, 255)
+                val innerScale = if (style == ActivationAnimation.BOUNCE) {
+                    1f + 0.25f * sin(progress * Math.PI).toFloat()
+                } else {
+                    1f
+                }
+                canvas.drawCircle(centerX, centerY, startRadiusPx * innerScale, paint)
             }
-            canvas.drawCircle(
-                centerX,
-                centerY,
-                startRadiusPx + 46f * density * progress,
-                paint,
-            )
-            paint.style = Paint.Style.FILL
-            paint.alpha = ((1f - progress) * 110).toInt().coerceIn(0, 255)
-            canvas.drawCircle(centerX, centerY, startRadiusPx, paint)
         }
     }
 
-    private fun show(
-        context: Context,
-        draw: (Canvas, Float, Int, Int, Float) -> Unit,
-    ) {
+    /** Aperçu depuis les réglages, au centre de l'écran. */
+    fun showPreview(context: Context, style: ActivationAnimation, color: Int) {
+        if (style == ActivationAnimation.NONE) return
+        val metrics = context.resources.displayMetrics
+        showRing(
+            context,
+            metrics.widthPixels / 2f,
+            metrics.heightPixels / 3f,
+            34f * metrics.density,
+            color,
+            style,
+        )
+    }
+
+    private fun show(context: Context, draw: (Canvas, Float, Int, Int, Float) -> Unit) {
         val appContext = context.applicationContext
         val windowManager =
             appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         dismiss(windowManager)
-
         val view = object : View(appContext) {
             var progress: Float = 0f
-
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 draw(canvas, progress, width, height, resources.displayMetrics.density)
@@ -113,27 +157,21 @@ object ActivationFeedback {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
-
-        val added = runCatching { windowManager.addView(view, params) }.isSuccess
-        if (!added) return
+        if (!runCatching { windowManager.addView(view, params) }.isSuccess) return
         currentView = view
-
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        ValueAnimator.ofFloat(0f, 1f).apply {
             duration = DURATION_MS
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 view.progress = it.animatedValue as Float
                 view.invalidate()
             }
-        }
-        animator.start()
+        }.start()
         handler.postDelayed({ dismiss(windowManager) }, DURATION_MS + 60)
     }
 
     private fun dismiss(windowManager: WindowManager) {
-        currentView?.let { view ->
-            runCatching { windowManager.removeView(view) }
-        }
+        currentView?.let { runCatching { windowManager.removeView(it) } }
         currentView = null
     }
 

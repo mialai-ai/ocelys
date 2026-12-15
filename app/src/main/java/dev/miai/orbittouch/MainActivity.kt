@@ -4,7 +4,10 @@ package dev.miai.orbittouch
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -26,10 +29,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -59,8 +65,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.miai.orbittouch.data.SettingsBackup
+import dev.miai.orbittouch.data.SettingsBackupData
+import dev.miai.orbittouch.data.SettingsImportResult
 import dev.miai.orbittouch.data.SettingsStore
 import dev.miai.orbittouch.ui.FloatingScreen
+import dev.miai.orbittouch.ui.IslandScreen
 import dev.miai.orbittouch.ui.GesturesScreen
 
 private data class Feature(
@@ -109,8 +119,12 @@ private fun OrbitTouchApp(resumeTick: Int) {
     var cornerRadius by remember { mutableFloatStateOf(store.loadCornerRadius(28f)) }
     var gestureSettings by remember { mutableStateOf(store.loadGestures()) }
     var floatingSettings by remember { mutableStateOf(store.loadFloating()) }
+    var islandSettings by remember { mutableStateOf(store.loadIsland()) }
     var showGestures by remember { mutableStateOf(false) }
     var showFloating by remember { mutableStateOf(false) }
+    var showIsland by remember { mutableStateOf(false) }
+    var pendingImport by remember { mutableStateOf<SettingsImportResult?>(null) }
+    var backupError by remember { mutableStateOf<String?>(null) }
     val darkTheme = isSystemInDarkTheme()
 
     // Resynchronisation : un bouton déplacé au doigt sur l'overlay écrit
@@ -122,6 +136,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
         if (resumeTick > 0) {
             gestureSettings = store.loadGestures()
             floatingSettings = store.loadFloating()
+            islandSettings = store.loadIsland()
         }
     }
     DisposableEffect(store) {
@@ -130,9 +145,71 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 val loaded = store.loadFloating()
                 if (loaded != floatingSettings) floatingSettings = loaded
             }
+            if (key != null && key.startsWith("island")) {
+                val loaded = store.loadIsland()
+                if (loaded != islandSettings) islandSettings = loaded
+            }
         }
         store.addListener(listener)
         onDispose { store.removeListener(listener) }
+    }
+
+    // Sauvegarde manuelle uniquement, à la demande : aucun export
+    // automatique en arrière-plan. Sélecteur de fichiers du système,
+    // donc aucune permission de stockage large.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            val appVersion = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull() ?: "0.4.0"
+            val json = SettingsBackup.export(
+                SettingsBackupData(
+                    gestures = gestureSettings,
+                    floating = floatingSettings,
+                    island = islandSettings,
+                    accentArgb = accent.toArgb().toLong(),
+                    cornerRadius = cornerRadius,
+                ),
+                appVersion,
+            )
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    output.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("Flux de sortie indisponible")
+            }.isSuccess
+            Toast.makeText(
+                context,
+                if (ok) {
+                    "Paramètres exportés"
+                } else {
+                    "Export impossible : fichier non écrivable"
+                },
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readBytes()
+                    require(bytes.size <= 2_000_000) {
+                        "Fichier trop volumineux pour une sauvegarde de paramètres."
+                    }
+                    bytes.toString(Charsets.UTF_8)
+                } ?: error("Fichier illisible")
+                SettingsBackup.parse(raw)
+            }.onSuccess { result ->
+                pendingImport = result
+            }.onFailure { error ->
+                backupError = error.message
+                    ?: "Import impossible : fichier invalide."
+            }
+        }
     }
 
     val colorScheme = if (darkTheme) {
@@ -171,6 +248,20 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 )
                 return@Surface
             }
+            if (showIsland) {
+                BackHandler { showIsland = false }
+                IslandScreen(
+                    settings = islandSettings,
+                    onSettingsChange = { updated ->
+                        islandSettings = updated
+                        store.saveIsland(updated)
+                    },
+                    cornerRadius = cornerRadius,
+                    resumeTick = resumeTick,
+                    onBack = { showIsland = false },
+                )
+                return@Surface
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -193,6 +284,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 features.forEachIndexed { index, feature ->
                     val checked = when (index) {
                         0 -> gestureSettings.enabled
+                        1 -> islandSettings.enabled
                         2 -> floatingSettings.enabled
                         else -> false
                     }
@@ -202,6 +294,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                         cornerRadius = cornerRadius,
                         onClick = when (index) {
                             0 -> ({ showGestures = true })
+                            1 -> ({ showIsland = true })
                             2 -> ({ showFloating = true })
                             else -> null
                         },
@@ -211,11 +304,15 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                     gestureSettings = gestureSettings.copy(enabled = value)
                                     store.saveGestures(gestureSettings)
                                 }
+                                1 -> {
+                                    islandSettings = islandSettings.copy(enabled = value)
+                                    store.saveIsland(islandSettings)
+                                }
                                 2 -> {
                                     floatingSettings = floatingSettings.copy(enabled = value)
                                     store.saveFloating(floatingSettings)
                                 }
-                                else -> Unit // Smart Island : phase suivante
+                                else -> Unit
                             }
                         },
                     )
@@ -234,11 +331,93 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     },
                 )
 
+                BackupCard(
+                    cornerRadius = cornerRadius,
+                    onExport = {
+                        exportLauncher.launch("orbit-touch-parametres.json")
+                    },
+                    onImport = {
+                        importLauncher.launch(
+                            arrayOf("application/json", "text/plain", "*/*"),
+                        )
+                    },
+                )
+
                 Text(
                     text = stringResource(R.string.phase_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+
+            pendingImport?.let { result ->
+                AlertDialog(
+                    onDismissRequest = { pendingImport = null },
+                    title = { Text("Importer cette sauvegarde ?") },
+                    text = {
+                        Text(
+                            buildString {
+                                append("Les réglages actuels (gestes, boutons, ")
+                                append("Smart Island, animations, apparence) seront ")
+                                append("remplacés par ceux du fichier.")
+                                result.appVersion?.let {
+                                    append("\n\nVersion d'origine : $it")
+                                }
+                                result.exportedAt?.let {
+                                    append("\nExportée le : $it")
+                                }
+                                if (result.fileShortcutCount > 0) {
+                                    append(
+                                        "\n\nAttention : ${result.fileShortcutCount} " +
+                                            "raccourci(s) vers un fichier : après " +
+                                            "restauration, il peut falloir " +
+                                            "rechoisir le fichier, car la " +
+                                            "permission d'accès n'est pas " +
+                                            "transférable.",
+                                    )
+                                }
+                            },
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val data = result.data
+                                gestureSettings = data.gestures
+                                floatingSettings = data.floating
+                                islandSettings = data.island
+                                accent = Color(data.accentArgb.toInt())
+                                cornerRadius = data.cornerRadius
+                                store.saveGestures(data.gestures)
+                                store.saveFloating(data.floating)
+                                store.saveIsland(data.island)
+                                store.saveAccentColor(data.accentArgb)
+                                store.saveCornerRadius(data.cornerRadius)
+                                pendingImport = null
+                                Toast.makeText(
+                                    context,
+                                    "Paramètres importés",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            },
+                        ) { Text("Importer et remplacer") }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { pendingImport = null }) {
+                            Text("Annuler")
+                        }
+                    },
+                )
+            }
+            backupError?.let { message ->
+                AlertDialog(
+                    onDismissRequest = { backupError = null },
+                    title = { Text("Import impossible") },
+                    text = { Text(message) },
+                    confirmButton = {
+                        Button(onClick = { backupError = null }) { Text("Compris") }
+                    },
                 )
             }
         }
@@ -308,7 +487,7 @@ private fun FeatureCard(
                     text = if (onClick != null) {
                         "Toucher pour ouvrir les réglages"
                     } else {
-                        "Bientôt disponible (phase suivante)"
+                        "Toucher pour ouvrir les réglages"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
@@ -344,6 +523,49 @@ private fun FeatureCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupCard(
+    cornerRadius: Float,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(cornerRadius.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Sauvegarde des paramètres",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Export et import manuels, uniquement quand vous le " +
+                    "demandez : aucune sauvegarde automatique. Le fichier " +
+                    "JSON reste compatible entre versions ; les raccourcis " +
+                    "vers un fichier peuvent exiger de rechoisir le fichier " +
+                    "après restauration.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onExport, modifier = Modifier.weight(1f)) {
+                    Text("Exporter")
+                }
+                OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
+                    Text("Importer")
+                }
             }
         }
     }

@@ -15,6 +15,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import dev.miai.orbittouch.model.ActivationAnimation
 import dev.miai.orbittouch.model.Edge
 import dev.miai.orbittouch.model.GestureAction
 import dev.miai.orbittouch.model.GestureSettings
@@ -210,7 +211,7 @@ private class GestureZoneView(
                 RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint,
             )
         }
-        if (settings.visualFeedback && progress > 0f) {
+        if (settings.activationAnimation != ActivationAnimation.NONE && progress > 0f) {
             // Pilule de progression le long du bord : elle grandit avec le
             // glisser et change d'intensité quand la distance longue est
             // atteinte, pour distinguer glisser et glisser long.
@@ -273,7 +274,7 @@ private class GestureZoneView(
                 }
                 progress = 0f
                 progressLong = false
-                if (settings.visualFeedback) invalidate()
+                if (settings.activationAnimation != ActivationAnimation.NONE) invalidate()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -296,7 +297,7 @@ private class GestureZoneView(
             (distance / thresholdPx).coerceIn(0f, 1f)
         }
         progressLong = hasLong && distance >= longThresholdPx
-        if (settings.visualFeedback) invalidate()
+        if (settings.activationAnimation != ActivationAnimation.NONE) invalidate()
     }
 
     private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
@@ -379,9 +380,10 @@ private class GestureZoneView(
         if (settings.vibration) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
-        if (settings.visualFeedback) {
-            ActivationFeedback.showEdge(context, zone.edge, downRawX, downRawY, accentColor)
-        }
+        ActivationFeedback.showEdge(
+            context, zone.edge, downRawX, downRawY, accentColor,
+            settings.activationAnimation,
+        )
         onGesture(zone, trigger)
     }
 

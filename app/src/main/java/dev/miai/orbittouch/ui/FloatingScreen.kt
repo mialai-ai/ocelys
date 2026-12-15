@@ -43,9 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.miai.orbittouch.model.ActionChoice
-import dev.miai.orbittouch.model.AutoHide
+import dev.miai.orbittouch.model.ActivationAnimation
 import dev.miai.orbittouch.model.FloatingIcon
 import dev.miai.orbittouch.model.FloatingItem
 import dev.miai.orbittouch.model.FloatingSettings
@@ -215,12 +216,15 @@ fun FloatingScreen(
                     onSettingsChange(settings.copy(longSwipeThresholdDp = it))
                 },
             )
-            SwitchRow(
-                title = "Retour visuel",
-                subtitle = "Anneau coloré uniquement au moment de l'activation",
-                checked = settings.visualFeedback,
-                onCheckedChange = {
-                    onSettingsChange(settings.copy(visualFeedback = it))
+            ActivationAnimationRow(
+                selected = settings.activationAnimation,
+                onSelect = { animation ->
+                    onSettingsChange(
+                        settings.copy(
+                            activationAnimation = animation,
+                            visualFeedback = animation != ActivationAnimation.NONE,
+                        ),
+                    )
                 },
             )
             Text(
@@ -331,7 +335,7 @@ fun FloatingScreen(
                 FloatingShape.entries.chunked(2).forEach { rowShapes ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowShapes.forEach { shape ->
-                            ChoiceChip(shape.label, item.shape == shape) {
+                            ChoiceChip(shape.label, item.shape == shape, Modifier.weight(1f)) {
                                 updateItem(
                                     item.copy(
                                         shape = shape,
@@ -348,7 +352,7 @@ fun FloatingScreen(
                 FloatingIcon.entries.chunked(5).forEach { rowIcons ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowIcons.forEach { icon ->
-                            ChoiceChip(icon.glyph, item.icon == icon) {
+                            ChoiceChip(icon.glyph, item.icon == icon, Modifier.weight(1f)) {
                                 updateItem(item.copy(icon = icon))
                             }
                         }
@@ -442,12 +446,42 @@ fun FloatingScreen(
                     text = "Masquage automatique",
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AutoHide.entries.forEach { mode ->
-                        ChoiceChip(mode.label, item.autoHide == mode) {
-                            updateItem(item.copy(autoHide = mode))
-                        }
-                    }
+                Text(
+                    text = "Les deux effets peuvent être actifs en même temps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SwitchRow(
+                    title = "Rétractable au bord",
+                    subtitle = "L'élément se replie à moitié hors de l'écran",
+                    checked = item.autoHideEdge,
+                    onCheckedChange = { updateItem(item.copy(autoHideEdge = it)) },
+                )
+                SwitchRow(
+                    title = "Semi-transparent",
+                    subtitle = "L'élément devient discret après le délai",
+                    checked = item.autoHideFade,
+                    onCheckedChange = { updateItem(item.copy(autoHideFade = it)) },
+                )
+                if (item.autoHideEdge || item.autoHideFade) {
+                    SliderRow(
+                        title = "Délai avant masquage",
+                        valueText = "${item.autoHideDelaySec.toInt()} s",
+                        value = item.autoHideDelaySec,
+                        range = 1f..15f,
+                        onValueChange = { updateItem(item.copy(autoHideDelaySec = it)) },
+                    )
+                }
+                if (item.autoHideFade) {
+                    SliderRow(
+                        title = "Opacité une fois masqué",
+                        valueText = "${item.autoHideOpacityPercent.toInt()} %",
+                        value = item.autoHideOpacityPercent,
+                        range = 5f..80f,
+                        onValueChange = {
+                            updateItem(item.copy(autoHideOpacityPercent = it))
+                        },
+                    )
                 }
             }
 
@@ -491,12 +525,24 @@ fun FloatingScreen(
                 ) { Text("↓ Vers le bas : ${choiceLabel(context, item.swipeDown)}") }
 
                 Text(text = "Menu", style = MaterialTheme.typography.labelLarge)
-                MenuTrigger.entries.chunked(3).forEach { rowTriggers ->
+                Text(
+                    text = "Déclencheur qui ouvre le menu :",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                MenuTrigger.entries.chunked(2).forEach { rowTriggers ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowTriggers.forEach { trigger ->
-                            ChoiceChip(trigger.label, item.menuTrigger == trigger) {
+                            ChoiceChip(
+                                menuTriggerShortLabel(trigger),
+                                item.menuTrigger == trigger,
+                                Modifier.weight(1f),
+                            ) {
                                 updateItem(item.copy(menuTrigger = trigger))
                             }
+                        }
+                        if (rowTriggers.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -506,9 +552,16 @@ fun FloatingScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(
+                        text = "Disposition du menu :",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MenuLayout.entries.forEach { layout ->
-                            ChoiceChip(layout.label, item.menuLayout == layout) {
+                            ChoiceChip(
+                                layout.label, item.menuLayout == layout, Modifier.weight(1f),
+                            ) {
                                 updateItem(item.copy(menuLayout = layout))
                             }
                         }
@@ -516,44 +569,74 @@ fun FloatingScreen(
                     item.menuActions.forEachIndexed { index, choice ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    pickerMenuIndex = index
-                                    pickerTarget = ActionTarget.MENU
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) { Text("${index + 1}. ${choiceLabel(context, choice)}") }
-                            TextButton(
-                                onClick = {
-                                    val actions = item.menuActions.toMutableList()
-                                    val moved = actions.removeAt(index)
-                                    actions.add(index - 1, moved)
-                                    updateItem(item.copy(menuActions = actions))
-                                },
-                                enabled = index > 0,
-                            ) { Text("↑") }
-                            TextButton(
-                                onClick = {
-                                    val actions = item.menuActions.toMutableList()
-                                    val moved = actions.removeAt(index)
-                                    actions.add(index + 1, moved)
-                                    updateItem(item.copy(menuActions = actions))
-                                },
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "${index + 1}",
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        pickerMenuIndex = index
+                                        pickerTarget = ActionTarget.MENU
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = choiceLabel(context, choice),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "Toucher pour changer",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            MenuRowButton("↑", enabled = index > 0) {
+                                val actions = item.menuActions.toMutableList()
+                                val moved = actions.removeAt(index)
+                                actions.add(index - 1, moved)
+                                updateItem(item.copy(menuActions = actions))
+                            }
+                            MenuRowButton(
+                                "↓",
                                 enabled = index < item.menuActions.lastIndex,
-                            ) { Text("↓") }
-                            TextButton(
-                                onClick = {
-                                    updateItem(
-                                        item.copy(
-                                            menuActions = item.menuActions
-                                                .filterIndexed { i, _ -> i != index },
-                                        ),
-                                    )
-                                },
-                            ) { Text("✕") }
+                            ) {
+                                val actions = item.menuActions.toMutableList()
+                                val moved = actions.removeAt(index)
+                                actions.add(index + 1, moved)
+                                updateItem(item.copy(menuActions = actions))
+                            }
+                            MenuRowButton("✕", enabled = true) {
+                                updateItem(
+                                    item.copy(
+                                        menuActions = item.menuActions
+                                            .filterIndexed { i, _ -> i != index },
+                                    ),
+                                )
+                            }
                         }
                     }
                     if (item.menuActions.size > 1) {
@@ -610,6 +693,42 @@ fun FloatingScreen(
                 applyChoice(ActionChoice(GestureAction.OPEN_APP, app.packageName))
                 pickerTarget = null
             },
+        )
+    }
+}
+
+private fun menuTriggerShortLabel(trigger: MenuTrigger): String = when (trigger) {
+    MenuTrigger.NONE -> "Aucun menu"
+    MenuTrigger.TAP -> "Au tap"
+    MenuTrigger.LONG_PRESS -> "Appui long"
+    MenuTrigger.SWIPE_LONG -> "Glisser long"
+    MenuTrigger.SWIPE_LEFT -> "← Gauche"
+    MenuTrigger.SWIPE_RIGHT -> "→ Droite"
+    MenuTrigger.SWIPE_UP -> "↑ Haut"
+    MenuTrigger.SWIPE_DOWN -> "↓ Bas"
+}
+
+@Composable
+private fun MenuRowButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(
+                MaterialTheme.colorScheme.primary.copy(
+                    alpha = if (enabled) 0.16f else 0.05f,
+                ),
+            )
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary.copy(
+                alpha = if (enabled) 1f else 0.35f,
+            ),
         )
     }
 }

@@ -4,12 +4,11 @@ package dev.miai.orbittouch.gestures
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.view.KeyEvent
 import android.widget.Toast
+import dev.miai.orbittouch.island.TorchController
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.GestureAction
 
@@ -21,9 +20,6 @@ class ActionExecutor(
     private val service: AccessibilityService,
     private val previousPackageProvider: () -> String? = { null },
 ) {
-
-    private var torchOn = false
-    private var torchCameraId: String? = null
 
     fun execute(choice: ActionChoice) {
         when (choice.action) {
@@ -132,18 +128,7 @@ class ActionExecutor(
     }
 
     private fun toggleTorch() {
-        val cameraManager =
-            service.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val cameraId = torchCameraId ?: cameraManager.cameraIdList.firstOrNull { id ->
-            val characteristics = cameraManager.getCameraCharacteristics(id)
-            characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
-                characteristics.get(CameraCharacteristics.LENS_FACING) ==
-                CameraCharacteristics.LENS_FACING_BACK
-        } ?: cameraManager.cameraIdList.firstOrNull()
-        if (cameraId == null) return
-        torchCameraId = cameraId
-        torchOn = !torchOn
-        runCatching { cameraManager.setTorchMode(cameraId, torchOn) }
-            .onFailure { torchOn = !torchOn }
+        // État partagé avec le module torche de la Smart Island.
+        TorchController.toggle(service)
     }
 }

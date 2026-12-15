@@ -7,13 +7,14 @@
     <string name="feature_gestures">Gestes</string>
     <string name="feature_gestures_sub">Bords et coins de l\'écran</string>
     <string name="feature_island">Smart Island</string>
-    <string name="feature_island_sub">Média et notifications (phase suivante)</string>
+    <string name="feature_island_sub">Média, notifications et activités</string>
     <string name="feature_floating">Boutons flottants</string>
     <string name="feature_floating_sub">Barres et raccourcis</string>
     <string name="appearance">Apparence</string>
     <string name="accent_color">Couleur d\'accent</string>
     <string name="corner_radius">Arrondi des cartes</string>
-    <string name="phase_note">Version 0.3.1 : glisser long et directions, boutons redimensionnables, raccourci vers un fichier et application précédente. Touchez une carte pour ouvrir ses réglages ; l\'interrupteur active ou désactive la fonction. La Smart Island arrive dans la phase suivante.</string>
-    <string name="accessibility_label">Orbit Touch — gestes et boutons</string>
+    <string name="phase_note">Version 0.4.0 : Smart Island, menu des boutons refait, masquage rétractable et semi-transparent combinables, choix d\'animation d\'activation et sauvegarde manuelle des paramètres. Touchez une carte pour ouvrir ses réglages ; l\'interrupteur active ou désactive la fonction.</string>
+    <string name="notification_listener_label">Orbit Touch — Smart Island (média et notifications)</string>
+    <string name="accessibility_label">Orbit Touch — gestes, boutons et Smart Island</string>
     <string name="accessibility_description">Permet à Orbit Touch d\'exécuter les actions de vos gestes (retour, accueil, applications récentes…) et de savoir quelle application est au premier plan. Le contenu de l\'écran n\'est jamais lu.</string>
 </resources>
