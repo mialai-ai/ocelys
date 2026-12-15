@@ -3,6 +3,10 @@ package dev.miai.orbittouch.service
 
 import android.app.Notification
 import android.content.ComponentName
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -84,6 +88,11 @@ class OrbitNotificationListener : NotificationListenerService() {
             val info = packageManager.getApplicationInfo(packageName, 0)
             packageManager.getApplicationLabel(info).toString()
         }.getOrDefault(packageName)
+        val iconBitmap = runCatching {
+            val large = extras.getParcelable<Bitmap>(Notification.EXTRA_LARGE_ICON)
+            large ?: notification.smallIcon?.loadDrawable(this)?.toBitmap(96)
+                ?: packageManager.getApplicationIcon(packageName).toBitmap(96)
+        }.getOrNull()
         return IslandNotification(
             key = key,
             packageName = packageName,
@@ -92,6 +101,7 @@ class OrbitNotificationListener : NotificationListenerService() {
             text = text,
             postTime = postTime,
             contentIntent = notification.contentIntent,
+            icon = iconBitmap,
         )
     }
 
@@ -118,12 +128,30 @@ class OrbitNotificationListener : NotificationListenerService() {
                 metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE).orEmpty()
             }
         if (title.isBlank() && artist.isBlank()) return null
+        val artwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val playback = controller.playbackState
+        val position = if (playback != null) {
+            val elapsed = if (playback.state == PlaybackState.STATE_PLAYING) {
+                (SystemClock.elapsedRealtime() - playback.lastPositionUpdateTime)
+                    .coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            (playback.position + elapsed).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         return IslandMedia(
             packageName = controller.packageName,
             title = title.ifBlank { "Média" },
             artist = artist,
-            isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING,
+            isPlaying = playback?.state == PlaybackState.STATE_PLAYING,
             controller = controller,
+            artwork = artwork,
+            positionMs = position,
+            durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
         )
     }
 
@@ -149,4 +177,13 @@ class OrbitNotificationListener : NotificationListenerService() {
         registeredController = null
         mediaCallback = null
     }
+}
+
+/** Convertit une icône en bitmap borné, gardé en mémoire seulement. */
+private fun Drawable.toBitmap(sizePx: Int): Bitmap {
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    setBounds(0, 0, sizePx, sizePx)
+    draw(canvas)
+    return bitmap
 }

@@ -8,6 +8,8 @@ import dev.miai.orbittouch.model.FloatingItem
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.GestureAction
 import dev.miai.orbittouch.model.GestureSettings
+import dev.miai.orbittouch.model.IslandLongPressAction
+import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +25,7 @@ data class SettingsBackupData(
     val island: IslandSettings,
     val accentArgb: Long,
     val cornerRadius: Float,
+    val useMaterialYou: Boolean = false,
 )
 
 data class SettingsImportResult(
@@ -39,6 +42,8 @@ data class SettingsImportResult(
  * les champs inconnus, remplace les champs manquants ou illisibles par
  * les valeurs par défaut et borne toutes les valeurs numériques. Un
  * schéma plus récent que [SCHEMA_VERSION] est refusé proprement plutôt
+ * (les champs ajoutés en 0.5.0 restent dans le schéma 1 : une ancienne
+ * version les ignore, une nouvelle les relit avec valeurs par défaut)
  * que restauré à moitié. Aucune sauvegarde automatique : export et
  * import se font uniquement à la demande, via le sélecteur de fichiers
  * du système.
@@ -64,6 +69,7 @@ object SettingsBackup {
         root.put("appearance", JSONObject().apply {
             put("accentArgb", data.accentArgb)
             put("cornerRadius", data.cornerRadius.toDouble())
+            put("useMaterialYou", data.useMaterialYou)
         })
         root.put("gestures", exportGestures(data.gestures))
         root.put("floating", exportFloating(data.floating))
@@ -109,6 +115,7 @@ object SettingsBackup {
             accentArgb = appearance?.optLong("accentArgb", DEFAULT_ACCENT)
                 ?: DEFAULT_ACCENT,
             cornerRadius = appearance.floatOr("cornerRadius", 28f, 12f, 40f),
+            useMaterialYou = appearance.boolOr("useMaterialYou", false),
         )
         return SettingsImportResult(
             data = data,
@@ -135,7 +142,7 @@ object SettingsBackup {
         }
         data.floating.items.forEach { item ->
             val choices = listOf(
-                item.tap, item.longPress, item.swipeLong, item.swipeLeft,
+                item.tap, item.longPress, item.swipeLong, item.swipeHold, item.swipeLeft,
                 item.swipeRight, item.swipeUp, item.swipeDown,
             ) + item.menuActions
             count += choices.count { it.action == GestureAction.OPEN_FILE }
@@ -158,6 +165,7 @@ object SettingsBackup {
         put("thresholdDp", settings.thresholdDp.toDouble())
         put("longSwipeThresholdDp", settings.longSwipeThresholdDp.toDouble())
         put("longPressMs", settings.longPressMs.toDouble())
+        put("swipeHoldMs", settings.swipeHoldMs.toDouble())
         put("vibration", settings.vibration)
         put("activationAnimation", settings.activationAnimation.name)
         put("showZones", settings.showZones)
@@ -173,6 +181,7 @@ object SettingsBackup {
                     put("enabled", zone.enabled)
                     put("swipe", exportChoice(zone.swipe))
                     put("swipeLong", exportChoice(zone.swipeLong))
+                    put("swipeHold", exportChoice(zone.swipeHold))
                     put("swipeLeft", exportChoice(zone.swipeLeft))
                     put("swipeRight", exportChoice(zone.swipeRight))
                     put("swipeUp", exportChoice(zone.swipeUp))
@@ -189,6 +198,7 @@ object SettingsBackup {
         put("activeInApp", settings.activeInApp)
         put("longPressMs", settings.longPressMs.toDouble())
         put("longSwipeThresholdDp", settings.longSwipeThresholdDp.toDouble())
+        put("swipeHoldMs", settings.swipeHoldMs.toDouble())
         put("activationAnimation", settings.activationAnimation.name)
         put("items", JSONArray().apply {
             settings.items.forEach { item ->
@@ -213,6 +223,7 @@ object SettingsBackup {
                     put("tap", exportChoice(item.tap))
                     put("longPress", exportChoice(item.longPress))
                     put("swipeLong", exportChoice(item.swipeLong))
+                    put("swipeHold", exportChoice(item.swipeHold))
                     put("swipeLeft", exportChoice(item.swipeLeft))
                     put("swipeRight", exportChoice(item.swipeRight))
                     put("swipeUp", exportChoice(item.swipeUp))
@@ -235,6 +246,18 @@ object SettingsBackup {
         put("sizePercent", settings.sizePercent.toDouble())
         put("opacityPercent", settings.opacityPercent.toDouble())
         put("alignCamera", settings.alignCamera)
+        put("preset", settings.preset.name)
+        put("backgroundArgb", settings.backgroundArgb)
+        put("textArgb", settings.textArgb)
+        put("accentArgb", settings.accentArgb)
+        put("glowArgb", settings.glowArgb)
+        put("useMaterialYou", settings.useMaterialYou)
+        put("animationSpeedPercent", settings.animationSpeedPercent.toDouble())
+        put("longPressAction", settings.longPressAction.name)
+        put("separateLandscape", settings.separateLandscape)
+        put("landscapePositionXPercent", settings.landscapePositionXPercent.toDouble())
+        put("landscapeOffsetYDp", settings.landscapeOffsetYDp.toDouble())
+        put("landscapeSizePercent", settings.landscapeSizePercent.toDouble())
         put("batteryModule", settings.batteryModule)
         put("torchModule", settings.torchModule)
         put("timerModule", settings.timerModule)
@@ -301,6 +324,7 @@ object SettingsBackup {
                     enabled = zoneJson.boolOr("enabled", base.enabled),
                     swipe = parseChoice(zoneJson.optJSONObject("swipe")),
                     swipeLong = parseChoice(zoneJson.optJSONObject("swipeLong")),
+                    swipeHold = parseChoice(zoneJson.optJSONObject("swipeHold")),
                     swipeLeft = parseChoice(zoneJson.optJSONObject("swipeLeft")),
                     swipeRight = parseChoice(zoneJson.optJSONObject("swipeRight")),
                     swipeUp = parseChoice(zoneJson.optJSONObject("swipeUp")),
@@ -324,6 +348,7 @@ object SettingsBackup {
                 "longSwipeThresholdDp", defaults.longSwipeThresholdDp, 80f, 260f,
             ),
             longPressMs = json.floatOr("longPressMs", defaults.longPressMs, 250f, 900f),
+            swipeHoldMs = json.floatOr("swipeHoldMs", defaults.swipeHoldMs, 250f, 2000f),
             vibration = json.boolOr("vibration", defaults.vibration),
             visualFeedback = animation != ActivationAnimation.NONE,
             activationAnimation = animation,
@@ -395,6 +420,7 @@ object SettingsBackup {
                         tap = parseChoice(itemJson.optJSONObject("tap")),
                         longPress = parseChoice(itemJson.optJSONObject("longPress")),
                         swipeLong = parseChoice(itemJson.optJSONObject("swipeLong")),
+                        swipeHold = parseChoice(itemJson.optJSONObject("swipeHold")),
                         swipeLeft = parseChoice(itemJson.optJSONObject("swipeLeft")),
                         swipeRight = parseChoice(itemJson.optJSONObject("swipeRight")),
                         swipeUp = parseChoice(itemJson.optJSONObject("swipeUp")),
@@ -416,6 +442,7 @@ object SettingsBackup {
             longSwipeThresholdDp = json.floatOr(
                 "longSwipeThresholdDp", defaults.longSwipeThresholdDp, 80f, 260f,
             ),
+            swipeHoldMs = json.floatOr("swipeHoldMs", defaults.swipeHoldMs, 250f, 2000f),
             visualFeedback = animation != ActivationAnimation.NONE,
             activationAnimation = animation,
             items = items,
@@ -447,6 +474,28 @@ object SettingsBackup {
                 "opacityPercent", defaults.opacityPercent, 30f, 100f,
             ),
             alignCamera = json.boolOr("alignCamera", defaults.alignCamera),
+            preset = json.enumOr("preset", defaults.preset),
+            backgroundArgb = json.optLong("backgroundArgb", defaults.backgroundArgb),
+            textArgb = json.optLong("textArgb", defaults.textArgb),
+            accentArgb = json.optLong("accentArgb", defaults.accentArgb),
+            glowArgb = json.optLong("glowArgb", defaults.glowArgb),
+            useMaterialYou = json.boolOr("useMaterialYou", defaults.useMaterialYou),
+            animationSpeedPercent = json.floatOr(
+                "animationSpeedPercent", defaults.animationSpeedPercent, 50f, 200f,
+            ),
+            longPressAction = json.enumOr("longPressAction", defaults.longPressAction),
+            separateLandscape = json.boolOr(
+                "separateLandscape", defaults.separateLandscape,
+            ),
+            landscapePositionXPercent = json.floatOr(
+                "landscapePositionXPercent", defaults.landscapePositionXPercent, 0f, 100f,
+            ),
+            landscapeOffsetYDp = json.floatOr(
+                "landscapeOffsetYDp", defaults.landscapeOffsetYDp, 0f, 120f,
+            ),
+            landscapeSizePercent = json.floatOr(
+                "landscapeSizePercent", defaults.landscapeSizePercent, 60f, 140f,
+            ),
             batteryModule = json.boolOr("batteryModule", defaults.batteryModule),
             torchModule = json.boolOr("torchModule", defaults.torchModule),
             timerModule = json.boolOr("timerModule", defaults.timerModule),

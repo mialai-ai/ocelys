@@ -51,6 +51,7 @@ enum class MenuTrigger(val label: String) {
     TAP("Au tap"),
     LONG_PRESS("À l'appui long"),
     SWIPE_LONG("Au glisser long"),
+    SWIPE_HOLD("Au glissé long (temps)"),
     SWIPE_LEFT("Vers la gauche"),
     SWIPE_RIGHT("Vers la droite"),
     SWIPE_UP("Vers le haut"),
@@ -78,6 +79,7 @@ data class FloatingItem(
     val tap: ActionChoice = ActionChoice(),
     val longPress: ActionChoice = ActionChoice(),
     val swipeLong: ActionChoice = ActionChoice(),
+    val swipeHold: ActionChoice = ActionChoice(),
     val swipeLeft: ActionChoice = ActionChoice(),
     val swipeRight: ActionChoice = ActionChoice(),
     val swipeUp: ActionChoice = ActionChoice(),
@@ -115,6 +117,7 @@ data class FloatingItem(
         Trigger.TAP -> tap
         Trigger.LONG_PRESS -> longPress
         Trigger.SWIPE_LONG -> swipeLong
+        Trigger.SWIPE_HOLD -> swipeHold
         Trigger.SWIPE_LEFT -> swipeLeft
         Trigger.SWIPE_RIGHT -> swipeRight
         Trigger.SWIPE_UP -> swipeUp
@@ -126,6 +129,7 @@ data class FloatingItem(
         Trigger.TAP -> copy(tap = choice)
         Trigger.LONG_PRESS -> copy(longPress = choice)
         Trigger.SWIPE_LONG -> copy(swipeLong = choice)
+        Trigger.SWIPE_HOLD -> copy(swipeHold = choice)
         Trigger.SWIPE_LEFT -> copy(swipeLeft = choice)
         Trigger.SWIPE_RIGHT -> copy(swipeRight = choice)
         Trigger.SWIPE_UP -> copy(swipeUp = choice)
@@ -176,6 +180,8 @@ data class FloatingItem(
         autoHideEdge.toString(),
         autoHideDelaySec.toString(),
         autoHideOpacityPercent.toString(),
+        // v4 (0.5.0) : glissé long en temps, ajouté en fin de ligne.
+        encodeChoice(swipeHold),
     ).joinToString(";")
 
     companion object {
@@ -248,6 +254,7 @@ data class FloatingItem(
                 autoHideDelaySec = field(27).toFloatOrNull()?.coerceIn(1f, 30f) ?: 4f,
                 autoHideOpacityPercent = field(28).toFloatOrNull()
                     ?.coerceIn(5f, 90f) ?: 30f,
+                swipeHold = decodeChoice(field(29)),
             )
         }
     }
@@ -259,6 +266,7 @@ data class FloatingSettings(
     val activeInApp: Boolean = false,
     val longPressMs: Float = 450f,
     val longSwipeThresholdDp: Float = 120f,
+    val swipeHoldMs: Float = 650f,
     val visualFeedback: Boolean = true,
     val activationAnimation: ActivationAnimation = ActivationAnimation.HALO,
     val items: List<FloatingItem> = listOf(defaultItem()),

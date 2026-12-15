@@ -1,14 +1,34 @@
 // Attention : Code généré par IA
 package dev.miai.orbittouch.model
 
+/** Préréglages de forme/position de la Smart Island (0.5.0). */
+enum class IslandPreset(val label: String) {
+    CAMERA("Poinçon central"),
+    CORNER("Coin"),
+    COMPACT("Pilule compacte"),
+    WIDE("Île large"),
+    CUSTOM("Personnalisé"),
+}
+
+/** Action de l'appui long sur l'île. */
+enum class IslandLongPressAction(val label: String) {
+    SETTINGS("Réglages de l'île"),
+    QUICK_LAUNCHER("Lanceur rapide"),
+}
+
 /**
- * Réglages de la Smart Island (phase 4).
+ * Réglages de la Smart Island.
  *
  * La pilule est affichée par le service d'accessibilité, comme les zones
  * de gestes et les boutons flottants. Les modules média et notifications
  * sont désactivés par défaut (opt-in) : l'accès aux notifications n'est
  * demandé que si l'un des deux est activé, et leur contenu n'est jamais
  * stocké ici — seuls les réglages ci-dessous sont persistés.
+ *
+ * Couleurs : 0 = valeur par défaut (fond sombre, texte clair, accent de
+ * l'app). [useMaterialYou] fait suivre l'accent et le halo à la couleur
+ * dynamique du fond d'écran (Android 12+) quand aucun accent explicite
+ * n'est choisi.
  */
 data class IslandSettings(
     val enabled: Boolean = false,
@@ -22,6 +42,21 @@ data class IslandSettings(
     val opacityPercent: Float = 96f,
     /** Centrer la pilule sur le poinçon caméra quand il est détecté. */
     val alignCamera: Boolean = true,
+    // Refonte 0.5.0 : préréglage, couleurs, interactions, paysage.
+    val preset: IslandPreset = IslandPreset.CAMERA,
+    val backgroundArgb: Long = 0L,
+    val textArgb: Long = 0L,
+    val accentArgb: Long = 0L,
+    val glowArgb: Long = 0L,
+    val useMaterialYou: Boolean = false,
+    /** Vitesse des animations de morphing, en pourcentage. */
+    val animationSpeedPercent: Float = 100f,
+    val longPressAction: IslandLongPressAction = IslandLongPressAction.QUICK_LAUNCHER,
+    /** Réglages distincts en paysage (sinon ceux du portrait s'appliquent). */
+    val separateLandscape: Boolean = false,
+    val landscapePositionXPercent: Float = 50f,
+    val landscapeOffsetYDp: Float = 8f,
+    val landscapeSizePercent: Float = 90f,
     // Modules, désactivables séparément.
     val batteryModule: Boolean = true,
     val torchModule: Boolean = true,

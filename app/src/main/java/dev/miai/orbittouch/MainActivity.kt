@@ -2,6 +2,7 @@
 package dev.miai.orbittouch
 
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import android.widget.Toast
@@ -41,6 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -69,7 +72,9 @@ import dev.miai.orbittouch.data.SettingsBackup
 import dev.miai.orbittouch.data.SettingsBackupData
 import dev.miai.orbittouch.data.SettingsImportResult
 import dev.miai.orbittouch.data.SettingsStore
+import dev.miai.orbittouch.ui.ColorChoiceRow
 import dev.miai.orbittouch.ui.FloatingScreen
+import dev.miai.orbittouch.ui.SwitchRow
 import dev.miai.orbittouch.ui.IslandScreen
 import dev.miai.orbittouch.ui.GesturesScreen
 
@@ -85,13 +90,7 @@ private val features = listOf(
     Feature(R.drawable.ic_floating, R.string.feature_floating, R.string.feature_floating_sub),
 )
 
-private val accentColors = listOf(
-    Color(0xFF6750A4),
-    Color(0xFF0E7C86),
-    Color(0xFFC2185B),
-    Color(0xFFE65100),
-    Color(0xFF1565C0),
-)
+private val defaultAccent = Color(0xFF6750A4)
 
 class MainActivity : ComponentActivity() {
     private var resumeTick = mutableIntStateOf(0)
@@ -114,9 +113,10 @@ private fun OrbitTouchApp(resumeTick: Int) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     var accent by remember {
-        mutableStateOf(Color(store.loadAccentColor(accentColors.first().toArgb().toLong()).toInt()))
+        mutableStateOf(Color(store.loadAccentColor(defaultAccent.toArgb().toLong()).toInt()))
     }
     var cornerRadius by remember { mutableFloatStateOf(store.loadCornerRadius(28f)) }
+    var useMaterialYou by remember { mutableStateOf(store.loadUseMaterialYou()) }
     var gestureSettings by remember { mutableStateOf(store.loadGestures()) }
     var floatingSettings by remember { mutableStateOf(store.loadFloating()) }
     var islandSettings by remember { mutableStateOf(store.loadIsland()) }
@@ -163,7 +163,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
         if (uri != null) {
             val appVersion = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "0.4.0"
+            }.getOrNull() ?: "0.5.0"
             val json = SettingsBackup.export(
                 SettingsBackupData(
                     gestures = gestureSettings,
@@ -171,6 +171,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     island = islandSettings,
                     accentArgb = accent.toArgb().toLong(),
                     cornerRadius = cornerRadius,
+                    useMaterialYou = useMaterialYou,
                 ),
                 appVersion,
             )
@@ -212,7 +213,9 @@ private fun OrbitTouchApp(resumeTick: Int) {
         }
     }
 
-    val colorScheme = if (darkTheme) {
+    val colorScheme = if (useMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else if (darkTheme) {
         darkColorScheme(primary = accent, primaryContainer = accent.copy(alpha = 0.35f))
     } else {
         lightColorScheme(primary = accent, primaryContainer = accent.copy(alpha = 0.15f))
@@ -320,8 +323,15 @@ private fun OrbitTouchApp(resumeTick: Int) {
 
                 AppearanceCard(
                     accent = accent,
+                    useMaterialYou = useMaterialYou,
+                    onMaterialYouChange = {
+                        useMaterialYou = it
+                        store.saveUseMaterialYou(it)
+                    },
                     onAccentChange = {
                         accent = it
+                        useMaterialYou = false
+                        store.saveUseMaterialYou(false)
                         store.saveAccentColor(it.toArgb().toLong())
                     },
                     cornerRadius = cornerRadius,
@@ -389,11 +399,13 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                 islandSettings = data.island
                                 accent = Color(data.accentArgb.toInt())
                                 cornerRadius = data.cornerRadius
+                                useMaterialYou = data.useMaterialYou
                                 store.saveGestures(data.gestures)
                                 store.saveFloating(data.floating)
                                 store.saveIsland(data.island)
                                 store.saveAccentColor(data.accentArgb)
                                 store.saveCornerRadius(data.cornerRadius)
+                                store.saveUseMaterialYou(data.useMaterialYou)
                                 pendingImport = null
                                 Toast.makeText(
                                     context,
@@ -574,6 +586,8 @@ private fun BackupCard(
 @Composable
 private fun AppearanceCard(
     accent: Color,
+    useMaterialYou: Boolean,
+    onMaterialYouChange: (Boolean) -> Unit,
     onAccentChange: (Color) -> Unit,
     cornerRadius: Float,
     onCornerRadiusChange: (Float) -> Unit,
@@ -614,30 +628,18 @@ private fun AppearanceCard(
                 )
             }
 
-            Text(
-                text = stringResource(R.string.accent_color),
-                style = MaterialTheme.typography.labelLarge,
+            SwitchRow(
+                title = "Material You",
+                subtitle = "Couleurs dynamiques du fond d'écran (Android 12+)",
+                checked = useMaterialYou,
+                onCheckedChange = onMaterialYouChange,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                accentColors.forEach { color ->
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .border(
-                                width = 3.dp,
-                                color = if (color == accent) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    Color.Transparent
-                                },
-                                shape = CircleShape,
-                            )
-                            .clickable { onAccentChange(color) },
-                    )
-                }
-            }
+            ColorChoiceRow(
+                title = stringResource(R.string.accent_color),
+                selectedArgb = accent.toArgb().toLong() and 0xFFFFFFFFL,
+                defaultLabel = null,
+                onSelect = { onAccentChange(Color(it.toInt())) },
+            )
 
             Text(
                 text = stringResource(R.string.corner_radius),

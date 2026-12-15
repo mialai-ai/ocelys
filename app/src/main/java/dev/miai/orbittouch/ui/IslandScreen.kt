@@ -3,15 +3,19 @@ package dev.miai.orbittouch.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +30,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.miai.orbittouch.island.IslandRuntime
+import dev.miai.orbittouch.model.IslandLongPressAction
+import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
 import dev.miai.orbittouch.service.OrbitAccessibilityService
 import kotlinx.coroutines.Dispatchers
@@ -85,10 +96,11 @@ fun IslandScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Une pilule en haut de l'écran : touchez-la pour la déployer, " +
-                "touchez-la à nouveau pour la replier. Priorité d'affichage : " +
-                "minuteur, notification, média, charge, lampe, puis horloge " +
-                "et batterie.",
+            text = "Une île dynamique en haut de l'écran : elle se transforme " +
+                "selon l'activité, se déploie au toucher, glisse vers le haut " +
+                "pour masquer et latéralement pour changer d'activité. " +
+                "Priorité : minuteur, notification, média, charge, lampe, " +
+                "puis horloge et batterie.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -182,6 +194,147 @@ fun IslandScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        IslandDemoCard(settings = settings, cornerRadius = cornerRadius)
+
+        SettingsCard(cornerRadius) {
+            Text(
+                text = "Forme et couleurs",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Préréglage",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            IslandPreset.entries.chunked(2).forEach { rowPresets ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowPresets.forEach { preset ->
+                        ChoiceChip(
+                            preset.label,
+                            settings.preset == preset,
+                            Modifier.weight(1f),
+                        ) {
+                            onSettingsChange(
+                                when (preset) {
+                                    IslandPreset.CAMERA -> settings.copy(
+                                        preset = preset, alignCamera = true,
+                                        positionXPercent = 50f, sizePercent = 100f,
+                                    )
+                                    IslandPreset.CORNER -> settings.copy(
+                                        preset = preset, alignCamera = false,
+                                        positionXPercent = 96f, sizePercent = 92f,
+                                    )
+                                    IslandPreset.COMPACT -> settings.copy(
+                                        preset = preset, sizePercent = 88f,
+                                    )
+                                    IslandPreset.WIDE -> settings.copy(
+                                        preset = preset, sizePercent = 112f,
+                                    )
+                                    IslandPreset.CUSTOM -> settings.copy(preset = preset)
+                                },
+                            )
+                        }
+                    }
+                    if (rowPresets.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+            SwitchRow(
+                title = "Material You",
+                subtitle = "Accent et halo suivent la couleur du fond d'écran (Android 12+)",
+                checked = settings.useMaterialYou,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(useMaterialYou = it))
+                },
+            )
+            ColorChoiceRow(
+                title = "Fond de l'île",
+                selectedArgb = settings.backgroundArgb,
+                defaultLabel = "Noir",
+                onSelect = { onSettingsChange(settings.copy(backgroundArgb = it)) },
+            )
+            ColorChoiceRow(
+                title = "Texte",
+                selectedArgb = settings.textArgb,
+                defaultLabel = "Blanc",
+                onSelect = { onSettingsChange(settings.copy(textArgb = it)) },
+            )
+            ColorChoiceRow(
+                title = "Accent",
+                selectedArgb = settings.accentArgb,
+                defaultLabel = "App",
+                onSelect = { onSettingsChange(settings.copy(accentArgb = it)) },
+            )
+            ColorChoiceRow(
+                title = "Halo",
+                selectedArgb = settings.glowArgb,
+                defaultLabel = "Accent",
+                onSelect = { onSettingsChange(settings.copy(glowArgb = it)) },
+            )
+            SliderRow(
+                title = "Vitesse des animations",
+                valueText = "${settings.animationSpeedPercent.toInt()} %",
+                value = settings.animationSpeedPercent,
+                range = 50f..200f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(animationSpeedPercent = it))
+                },
+            )
+            Text(
+                text = "Appui long sur l'île",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IslandLongPressAction.entries.forEach { action ->
+                    ChoiceChip(
+                        action.label,
+                        settings.longPressAction == action,
+                        Modifier.weight(1f),
+                    ) {
+                        onSettingsChange(settings.copy(longPressAction = action))
+                    }
+                }
+            }
+            SwitchRow(
+                title = "Réglages distincts en paysage",
+                subtitle = "Position et taille propres au mode paysage",
+                checked = settings.separateLandscape,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(separateLandscape = it))
+                },
+            )
+            if (settings.separateLandscape) {
+                SliderRow(
+                    title = "Position horizontale (paysage)",
+                    valueText = "${settings.landscapePositionXPercent.toInt()} %",
+                    value = settings.landscapePositionXPercent,
+                    range = 0f..100f,
+                    onValueChange = {
+                        onSettingsChange(
+                            settings.copy(landscapePositionXPercent = it),
+                        )
+                    },
+                )
+                SliderRow(
+                    title = "Décalage vertical (paysage)",
+                    valueText = "${settings.landscapeOffsetYDp.toInt()} dp",
+                    value = settings.landscapeOffsetYDp,
+                    range = 0f..80f,
+                    onValueChange = {
+                        onSettingsChange(settings.copy(landscapeOffsetYDp = it))
+                    },
+                )
+                SliderRow(
+                    title = "Taille (paysage)",
+                    valueText = "${settings.landscapeSizePercent.toInt()} %",
+                    value = settings.landscapeSizePercent,
+                    range = 60f..140f,
+                    onValueChange = {
+                        onSettingsChange(settings.copy(landscapeSizePercent = it))
+                    },
+                )
+            }
         }
 
         SettingsCard(cornerRadius) {
@@ -385,6 +538,9 @@ fun IslandScreen(
                 }
                 onSettingsChange(settings.copy(notificationPackages = updated))
             },
+            onSetAll = { packages ->
+                onSettingsChange(settings.copy(notificationPackages = packages))
+            },
         )
     }
 }
@@ -394,6 +550,7 @@ private fun NotificationAppFilterDialog(
     selected: Set<String>,
     onDismiss: () -> Unit,
     onToggle: (String, Boolean) -> Unit,
+    onSetAll: (Set<String>) -> Unit,
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -417,6 +574,27 @@ private fun NotificationAppFilterDialog(
                     enabled = apps != null,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "${selected.size} sélectionnée(s)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            onSetAll((apps ?: emptyList()).map { it.packageName }.toSet())
+                        },
+                        enabled = apps != null,
+                    ) { Text("Tout sélectionner") }
+                    TextButton(
+                        onClick = { onSetAll(emptySet()) },
+                        enabled = selected.isNotEmpty(),
+                    ) { Text("Tout désélectionner") }
+                }
                 if (apps == null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -473,6 +651,156 @@ private fun NotificationAppFilterDialog(
             TextButton(onClick = onDismiss) { Text("Terminé") }
         },
     )
+}
+
+
+/** Aperçu de démonstration : états de l'île sans événement réel. */
+@Composable
+private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
+    var demo by remember { mutableStateOf("Média") }
+    var expandedDemo by remember { mutableStateOf(false) }
+    val demos = listOf("Média", "Notification", "Charge", "Torche", "Minuteur")
+    val (glyph, title, subtitle, right) = when (demo) {
+        "Notification" -> listOf("✉", "Message reçu", "WhatsApp — À tout de suite", "WhatsApp")
+        "Charge" -> listOf("⚡", "Charge 82 %", "Batterie en charge", "82 %")
+        "Torche" -> listOf("⚡", "Lampe allumée", "Touchez le bouton pour éteindre", "ON")
+        "Minuteur" -> listOf("◷", "04:37", "Minuteur en cours", "04:37")
+        else -> listOf("♪", "Titre en cours", "Artiste", "♪")
+    }
+    val bg = if (settings.backgroundArgb != 0L) {
+        Color(settings.backgroundArgb.toInt())
+    } else {
+        Color(0xFF09090E)
+    }
+    val fg = if (settings.textArgb != 0L) {
+        Color(settings.textArgb.toInt())
+    } else {
+        Color.White
+    }
+    val accent = if (settings.accentArgb != 0L) {
+        Color(settings.accentArgb.toInt())
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    SettingsCard(cornerRadius) {
+        Text(
+            text = "Aperçu",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "Touchez l'île d'aperçu pour la déployer ou la replier.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        demos.chunked(3).forEach { rowDemos ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowDemos.forEach { name ->
+                    ChoiceChip(name, demo == name, Modifier.weight(1f)) { demo = name }
+                }
+                repeat(3 - rowDemos.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .padding(vertical = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(if (expandedDemo) 300.dp else 230.dp)
+                        .clip(RoundedCornerShape(if (expandedDemo) 30.dp else 50.dp))
+                        .background(bg.copy(alpha = settings.opacityPercent / 100f))
+                        .clickable { expandedDemo = !expandedDemo }
+                        .padding(horizontal = 14.dp, vertical = if (expandedDemo) 16.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (expandedDemo) 44.dp else 30.dp)
+                                .clip(CircleShape)
+                                .background(accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(text = glyph, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                color = fg,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (expandedDemo) {
+                                Text(
+                                    text = subtitle,
+                                    color = fg.copy(alpha = 0.72f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (!expandedDemo) {
+                            Text(
+                                text = right,
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    if (expandedDemo) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            listOf("⏮", "⏯", "⏭", "⚙").forEach { control ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = control, color = fg)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!expandedDemo) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(bg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = "⚡", color = accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Text(
+            text = "La petite bulle à droite représente une deuxième activité " +
+                "en cours (par exemple la charge pendant la musique).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 private fun formatTimer(ms: Long): String {

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.ActivationAnimation
+import dev.miai.orbittouch.model.IslandLongPressAction
+import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
 import dev.miai.orbittouch.model.FloatingItem
 import dev.miai.orbittouch.model.FloatingSettings
@@ -32,6 +34,7 @@ class SettingsStore(context: Context) {
                 KEY_LONG_SWIPE_THRESHOLD, defaults.longSwipeThresholdDp,
             ),
             longPressMs = prefs.getFloat(KEY_LONG_PRESS_MS, defaults.longPressMs),
+            swipeHoldMs = prefs.getFloat(KEY_SWIPE_HOLD_MS, defaults.swipeHoldMs),
             vibration = prefs.getBoolean(KEY_VIBRATION, defaults.vibration),
             visualFeedback = prefs.getBoolean(KEY_VISUAL_FEEDBACK, defaults.visualFeedback),
             activationAnimation = loadAnimation(
@@ -53,6 +56,7 @@ class SettingsStore(context: Context) {
             prefs.getString("zone_${default.key}_swipe", null) ?: default.swipe.encode(),
         ),
         swipeLong = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_long", null)),
+        swipeHold = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_hold", null)),
         swipeLeft = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_left", null)),
         swipeRight = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_right", null)),
         swipeUp = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_up", null)),
@@ -73,6 +77,7 @@ class SettingsStore(context: Context) {
             putFloat(KEY_THRESHOLD, settings.thresholdDp)
             putFloat(KEY_LONG_SWIPE_THRESHOLD, settings.longSwipeThresholdDp)
             putFloat(KEY_LONG_PRESS_MS, settings.longPressMs)
+            putFloat(KEY_SWIPE_HOLD_MS, settings.swipeHoldMs)
             putBoolean(KEY_VIBRATION, settings.vibration)
             putBoolean(KEY_VISUAL_FEEDBACK, settings.visualFeedback)
             putString(KEY_GESTURES_ANIMATION, settings.activationAnimation.name)
@@ -85,6 +90,7 @@ class SettingsStore(context: Context) {
                 putBoolean("zone_${zone.key}_enabled", zone.enabled)
                 putString("zone_${zone.key}_swipe", zone.swipe.encode())
                 putString("zone_${zone.key}_swipe_long", zone.swipeLong.encode())
+                putString("zone_${zone.key}_swipe_hold", zone.swipeHold.encode())
                 putString("zone_${zone.key}_swipe_left", zone.swipeLeft.encode())
                 putString("zone_${zone.key}_swipe_right", zone.swipeRight.encode())
                 putString("zone_${zone.key}_swipe_up", zone.swipeUp.encode())
@@ -111,6 +117,7 @@ class SettingsStore(context: Context) {
             longSwipeThresholdDp = prefs.getFloat(
                 KEY_FLOATING_LONG_SWIPE_THRESHOLD, defaults.longSwipeThresholdDp,
             ),
+            swipeHoldMs = prefs.getFloat(KEY_FLOATING_SWIPE_HOLD_MS, defaults.swipeHoldMs),
             visualFeedback = prefs.getBoolean(
                 KEY_FLOATING_VISUAL_FEEDBACK, defaults.visualFeedback,
             ),
@@ -128,6 +135,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_FLOATING_ACTIVE_IN_APP, settings.activeInApp)
             putFloat(KEY_FLOATING_LONG_PRESS_MS, settings.longPressMs)
             putFloat(KEY_FLOATING_LONG_SWIPE_THRESHOLD, settings.longSwipeThresholdDp)
+            putFloat(KEY_FLOATING_SWIPE_HOLD_MS, settings.swipeHoldMs)
             putBoolean(KEY_FLOATING_VISUAL_FEEDBACK, settings.visualFeedback)
             putString(KEY_FLOATING_ANIMATION, settings.activationAnimation.name)
             putString(
@@ -178,6 +186,34 @@ class SettingsStore(context: Context) {
             sizePercent = prefs.getFloat(KEY_ISLAND_SIZE, defaults.sizePercent),
             opacityPercent = prefs.getFloat(KEY_ISLAND_OPACITY, defaults.opacityPercent),
             alignCamera = prefs.getBoolean(KEY_ISLAND_ALIGN_CAMERA, defaults.alignCamera),
+            preset = runCatching {
+                IslandPreset.valueOf(prefs.getString(KEY_ISLAND_PRESET, defaults.preset.name)!!)
+            }.getOrDefault(defaults.preset),
+            backgroundArgb = prefs.getLong(KEY_ISLAND_BG, defaults.backgroundArgb),
+            textArgb = prefs.getLong(KEY_ISLAND_TEXT, defaults.textArgb),
+            accentArgb = prefs.getLong(KEY_ISLAND_ACCENT, defaults.accentArgb),
+            glowArgb = prefs.getLong(KEY_ISLAND_GLOW, defaults.glowArgb),
+            useMaterialYou = prefs.getBoolean(KEY_ISLAND_MATERIAL_YOU, defaults.useMaterialYou),
+            animationSpeedPercent = prefs.getFloat(
+                KEY_ISLAND_ANIMATION_SPEED, defaults.animationSpeedPercent,
+            ),
+            longPressAction = runCatching {
+                IslandLongPressAction.valueOf(
+                    prefs.getString(KEY_ISLAND_LONG_PRESS, defaults.longPressAction.name)!!,
+                )
+            }.getOrDefault(defaults.longPressAction),
+            separateLandscape = prefs.getBoolean(
+                KEY_ISLAND_SEPARATE_LANDSCAPE, defaults.separateLandscape,
+            ),
+            landscapePositionXPercent = prefs.getFloat(
+                KEY_ISLAND_LANDSCAPE_X, defaults.landscapePositionXPercent,
+            ),
+            landscapeOffsetYDp = prefs.getFloat(
+                KEY_ISLAND_LANDSCAPE_Y, defaults.landscapeOffsetYDp,
+            ),
+            landscapeSizePercent = prefs.getFloat(
+                KEY_ISLAND_LANDSCAPE_SIZE, defaults.landscapeSizePercent,
+            ),
             batteryModule = prefs.getBoolean(KEY_ISLAND_BATTERY, defaults.batteryModule),
             torchModule = prefs.getBoolean(KEY_ISLAND_TORCH, defaults.torchModule),
             timerModule = prefs.getBoolean(KEY_ISLAND_TIMER, defaults.timerModule),
@@ -207,6 +243,18 @@ class SettingsStore(context: Context) {
             putFloat(KEY_ISLAND_SIZE, settings.sizePercent)
             putFloat(KEY_ISLAND_OPACITY, settings.opacityPercent)
             putBoolean(KEY_ISLAND_ALIGN_CAMERA, settings.alignCamera)
+            putString(KEY_ISLAND_PRESET, settings.preset.name)
+            putLong(KEY_ISLAND_BG, settings.backgroundArgb)
+            putLong(KEY_ISLAND_TEXT, settings.textArgb)
+            putLong(KEY_ISLAND_ACCENT, settings.accentArgb)
+            putLong(KEY_ISLAND_GLOW, settings.glowArgb)
+            putBoolean(KEY_ISLAND_MATERIAL_YOU, settings.useMaterialYou)
+            putFloat(KEY_ISLAND_ANIMATION_SPEED, settings.animationSpeedPercent)
+            putString(KEY_ISLAND_LONG_PRESS, settings.longPressAction.name)
+            putBoolean(KEY_ISLAND_SEPARATE_LANDSCAPE, settings.separateLandscape)
+            putFloat(KEY_ISLAND_LANDSCAPE_X, settings.landscapePositionXPercent)
+            putFloat(KEY_ISLAND_LANDSCAPE_Y, settings.landscapeOffsetYDp)
+            putFloat(KEY_ISLAND_LANDSCAPE_SIZE, settings.landscapeSizePercent)
             putBoolean(KEY_ISLAND_BATTERY, settings.batteryModule)
             putBoolean(KEY_ISLAND_TORCH, settings.torchModule)
             putBoolean(KEY_ISLAND_TIMER, settings.timerModule)
@@ -228,6 +276,12 @@ class SettingsStore(context: Context) {
 
     fun saveAccentColor(argb: Long) {
         prefs.edit().putLong(KEY_ACCENT, argb).apply()
+    }
+
+    fun loadUseMaterialYou(): Boolean = prefs.getBoolean(KEY_MATERIAL_YOU, false)
+
+    fun saveUseMaterialYou(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MATERIAL_YOU, enabled).apply()
     }
 
     fun loadCornerRadius(default: Float): Float = prefs.getFloat(KEY_CORNER_RADIUS, default)
@@ -259,6 +313,7 @@ class SettingsStore(context: Context) {
         private const val KEY_THRESHOLD = "gestures_threshold_dp"
         private const val KEY_LONG_SWIPE_THRESHOLD = "gestures_long_swipe_threshold_dp"
         private const val KEY_LONG_PRESS_MS = "gestures_long_press_ms"
+        private const val KEY_SWIPE_HOLD_MS = "gestures_swipe_hold_ms"
         private const val KEY_VIBRATION = "gestures_vibration"
         private const val KEY_VISUAL_FEEDBACK = "gestures_visual_feedback"
         private const val KEY_SHOW_ZONES = "gestures_show_zones"
@@ -271,6 +326,7 @@ class SettingsStore(context: Context) {
         private const val KEY_FLOATING_ITEMS = "floating_items_v1"
         private const val KEY_FLOATING_LONG_PRESS_MS = "floating_long_press_ms"
         private const val KEY_FLOATING_LONG_SWIPE_THRESHOLD = "floating_long_swipe_threshold_dp"
+        private const val KEY_FLOATING_SWIPE_HOLD_MS = "floating_swipe_hold_ms"
         private const val KEY_FLOATING_VISUAL_FEEDBACK = "floating_visual_feedback"
         private const val KEY_GESTURES_ANIMATION = "gestures_activation_animation"
         private const val KEY_FLOATING_ANIMATION = "floating_activation_animation"
@@ -281,6 +337,18 @@ class SettingsStore(context: Context) {
         private const val KEY_ISLAND_SIZE = "island_size_percent"
         private const val KEY_ISLAND_OPACITY = "island_opacity_percent"
         private const val KEY_ISLAND_ALIGN_CAMERA = "island_align_camera"
+        private const val KEY_ISLAND_PRESET = "island_preset"
+        private const val KEY_ISLAND_BG = "island_background_argb"
+        private const val KEY_ISLAND_TEXT = "island_text_argb"
+        private const val KEY_ISLAND_ACCENT = "island_accent_argb"
+        private const val KEY_ISLAND_GLOW = "island_glow_argb"
+        private const val KEY_ISLAND_MATERIAL_YOU = "island_material_you"
+        private const val KEY_ISLAND_ANIMATION_SPEED = "island_animation_speed_percent"
+        private const val KEY_ISLAND_LONG_PRESS = "island_long_press_action"
+        private const val KEY_ISLAND_SEPARATE_LANDSCAPE = "island_separate_landscape"
+        private const val KEY_ISLAND_LANDSCAPE_X = "island_landscape_x_percent"
+        private const val KEY_ISLAND_LANDSCAPE_Y = "island_landscape_offset_y_dp"
+        private const val KEY_ISLAND_LANDSCAPE_SIZE = "island_landscape_size_percent"
         private const val KEY_ISLAND_BATTERY = "island_module_battery"
         private const val KEY_ISLAND_TORCH = "island_module_torch"
         private const val KEY_ISLAND_TIMER = "island_module_timer"
@@ -292,6 +360,7 @@ class SettingsStore(context: Context) {
         private const val KEY_ISLAND_TIMER_END = "island_timer_end_epoch_ms"
         private const val KEY_ISLAND_TIMER_REMAINING = "island_timer_remaining_ms"
         private const val KEY_ACCENT = "appearance_accent_argb"
+        private const val KEY_MATERIAL_YOU = "appearance_material_you"
         private const val KEY_CORNER_RADIUS = "appearance_corner_radius"
     }
 }

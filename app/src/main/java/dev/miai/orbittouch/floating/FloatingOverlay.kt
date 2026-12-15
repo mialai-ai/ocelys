@@ -117,6 +117,7 @@ class FloatingOverlayController(
             MenuTrigger.TAP -> trigger == Trigger.TAP
             MenuTrigger.LONG_PRESS -> trigger == Trigger.LONG_PRESS
             MenuTrigger.SWIPE_LONG -> trigger == Trigger.SWIPE_LONG
+            MenuTrigger.SWIPE_HOLD -> trigger == Trigger.SWIPE_HOLD
             MenuTrigger.SWIPE_LEFT -> trigger == Trigger.SWIPE_LEFT
             MenuTrigger.SWIPE_RIGHT -> trigger == Trigger.SWIPE_RIGHT
             MenuTrigger.SWIPE_UP -> trigger == Trigger.SWIPE_UP
@@ -231,6 +232,12 @@ private class FloatingItemView(
     private var longTriggered = false
     private var downTime = 0L
     private var flashUntil = 0L
+    private var holdArmed = false
+    private var holdTriggered = false
+    private var holdAnchorRawX = 0f
+    private var holdAnchorRawY = 0f
+    private var holdStartTime = 0L
+    private var holdProgress = 0f
 
     private val longPressRunnable = Runnable {
         if (!moved) {
@@ -243,6 +250,52 @@ private class FloatingItemView(
 
     private val autoHideRunnable = Runnable { applyAutoHide() }
 
+    private fun holdConfigured(): Boolean =
+        item.swipeHold.action != GestureAction.NONE ||
+            (item.menuTrigger == MenuTrigger.SWIPE_HOLD && item.menuActions.isNotEmpty())
+
+    /** Glissé long en temps : glisser puis maintenir, anneau qui se remplit. */
+    private val holdRunnable = object : Runnable {
+        override fun run() {
+            if (!holdArmed || holdTriggered) return
+            val elapsed = System.currentTimeMillis() - holdStartTime
+            val duration = settings.swipeHoldMs.toLong().coerceIn(250L, 2000L)
+            holdProgress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
+            invalidate()
+            if (elapsed >= duration) {
+                holdTriggered = true
+                holdArmed = false
+                params.x = downParamsX
+                params.y = downParamsY
+                baseX = params.x
+                updateLayout(this@FloatingItemView)
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                flash()
+                onTrigger(Trigger.SWIPE_HOLD)
+                scheduleAutoHide()
+            } else {
+                handler.postDelayed(this, 50L)
+            }
+        }
+    }
+
+    private fun armHold(rawX: Float, rawY: Float) {
+        holdAnchorRawX = rawX
+        holdAnchorRawY = rawY
+        holdStartTime = System.currentTimeMillis()
+        if (!holdArmed) {
+            holdArmed = true
+            handler.removeCallbacks(holdRunnable)
+            handler.postDelayed(holdRunnable, 50L)
+        }
+    }
+
+    private fun disarmHold() {
+        holdArmed = false
+        holdProgress = 0f
+        handler.removeCallbacks(holdRunnable)
+    }
+
     init {
         contentDescription = item.name
         scheduleAutoHide()
@@ -251,6 +304,7 @@ private class FloatingItemView(
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(autoHideRunnable)
+        handler.removeCallbacks(holdRunnable)
         super.onDetachedFromWindow()
     }
 
@@ -281,6 +335,20 @@ private class FloatingItemView(
             fillPaint.alpha = 90
             canvas.drawRoundRect(rect, radius, radius, fillPaint)
         }
+        if (holdProgress > 0f) {
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 4f * density
+                strokeCap = Paint.Cap.ROUND
+                color = Color.WHITE
+                alpha = 230
+            }
+            val inset = 3f * density
+            canvas.drawArc(
+                RectF(inset, inset, width - inset, height - inset),
+                -90f, 360f * holdProgress, false, ringPaint,
+            )
+        }
         glyphPaint.alpha = (alphaFactor * 255).toInt().coerceIn(0, 255)
         glyphPaint.textSize = min(width, height) * 0.48f
         val baseline = height / 2f - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
@@ -297,6 +365,8 @@ private class FloatingItemView(
                 downParamsY = params.y
                 moved = false
                 longTriggered = false
+                holdTriggered = false
+                disarmHold()
                 downTime = event.eventTime
                 handler.postDelayed(
                     longPressRunnable,
@@ -309,6 +379,20 @@ private class FloatingItemView(
                 val dy = event.rawY - downRawY
                 if (hypot(dx, dy) > TOUCH_SLOP_DP * density) {
                     handler.removeCallbacks(longPressRunnable)
+                    if (holdConfigured() && !holdTriggered &&
+                        hypot(dx, dy) >= SWIPE_MIN_DP * density
+                    ) {
+                        if (!holdArmed) {
+                            armHold(event.rawX, event.rawY)
+                        } else if (
+                            hypot(
+                                event.rawX - holdAnchorRawX,
+                                event.rawY - holdAnchorRawY,
+                            ) > 30f * density
+                        ) {
+                            armHold(event.rawX, event.rawY)
+                        }
+                    }
                     if (item.draggable && !longTriggered) {
                         moved = true
                         params.x = (downParamsX + dx).toInt()
@@ -323,11 +407,12 @@ private class FloatingItemView(
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressRunnable)
+                disarmHold()
                 val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
                 val swipeTrigger = swipeTriggerFor(dx, dy, event.eventTime - downTime)
                 when {
-                    longTriggered -> Unit
+                    longTriggered || holdTriggered -> Unit
                     swipeTrigger != null -> {
                         // Glissement rapide assigné : l'élément revient à sa
                         // place de départ, la position persistée ne change pas.
@@ -363,6 +448,7 @@ private class FloatingItemView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressRunnable)
+                disarmHold()
                 scheduleAutoHide()
                 return true
             }
@@ -377,7 +463,8 @@ private class FloatingItemView(
      */
     private fun swipeTriggerFor(dx: Float, dy: Float, durationMs: Long): Trigger? {
         val distance = hypot(dx, dy)
-        if (durationMs > SWIPE_MAX_MS || distance < SWIPE_MIN_DP * density) return null
+        if (distance < SWIPE_MIN_DP * density) return null
+        if (durationMs > SWIPE_MAX_MS && !holdConfigured()) return null
         val direction = if (abs(dx) >= abs(dy)) {
             if (dx >= 0) Trigger.SWIPE_RIGHT else Trigger.SWIPE_LEFT
         } else {

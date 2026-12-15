@@ -61,23 +61,13 @@ private enum class ActionTarget(val trigger: Trigger?) {
     TAP(Trigger.TAP),
     LONG_PRESS(Trigger.LONG_PRESS),
     SWIPE_LONG(Trigger.SWIPE_LONG),
+    SWIPE_HOLD(Trigger.SWIPE_HOLD),
     SWIPE_LEFT(Trigger.SWIPE_LEFT),
     SWIPE_RIGHT(Trigger.SWIPE_RIGHT),
     SWIPE_UP(Trigger.SWIPE_UP),
     SWIPE_DOWN(Trigger.SWIPE_DOWN),
     MENU(null),
 }
-
-private val floatingPalette = listOf(
-    0L, // Couleur d'accent de l'app
-    0xFF6750A4L,
-    0xFF0E7C86L,
-    0xFFC2185BL,
-    0xFFE65100L,
-    0xFF1565C0L,
-    0xFF2E7D32L,
-    0xFF37474FL,
-)
 
 @Composable
 fun FloatingScreen(
@@ -215,6 +205,13 @@ fun FloatingScreen(
                 onValueChange = {
                     onSettingsChange(settings.copy(longSwipeThresholdDp = it))
                 },
+            )
+            SliderRow(
+                title = "Durée du glissé long (temps)",
+                valueText = "${settings.swipeHoldMs.toInt()} ms",
+                value = settings.swipeHoldMs,
+                range = 300f..2000f,
+                onValueChange = { onSettingsChange(settings.copy(swipeHoldMs = it)) },
             )
             ActivationAnimationRow(
                 selected = settings.activationAnimation,
@@ -359,35 +356,12 @@ fun FloatingScreen(
                     }
                 }
 
-                Text(
-                    text = "Couleur (la première suit la couleur d'accent)",
-                    style = MaterialTheme.typography.labelLarge,
+                ColorChoiceRow(
+                    title = "Couleur",
+                    selectedArgb = item.colorArgb,
+                    defaultLabel = "Accent",
+                    onSelect = { updateItem(item.copy(colorArgb = it)) },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    floatingPalette.forEach { argb ->
-                        val color = if (argb == 0L) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            Color(argb.toInt())
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .border(
-                                    width = 3.dp,
-                                    color = if (item.colorArgb == argb) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                    shape = CircleShape,
-                                )
-                                .clickable { updateItem(item.copy(colorArgb = argb)) },
-                        )
-                    }
-                }
 
                 SliderRow(
                     title = "Taille de base",
@@ -491,38 +465,55 @@ fun FloatingScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Button(
-                    onClick = { pickerTarget = ActionTarget.TAP },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Tap : ${choiceLabel(context, item.tap)}") }
-                Button(
-                    onClick = { pickerTarget = ActionTarget.LONG_PRESS },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Appui long : ${choiceLabel(context, item.longPress)}") }
-                Button(
-                    onClick = { pickerTarget = ActionTarget.SWIPE_LONG },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Glisser long : ${choiceLabel(context, item.swipeLong)}") }
+                Text(
+                    text = "Teinte et ✓ : action déjà configurée · neutre : aucune.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ActionConfigButton(
+                    label = "Tap",
+                    choice = item.tap,
+                    choiceLabel = choiceLabel(context, item.tap),
+                ) { pickerTarget = ActionTarget.TAP }
+                ActionConfigButton(
+                    label = "Appui long",
+                    choice = item.longPress,
+                    choiceLabel = choiceLabel(context, item.longPress),
+                ) { pickerTarget = ActionTarget.LONG_PRESS }
+                ActionConfigButton(
+                    label = "Glisser long (distance)",
+                    choice = item.swipeLong,
+                    choiceLabel = choiceLabel(context, item.swipeLong),
+                ) { pickerTarget = ActionTarget.SWIPE_LONG }
+                ActionConfigButton(
+                    label = "Glissé long (temps)",
+                    choice = item.swipeHold,
+                    choiceLabel = choiceLabel(context, item.swipeHold),
+                ) { pickerTarget = ActionTarget.SWIPE_HOLD }
                 Text(
                     text = "Glissement rapide directionnel",
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Button(
-                    onClick = { pickerTarget = ActionTarget.SWIPE_LEFT },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("← Vers la gauche : ${choiceLabel(context, item.swipeLeft)}") }
-                Button(
-                    onClick = { pickerTarget = ActionTarget.SWIPE_RIGHT },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("→ Vers la droite : ${choiceLabel(context, item.swipeRight)}") }
-                Button(
-                    onClick = { pickerTarget = ActionTarget.SWIPE_UP },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("↑ Vers le haut : ${choiceLabel(context, item.swipeUp)}") }
-                Button(
-                    onClick = { pickerTarget = ActionTarget.SWIPE_DOWN },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("↓ Vers le bas : ${choiceLabel(context, item.swipeDown)}") }
+                ActionConfigButton(
+                    label = "← Vers la gauche",
+                    choice = item.swipeLeft,
+                    choiceLabel = choiceLabel(context, item.swipeLeft),
+                ) { pickerTarget = ActionTarget.SWIPE_LEFT }
+                ActionConfigButton(
+                    label = "→ Vers la droite",
+                    choice = item.swipeRight,
+                    choiceLabel = choiceLabel(context, item.swipeRight),
+                ) { pickerTarget = ActionTarget.SWIPE_RIGHT }
+                ActionConfigButton(
+                    label = "↑ Vers le haut",
+                    choice = item.swipeUp,
+                    choiceLabel = choiceLabel(context, item.swipeUp),
+                ) { pickerTarget = ActionTarget.SWIPE_UP }
+                ActionConfigButton(
+                    label = "↓ Vers le bas",
+                    choice = item.swipeDown,
+                    choiceLabel = choiceLabel(context, item.swipeDown),
+                ) { pickerTarget = ActionTarget.SWIPE_DOWN }
 
                 Text(text = "Menu", style = MaterialTheme.typography.labelLarge)
                 Text(
@@ -533,10 +524,33 @@ fun FloatingScreen(
                 MenuTrigger.entries.chunked(2).forEach { rowTriggers ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowTriggers.forEach { trigger ->
+                            val directChoice = when (trigger) {
+                                MenuTrigger.TAP -> item.tap
+                                MenuTrigger.LONG_PRESS -> item.longPress
+                                MenuTrigger.SWIPE_LONG -> item.swipeLong
+                                MenuTrigger.SWIPE_HOLD -> item.swipeHold
+                                MenuTrigger.SWIPE_LEFT -> item.swipeLeft
+                                MenuTrigger.SWIPE_RIGHT -> item.swipeRight
+                                MenuTrigger.SWIPE_UP -> item.swipeUp
+                                MenuTrigger.SWIPE_DOWN -> item.swipeDown
+                                MenuTrigger.NONE -> ActionChoice()
+                            }
+                            val menuConfigured = trigger != MenuTrigger.NONE &&
+                                item.menuTrigger == trigger &&
+                                item.menuActions.isNotEmpty()
                             ChoiceChip(
-                                menuTriggerShortLabel(trigger),
-                                item.menuTrigger == trigger,
-                                Modifier.weight(1f),
+                                label = menuTriggerShortLabel(trigger),
+                                selected = item.menuTrigger == trigger,
+                                modifier = Modifier.weight(1f),
+                                configured = menuConfigured ||
+                                    directChoice.action != GestureAction.NONE,
+                                configuredLabel = when {
+                                    menuConfigured ->
+                                        "Menu · ${item.menuActions.size} action(s)"
+                                    directChoice.action != GestureAction.NONE ->
+                                        choiceLabel(context, directChoice)
+                                    else -> null
+                                },
                             ) {
                                 updateItem(item.copy(menuTrigger = trigger))
                             }
@@ -574,7 +588,13 @@ fun FloatingScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                    if (choice.action != GestureAction.NONE) {
+                                        MaterialTheme.colorScheme.primary
+                                            .copy(alpha = 0.20f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                            .copy(alpha = 0.65f)
+                                    },
                                 )
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
@@ -602,7 +622,11 @@ fun FloatingScreen(
                                     .padding(horizontal = 6.dp, vertical = 8.dp),
                             ) {
                                 Text(
-                                    text = choiceLabel(context, choice),
+                                    text = if (choice.action != GestureAction.NONE) {
+                                        "✓ ${choiceLabel(context, choice)}"
+                                    } else {
+                                        choiceLabel(context, choice)
+                                    },
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 2,
@@ -693,6 +717,46 @@ fun FloatingScreen(
                 applyChoice(ActionChoice(GestureAction.OPEN_APP, app.packageName))
                 pickerTarget = null
             },
+        )
+    }
+}
+
+@Composable
+private fun ActionConfigButton(
+    label: String,
+    choice: ActionChoice,
+    choiceLabel: String,
+    onClick: () -> Unit,
+) {
+    val configured = choice.action != GestureAction.NONE
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (configured) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+    ) {
+        Text(
+            text = if (configured) {
+                "● $label : ✓ $choiceLabel"
+            } else {
+                "$label : $choiceLabel"
+            },
+            color = if (configured) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            fontWeight = if (configured) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

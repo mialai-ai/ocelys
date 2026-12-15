@@ -182,6 +182,10 @@ private class GestureZoneView(
     private var triggered = false
     private var progress = 0f
     private var progressLong = false
+    private var holdAnchorX = 0f
+    private var holdAnchorY = 0f
+    private var holdStartTime = 0L
+    private var holdArmed = false
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -192,7 +196,48 @@ private class GestureZoneView(
 
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(holdRunnable)
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * Glissé long en temps : après le glissement, maintenir le doigt
+     * relativement immobile pendant la durée réglée. Le retour visuel se
+     * remplit ; relâcher trop tôt annule (repli sur l'action normale).
+     */
+    private val holdRunnable = object : Runnable {
+        override fun run() {
+            if (triggered || !holdArmed) return
+            val elapsed = System.currentTimeMillis() - holdStartTime
+            val duration = settings.swipeHoldMs.toLong().coerceIn(250L, 2000L)
+            progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
+            progressLong = true
+            invalidate()
+            if (elapsed >= duration) {
+                triggered = true
+                holdArmed = false
+                handler.removeCallbacks(longPressRunnable)
+                fire(Trigger.SWIPE_HOLD)
+            } else {
+                handler.postDelayed(this, 50L)
+            }
+        }
+    }
+
+    private fun armHold(x: Float, y: Float) {
+        holdAnchorX = x
+        holdAnchorY = y
+        holdStartTime = System.currentTimeMillis()
+        if (!holdArmed) {
+            holdArmed = true
+            handler.removeCallbacks(holdRunnable)
+            handler.postDelayed(holdRunnable, 50L)
+        }
+    }
+
+    private fun disarmHold() {
+        holdArmed = false
+        handler.removeCallbacks(holdRunnable)
     }
 
     private val longPressRunnable = Runnable {
@@ -242,6 +287,7 @@ private class GestureZoneView(
                 triggered = false
                 progress = 0f
                 progressLong = false
+                disarmHold()
                 handler.postDelayed(
                     longPressRunnable,
                     settings.longPressMs.toLong().coerceIn(150L, 1500L),
@@ -255,11 +301,25 @@ private class GestureZoneView(
                     handler.removeCallbacks(longPressRunnable)
                 }
                 updateProgress(dx, dy)
+                if (!triggered && zone.swipeHold.action != GestureAction.NONE &&
+                    hypot(dx, dy) >= thresholdPx
+                ) {
+                    if (!holdArmed) {
+                        armHold(event.x, event.y)
+                    } else if (
+                        hypot(event.x - holdAnchorX, event.y - holdAnchorY) >
+                        HOLD_STILL_DP * density
+                    ) {
+                        // Le doigt repart : le maintien recommence à zéro.
+                        armHold(event.x, event.y)
+                    }
+                }
                 if (!triggered) evaluateSwipe(dx, dy, released = false)
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressRunnable)
+                disarmHold()
                 val dx = event.x - downX
                 val dy = event.y - downY
                 val duration = event.eventTime - downTime
@@ -279,6 +339,7 @@ private class GestureZoneView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressRunnable)
+                disarmHold()
                 progress = 0f
                 progressLong = false
                 invalidate()
@@ -303,6 +364,9 @@ private class GestureZoneView(
     private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
         val distance = hypot(dx, dy)
         if (distance < thresholdPx) return
+        // Glissé long en temps configuré : on attend le maintien ou le
+        // relâchement avant de décider, pour ne pas voler le geste.
+        if (!released && zone.swipeHold.action != GestureAction.NONE) return
         val inward = inwardDistance(dx, dy)
         val along = alongDistance(dx, dy)
         val direction = directionOf(dx, dy)
@@ -390,5 +454,6 @@ private class GestureZoneView(
     companion object {
         private const val TAP_MAX_MS = 300L
         private const val TOUCH_SLOP_DP = 14f
+        private const val HOLD_STILL_DP = 30f
     }
 }

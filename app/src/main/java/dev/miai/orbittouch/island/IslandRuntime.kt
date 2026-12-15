@@ -2,6 +2,7 @@
 package dev.miai.orbittouch.island
 
 import android.app.PendingIntent
+import android.graphics.Bitmap
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 
@@ -14,6 +15,8 @@ data class IslandNotification(
     val text: String,
     val postTime: Long,
     val contentIntent: PendingIntent?,
+    /** Icône de l'app ou grande icône, en mémoire seulement. */
+    val icon: Bitmap? = null,
 )
 
 /** Session média active. En mémoire seulement, jamais stockée. */
@@ -23,6 +26,9 @@ data class IslandMedia(
     val artist: String,
     val isPlaying: Boolean,
     val controller: MediaController,
+    val artwork: Bitmap? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
 )
 
 /**

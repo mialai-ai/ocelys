@@ -11,6 +11,7 @@ enum class Edge { LEFT, RIGHT, BOTTOM, TOP }
 enum class Trigger(val label: String) {
     SWIPE("Glisser"),
     SWIPE_LONG("Glisser long"),
+    SWIPE_HOLD("Glissé long (temps)"),
     SWIPE_LEFT("Vers la gauche"),
     SWIPE_RIGHT("Vers la droite"),
     SWIPE_UP("Vers le haut"),
@@ -91,6 +92,7 @@ data class ZoneSettings(
     val enabled: Boolean = true,
     val swipe: ActionChoice = ActionChoice(),
     val swipeLong: ActionChoice = ActionChoice(),
+    val swipeHold: ActionChoice = ActionChoice(),
     val swipeLeft: ActionChoice = ActionChoice(),
     val swipeRight: ActionChoice = ActionChoice(),
     val swipeUp: ActionChoice = ActionChoice(),
@@ -103,6 +105,7 @@ data class ZoneSettings(
     fun choiceFor(trigger: Trigger): ActionChoice = when (trigger) {
         Trigger.SWIPE -> swipe
         Trigger.SWIPE_LONG -> swipeLong
+        Trigger.SWIPE_HOLD -> swipeHold
         Trigger.SWIPE_LEFT -> swipeLeft
         Trigger.SWIPE_RIGHT -> swipeRight
         Trigger.SWIPE_UP -> swipeUp
@@ -114,6 +117,7 @@ data class ZoneSettings(
     fun withChoice(trigger: Trigger, choice: ActionChoice): ZoneSettings = when (trigger) {
         Trigger.SWIPE -> copy(swipe = choice)
         Trigger.SWIPE_LONG -> copy(swipeLong = choice)
+        Trigger.SWIPE_HOLD -> copy(swipeHold = choice)
         Trigger.SWIPE_LEFT -> copy(swipeLeft = choice)
         Trigger.SWIPE_RIGHT -> copy(swipeRight = choice)
         Trigger.SWIPE_UP -> copy(swipeUp = choice)
@@ -135,6 +139,8 @@ data class GestureSettings(
     val thresholdDp: Float = 56f,
     val longSwipeThresholdDp: Float = 140f,
     val longPressMs: Float = 450f,
+    /** Durée de maintien après le glissement pour SWIPE_HOLD. */
+    val swipeHoldMs: Float = 650f,
     val vibration: Boolean = true,
     val visualFeedback: Boolean = true,
     val activationAnimation: ActivationAnimation = ActivationAnimation.HALO,

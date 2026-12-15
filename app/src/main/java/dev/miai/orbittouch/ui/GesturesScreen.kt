@@ -192,49 +192,73 @@ fun GesturesScreen(
                     onSettingsChange(settings.withZone(selectedZone.copy(enabled = it)))
                 },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("Glisser", selectedTrigger == Trigger.SWIPE, Modifier.weight(1f)) {
-                    selectedTrigger = Trigger.SWIPE
-                }
-                ChoiceChip(
-                    "Glisser long", selectedTrigger == Trigger.SWIPE_LONG, Modifier.weight(1f),
-                ) {
-                    selectedTrigger = Trigger.SWIPE_LONG
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("Tap", selectedTrigger == Trigger.TAP, Modifier.weight(1f)) {
-                    selectedTrigger = Trigger.TAP
-                }
-                ChoiceChip(
-                    "Appui long", selectedTrigger == Trigger.LONG_PRESS, Modifier.weight(1f),
-                ) {
-                    selectedTrigger = Trigger.LONG_PRESS
+            Text(
+                text = "Surbrillance forte : en cours d'édition · teinte et ✓ : " +
+                    "déjà configuré · neutre : aucune action.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            listOf(
+                Trigger.SWIPE to "Glisser",
+                Trigger.SWIPE_LONG to "Glisser long",
+                Trigger.SWIPE_HOLD to "Glissé long (temps)",
+                Trigger.TAP to "Tap",
+                Trigger.LONG_PRESS to "Appui long",
+            ).chunked(2).forEach { rowTriggers ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowTriggers.forEach { (trigger, label) ->
+                        val choice = selectedZone.choiceFor(trigger)
+                        ChoiceChip(
+                            label = label,
+                            selected = selectedTrigger == trigger,
+                            modifier = Modifier.weight(1f),
+                            configured = choice.action != GestureAction.NONE,
+                            configuredLabel = if (
+                                choice.action != GestureAction.NONE
+                            ) {
+                                choiceLabel(context, choice)
+                            } else {
+                                null
+                            },
+                        ) { selectedTrigger = trigger }
+                    }
+                    if (rowTriggers.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
             Text(
                 text = "Glissement directionnel",
                 style = MaterialTheme.typography.labelLarge,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("← Gauche", selectedTrigger == Trigger.SWIPE_LEFT, Modifier.weight(1f)) {
-                    selectedTrigger = Trigger.SWIPE_LEFT
-                }
-                ChoiceChip("→ Droite", selectedTrigger == Trigger.SWIPE_RIGHT, Modifier.weight(1f)) {
-                    selectedTrigger = Trigger.SWIPE_RIGHT
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("↑ Haut", selectedTrigger == Trigger.SWIPE_UP, Modifier.weight(1f)) {
-                    selectedTrigger = Trigger.SWIPE_UP
-                }
-                ChoiceChip("↓ Bas", selectedTrigger == Trigger.SWIPE_DOWN, Modifier.weight(1f)) {
-                    selectedTrigger = Trigger.SWIPE_DOWN
+            listOf(
+                Trigger.SWIPE_LEFT to "← Gauche",
+                Trigger.SWIPE_RIGHT to "→ Droite",
+                Trigger.SWIPE_UP to "↑ Haut",
+                Trigger.SWIPE_DOWN to "↓ Bas",
+            ).chunked(2).forEach { rowTriggers ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowTriggers.forEach { (trigger, label) ->
+                        val choice = selectedZone.choiceFor(trigger)
+                        ChoiceChip(
+                            label = label,
+                            selected = selectedTrigger == trigger,
+                            modifier = Modifier.weight(1f),
+                            configured = choice.action != GestureAction.NONE,
+                            configuredLabel = if (
+                                choice.action != GestureAction.NONE
+                            ) {
+                                choiceLabel(context, choice)
+                            } else {
+                                null
+                            },
+                        ) { selectedTrigger = trigger }
+                    }
                 }
             }
             Text(
-                text = "Le glisser long se déclenche à la distance longue ; " +
-                    "une direction précise remplace le glisser normal dans " +
+                text = "Glisser long = distance longue. Glissé long (temps) = " +
+                    "glisser puis maintenir le doigt pendant la durée réglée ; " +
+                    "relâcher trop tôt annule et laisse l'action normale. " +
+                    "Une direction précise remplace le glisser normal dans " +
                     "cette direction.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -291,6 +315,13 @@ fun GesturesScreen(
                 value = settings.longPressMs,
                 range = 250f..900f,
                 onValueChange = { onSettingsChange(settings.copy(longPressMs = it)) },
+            )
+            SliderRow(
+                title = "Durée du glissé long (temps)",
+                valueText = "${settings.swipeHoldMs.toInt()} ms",
+                value = settings.swipeHoldMs,
+                range = 300f..2000f,
+                onValueChange = { onSettingsChange(settings.copy(swipeHoldMs = it)) },
             )
             SwitchRow(
                 title = "Vibration",
@@ -530,7 +561,9 @@ private fun ZonePreview(
                 val color = when {
                     !zone.enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
                     selected -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    zone.hasAnyAction() ->
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
                 }
                 val segmentOffset = (zone.segment - 1) * 112
                 val modifier = when (zone.edge) {
@@ -562,34 +595,72 @@ private fun ZonePreview(
     }
 }
 
+/**
+ * Pastille de choix. [selected] = en cours de configuration (surbrillance
+ * forte) ; [configured] = déjà configuré (teinte d'accent, coche et nom
+ * de l'action) ; sinon neutre.
+ */
 @Composable
 internal fun ChoiceChip(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    configured: Boolean = false,
+    configuredLabel: String? = null,
     onClick: () -> Unit,
 ) {
+    val background = when {
+        selected -> MaterialTheme.colorScheme.primary
+        configured -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val foreground = when {
+        selected -> MaterialTheme.colorScheme.onPrimary
+        configured -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant,
+            .clip(RoundedCornerShape(24.dp))
+            .background(background)
+            .border(
+                width = if (selected || configured) 2.dp else 0.dp,
+                color = if (selected || configured) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    androidx.compose.ui.graphics.Color.Transparent
+                },
+                shape = RoundedCornerShape(24.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center),
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = if (configured && !selected) "● $label" else label,
+                color = foreground,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected || configured) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.Normal
+                },
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (configured && !configuredLabel.isNullOrBlank()) {
+                Text(
+                    text = "✓ $configuredLabel",
+                    color = foreground.copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
