@@ -256,7 +256,6 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 GesturesScreen(
                     settings = gestureSettings,
                     phase6 = phase6Settings,
-                    arcDock = arcDockSettings,
                     onSettingsChange = { updated ->
                         gestureSettings = updated
                         store.saveGestures(updated)
@@ -272,7 +271,6 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 FloatingScreen(
                     settings = floatingSettings,
                     phase6 = phase6Settings,
-                    arcDock = arcDockSettings,
                     onSettingsChange = { updated ->
                         floatingSettings = updated
                         store.saveFloating(updated)
