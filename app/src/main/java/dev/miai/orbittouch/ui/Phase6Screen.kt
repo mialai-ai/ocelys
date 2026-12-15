@@ -67,7 +67,7 @@ import java.util.UUID
 
 private val freeZoneTriggers = listOf(
     Trigger.TAP, Trigger.DOUBLE_TAP, Trigger.LONG_PRESS, Trigger.SWIPE,
-    Trigger.SWIPE_LONG, Trigger.SWIPE_LONG_TIME, Trigger.SWIPE_UP,
+    Trigger.SWIPE_LONG, Trigger.SWIPE_HOLD, Trigger.SWIPE_UP,
     Trigger.SWIPE_DOWN, Trigger.SWIPE_LEFT, Trigger.SWIPE_RIGHT,
 )
 
