@@ -279,6 +279,13 @@ object SettingsBackup {
         put("notificationsModule", settings.notificationsModule)
         put("networkSpeedModule", settings.networkSpeedModule)
         put("systemEventsModule", settings.systemEventsModule)
+        put("systemEventAirplane", settings.systemEventAirplane)
+        put("systemEventWifi", settings.systemEventWifi)
+        put("systemEventMobileData", settings.systemEventMobileData)
+        put("systemEventBluetooth", settings.systemEventBluetooth)
+        put("systemEventAudio", settings.systemEventAudio)
+        put("systemEventBattery", settings.systemEventBattery)
+        put("systemEventRotation", settings.systemEventRotation)
         put("notificationPackages", JSONArray(settings.notificationPackages.sorted()))
         put("timerDurationMinutes", settings.timerDurationMinutes.toDouble())
         // Le compte à rebours en cours n'est pas exporté : seul le réglage
@@ -536,6 +543,13 @@ object SettingsBackup {
             ),
             networkSpeedModule = json.boolOr("networkSpeedModule", defaults.networkSpeedModule),
             systemEventsModule = json.boolOr("systemEventsModule", defaults.systemEventsModule),
+            systemEventAirplane = json.boolOr("systemEventAirplane", defaults.systemEventAirplane),
+            systemEventWifi = json.boolOr("systemEventWifi", defaults.systemEventWifi),
+            systemEventMobileData = json.boolOr("systemEventMobileData", defaults.systemEventMobileData),
+            systemEventBluetooth = json.boolOr("systemEventBluetooth", defaults.systemEventBluetooth),
+            systemEventAudio = json.boolOr("systemEventAudio", defaults.systemEventAudio),
+            systemEventBattery = json.boolOr("systemEventBattery", defaults.systemEventBattery),
+            systemEventRotation = json.boolOr("systemEventRotation", defaults.systemEventRotation),
             notificationPackages = packages,
             timerDurationMinutes = json.floatOr(
                 "timerDurationMinutes", defaults.timerDurationMinutes, 1f, 120f,

@@ -13,6 +13,10 @@
          La vitesse réseau utilise TrafficStats, sans INTERNET ni
          ACCESS_NETWORK_STATE. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- État de connexion (Wi-Fi/données mobiles) pour les animations
+         d'événements système de l'île. Permission normale, aucun accès
+         réseau : INTERNET reste absent. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Visibilité limitée aux applications lançables, pour le sélecteur
          « Ouvrir une application ». Pas de QUERY_ALL_PACKAGES. -->

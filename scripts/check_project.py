@@ -28,6 +28,8 @@ ALLOWED_PERMISSIONS = {
     "android.permission.READ_CALENDAR",
     # État Wi-Fi pour l'événement système de l'île ; pas d'accès réseau.
     "android.permission.ACCESS_WIFI_STATE",
+    # État de connexion pour les événements système ; pas d'accès réseau.
+    "android.permission.ACCESS_NETWORK_STATE",
 }
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 for permission in re.findall(r'uses-permission[^>]*android:name="([^"]+)"', manifest):

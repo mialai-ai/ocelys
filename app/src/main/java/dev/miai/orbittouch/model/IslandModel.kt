@@ -91,6 +91,14 @@ data class IslandSettings(
     val networkSpeedModule: Boolean = false,
     /** Événements système transitoires (casque, silencieux, Wi-Fi…). */
     val systemEventsModule: Boolean = false,
+    // Catégories d'événements système, activables séparément.
+    val systemEventAirplane: Boolean = true,
+    val systemEventWifi: Boolean = true,
+    val systemEventMobileData: Boolean = true,
+    val systemEventBluetooth: Boolean = true,
+    val systemEventAudio: Boolean = true,
+    val systemEventBattery: Boolean = true,
+    val systemEventRotation: Boolean = true,
     /**
      * Applications dont les notifications peuvent apparaître dans l'île.
      * Vide = aucune notification affichée (filtrage strict, opt-in par app).

@@ -17,7 +17,15 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.database.ContentObserver
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.provider.Settings
 import android.media.AudioManager
 import android.net.TrafficStats
 import android.net.wifi.WifiManager
@@ -120,6 +128,11 @@ class IslandOverlayController(
     private var batteryCharging = false
     private var batteryReceiver: BroadcastReceiver? = null
     private var systemReceiver: BroadcastReceiver? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var rotationObserver: ContentObserver? = null
+    private var lastSystemEventAt = mutableMapOf<String, Long>()
+    private var lastCellularAvailable: Boolean? = null
+    private var lastWifiConnected: Boolean? = null
     private var systemEventGlyph = ""
     private var systemEventTitle = ""
     private var systemEventUntilMs = 0L
@@ -146,7 +159,7 @@ class IslandOverlayController(
             val delay = when {
                 settings.timerRunning || mediaPlaying || now < bannerUntilMs -> 250L
                 now < hiddenUntilMs -> 1_000L
-                now < systemEventUntilMs -> 1_000L
+                now < systemEventUntilMs -> 250L
                 settings.networkSpeedModule -> 2_000L
                 settings.idleWidget == IslandIdleWidget.ROTATING -> 5_000L
                 else -> 20_000L
@@ -238,23 +251,240 @@ class IslandOverlayController(
                 addAction(Intent.ACTION_HEADSET_PLUG)
                 addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
                 addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
                 addAction(Intent.ACTION_BATTERY_LOW)
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+                addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+                addAction(
+                    NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED,
+                )
             }
             runCatching { context.registerReceiver(receiver, filter) }
             systemReceiver = receiver
+            startNetworkCallback()
+            startRotationObserver()
         }
         handler.removeCallbacks(tickRunnable)
         handler.postDelayed(tickRunnable, 300L)
     }
 
+    private fun showSystemEvent(category: String, glyph: String, title: String) {
+        val now = System.currentTimeMillis()
+        val last = lastSystemEventAt[category] ?: 0L
+        // Anti-rebond : pas de spam si le système émet en rafale.
+        if (now - last < 4_000L && systemEventTitle == title) return
+        lastSystemEventAt[category] = now
+        systemEventGlyph = glyph
+        systemEventTitle = title
+        systemEventUntilMs = now + 4_500L
+        bannerUntilMs = systemEventUntilMs
+        selectedActivityId = null
+        relayout(animate = true)
+    }
+
+    private fun startNetworkCallback() {
+        if (networkCallback != null) return
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+            ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onNetworkChanged(manager)
+            override fun onLost(network: Network) = onNetworkChanged(manager)
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities,
+            ) = onNetworkChanged(manager)
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching { manager.registerNetworkCallback(request, callback) }
+            .onSuccess { networkCallback = callback }
+    }
+
+    private fun onNetworkChanged(manager: ConnectivityManager) {
+        if (!settings.systemEventsModule) return
+        var wifi = false
+        var cellular = false
+        runCatching {
+            manager.allNetworks.forEach { network ->
+                val caps = manager.getNetworkCapabilities(network)
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                    wifi = true
+                }
+                if (caps?.hasTransport(
+                        NetworkCapabilities.TRANSPORT_CELLULAR,
+                    ) == true
+                ) {
+                    cellular = true
+                }
+            }
+        }
+        val previousWifi = lastWifiConnected
+        val previousCellular = lastCellularAvailable
+        lastWifiConnected = wifi
+        lastCellularAvailable = cellular
+        // Premier échantillon : état initial, pas d'animation.
+        if (previousWifi == null && previousCellular == null) return
+        handler.post {
+            if (settings.systemEventWifi && previousWifi != null &&
+                previousWifi != wifi
+            ) {
+                showSystemEvent(
+                    "wifi", "📶",
+                    if (wifi) {
+                        wifiNetworkName()?.let { "Wi-Fi connecté · $it" }
+                            ?: "Wi-Fi connecté"
+                    } else {
+                        "Wi-Fi déconnecté"
+                    },
+                )
+            } else if (settings.systemEventMobileData &&
+                previousCellular != null && previousCellular != cellular
+            ) {
+                showSystemEvent(
+                    "mobile", "📡",
+                    if (cellular) {
+                        "Données mobiles activées"
+                    } else {
+                        "Données mobiles désactivées"
+                    },
+                )
+            }
+        }
+    }
+
+    /** Nom du réseau seulement s'il est accessible sans localisation. */
+    private fun wifiNetworkName(): String? {
+        val wifi = context.applicationContext
+            .getSystemService(WifiManager::class.java) ?: return null
+        @Suppress("DEPRECATION")
+        val ssid = runCatching { wifi.connectionInfo?.ssid }.getOrNull()
+            ?.trim()?.trim('"')
+        return ssid?.takeIf {
+            it.isNotBlank() && it != "<unknown ssid>" && it != "0x"
+        }
+    }
+
+    private fun startRotationObserver() {
+        if (rotationObserver != null) return
+        val observer = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                if (!settings.systemEventsModule ||
+                    !settings.systemEventRotation
+                ) {
+                    return
+                }
+                val auto = runCatching {
+                    Settings.System.getInt(
+                        context.contentResolver,
+                        Settings.System.ACCELEROMETER_ROTATION, 1,
+                    )
+                }.getOrDefault(1)
+                showSystemEvent(
+                    "rotation", "⟳",
+                    if (auto == 1) {
+                        "Rotation automatique"
+                    } else {
+                        "Rotation verrouillée"
+                    },
+                )
+            }
+        }
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(
+                    Settings.System.ACCELEROMETER_ROTATION,
+                ),
+                false, observer,
+            )
+        }.onSuccess { rotationObserver = observer }
+    }
+
     private fun onSystemEvent(intent: Intent) {
+        // Catégorie + libellé, filtrés par les interrupteurs de réglages.
+        val categorized: Triple<String, String, String>? = when (intent.action) {
+            Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
+                if (!settings.systemEventAirplane) return
+                val on = intent.getBooleanExtra("state", false)
+                Triple(
+                    "airplane", "✈",
+                    if (on) "Mode avion activé" else "Mode avion désactivé",
+                )
+            }
+            WifiManager.NETWORK_STATE_CHANGED_ACTION -> {
+                if (!settings.systemEventWifi) return
+                val info = intent.getParcelableExtra<android.net.NetworkInfo>(
+                    WifiManager.EXTRA_NETWORK_INFO,
+                )
+                if (info?.isConnected == true) {
+                    Triple(
+                        "wifi", "📶",
+                        wifiNetworkName()?.let { "Wi-Fi connecté · $it" }
+                            ?: "Wi-Fi connecté",
+                    )
+                } else {
+                    null
+                }
+            }
+            BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                if (!settings.systemEventBluetooth) return
+                Triple("bluetooth", "🎧", "Bluetooth connecté")
+            }
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                if (!settings.systemEventBluetooth) return
+                Triple("bluetooth", "🎧", "Bluetooth déconnecté")
+            }
+            Intent.ACTION_POWER_CONNECTED -> {
+                if (!settings.systemEventBattery) return
+                Triple(
+                    "battery", "⚡",
+                    "Charge ${batteryPercent?.let { "$it %" } ?: ""}".trim(),
+                )
+            }
+            Intent.ACTION_POWER_DISCONNECTED -> {
+                if (!settings.systemEventBattery) return
+                Triple(
+                    "battery", "▰",
+                    "Sur batterie ${batteryPercent?.let { "$it %" } ?: ""}".trim(),
+                )
+            }
+            NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> {
+                if (!settings.systemEventAudio) return
+                val manager = context.getSystemService(
+                    NotificationManager::class.java,
+                )
+                val active = manager != null &&
+                    manager.currentInterruptionFilter !=
+                    NotificationManager.INTERRUPTION_FILTER_ALL
+                Triple(
+                    "audio", "🔕",
+                    if (active) {
+                        "Ne pas déranger activé"
+                    } else {
+                        "Ne pas déranger désactivé"
+                    },
+                )
+            }
+            else -> null
+        }
+        if (categorized != null) {
+            showSystemEvent(
+                categorized.first, categorized.second, categorized.third,
+            )
+            return
+        }
         val event = when (intent.action) {
             Intent.ACTION_HEADSET_PLUG -> {
+                if (!settings.systemEventBluetooth) return
                 val plugged = intent.getIntExtra("state", 0) == 1
                 "🎧" to if (plugged) "Casque branché" else "Casque débranché"
             }
             AudioManager.RINGER_MODE_CHANGED_ACTION -> {
+                if (!settings.systemEventAudio) return
                 val mode = intent.getIntExtra(
                     AudioManager.EXTRA_RINGER_MODE, AudioManager.RINGER_MODE_NORMAL,
                 )
@@ -265,6 +495,7 @@ class IslandOverlayController(
                 }
             }
             WifiManager.WIFI_STATE_CHANGED_ACTION -> {
+                if (!settings.systemEventWifi) return
                 val state = intent.getIntExtra(
                     WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN,
                 )
@@ -275,6 +506,7 @@ class IslandOverlayController(
                 }
             }
             BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                if (!settings.systemEventBluetooth) return
                 val state = intent.getIntExtra(
                     BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR,
                 )
@@ -284,14 +516,15 @@ class IslandOverlayController(
                     else -> return
                 }
             }
-            Intent.ACTION_BATTERY_LOW -> "▰" to "Batterie faible"
+            Intent.ACTION_BATTERY_LOW -> {
+                if (!settings.systemEventBattery) return
+                "▰" to "Batterie faible"
+            }
             else -> return
         }
-        systemEventGlyph = event.first
-        systemEventTitle = event.second
-        systemEventUntilMs = System.currentTimeMillis() + 6_000L
-        bannerUntilMs = systemEventUntilMs
-        relayout(animate = true)
+        showSystemEvent(
+            intent.action ?: "system", event.first, event.second,
+        )
     }
 
     /** Débit local via TrafficStats, échantillonné au tick (2 s). */
@@ -335,6 +568,19 @@ class IslandOverlayController(
             runCatching { context.unregisterReceiver(receiver) }
         }
         systemReceiver = null
+        networkCallback?.let { callback ->
+            runCatching {
+                context.getSystemService(ConnectivityManager::class.java)
+                    ?.unregisterNetworkCallback(callback)
+            }
+        }
+        networkCallback = null
+        rotationObserver?.let { observer ->
+            runCatching {
+                context.contentResolver.unregisterContentObserver(observer)
+            }
+        }
+        rotationObserver = null
     }
 
     private fun readBattery(intent: Intent?) {
@@ -1170,6 +1416,19 @@ class IslandOverlayController(
                 canvas.restore()
                 return
             }
+            // Animation d'événement système : halo pulsant + glyphe qui
+            // grandit légèrement, façon Smart Island, sans spam visuel.
+            if (content.kind == IslandKind.SYSTEM) {
+                val phase = (System.currentTimeMillis() % 900L) / 900f
+                val pulse = sin(phase * Math.PI).toFloat()
+                strokePaint.color = resolveAccent()
+                strokePaint.alpha = (alpha * (0.25f + 0.55f * pulse)).toInt()
+                strokePaint.strokeWidth = 2f * density
+                canvas.drawCircle(
+                    centerX, centerY,
+                    radius + (2f + 5f * pulse) * density, strokePaint,
+                )
+            }
             // Icône sobre façon Smart Island : pas de gros disque coloré,
             // juste le glyphe en accent sur un fond à peine visible.
             fillPaint.shader = null
@@ -1178,7 +1437,13 @@ class IslandOverlayController(
             canvas.drawCircle(centerX, centerY, radius, fillPaint)
             glyphPaint.color = resolveAccent()
             glyphPaint.alpha = alpha
-            glyphPaint.textSize = radius * 1.15f
+            glyphPaint.textSize = radius * if (content.kind == IslandKind.SYSTEM) {
+                1.15f + 0.18f * sin(
+                    (System.currentTimeMillis() % 900L) / 900f * Math.PI,
+                ).toFloat()
+            } else {
+                1.15f
+            }
             drawCenteredText(canvas, content.glyph, centerX, centerY, glyphPaint)
             // Anneau de progression fin autour de l'icône.
             val progress = content.progress

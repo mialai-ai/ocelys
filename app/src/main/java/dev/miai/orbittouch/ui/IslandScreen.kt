@@ -457,6 +457,58 @@ fun IslandScreen(
                     onSettingsChange(settings.copy(systemEventsModule = it))
                 },
             )
+            if (settings.systemEventsModule) {
+                SwitchRow(
+                    title = "Événement : mode avion", subtitle = null,
+                    checked = settings.systemEventAirplane,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventAirplane = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : Wi-Fi", subtitle = null,
+                    checked = settings.systemEventWifi,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventWifi = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : données mobiles", subtitle = null,
+                    checked = settings.systemEventMobileData,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventMobileData = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : Bluetooth et casque", subtitle = null,
+                    checked = settings.systemEventBluetooth,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventBluetooth = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : silencieux / ne pas déranger",
+                    subtitle = null,
+                    checked = settings.systemEventAudio,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventAudio = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : batterie et charge", subtitle = null,
+                    checked = settings.systemEventBattery,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventBattery = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : rotation verrouillée", subtitle = null,
+                    checked = settings.systemEventRotation,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventRotation = it))
+                    },
+                )
+            }
             SwitchRow(
                 title = "Notifications",
                 subtitle = "Uniquement les applications choisies ci-dessous",

@@ -244,6 +244,13 @@ class SettingsStore(context: Context) {
             systemEventsModule = prefs.getBoolean(
                 KEY_ISLAND_SYSTEM_EVENTS, defaults.systemEventsModule,
             ),
+            systemEventAirplane = prefs.getBoolean("island_event_airplane", defaults.systemEventAirplane),
+            systemEventWifi = prefs.getBoolean("island_event_wifi", defaults.systemEventWifi),
+            systemEventMobileData = prefs.getBoolean("island_event_mobile", defaults.systemEventMobileData),
+            systemEventBluetooth = prefs.getBoolean("island_event_bluetooth", defaults.systemEventBluetooth),
+            systemEventAudio = prefs.getBoolean("island_event_audio", defaults.systemEventAudio),
+            systemEventBattery = prefs.getBoolean("island_event_battery", defaults.systemEventBattery),
+            systemEventRotation = prefs.getBoolean("island_event_rotation", defaults.systemEventRotation),
             notificationPackages = prefs.getString(KEY_ISLAND_NOTIF_PACKAGES, "")
                 ?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
             timerDurationMinutes = prefs.getFloat(
@@ -290,6 +297,13 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_ISLAND_NOTIFICATIONS, settings.notificationsModule)
             putBoolean(KEY_ISLAND_NETWORK, settings.networkSpeedModule)
             putBoolean(KEY_ISLAND_SYSTEM_EVENTS, settings.systemEventsModule)
+            putBoolean("island_event_airplane", settings.systemEventAirplane)
+            putBoolean("island_event_wifi", settings.systemEventWifi)
+            putBoolean("island_event_mobile", settings.systemEventMobileData)
+            putBoolean("island_event_bluetooth", settings.systemEventBluetooth)
+            putBoolean("island_event_audio", settings.systemEventAudio)
+            putBoolean("island_event_battery", settings.systemEventBattery)
+            putBoolean("island_event_rotation", settings.systemEventRotation)
             putString(
                 KEY_ISLAND_NOTIF_PACKAGES,
                 settings.notificationPackages.sorted().joinToString(","),
