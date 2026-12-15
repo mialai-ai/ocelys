@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.ActivationAnimation
+import dev.miai.orbittouch.model.IslandBackgroundStyle
+import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
@@ -193,6 +195,17 @@ class SettingsStore(context: Context) {
             textArgb = prefs.getLong(KEY_ISLAND_TEXT, defaults.textArgb),
             accentArgb = prefs.getLong(KEY_ISLAND_ACCENT, defaults.accentArgb),
             glowArgb = prefs.getLong(KEY_ISLAND_GLOW, defaults.glowArgb),
+            backgroundStyle = runCatching {
+                IslandBackgroundStyle.valueOf(
+                    prefs.getString(KEY_ISLAND_BG_STYLE, defaults.backgroundStyle.name)!!,
+                )
+            }.getOrDefault(defaults.backgroundStyle),
+            glowEnabled = prefs.getBoolean(KEY_ISLAND_GLOW_ENABLED, defaults.glowEnabled),
+            idleWidget = runCatching {
+                IslandIdleWidget.valueOf(
+                    prefs.getString(KEY_ISLAND_IDLE_WIDGET, defaults.idleWidget.name)!!,
+                )
+            }.getOrDefault(defaults.idleWidget),
             useMaterialYou = prefs.getBoolean(KEY_ISLAND_MATERIAL_YOU, defaults.useMaterialYou),
             animationSpeedPercent = prefs.getFloat(
                 KEY_ISLAND_ANIMATION_SPEED, defaults.animationSpeedPercent,
@@ -248,6 +261,9 @@ class SettingsStore(context: Context) {
             putLong(KEY_ISLAND_TEXT, settings.textArgb)
             putLong(KEY_ISLAND_ACCENT, settings.accentArgb)
             putLong(KEY_ISLAND_GLOW, settings.glowArgb)
+            putString(KEY_ISLAND_BG_STYLE, settings.backgroundStyle.name)
+            putBoolean(KEY_ISLAND_GLOW_ENABLED, settings.glowEnabled)
+            putString(KEY_ISLAND_IDLE_WIDGET, settings.idleWidget.name)
             putBoolean(KEY_ISLAND_MATERIAL_YOU, settings.useMaterialYou)
             putFloat(KEY_ISLAND_ANIMATION_SPEED, settings.animationSpeedPercent)
             putString(KEY_ISLAND_LONG_PRESS, settings.longPressAction.name)
@@ -342,6 +358,9 @@ class SettingsStore(context: Context) {
         private const val KEY_ISLAND_TEXT = "island_text_argb"
         private const val KEY_ISLAND_ACCENT = "island_accent_argb"
         private const val KEY_ISLAND_GLOW = "island_glow_argb"
+        private const val KEY_ISLAND_BG_STYLE = "island_background_style"
+        private const val KEY_ISLAND_GLOW_ENABLED = "island_glow_enabled"
+        private const val KEY_ISLAND_IDLE_WIDGET = "island_idle_widget"
         private const val KEY_ISLAND_MATERIAL_YOU = "island_material_you"
         private const val KEY_ISLAND_ANIMATION_SPEED = "island_animation_speed_percent"
         private const val KEY_ISLAND_LONG_PRESS = "island_long_press_action"

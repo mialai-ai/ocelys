@@ -29,6 +29,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
+import dev.miai.orbittouch.model.IslandBackgroundStyle
+import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
@@ -103,6 +105,8 @@ class IslandOverlayController(
     private var contentAlpha = 1f
     private var contentSlideDp = 0f
     private var geometryAnimator: ValueAnimator? = null
+    /** Rect du poinçon caméra en coordonnées écran, mesuré via DisplayCutout. */
+    private var cutoutRectScreen: Rect? = null
     private var vibratedTimerEnd = 0L
 
     private var batteryPercent: Int? = null
@@ -125,6 +129,7 @@ class IslandOverlayController(
             val delay = when {
                 settings.timerRunning || mediaPlaying || now < bannerUntilMs -> 250L
                 now < hiddenUntilMs -> 1_000L
+                settings.idleWidget == IslandIdleWidget.ROTATING -> 5_000L
                 else -> 20_000L
             }
             handler.postDelayed(this, delay)
@@ -286,6 +291,24 @@ class IslandOverlayController(
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
 
+    /**
+     * Mesure le poinçon caméra réel via DisplayCutout (rect englobant le
+     * plus large touchant le haut de l'écran). La mise en page compacte
+     * réserve cette zone : aucun texte ni icône ne passe dessous.
+     */
+    private fun measureCutout(): Rect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val cutout = runCatching {
+            windowManager.maximumWindowMetrics.windowInsets.displayCutout
+                ?: windowManager.currentWindowMetrics.windowInsets.displayCutout
+        }.getOrNull() ?: return null
+        val rect = cutout.boundingRects
+            .filter { it.width() > 0 && it.height() > 0 }
+            .maxByOrNull { it.width() * it.height() }
+        cutoutRectScreen = rect
+        return rect
+    }
+
     private fun relayout(animate: Boolean) {
         val currentParams = params ?: return
         val currentView = view ?: return
@@ -329,23 +352,42 @@ class IslandOverlayController(
         val content = currentContent()
         val banner = isBanner()
         val hasBubble = !expanded && !banner && secondaryContent() != null
-        val bubbleDp = if (hasBubble) 52f else 0f
+        val bubbleDp = if (hasBubble) 46f else 0f
+        val cutout = if (settings.alignCamera) measureCutout() else null
+        val cutoutWidthDp = if (cutout != null) cutout.width() / density else 0f
         var mainWidthDp = when {
-            expanded -> min(368f, screenWidth / density - 20f)
-            banner -> min(340f, screenWidth / density - 28f)
+            expanded -> min(372f, screenWidth / density - 16f)
+            banner -> min(344f, screenWidth / density - 24f)
             else -> content.compactWidthDp
         }
         mainWidthDp = when (settings.preset) {
-            IslandPreset.COMPACT -> min(mainWidthDp, if (expanded) 340f else 196f)
-            IslandPreset.WIDE -> max(mainWidthDp, if (expanded) 360f else 272f)
+            IslandPreset.COMPACT -> min(mainWidthDp, if (expanded) 344f else 188f)
+            IslandPreset.WIDE -> max(mainWidthDp, if (expanded) 364f else 252f)
             else -> mainWidthDp
+        }
+        // Réserve du poinçon : en compact, l'île est centrée sur le trou et
+        // assez large pour loger une zone à gauche et une zone à droite,
+        // sans qu'aucun contenu ne passe sous la caméra.
+        if (cutout != null && !expanded && !banner) {
+            val sideDp = when {
+                content.kind == IslandKind.IDLE &&
+                    settings.idleWidget == IslandIdleWidget.MINIMAL -> 46f
+                content.kind == IslandKind.MEDIA -> 118f
+                else -> 112f
+            }
+            mainWidthDp = max(mainWidthDp, cutoutWidthDp + sideDp)
+            mainWidthDp = min(mainWidthDp, screenWidth / density - bubbleDp - 12f)
         }
         val widthDp = (mainWidthDp + bubbleDp) * scale
         val heightDp = when {
-            expanded -> if (content.kind == IslandKind.MEDIA) 150f else 134f
-            banner -> 70f
-            content.kind == IslandKind.IDLE -> 38f
-            else -> 42f
+            expanded -> when (content.kind) {
+                IslandKind.MEDIA -> 172f
+                IslandKind.TIMER, IslandKind.CHARGING -> 162f
+                else -> 152f
+            }
+            banner -> 78f
+            content.kind == IslandKind.IDLE -> 34f
+            else -> 38f
         } * scale
         val widthPx = (widthDp * density).toInt().coerceAtLeast(48)
         val heightPx = (heightDp * density).toInt().coerceAtLeast(30)
@@ -364,19 +406,14 @@ class IslandOverlayController(
         if (settings.preset == IslandPreset.CORNER && !settings.alignCamera) {
             x = screenWidth - widthPx - (10f * density).toInt()
         }
-        if (settings.alignCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val cutout = runCatching {
-                windowManager.currentWindowMetrics.windowInsets.displayCutout
-            }.getOrNull()
-            val rect: Rect? = cutout?.boundingRects?.firstOrNull()
-            if (rect != null && rect.width() > 0) {
-                val mainWidthPx = (mainWidthDp * scale * density).toInt()
-                x = rect.centerX() - mainWidthPx / 2
-                y = if (expanded || banner) {
-                    max((6f * density).toInt(), rect.top - (2f * density).toInt())
-                } else {
-                    max((4f * density).toInt(), rect.centerY() - heightPx / 2)
-                }
+        if (cutout != null) {
+            val mainWidthPx = (mainWidthDp * scale * density).toInt()
+            x = cutout.centerX() - mainWidthPx / 2
+            y = if (expanded || banner) {
+                max((6f * density).toInt(), cutout.top - (2f * density).toInt())
+            } else {
+                // Pilule centrée verticalement sur le poinçon, comme Smart Island.
+                max(0, cutout.centerY() - heightPx / 2)
             }
         }
         x = x.coerceIn(0, (screenWidth - widthPx).coerceAtLeast(0))
@@ -438,7 +475,7 @@ class IslandOverlayController(
                         IslandContent(
                             "timer", IslandKind.TIMER, "◷", "Minuteur terminé",
                             "Touchez pour réinitialiser", "0:00",
-                            listOf(IslandControl.TIMER_RESET), 196f,
+                            listOf(IslandControl.TIMER_RESET), 176f,
                             progress = 1f,
                         )
                     } else {
@@ -454,7 +491,7 @@ class IslandOverlayController(
                                 IslandControl.TIMER_PAUSE_RESUME,
                                 IslandControl.TIMER_RESET,
                             ),
-                            168f,
+                            156f,
                             progress = 1f - (remaining.toFloat() / totalMs)
                                 .coerceIn(0f, 1f),
                         )
@@ -481,7 +518,7 @@ class IslandOverlayController(
                                 IslandControl.NOTIFICATION_OPEN,
                                 IslandControl.NOTIFICATION_DISMISS,
                             ),
-                            compactWidthDp = 238f,
+                            compactWidthDp = 210f,
                             bitmap = notification.icon,
                             notificationKey = notification.key,
                         ),
@@ -509,7 +546,7 @@ class IslandOverlayController(
                             IslandControl.MEDIA_PLAY_PAUSE,
                             IslandControl.MEDIA_NEXT,
                         ),
-                        compactWidthDp = 238f,
+                        compactWidthDp = 210f,
                         bitmap = media.artwork,
                         progress = progress,
                     ),
@@ -523,7 +560,7 @@ class IslandOverlayController(
                     "Charge ${batteryPercent?.let { "$it %" } ?: ""}".trim(),
                     "Batterie en charge",
                     batteryPercent?.let { "$it %" } ?: "⚡",
-                    emptyList(), 176f,
+                    emptyList(), 164f,
                     progress = batteryPercent?.div(100f),
                 ),
             )
@@ -533,24 +570,47 @@ class IslandOverlayController(
                 IslandContent(
                     "torch", IslandKind.TORCH, "⚡", "Lampe allumée",
                     "Touchez le bouton pour éteindre", "ON",
-                    listOf(IslandControl.TORCH_TOGGLE), 190f,
+                    listOf(IslandControl.TORCH_TOGGLE), 172f,
                 ),
             )
         }
+        // Repos discret par défaut : l'heure et la batterie sont déjà dans
+        // la barre de statut, l'île ne les duplique que si l'utilisateur
+        // choisit un widget de repos (ou la rotation, comme Smart Island).
         val clock = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(now))
-        result.add(
-            IslandContent(
-                "idle", IslandKind.IDLE, "◎", clock,
-                if (settings.batteryModule && batteryPercent != null) {
-                    "Batterie $batteryPercent %"
-                } else {
-                    "Orbit Touch"
-                },
-                batteryPercent?.let { "$it %" } ?: "◎",
-                emptyList(), 158f,
+        val date = SimpleDateFormat("EEE d MMM", Locale.FRANCE).format(Date(now))
+        val idleWidget = when (settings.idleWidget) {
+            IslandIdleWidget.ROTATING -> when ((now / 15_000L) % 3L) {
+                0L -> IslandIdleWidget.CLOCK
+                1L -> IslandIdleWidget.BATTERY
+                else -> IslandIdleWidget.DATE
+            }
+            else -> settings.idleWidget
+        }
+        val idle = when (idleWidget) {
+            IslandIdleWidget.MINIMAL -> IslandContent(
+                "idle", IslandKind.IDLE, "◎", "",
+                "Orbit Touch", "", emptyList(), 92f,
+            )
+            IslandIdleWidget.CLOCK -> IslandContent(
+                "idle", IslandKind.IDLE, "◷", clock,
+                "Horloge", clock, emptyList(), 148f,
+            )
+            IslandIdleWidget.BATTERY -> IslandContent(
+                "idle", IslandKind.IDLE, "▰",
+                batteryPercent?.let { "$it %" } ?: "—",
+                if (batteryCharging) "En charge" else "Batterie",
+                batteryPercent?.let { "$it %" } ?: "—",
+                emptyList(), 148f,
                 progress = batteryPercent?.div(100f),
-            ),
-        )
+            )
+            IslandIdleWidget.DATE -> IslandContent(
+                "idle", IslandKind.IDLE, "▦", date,
+                "Date", date, emptyList(), 168f,
+            )
+            IslandIdleWidget.ROTATING -> error("rotation résolue ci-dessus")
+        }
+        result.add(idle)
         return result
     }
 
@@ -770,7 +830,7 @@ class IslandOverlayController(
                 drawActivityIcon(
                     canvas, secondary,
                     bubbleRect.centerX(), bubbleRect.centerY(),
-                    15f * density * scale, alpha,
+                    12f * density * scale, alpha,
                 )
             }
             contentDescription = "Smart Island : ${content.title}"
@@ -783,38 +843,65 @@ class IslandOverlayController(
             } else {
                 rect.height() / 2f
             }
-            val bg = if (settings.backgroundArgb != 0L) {
+            val customBg = if (settings.backgroundArgb != 0L) {
                 settings.backgroundArgb.toInt()
             } else {
-                Color.rgb(9, 9, 14)
+                null
             }
             val glow = if (settings.glowArgb != 0L) {
                 settings.glowArgb.toInt()
             } else {
                 resolveAccent()
             }
-            // Ombre douce + halo discret.
-            fillPaint.shader = null
-            fillPaint.color = Color.BLACK
-            fillPaint.alpha = 70
-            canvas.drawRoundRect(
-                RectF(rect.left, rect.top + 3f * density, rect.right, rect.bottom + 3f * density),
-                radius, radius, fillPaint,
-            )
-            strokePaint.color = glow
-            strokePaint.alpha = 90
-            strokePaint.strokeWidth = 1.4f * density
-            canvas.drawRoundRect(rect, radius, radius, strokePaint)
-            val lighter = blend(bg, Color.WHITE, 0.14f)
-            fillPaint.shader = LinearGradient(
-                rect.left, rect.top, rect.right, rect.bottom,
-                lighter, bg, Shader.TileMode.CLAMP,
-            )
-            fillPaint.alpha =
+            val opacityAlpha =
                 (settings.opacityPercent / 100f * 255).toInt().coerceIn(0, 255)
-            canvas.drawRoundRect(rect, radius, radius, fillPaint)
-            fillPaint.shader = null
+            when (settings.backgroundStyle) {
+                IslandBackgroundStyle.OLED_BLACK -> {
+                    // Noir complet uni : aucun dégradé, aucune bordure sauf
+                    // halo explicitement activé. Se fond dans le poinçon.
+                    fillPaint.shader = null
+                    fillPaint.color = customBg ?: Color.BLACK
+                    fillPaint.alpha = opacityAlpha
+                    canvas.drawRoundRect(rect, radius, radius, fillPaint)
+                }
+                IslandBackgroundStyle.TINTED -> {
+                    val base = customBg ?: blend(Color.BLACK, resolveAccent(), 0.22f)
+                    fillPaint.shader = null
+                    fillPaint.color = Color.BLACK
+                    fillPaint.alpha = 60
+                    canvas.drawRoundRect(
+                        RectF(rect.left, rect.top + 3f * density, rect.right, rect.bottom + 3f * density),
+                        radius, radius, fillPaint,
+                    )
+                    fillPaint.color = base
+                    fillPaint.alpha = opacityAlpha
+                    canvas.drawRoundRect(rect, radius, radius, fillPaint)
+                }
+                IslandBackgroundStyle.GRADIENT -> {
+                    val base = customBg ?: Color.rgb(9, 9, 14)
+                    fillPaint.shader = null
+                    fillPaint.color = Color.BLACK
+                    fillPaint.alpha = 70
+                    canvas.drawRoundRect(
+                        RectF(rect.left, rect.top + 3f * density, rect.right, rect.bottom + 3f * density),
+                        radius, radius, fillPaint,
+                    )
+                    fillPaint.shader = LinearGradient(
+                        rect.left, rect.top, rect.right, rect.bottom,
+                        blend(base, Color.WHITE, 0.14f), base, Shader.TileMode.CLAMP,
+                    )
+                    fillPaint.alpha = opacityAlpha
+                    canvas.drawRoundRect(rect, radius, radius, fillPaint)
+                    fillPaint.shader = null
+                }
+            }
             fillPaint.alpha = 255
+            if (settings.glowEnabled) {
+                strokePaint.color = glow
+                strokePaint.alpha = 110
+                strokePaint.strokeWidth = 1.2f * density
+                canvas.drawRoundRect(rect, radius, radius, strokePaint)
+            }
         }
 
         private fun blend(color: Int, other: Int, fraction: Float): Int {
@@ -853,27 +940,47 @@ class IslandOverlayController(
                 canvas.restore()
                 return
             }
+            // Icône sobre façon Smart Island : pas de gros disque coloré,
+            // juste le glyphe en accent sur un fond à peine visible.
             fillPaint.shader = null
-            fillPaint.color = resolveAccent()
-            fillPaint.alpha = alpha
+            fillPaint.color = Color.WHITE
+            fillPaint.alpha = (alpha * 0.10f).toInt()
             canvas.drawCircle(centerX, centerY, radius, fillPaint)
-            glyphPaint.color = Color.WHITE
+            glyphPaint.color = resolveAccent()
             glyphPaint.alpha = alpha
-            glyphPaint.textSize = radius * 1.05f
+            glyphPaint.textSize = radius * 1.15f
             drawCenteredText(canvas, content.glyph, centerX, centerY, glyphPaint)
-            // Anneau de progression autour de l'icône (batterie/minuteur/média).
+            // Anneau de progression fin autour de l'icône.
             val progress = content.progress
             if (progress != null && content.kind != IslandKind.MEDIA) {
                 strokePaint.color = Color.WHITE
-                strokePaint.alpha = (alpha * 0.9f).toInt()
-                strokePaint.strokeWidth = 2.4f * density
+                strokePaint.alpha = (alpha * 0.16f).toInt()
+                strokePaint.strokeWidth = 1.6f * density
                 strokePaint.strokeCap = Paint.Cap.ROUND
                 val arcRect = RectF(
-                    centerX - radius - 3f * density, centerY - radius - 3f * density,
-                    centerX + radius + 3f * density, centerY + radius + 3f * density,
+                    centerX - radius - 2.5f * density, centerY - radius - 2.5f * density,
+                    centerX + radius + 2.5f * density, centerY + radius + 2.5f * density,
                 )
+                canvas.drawArc(arcRect, 0f, 360f, false, strokePaint)
+                strokePaint.color = resolveAccent()
+                strokePaint.alpha = alpha
                 canvas.drawArc(arcRect, -90f, 360f * progress, false, strokePaint)
             }
+            fillPaint.alpha = 255
+        }
+
+        /** Rect du poinçon en coordonnées locales de la vue, ou null. */
+        private fun localCutoutRect(): RectF? {
+            val screenRect = cutoutRectScreen ?: return null
+            val layoutParams = params ?: return null
+            if (!settings.alignCamera) return null
+            val local = RectF(
+                (screenRect.left - layoutParams.x).toFloat(),
+                (screenRect.top - layoutParams.y).toFloat(),
+                (screenRect.right - layoutParams.x).toFloat(),
+                (screenRect.bottom - layoutParams.y).toFloat(),
+            )
+            return if (local.right > 0f && local.left < width) local else null
         }
 
         private fun drawCompact(
@@ -884,14 +991,38 @@ class IslandOverlayController(
             alpha: Int,
         ) {
             controlRects = emptyList()
-            val iconRadius = 14f * density * scale
-            val iconX = rect.left + 10f * density * scale + iconRadius
+            val cutout = localCutoutRect()
+            val minimalIdle = content.kind == IslandKind.IDLE &&
+                settings.idleWidget == IslandIdleWidget.MINIMAL
+            if (cutout != null && cutout.left > rect.left && cutout.right < rect.right) {
+                // Mise en page autour du trou : icône à gauche du poinçon,
+                // valeur ou onde à droite. Rien ne passe sous la caméra.
+                val leftZone = RectF(rect.left, rect.top, cutout.left - 4f * density, rect.bottom)
+                val rightZone = RectF(cutout.right + 4f * density, rect.top, rect.right, rect.bottom)
+                if (!minimalIdle) {
+                    val iconRadius = min(11f * density * scale, leftZone.width() / 2f - 4f * density)
+                        .coerceAtLeast(6f * density)
+                    drawActivityIcon(
+                        canvas, content, leftZone.centerX(), rect.centerY(), iconRadius, alpha,
+                    )
+                    drawCompactRight(canvas, rightZone, rect, content, scale, alpha)
+                }
+                return
+            }
+            if (minimalIdle) {
+                drawActivityIcon(
+                    canvas, content, rect.centerX(), rect.centerY(),
+                    9f * density * scale, alpha,
+                )
+                return
+            }
+            val iconRadius = 11f * density * scale
+            val iconX = rect.left + 12f * density * scale + iconRadius
             drawActivityIcon(canvas, content, iconX, rect.centerY(), iconRadius, alpha)
             titlePaint.color = textColor()
             titlePaint.alpha = alpha
-            titlePaint.textSize = 15f * density * scale
+            titlePaint.textSize = 14f * density * scale
             titlePaint.isFakeBoldText = true
-            val rightText = content.compactRight
             subtitlePaint.color = resolveAccent()
             subtitlePaint.alpha = alpha
             subtitlePaint.textSize = 13f * density * scale
@@ -899,35 +1030,63 @@ class IslandOverlayController(
             val rightWidth = if (content.kind == IslandKind.MEDIA) {
                 44f * density * scale
             } else {
-                subtitlePaint.measureText(rightText) + 8f * density * scale
+                subtitlePaint.measureText(content.compactRight) + 8f * density * scale
             }
-            val textLeft = iconX + iconRadius + 10f * density * scale
-            val textRight = rect.right - rightWidth - 10f * density * scale
+            val textLeft = iconX + iconRadius + 9f * density * scale
+            val textRight = rect.right - rightWidth - 8f * density * scale
             val baseline = rect.centerY() -
                 (titlePaint.descent() + titlePaint.ascent()) / 2f
-            drawEllipsized(
-                canvas, content.title, textLeft, baseline,
-                textRight - textLeft, titlePaint,
-            )
-            if (content.kind == IslandKind.MEDIA) {
-                drawWave(
-                    canvas,
-                    rect.right - 46f * density * scale,
-                    rect.centerY(),
-                    34f * density * scale,
-                    IslandRuntime.media?.isPlaying == true,
-                    alpha,
-                )
-            } else {
-                val rightBaseline = rect.centerY() -
-                    (subtitlePaint.descent() + subtitlePaint.ascent()) / 2f
-                canvas.drawText(
-                    rightText,
-                    rect.right - 12f * density * scale -
-                        subtitlePaint.measureText(rightText),
-                    rightBaseline, subtitlePaint,
+            // Au repos, le titre est la valeur elle-même : pas de doublon.
+            if (content.kind != IslandKind.IDLE) {
+                drawEllipsized(
+                    canvas, content.title, textLeft, baseline,
+                    textRight - textLeft, titlePaint,
                 )
             }
+            drawCompactRight(
+                canvas,
+                RectF(rect.right - rightWidth - 8f * density * scale, rect.top, rect.right, rect.bottom),
+                rect, content, scale, alpha,
+            )
+        }
+
+        private fun drawCompactRight(
+            canvas: Canvas,
+            zone: RectF,
+            rect: RectF,
+            content: IslandContent,
+            scale: Float,
+            alpha: Int,
+        ) {
+            if (content.kind == IslandKind.MEDIA) {
+                val waveWidth = min(34f * density * scale, zone.width() - 12f * density)
+                if (waveWidth > 10f * density) {
+                    drawWave(
+                        canvas, zone.centerX() - waveWidth / 2f, rect.centerY(),
+                        waveWidth, IslandRuntime.media?.isPlaying == true, alpha,
+                    )
+                }
+                return
+            }
+            val text = content.compactRight
+            if (text.isEmpty()) return
+            subtitlePaint.color = if (content.kind == IslandKind.IDLE) {
+                textColor()
+            } else {
+                resolveAccent()
+            }
+            subtitlePaint.alpha = alpha
+            subtitlePaint.textSize = 13.5f * density * scale
+            subtitlePaint.isFakeBoldText = true
+            val baseline = rect.centerY() -
+                (subtitlePaint.descent() + subtitlePaint.ascent()) / 2f
+            val textWidth = subtitlePaint.measureText(text)
+            val x = if (textWidth <= zone.width() - 16f * density) {
+                zone.centerX() - textWidth / 2f
+            } else {
+                zone.left + 6f * density
+            }
+            drawEllipsized(canvas, text, x, baseline, zone.width() - 10f * density, subtitlePaint)
         }
 
         private fun drawBanner(
@@ -980,38 +1139,52 @@ class IslandOverlayController(
             } else {
                 content
             }
-            val iconRadius = 24f * density * scale
-            val iconX = rect.left + 16f * density * scale + iconRadius
-            val iconY = rect.top + 16f * density * scale + iconRadius
+            // Grille propre : icône à gauche, titre (2 lignes max) et
+            // sous-titre à droite, progression puis rangée d'actions en
+            // dessous, sans aucun chevauchement.
+            val pad = 16f * density * scale
+            val iconRadius = 22f * density * scale
+            val iconX = rect.left + pad + iconRadius
+            val iconY = rect.top + pad + iconRadius
             drawActivityIcon(canvas, shown, iconX, iconY, iconRadius, alpha)
-            val textLeft = iconX + iconRadius + 14f * density * scale
-            val textRight = rect.right - 16f * density * scale
+            val textLeft = iconX + iconRadius + 12f * density * scale
+            val textRight = rect.right - pad
             titlePaint.color = textColor()
             titlePaint.alpha = alpha
-            titlePaint.textSize = 18f * density * scale
+            titlePaint.textSize = 17f * density * scale
             titlePaint.isFakeBoldText = true
-            subtitlePaint.color = blend(textColor(), Color.BLACK, 0.32f)
+            subtitlePaint.color = blend(textColor(), Color.BLACK, 0.30f)
             subtitlePaint.alpha = alpha
-            subtitlePaint.textSize = 14f * density * scale
+            subtitlePaint.textSize = 13.5f * density * scale
             subtitlePaint.isFakeBoldText = false
-            drawEllipsized(
-                canvas, shown.title, textLeft,
-                iconY - 4f * density * scale, textRight - textLeft, titlePaint,
+            var cursorY = rect.top + pad + titlePaint.textSize
+            val titleLines = drawWrapped(
+                canvas, shown.title, textLeft, cursorY,
+                textRight - textLeft, titlePaint, maxLines = 2,
             )
-            drawWrapped(
-                canvas, shown.subtitle, textLeft,
-                iconY + 20f * density * scale, textRight - textLeft,
-                subtitlePaint, maxLines = 2,
-            )
-            // Progression média / minuteur / charge.
+            cursorY += titleLines * titlePaint.textSize * 1.22f + 4f * density * scale
+            if (shown.subtitle.isNotBlank()) {
+                val subtitleLines = drawWrapped(
+                    canvas, shown.subtitle, textLeft, cursorY,
+                    textRight - textLeft, subtitlePaint, maxLines = 2,
+                )
+                cursorY += subtitleLines * subtitlePaint.textSize * 1.25f
+            }
+            val controls = expandedControls(content)
+            val controlDiameter = 42f * density * scale
+            val controlsTop = rect.bottom - controlDiameter - 12f * density * scale
+            // Progression entre le texte et les actions, jamais dessous.
             val progress = shown.progress
             if (progress != null && !quickLauncher) {
-                val barLeft = rect.left + 18f * density * scale
-                val barRight = rect.right - 18f * density * scale
-                val barY = rect.bottom - 58f * density * scale
+                val barLeft = rect.left + pad
+                val barRight = rect.right - pad
+                val barY = min(
+                    controlsTop - 14f * density * scale,
+                    max(cursorY + 10f * density * scale, rect.top + 92f * density * scale),
+                )
                 strokePaint.color = Color.WHITE
-                strokePaint.alpha = (alpha * 0.25f).toInt()
-                strokePaint.strokeWidth = 4f * density * scale
+                strokePaint.alpha = (alpha * 0.18f).toInt()
+                strokePaint.strokeWidth = 3.5f * density * scale
                 strokePaint.strokeCap = Paint.Cap.ROUND
                 canvas.drawLine(barLeft, barY, barRight, barY, strokePaint)
                 strokePaint.color = resolveAccent()
@@ -1024,36 +1197,30 @@ class IslandOverlayController(
                     IslandRuntime.media?.isPlaying == true
                 ) {
                     drawWave(
-                        canvas, rect.right - 64f * density * scale,
-                        rect.top + 24f * density * scale,
-                        40f * density * scale, playing = true, alpha = alpha,
+                        canvas, rect.right - 58f * density * scale,
+                        rect.top + 22f * density * scale,
+                        36f * density * scale, playing = true, alpha = alpha,
                     )
                 }
             }
-            controlRects = computeControlRects(rect, expandedControls(content), scale)
+            controlRects = computeControlRects(rect, controls, scale)
             controlRects.forEach { (controlRect, control) ->
                 fillPaint.shader = null
-                fillPaint.color = blend(
-                    if (settings.backgroundArgb != 0L) {
-                        settings.backgroundArgb.toInt()
-                    } else {
-                        Color.rgb(9, 9, 14)
-                    },
-                    Color.WHITE, 0.16f,
-                )
-                fillPaint.alpha = alpha
+                fillPaint.color = Color.WHITE
+                fillPaint.alpha = (alpha * 0.12f).toInt()
                 canvas.drawCircle(
                     controlRect.centerX(), controlRect.centerY(),
                     controlRect.width() / 2f, fillPaint,
                 )
                 glyphPaint.color = textColor()
                 glyphPaint.alpha = alpha
-                glyphPaint.textSize = 18f * density * scale
+                glyphPaint.textSize = 17f * density * scale
                 drawCenteredText(
                     canvas, control.glyph,
                     controlRect.centerX(), controlRect.centerY(), glyphPaint,
                 )
             }
+            fillPaint.alpha = 255
         }
 
         private fun drawWave(
@@ -1088,7 +1255,7 @@ class IslandOverlayController(
             scale: Float,
         ): List<Pair<RectF, IslandControl>> {
             if (controls.isEmpty()) return emptyList()
-            val diameter = 44f * density * scale
+            val diameter = 42f * density * scale
             val gap = 14f * density * scale
             val totalWidth = controls.size * diameter + (controls.size - 1) * gap
             var left = rect.centerX() - totalWidth / 2f
@@ -1129,6 +1296,7 @@ class IslandOverlayController(
             canvas.drawText(shown, x, baseline, paint)
         }
 
+        /** Dessine au plus [maxLines] lignes et retourne le nombre utilisé. */
         private fun drawWrapped(
             canvas: Canvas,
             text: String,
@@ -1137,25 +1305,36 @@ class IslandOverlayController(
             maxWidth: Float,
             paint: Paint,
             maxLines: Int,
-        ) {
+        ): Int {
             var remaining = text.trim()
+            if (remaining.isEmpty() || maxWidth <= 0f) return 0
             var baseline = firstBaseline
             var line = 0
             while (remaining.isNotEmpty() && line < maxLines) {
                 val count = paint.breakText(remaining, true, maxWidth, null)
                 if (count >= remaining.length) {
                     canvas.drawText(remaining, x, baseline, paint)
-                    return
+                    return line + 1
                 }
                 var cut = remaining.lastIndexOf(' ', count)
                 if (cut <= 0) cut = count
                 val isLast = line == maxLines - 1
-                val shown = remaining.take(cut).trimEnd() + if (isLast) "…" else ""
+                val shown = if (isLast) {
+                    val head = remaining.take(cut).trimEnd()
+                    if (paint.measureText(head + "…") <= maxWidth) {
+                        head + "…"
+                    } else {
+                        head.dropLast(1).trimEnd() + "…"
+                    }
+                } else {
+                    remaining.take(cut).trimEnd()
+                }
                 canvas.drawText(shown, x, baseline, paint)
                 remaining = remaining.drop(cut).trimStart()
                 baseline += paint.textSize * 1.25f
                 line++
             }
+            return line
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {

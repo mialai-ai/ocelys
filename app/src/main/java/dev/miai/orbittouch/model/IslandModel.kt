@@ -10,6 +10,22 @@ enum class IslandPreset(val label: String) {
     CUSTOM("Personnalisé"),
 }
 
+/** Style de fond de l'île (0.5.1). OLED = noir complet uni, sans dégradé. */
+enum class IslandBackgroundStyle(val label: String) {
+    OLED_BLACK("Noir OLED uni"),
+    GRADIENT("Dégradé"),
+    TINTED("Teinté"),
+}
+
+/** Contenu affiché au repos, quand aucune activité n'est en cours. */
+enum class IslandIdleWidget(val label: String) {
+    MINIMAL("Discret"),
+    CLOCK("Horloge"),
+    BATTERY("Batterie"),
+    DATE("Date"),
+    ROTATING("Rotation"),
+}
+
 /** Action de l'appui long sur l'île. */
 enum class IslandLongPressAction(val label: String) {
     SETTINGS("Réglages de l'île"),
@@ -48,6 +64,10 @@ data class IslandSettings(
     val textArgb: Long = 0L,
     val accentArgb: Long = 0L,
     val glowArgb: Long = 0L,
+    val backgroundStyle: IslandBackgroundStyle = IslandBackgroundStyle.OLED_BLACK,
+    /** Bordure/halo autour de l'île. Désactivé par défaut (rendu OLED sobre). */
+    val glowEnabled: Boolean = false,
+    val idleWidget: IslandIdleWidget = IslandIdleWidget.MINIMAL,
     val useMaterialYou: Boolean = false,
     /** Vitesse des animations de morphing, en pourcentage. */
     val animationSpeedPercent: Float = 100f,

@@ -7,11 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -21,13 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.shape.CircleShape
@@ -47,7 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import dev.miai.orbittouch.island.IslandRuntime
+import dev.miai.orbittouch.model.IslandBackgroundStyle
+import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
@@ -240,6 +244,58 @@ fun IslandScreen(
                     if (rowPresets.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
+            Text(
+                text = "Style de fond",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IslandBackgroundStyle.entries.forEach { style ->
+                    ChoiceChip(
+                        style.label,
+                        settings.backgroundStyle == style,
+                        Modifier.weight(1f),
+                    ) {
+                        onSettingsChange(settings.copy(backgroundStyle = style))
+                    }
+                }
+            }
+            Text(
+                text = "« Noir OLED uni » : noir complet sans dégradé, " +
+                    "l'île se fond dans le poinçon caméra.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow(
+                title = "Halo autour de l'île",
+                subtitle = "Bordure lumineuse discrète (désactivée en rendu OLED sobre)",
+                checked = settings.glowEnabled,
+                onCheckedChange = { onSettingsChange(settings.copy(glowEnabled = it)) },
+            )
+            Text(
+                text = "Widget au repos",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            IslandIdleWidget.entries.chunked(3).forEach { rowWidgets ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowWidgets.forEach { widget ->
+                        ChoiceChip(
+                            widget.label,
+                            settings.idleWidget == widget,
+                            Modifier.weight(1f),
+                        ) {
+                            onSettingsChange(settings.copy(idleWidget = widget))
+                        }
+                    }
+                    repeat(3 - rowWidgets.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+            }
+            Text(
+                text = "Au repos, « Discret » ne duplique ni l'heure ni la " +
+                    "batterie de la barre de statut. « Rotation » alterne " +
+                    "horloge, batterie et date.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             SwitchRow(
                 title = "Material You",
                 subtitle = "Accent et halo suivent la couleur du fond d'écran (Android 12+)",
@@ -251,7 +307,7 @@ fun IslandScreen(
             ColorChoiceRow(
                 title = "Fond de l'île",
                 selectedArgb = settings.backgroundArgb,
-                defaultLabel = "Noir",
+                defaultLabel = "Noir OLED",
                 onSelect = { onSettingsChange(settings.copy(backgroundArgb = it)) },
             )
             ColorChoiceRow(
@@ -403,21 +459,24 @@ fun IslandScreen(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                Button(
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        onSettingsChange(
+                            settings.copy(
+                                timerRunning = true,
+                                timerEndEpochMs = now +
+                                    (settings.timerDurationMinutes * 60_000f).toLong(),
+                                timerRemainingMs = 0L,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text("Démarrer", maxLines = 1, softWrap = false)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            val now = System.currentTimeMillis()
-                            onSettingsChange(
-                                settings.copy(
-                                    timerRunning = true,
-                                    timerEndEpochMs = now +
-                                        (settings.timerDurationMinutes * 60_000f).toLong(),
-                                    timerRemainingMs = 0L,
-                                ),
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Démarrer") }
                     OutlinedButton(
                         onClick = {
                             val now = System.currentTimeMillis()
@@ -441,7 +500,13 @@ fun IslandScreen(
                         },
                         enabled = remaining != null && remaining > 0L,
                         modifier = Modifier.weight(1f),
-                    ) { Text(if (settings.timerRunning) "Pause" else "Reprendre") }
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            if (settings.timerRunning) "Pause" else "Reprendre",
+                            maxLines = 1, softWrap = false,
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             onSettingsChange(
@@ -454,7 +519,10 @@ fun IslandScreen(
                         },
                         enabled = remaining != null,
                         modifier = Modifier.weight(1f),
-                    ) { Text("Réinitialiser") }
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) {
+                        Text("Réinitialiser", maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }
@@ -561,11 +629,23 @@ private fun NotificationAppFilterDialog(
     val filtered = (apps ?: emptyList()).filter {
         query.isBlank() || it.label.contains(query, ignoreCase = true)
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Applications autorisées") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Applications autorisées",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -574,85 +654,93 @@ private fun NotificationAppFilterDialog(
                     enabled = apps != null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "${selected.size} sélectionnée(s)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
+                Text(
+                    text = "${selected.size} sélectionnée(s)" +
+                        if (apps != null) " sur ${apps!!.size}" else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
                         onClick = {
                             onSetAll((apps ?: emptyList()).map { it.packageName }.toSet())
                         },
                         enabled = apps != null,
-                    ) { Text("Tout sélectionner") }
-                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) {
+                        Text("Tout sélectionner", maxLines = 1, softWrap = false)
+                    }
+                    OutlinedButton(
                         onClick = { onSetAll(emptySet()) },
                         enabled = selected.isNotEmpty(),
-                    ) { Text("Tout désélectionner") }
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) {
+                        Text("Tout désélectionner", maxLines = 1, softWrap = false)
+                    }
                 }
-                if (apps == null) {
-                    Row(
+                when {
+                    apps == null -> Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp)
+                            .weight(1f)
                             .padding(8.dp),
                     ) {
                         CircularProgressIndicator()
                         Text("Chargement des applications…")
                     }
-                } else if (filtered.isEmpty()) {
-                    Box(
+                    filtered.isEmpty() -> Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp),
+                            .weight(1f),
                         contentAlignment = Alignment.Center,
                     ) { Text("Aucune application trouvée") }
-                }
-                LazyColumn(
-                    modifier = Modifier.height(
-                        if (apps == null || filtered.isEmpty()) 0.dp else 320.dp,
-                    ),
-                ) {
-                    items(filtered) { app ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onToggle(app.packageName, app.packageName !in selected)
-                                }
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                        ) {
-                            Checkbox(
-                                checked = app.packageName in selected,
-                                onCheckedChange = { onToggle(app.packageName, it) },
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = app.label)
-                                Text(
-                                    text = app.packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    else -> LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(filtered) { app ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onToggle(app.packageName, app.packageName !in selected)
+                                    }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                            ) {
+                                Checkbox(
+                                    checked = app.packageName in selected,
+                                    onCheckedChange = { onToggle(app.packageName, it) },
                                 )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = app.packageName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Terminé") }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Terminé") }
-        },
-    )
+        }
+    }
 }
-
 
 /** Aperçu de démonstration : états de l'île sans événement réel. */
 @Composable
@@ -669,6 +757,8 @@ private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
     }
     val bg = if (settings.backgroundArgb != 0L) {
         Color(settings.backgroundArgb.toInt())
+    } else if (settings.backgroundStyle == IslandBackgroundStyle.OLED_BLACK) {
+        Color.Black
     } else {
         Color(0xFF09090E)
     }
@@ -728,12 +818,12 @@ private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(if (expandedDemo) 44.dp else 30.dp)
+                                .size(if (expandedDemo) 44.dp else 26.dp)
                                 .clip(CircleShape)
-                                .background(accent),
+                                .background(Color.White.copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(text = glyph, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(text = glyph, color = accent, fontWeight = FontWeight.Bold)
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

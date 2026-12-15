@@ -8,6 +8,8 @@ import dev.miai.orbittouch.model.FloatingItem
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.GestureAction
 import dev.miai.orbittouch.model.GestureSettings
+import dev.miai.orbittouch.model.IslandBackgroundStyle
+import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
@@ -251,6 +253,9 @@ object SettingsBackup {
         put("textArgb", settings.textArgb)
         put("accentArgb", settings.accentArgb)
         put("glowArgb", settings.glowArgb)
+        put("backgroundStyle", settings.backgroundStyle.name)
+        put("glowEnabled", settings.glowEnabled)
+        put("idleWidget", settings.idleWidget.name)
         put("useMaterialYou", settings.useMaterialYou)
         put("animationSpeedPercent", settings.animationSpeedPercent.toDouble())
         put("longPressAction", settings.longPressAction.name)
@@ -455,7 +460,7 @@ object SettingsBackup {
         val packages = mutableSetOf<String>()
         val packagesJson = json.optJSONArray("notificationPackages")
         if (packagesJson != null) {
-            for (index in 0 until minOf(packagesJson.length(), 100)) {
+            for (index in 0 until minOf(packagesJson.length(), 2000)) {
                 val value = packagesJson.optString(index, "")
                 if (value.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
                     packages.add(value)
@@ -479,6 +484,9 @@ object SettingsBackup {
             textArgb = json.optLong("textArgb", defaults.textArgb),
             accentArgb = json.optLong("accentArgb", defaults.accentArgb),
             glowArgb = json.optLong("glowArgb", defaults.glowArgb),
+            backgroundStyle = json.enumOr("backgroundStyle", defaults.backgroundStyle),
+            glowEnabled = json.boolOr("glowEnabled", defaults.glowEnabled),
+            idleWidget = json.enumOr("idleWidget", defaults.idleWidget),
             useMaterialYou = json.boolOr("useMaterialYou", defaults.useMaterialYou),
             animationSpeedPercent = json.floatOr(
                 "animationSpeedPercent", defaults.animationSpeedPercent, 50f, 200f,
