@@ -90,7 +90,7 @@ class OrbitNotificationListener : NotificationListenerService() {
         }.getOrDefault(packageName)
         val iconBitmap = runCatching {
             val large = extras.getParcelable<Bitmap>(Notification.EXTRA_LARGE_ICON)
-            large ?: notification.smallIcon?.loadDrawable(this)?.toBitmap(96)
+            large ?: notification.smallIcon?.loadDrawable(this@OrbitNotificationListener)?.toBitmap(96)
                 ?: packageManager.getApplicationIcon(packageName).toBitmap(96)
         }.getOrNull()
         return IslandNotification(

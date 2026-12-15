@@ -766,6 +766,7 @@ private fun menuTriggerShortLabel(trigger: MenuTrigger): String = when (trigger)
     MenuTrigger.TAP -> "Au tap"
     MenuTrigger.LONG_PRESS -> "Appui long"
     MenuTrigger.SWIPE_LONG -> "Glisser long"
+    MenuTrigger.SWIPE_HOLD -> "Glissé long (temps)"
     MenuTrigger.SWIPE_LEFT -> "← Gauche"
     MenuTrigger.SWIPE_RIGHT -> "→ Droite"
     MenuTrigger.SWIPE_UP -> "↑ Haut"
