@@ -25,7 +25,7 @@ android {
         getByName("debug") {
             val keystorePath = System.getenv("ORBIT_DEBUG_KEYSTORE")
                 ?: "${System.getProperty("user.home")}/.android/debug.keystore"
-            if (java.io.File(keystorePath).isFile) {
+            if (File(keystorePath).isFile) {
                 storeFile = file(keystorePath)
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
