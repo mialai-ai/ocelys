@@ -3,6 +3,8 @@ package dev.miai.orbittouch.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,9 +53,19 @@ import dev.miai.orbittouch.model.FloatingShape
 import dev.miai.orbittouch.model.GestureAction
 import dev.miai.orbittouch.model.MenuLayout
 import dev.miai.orbittouch.model.MenuTrigger
+import dev.miai.orbittouch.model.Trigger
 import dev.miai.orbittouch.service.OrbitAccessibilityService
 
-private enum class ActionTarget { TAP, LONG_PRESS, MENU }
+private enum class ActionTarget(val trigger: Trigger?) {
+    TAP(Trigger.TAP),
+    LONG_PRESS(Trigger.LONG_PRESS),
+    SWIPE_LONG(Trigger.SWIPE_LONG),
+    SWIPE_LEFT(Trigger.SWIPE_LEFT),
+    SWIPE_RIGHT(Trigger.SWIPE_RIGHT),
+    SWIPE_UP(Trigger.SWIPE_UP),
+    SWIPE_DOWN(Trigger.SWIPE_DOWN),
+    MENU(null),
+}
 
 private val floatingPalette = listOf(
     0L, // Couleur d'accent de l'app
@@ -89,20 +101,41 @@ fun FloatingScreen(
 
     fun applyChoice(choice: ActionChoice) {
         val current = item ?: return
-        when (pickerTarget) {
-            ActionTarget.TAP -> updateItem(current.copy(tap = choice))
-            ActionTarget.LONG_PRESS -> updateItem(current.copy(longPress = choice))
-            ActionTarget.MENU -> {
-                val actions = current.menuActions.toMutableList()
-                if (pickerMenuIndex in actions.indices) {
-                    actions[pickerMenuIndex] = choice
-                } else if (actions.size < FloatingItem.MAX_MENU_ACTIONS) {
-                    actions.add(choice)
-                }
-                updateItem(current.copy(menuActions = actions))
+        val target = pickerTarget ?: return
+        val trigger = target.trigger
+        if (trigger != null) {
+            updateItem(current.withChoice(trigger, choice))
+        } else {
+            val actions = current.menuActions.toMutableList()
+            if (pickerMenuIndex in actions.indices) {
+                actions[pickerMenuIndex] = choice
+            } else if (actions.size < FloatingItem.MAX_MENU_ACTIONS) {
+                actions.add(choice)
             }
-            null -> Unit
+            updateItem(current.copy(menuActions = actions))
         }
+    }
+
+    // Sélecteur de fichiers système, comme pour les gestes.
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            applyChoice(
+                ActionChoice(
+                    GestureAction.OPEN_FILE,
+                    uri.toString(),
+                    documentDisplayName(context, uri),
+                ),
+            )
+        }
+        pickerTarget = null
     }
 
     Column(
@@ -120,7 +153,8 @@ fun FloatingScreen(
         )
         Text(
             text = "Des boutons et barres déplaçables par-dessus les applications : " +
-                "tap, appui long ou menu d'actions.",
+                "tap, appui long, glissement rapide ou menu d'actions. Un " +
+                "déplacement lent repositionne l'élément.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -164,6 +198,30 @@ fun FloatingScreen(
                 subtitle = "Pour tester et positionner sans sortir de l'app",
                 checked = settings.activeInApp,
                 onCheckedChange = { onSettingsChange(settings.copy(activeInApp = it)) },
+            )
+            SliderRow(
+                title = "Durée de l'appui long",
+                valueText = "${settings.longPressMs.toInt()} ms",
+                value = settings.longPressMs,
+                range = 250f..900f,
+                onValueChange = { onSettingsChange(settings.copy(longPressMs = it)) },
+            )
+            SliderRow(
+                title = "Distance du glisser long",
+                valueText = "${settings.longSwipeThresholdDp.toInt()} dp",
+                value = settings.longSwipeThresholdDp,
+                range = 80f..260f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(longSwipeThresholdDp = it))
+                },
+            )
+            SwitchRow(
+                title = "Retour visuel",
+                subtitle = "Anneau coloré uniquement au moment de l'activation",
+                checked = settings.visualFeedback,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(visualFeedback = it))
+                },
             )
             Text(
                 text = "Service : " +
@@ -274,7 +332,13 @@ fun FloatingScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowShapes.forEach { shape ->
                             ChoiceChip(shape.label, item.shape == shape) {
-                                updateItem(item.copy(shape = shape))
+                                updateItem(
+                                    item.copy(
+                                        shape = shape,
+                                        customWidthDp = 0f,
+                                        customHeightDp = 0f,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -322,11 +386,29 @@ fun FloatingScreen(
                 }
 
                 SliderRow(
-                    title = "Taille",
+                    title = "Taille de base",
                     valueText = "${item.sizeDp.toInt()} dp",
                     value = item.sizeDp,
                     range = 36f..96f,
-                    onValueChange = { updateItem(item.copy(sizeDp = it)) },
+                    onValueChange = {
+                        updateItem(
+                            item.copy(sizeDp = it, customWidthDp = 0f, customHeightDp = 0f),
+                        )
+                    },
+                )
+                SliderRow(
+                    title = "Largeur",
+                    valueText = "${item.widthDp.toInt()} dp",
+                    value = item.widthDp,
+                    range = 28f..220f,
+                    onValueChange = { updateItem(item.copy(customWidthDp = it)) },
+                )
+                SliderRow(
+                    title = "Longueur (hauteur)",
+                    valueText = "${item.heightDp.toInt()} dp",
+                    value = item.heightDp,
+                    range = 28f..220f,
+                    onValueChange = { updateItem(item.copy(customHeightDp = it)) },
                 )
                 SliderRow(
                     title = "Opacité",
@@ -383,12 +465,38 @@ fun FloatingScreen(
                     onClick = { pickerTarget = ActionTarget.LONG_PRESS },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Appui long : ${choiceLabel(context, item.longPress)}") }
+                Button(
+                    onClick = { pickerTarget = ActionTarget.SWIPE_LONG },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Glisser long : ${choiceLabel(context, item.swipeLong)}") }
+                Text(
+                    text = "Glissement rapide directionnel",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Button(
+                    onClick = { pickerTarget = ActionTarget.SWIPE_LEFT },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("← Vers la gauche : ${choiceLabel(context, item.swipeLeft)}") }
+                Button(
+                    onClick = { pickerTarget = ActionTarget.SWIPE_RIGHT },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("→ Vers la droite : ${choiceLabel(context, item.swipeRight)}") }
+                Button(
+                    onClick = { pickerTarget = ActionTarget.SWIPE_UP },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("↑ Vers le haut : ${choiceLabel(context, item.swipeUp)}") }
+                Button(
+                    onClick = { pickerTarget = ActionTarget.SWIPE_DOWN },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("↓ Vers le bas : ${choiceLabel(context, item.swipeDown)}") }
 
                 Text(text = "Menu", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MenuTrigger.entries.forEach { trigger ->
-                        ChoiceChip(trigger.label, item.menuTrigger == trigger) {
-                            updateItem(item.copy(menuTrigger = trigger))
+                MenuTrigger.entries.chunked(3).forEach { rowTriggers ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowTriggers.forEach { trigger ->
+                            ChoiceChip(trigger.label, item.menuTrigger == trigger) {
+                                updateItem(item.copy(menuTrigger = trigger))
+                            }
                         }
                     }
                 }
@@ -420,6 +528,24 @@ fun FloatingScreen(
                             ) { Text("${index + 1}. ${choiceLabel(context, choice)}") }
                             TextButton(
                                 onClick = {
+                                    val actions = item.menuActions.toMutableList()
+                                    val moved = actions.removeAt(index)
+                                    actions.add(index - 1, moved)
+                                    updateItem(item.copy(menuActions = actions))
+                                },
+                                enabled = index > 0,
+                            ) { Text("↑") }
+                            TextButton(
+                                onClick = {
+                                    val actions = item.menuActions.toMutableList()
+                                    val moved = actions.removeAt(index)
+                                    actions.add(index + 1, moved)
+                                    updateItem(item.copy(menuActions = actions))
+                                },
+                                enabled = index < item.menuActions.lastIndex,
+                            ) { Text("↓") }
+                            TextButton(
+                                onClick = {
                                     updateItem(
                                         item.copy(
                                             menuActions = item.menuActions
@@ -429,6 +555,13 @@ fun FloatingScreen(
                                 },
                             ) { Text("✕") }
                         }
+                    }
+                    if (item.menuActions.size > 1) {
+                        Text(
+                            text = "Utilisez ↑ et ↓ pour réordonner les entrées du menu.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     if (item.menuActions.size < FloatingItem.MAX_MENU_ACTIONS) {
                         Button(
@@ -447,18 +580,17 @@ fun FloatingScreen(
 
     val target = pickerTarget
     if (target != null && item != null) {
-        val current = when (target) {
-            ActionTarget.TAP -> item.tap.action
-            ActionTarget.LONG_PRESS -> item.longPress.action
-            ActionTarget.MENU ->
-                item.menuActions.getOrNull(pickerMenuIndex)?.action ?: GestureAction.NONE
-        }
+        val current = target.trigger?.let { item.choiceFor(it).action }
+            ?: item.menuActions.getOrNull(pickerMenuIndex)?.action
+            ?: GestureAction.NONE
         ActionPickerDialog(
             current = current,
             onDismiss = { pickerTarget = null },
             onSelect = { action ->
                 if (action == GestureAction.OPEN_APP) {
                     showAppPicker = true
+                } else if (action == GestureAction.OPEN_FILE) {
+                    filePicker.launch(arrayOf("*/*"))
                 } else {
                     applyChoice(ActionChoice(action))
                     pickerTarget = null

@@ -67,8 +67,7 @@ class GestureOverlayController(
         val thicknessPx = (settings.thicknessDp * density).toInt().coerceAtLeast(8)
 
         settings.zones.filter { it.enabled }.forEach { zone ->
-            val hasAction = listOf(zone.swipe, zone.tap, zone.longPress)
-                .any { it.action != GestureAction.NONE }
+            val hasAction = zone.hasAnyAction()
             if (!hasAction && !settings.showZones) return@forEach
 
             val view = GestureZoneView(context, zone, settings, accentColor, onGesture)
@@ -144,7 +143,21 @@ class GestureOverlayController(
     }
 }
 
-/** Vue tactile d'une zone : reconnaît glisser, tap et appui long. */
+/**
+ * Vue tactile d'une zone : glisser (vers l'intérieur), glisser long,
+ * glissement directionnel, tap et appui long.
+ *
+ * Priorités quand plusieurs déclencheurs se recouvrent :
+ * - une direction précise non dirigée vers l'intérieur gagne dès la
+ *   distance normale ;
+ * - vers l'intérieur, si un glisser long est assigné, le glisser normal
+ *   attend le relâchement (ou la distance longue, qui déclenche le
+ *   glisser long) ; sinon il se déclenche dès la distance normale,
+ *   comme avant la 0.3.1 ;
+ * - une action directionnelle vers l'intérieur remplace le glisser
+ *   normal à distance normale, le glisser long garde la priorité à
+ *   distance longue.
+ */
 private class GestureZoneView(
     context: Context,
     private val zone: ZoneSettings,
@@ -155,20 +168,30 @@ private class GestureZoneView(
 
     private val density = resources.displayMetrics.density
     private val thresholdPx = settings.thresholdDp * density
+    private val longThresholdPx =
+        max(settings.longSwipeThresholdDp, settings.thresholdDp + 20f) * density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
     private val handler = Handler(Looper.getMainLooper())
 
     private var downX = 0f
     private var downY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var downTime = 0L
     private var triggered = false
     private var progress = 0f
+    private var progressLong = false
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         // Empêche la navigation gestuelle du système de voler le glisser
         // qui commence sur la zone (retour arrière système, etc.).
         systemGestureExclusionRects = listOf(Rect(0, 0, w, h))
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(longPressRunnable)
+        super.onDetachedFromWindow()
     }
 
     private val longPressRunnable = Runnable {
@@ -183,17 +206,24 @@ private class GestureZoneView(
         val radius = min(width, height) / 2f
         if (settings.showZones) {
             paint.alpha = 70
-            canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint)
+            canvas.drawRoundRect(
+                RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint,
+            )
         }
         if (settings.visualFeedback && progress > 0f) {
-            paint.alpha = 220
-            val maxReach = max(width, height) * 2.2f
+            // Pilule de progression le long du bord : elle grandit avec le
+            // glisser et change d'intensité quand la distance longue est
+            // atteinte, pour distinguer glisser et glisser long.
+            paint.alpha = if (progressLong) 255 else 190
+            val maxReach = max(width, height).toFloat()
             val reach = maxReach * progress
             val rect = when (zone.edge) {
-                Edge.LEFT -> RectF(0f, height / 2f - radius, reach, height / 2f + radius)
-                Edge.RIGHT -> RectF(width - reach, height / 2f - radius, width.toFloat(), height / 2f + radius)
-                Edge.BOTTOM -> RectF(width / 2f - radius, height - reach, width / 2f + radius, height.toFloat())
-                Edge.TOP -> RectF(width / 2f - radius, 0f, width / 2f + radius, reach)
+                Edge.LEFT, Edge.RIGHT -> RectF(
+                    0f, height / 2f - reach / 2, width.toFloat(), height / 2f + reach / 2,
+                )
+                Edge.BOTTOM, Edge.TOP -> RectF(
+                    width / 2f - reach / 2, 0f, width / 2f + reach / 2, height.toFloat(),
+                )
             }
             canvas.drawRoundRect(rect, radius, radius, paint)
         }
@@ -205,10 +235,16 @@ private class GestureZoneView(
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
                 downY = event.y
+                downRawX = event.rawX
+                downRawY = event.rawY
                 downTime = event.eventTime
                 triggered = false
                 progress = 0f
-                handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
+                progressLong = false
+                handler.postDelayed(
+                    longPressRunnable,
+                    settings.longPressMs.toLong().coerceIn(150L, 1500L),
+                )
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -217,19 +253,8 @@ private class GestureZoneView(
                 if (hypot(dx, dy) > TOUCH_SLOP_DP * density) {
                     handler.removeCallbacks(longPressRunnable)
                 }
-                val inward = inwardDistance(dx, dy)
-                val along = alongDistance(dx, dy)
-                progress = (inward / thresholdPx).coerceIn(0f, 1f)
-                if (settings.visualFeedback) invalidate()
-                if (!triggered &&
-                    zone.swipe.action != GestureAction.NONE &&
-                    inward >= thresholdPx &&
-                    inward > abs(along) * 0.6f
-                ) {
-                    triggered = true
-                    handler.removeCallbacks(longPressRunnable)
-                    fire(Trigger.SWIPE)
-                }
+                updateProgress(dx, dy)
+                if (!triggered) evaluateSwipe(dx, dy, released = false)
                 return true
             }
             MotionEvent.ACTION_UP -> {
@@ -237,6 +262,7 @@ private class GestureZoneView(
                 val dx = event.x - downX
                 val dy = event.y - downY
                 val duration = event.eventTime - downTime
+                if (!triggered) evaluateSwipe(dx, dy, released = true)
                 if (!triggered &&
                     zone.tap.action != GestureAction.NONE &&
                     duration < TAP_MAX_MS &&
@@ -246,17 +272,95 @@ private class GestureZoneView(
                     fire(Trigger.TAP)
                 }
                 progress = 0f
+                progressLong = false
                 if (settings.visualFeedback) invalidate()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressRunnable)
                 progress = 0f
+                progressLong = false
                 invalidate()
                 return true
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    private fun updateProgress(dx: Float, dy: Float) {
+        val distance = hypot(dx, dy)
+        val hasLong = zone.swipeLong.action != GestureAction.NONE
+        progress = if (hasLong) {
+            (distance / longThresholdPx).coerceIn(0f, 1f)
+        } else {
+            (distance / thresholdPx).coerceIn(0f, 1f)
+        }
+        progressLong = hasLong && distance >= longThresholdPx
+        if (settings.visualFeedback) invalidate()
+    }
+
+    private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
+        val distance = hypot(dx, dy)
+        if (distance < thresholdPx) return
+        val inward = inwardDistance(dx, dy)
+        val along = alongDistance(dx, dy)
+        val direction = directionOf(dx, dy)
+        val inwardDirection = inwardTrigger()
+        val directional = zone.choiceFor(direction)
+        val hasLong = zone.swipeLong.action != GestureAction.NONE
+        val mostlyInward = inward >= thresholdPx && inward > abs(along) * 0.6f
+
+        when {
+            // Glisser long : distance longue vers l'intérieur.
+            hasLong && mostlyInward && inward >= longThresholdPx -> {
+                triggered = true
+                handler.removeCallbacks(longPressRunnable)
+                fire(Trigger.SWIPE_LONG)
+            }
+            // Direction précise hors intérieur : dès la distance normale.
+            direction != inwardDirection &&
+                directional.action != GestureAction.NONE -> {
+                triggered = true
+                handler.removeCallbacks(longPressRunnable)
+                fire(direction)
+            }
+            // Vers l'intérieur : si un glisser long existe, on attend le
+            // relâchement pour laisser la chance d'aller plus loin.
+            mostlyInward && (!hasLong || released) -> {
+                val trigger = when {
+                    directional.action != GestureAction.NONE -> direction
+                    zone.swipe.action != GestureAction.NONE -> Trigger.SWIPE
+                    else -> null
+                }
+                if (trigger != null) {
+                    triggered = true
+                    handler.removeCallbacks(longPressRunnable)
+                    fire(trigger)
+                }
+            }
+            // Relâchement après un long glissement non intérieur avec
+            // seulement un glisser long assigné : on le déclenche quand
+            // même si la distance longue est atteinte.
+            released && hasLong && distance >= longThresholdPx &&
+                directional.action == GestureAction.NONE -> {
+                triggered = true
+                fire(Trigger.SWIPE_LONG)
+            }
+        }
+    }
+
+    private fun directionOf(dx: Float, dy: Float): Trigger =
+        if (abs(dx) >= abs(dy)) {
+            if (dx >= 0) Trigger.SWIPE_RIGHT else Trigger.SWIPE_LEFT
+        } else {
+            if (dy >= 0) Trigger.SWIPE_DOWN else Trigger.SWIPE_UP
+        }
+
+    private fun inwardTrigger(): Trigger = when (zone.edge) {
+        Edge.LEFT -> Trigger.SWIPE_RIGHT
+        Edge.RIGHT -> Trigger.SWIPE_LEFT
+        Edge.BOTTOM -> Trigger.SWIPE_UP
+        Edge.TOP -> Trigger.SWIPE_DOWN
     }
 
     private fun inwardDistance(dx: Float, dy: Float): Float = when (zone.edge) {
@@ -275,11 +379,13 @@ private class GestureZoneView(
         if (settings.vibration) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
+        if (settings.visualFeedback) {
+            ActivationFeedback.showEdge(context, zone.edge, downRawX, downRawY, accentColor)
+        }
         onGesture(zone, trigger)
     }
 
     companion object {
-        private const val LONG_PRESS_MS = 450L
         private const val TAP_MAX_MS = 300L
         private const val TOUCH_SLOP_DP = 14f
     }

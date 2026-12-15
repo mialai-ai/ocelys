@@ -1,11 +1,23 @@
 // Attention : Code généré par IA
 package dev.miai.orbittouch.model
 
+import java.net.URLDecoder
+import java.net.URLEncoder
+
 /** Bord de l'écran portant une zone de geste. */
 enum class Edge { LEFT, RIGHT, BOTTOM, TOP }
 
-/** Déclencheur tactile d'une zone. */
-enum class Trigger { SWIPE, TAP, LONG_PRESS }
+/** Déclencheur tactile d'une zone ou d'un élément flottant. */
+enum class Trigger(val label: String) {
+    SWIPE("Glisser"),
+    SWIPE_LONG("Glisser long"),
+    SWIPE_LEFT("Vers la gauche"),
+    SWIPE_RIGHT("Vers la droite"),
+    SWIPE_UP("Vers le haut"),
+    SWIPE_DOWN("Vers le bas"),
+    TAP("Tap"),
+    LONG_PRESS("Appui long"),
+}
 
 /** Action assignable à un déclencheur. */
 enum class GestureAction(val label: String) {
@@ -26,32 +38,55 @@ enum class GestureAction(val label: String) {
     MEDIA_NEXT("Piste suivante"),
     MEDIA_PREVIOUS("Piste précédente"),
     OPEN_APP("Ouvrir une application"),
+    PREVIOUS_APP("Application précédente"),
+    OPEN_FILE("Raccourci vers un fichier"),
 }
 
-/** Une action choisie, avec le paquet cible quand il s'agit d'ouvrir une app. */
+/**
+ * Une action choisie. [packageName] contient la cible : nom de paquet pour
+ * OPEN_APP, URI de document (content://) pour OPEN_FILE. [label] garde le
+ * nom affichable du fichier choisi, pour les réglages.
+ */
 data class ActionChoice(
     val action: GestureAction = GestureAction.NONE,
     val packageName: String = "",
+    val label: String = "",
 ) {
-    fun encode(): String = "${action.name}|$packageName"
+    fun encode(): String =
+        "${action.name}|${encodeText(packageName)}|${encodeText(label)}"
 
     companion object {
+        private fun encodeText(text: String): String =
+            URLEncoder.encode(text, "UTF-8")
+
+        private fun decodeText(text: String): String =
+            runCatching { URLDecoder.decode(text, "UTF-8") }.getOrDefault(text)
+
         fun decode(raw: String?): ActionChoice {
             if (raw.isNullOrBlank()) return ActionChoice()
-            val parts = raw.split("|", limit = 2)
+            val parts = raw.split("|", limit = 3)
             val action = runCatching { GestureAction.valueOf(parts[0]) }
                 .getOrDefault(GestureAction.NONE)
-            return ActionChoice(action, parts.getOrElse(1) { "" })
+            return ActionChoice(
+                action = action,
+                packageName = decodeText(parts.getOrElse(1) { "" }),
+                label = decodeText(parts.getOrElse(2) { "" }),
+            )
         }
     }
 }
 
-/** Réglages d'une zone : un segment d'un bord, trois déclencheurs. */
+/** Réglages d'une zone : un segment d'un bord et ses déclencheurs. */
 data class ZoneSettings(
     val edge: Edge,
     val segment: Int,
     val enabled: Boolean = true,
     val swipe: ActionChoice = ActionChoice(),
+    val swipeLong: ActionChoice = ActionChoice(),
+    val swipeLeft: ActionChoice = ActionChoice(),
+    val swipeRight: ActionChoice = ActionChoice(),
+    val swipeUp: ActionChoice = ActionChoice(),
+    val swipeDown: ActionChoice = ActionChoice(),
     val tap: ActionChoice = ActionChoice(),
     val longPress: ActionChoice = ActionChoice(),
 ) {
@@ -59,14 +94,28 @@ data class ZoneSettings(
 
     fun choiceFor(trigger: Trigger): ActionChoice = when (trigger) {
         Trigger.SWIPE -> swipe
+        Trigger.SWIPE_LONG -> swipeLong
+        Trigger.SWIPE_LEFT -> swipeLeft
+        Trigger.SWIPE_RIGHT -> swipeRight
+        Trigger.SWIPE_UP -> swipeUp
+        Trigger.SWIPE_DOWN -> swipeDown
         Trigger.TAP -> tap
         Trigger.LONG_PRESS -> longPress
     }
 
     fun withChoice(trigger: Trigger, choice: ActionChoice): ZoneSettings = when (trigger) {
         Trigger.SWIPE -> copy(swipe = choice)
+        Trigger.SWIPE_LONG -> copy(swipeLong = choice)
+        Trigger.SWIPE_LEFT -> copy(swipeLeft = choice)
+        Trigger.SWIPE_RIGHT -> copy(swipeRight = choice)
+        Trigger.SWIPE_UP -> copy(swipeUp = choice)
+        Trigger.SWIPE_DOWN -> copy(swipeDown = choice)
         Trigger.TAP -> copy(tap = choice)
         Trigger.LONG_PRESS -> copy(longPress = choice)
+    }
+
+    fun hasAnyAction(): Boolean = Trigger.entries.any {
+        choiceFor(it).action != GestureAction.NONE
     }
 }
 
@@ -76,6 +125,8 @@ data class GestureSettings(
     val thicknessDp: Float = 18f,
     val segmentLengthPercent: Float = 90f,
     val thresholdDp: Float = 56f,
+    val longSwipeThresholdDp: Float = 140f,
+    val longPressMs: Float = 450f,
     val vibration: Boolean = true,
     val visualFeedback: Boolean = true,
     val showZones: Boolean = false,

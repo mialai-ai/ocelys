@@ -45,6 +45,11 @@ enum class MenuTrigger(val label: String) {
     NONE("Aucun menu"),
     TAP("Au tap"),
     LONG_PRESS("À l'appui long"),
+    SWIPE_LONG("Au glisser long"),
+    SWIPE_LEFT("Vers la gauche"),
+    SWIPE_RIGHT("Vers la droite"),
+    SWIPE_UP("Vers le haut"),
+    SWIPE_DOWN("Vers le bas"),
 }
 
 /**
@@ -67,6 +72,15 @@ data class FloatingItem(
     val positionYPercent: Float = 55f,
     val tap: ActionChoice = ActionChoice(),
     val longPress: ActionChoice = ActionChoice(),
+    val swipeLong: ActionChoice = ActionChoice(),
+    val swipeLeft: ActionChoice = ActionChoice(),
+    val swipeRight: ActionChoice = ActionChoice(),
+    val swipeUp: ActionChoice = ActionChoice(),
+    val swipeDown: ActionChoice = ActionChoice(),
+    // Dimensions explicites ; 0 = déduites de la forme et de sizeDp
+    // (migration des réglages 0.3.0, qui n'avaient qu'une taille).
+    val customWidthDp: Float = 0f,
+    val customHeightDp: Float = 0f,
     val draggable: Boolean = true,
     val autoHide: AutoHide = AutoHide.NONE,
     val menuTrigger: MenuTrigger = MenuTrigger.NONE,
@@ -74,25 +88,49 @@ data class FloatingItem(
     val menuActions: List<ActionChoice> = emptyList(),
 ) {
     val widthDp: Float
-        get() = when (shape) {
+        get() = if (customWidthDp > 0f) customWidthDp else when (shape) {
             FloatingShape.PILL_HORIZONTAL -> sizeDp * 2.2f
             FloatingShape.BAR_VERTICAL -> sizeDp * 0.72f
             else -> sizeDp
         }
 
     val heightDp: Float
-        get() = when (shape) {
+        get() = if (customHeightDp > 0f) customHeightDp else when (shape) {
             FloatingShape.PILL_HORIZONTAL -> sizeDp * 0.72f
             FloatingShape.BAR_VERTICAL -> sizeDp * 2.2f
             else -> sizeDp
         }
 
+    fun choiceFor(trigger: Trigger): ActionChoice = when (trigger) {
+        Trigger.TAP -> tap
+        Trigger.LONG_PRESS -> longPress
+        Trigger.SWIPE_LONG -> swipeLong
+        Trigger.SWIPE_LEFT -> swipeLeft
+        Trigger.SWIPE_RIGHT -> swipeRight
+        Trigger.SWIPE_UP -> swipeUp
+        Trigger.SWIPE_DOWN -> swipeDown
+        Trigger.SWIPE -> ActionChoice()
+    }
+
+    fun withChoice(trigger: Trigger, choice: ActionChoice): FloatingItem = when (trigger) {
+        Trigger.TAP -> copy(tap = choice)
+        Trigger.LONG_PRESS -> copy(longPress = choice)
+        Trigger.SWIPE_LONG -> copy(swipeLong = choice)
+        Trigger.SWIPE_LEFT -> copy(swipeLeft = choice)
+        Trigger.SWIPE_RIGHT -> copy(swipeRight = choice)
+        Trigger.SWIPE_UP -> copy(swipeUp = choice)
+        Trigger.SWIPE_DOWN -> copy(swipeDown = choice)
+        Trigger.SWIPE -> this
+    }
+
     /**
-     * Sérialisation compacte versionnée (v1), champs séparés par « ; ».
+     * Sérialisation compacte versionnée (v2), champs séparés par « ; ».
+     * Les champs v2 sont ajoutés en fin de ligne : une ligne v1 (0.3.0)
+     * se décode avec les valeurs par défaut pour les nouveaux champs.
      * Les textes libres sont encodés en URL pour ne jamais casser le format.
      */
     fun encode(): String = listOf(
-        "v1",
+        "v2",
         id,
         encodeText(name),
         enabled.toString(),
@@ -110,6 +148,13 @@ data class FloatingItem(
         menuTrigger.name,
         menuLayout.name,
         menuActions.take(MAX_MENU_ACTIONS).joinToString(",") { encodeChoice(it) },
+        customWidthDp.toString(),
+        customHeightDp.toString(),
+        encodeChoice(swipeLong),
+        encodeChoice(swipeLeft),
+        encodeChoice(swipeRight),
+        encodeChoice(swipeUp),
+        encodeChoice(swipeDown),
     ).joinToString(";")
 
     companion object {
@@ -121,15 +166,14 @@ data class FloatingItem(
         private fun decodeText(text: String): String =
             runCatching { URLDecoder.decode(text, "UTF-8") }.getOrDefault(text)
 
+        // Le choix entier est encodé en URL : ni « ; » ni « , » ni « | »
+        // d'une URI de fichier ne peuvent casser le format. Le décodage
+        // accepte aussi l'ancien format v1 « ACTION|paquet ».
         private fun encodeChoice(choice: ActionChoice): String =
-            "${choice.action.name}|${encodeText(choice.packageName)}"
+            encodeText(choice.encode())
 
-        private fun decodeChoice(raw: String): ActionChoice {
-            val parts = raw.split("|", limit = 2)
-            val action = runCatching { GestureAction.valueOf(parts[0]) }
-                .getOrDefault(GestureAction.NONE)
-            return ActionChoice(action, decodeText(parts.getOrElse(1) { "" }))
-        }
+        private fun decodeChoice(raw: String): ActionChoice =
+            ActionChoice.decode(decodeText(raw))
 
         /** Décodage tolérant : tout champ manquant ou illisible prend sa valeur par défaut. */
         fun decode(raw: String): FloatingItem? {
@@ -165,6 +209,13 @@ data class FloatingItem(
                     .filter { it.isNotBlank() }
                     .take(MAX_MENU_ACTIONS)
                     .map { decodeChoice(it) },
+                customWidthDp = field(18).toFloatOrNull()?.coerceIn(0f, 260f) ?: 0f,
+                customHeightDp = field(19).toFloatOrNull()?.coerceIn(0f, 260f) ?: 0f,
+                swipeLong = decodeChoice(field(20)),
+                swipeLeft = decodeChoice(field(21)),
+                swipeRight = decodeChoice(field(22)),
+                swipeUp = decodeChoice(field(23)),
+                swipeDown = decodeChoice(field(24)),
             )
         }
     }
@@ -174,6 +225,9 @@ data class FloatingItem(
 data class FloatingSettings(
     val enabled: Boolean = false,
     val activeInApp: Boolean = false,
+    val longPressMs: Float = 450f,
+    val longSwipeThresholdDp: Float = 120f,
+    val visualFeedback: Boolean = true,
     val items: List<FloatingItem> = listOf(defaultItem()),
 ) {
     fun withItem(updated: FloatingItem): FloatingSettings =

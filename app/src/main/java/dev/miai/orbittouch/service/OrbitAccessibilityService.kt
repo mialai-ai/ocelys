@@ -28,6 +28,11 @@ class OrbitAccessibilityService : AccessibilityService() {
     private lateinit var executor: ActionExecutor
     private var foregroundPackage: String? = null
 
+    // Dernière application au premier plan avant l'actuelle, pour l'action
+    // « Application précédente ». Déduite des seuls changements de fenêtre,
+    // jamais stockée : elle repart de zéro à chaque démarrage du service.
+    private var previousPackage: String? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private val refreshRunnable = Runnable { refreshOverlay() }
 
@@ -42,7 +47,7 @@ class OrbitAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         store = SettingsStore(this)
-        executor = ActionExecutor(this)
+        executor = ActionExecutor(this) { previousPackage }
         overlay = GestureOverlayController(this) { zone, trigger ->
             executor.execute(zone.choiceFor(trigger))
         }
@@ -76,6 +81,12 @@ class OrbitAccessibilityService : AccessibilityService() {
         }
         if (eventPackage == "com.android.systemui") return
         if (eventPackage != foregroundPackage) {
+            val old = foregroundPackage
+            if (!old.isNullOrBlank() && old != packageName &&
+                eventPackage != packageName
+            ) {
+                previousPackage = old
+            }
             foregroundPackage = eventPackage
             refreshOverlay()
         }

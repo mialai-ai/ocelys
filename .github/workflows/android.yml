@@ -14,6 +14,13 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Empreinte SHA-256 du certificat de la clé de signature de débogage
+  # établie (runs 49475515873 / 0.2.4 et 49475987117 / 0.3.0, cache-hit
+  # confirmé). Tout APK signé par une autre clé est incompatible avec
+  # l'application déjà installée : la CI échoue plutôt que de le livrer.
+  EXPECTED_DEBUG_KEY_SHA256: "40:9F:16:E7:5A:16:8C:A1:6B:4D:86:29:5F:E5:10:80:F7:6D:78:8D:44:E4:59:6D:45:06:B2:03:65:05:50:89"
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -44,6 +51,9 @@ jobs:
       # Clé de signature de débogage stable entre les builds : sans elle,
       # chaque machine CI génère sa propre clé et Android refuse d'installer
       # la nouvelle version par-dessus l'ancienne (« Application non installée »).
+      # La clé vit dans le cache Actions ; si le cache est évincé, on échoue
+      # explicitement au lieu de générer silencieusement une clé de
+      # remplacement qui rendrait l'APK incompatible avec l'app installée.
       - name: Restaurer la clé de signature de débogage
         id: debug-keystore
         uses: actions/cache@v4
@@ -51,22 +61,57 @@ jobs:
           path: ~/.android/debug.keystore
           key: orbit-touch-debug-keystore-v1
 
-      - name: Générer la clé de signature si absente
+      # Génération d'une nouvelle clé : opt-in explicite uniquement, via la
+      # variable de dépôt ALLOW_NEW_DEBUG_KEY=true (réglages GitHub du dépôt).
+      # À n'utiliser que pour un premier amorçage ou une rotation volontaire
+      # de la clé : l'APK produit ne pourra pas s'installer par-dessus une
+      # version signée avec l'ancienne clé (désinstallation nécessaire), et
+      # EXPECTED_DEBUG_KEY_SHA256 devra être mis à jour avec la nouvelle
+      # empreinte imprimée dans les journaux, puis l'opt-in retiré.
+      - name: Générer une nouvelle clé de signature (opt-in explicite uniquement)
+        if: steps.debug-keystore.outputs.cache-hit != 'true' && vars.ALLOW_NEW_DEBUG_KEY == 'true'
         run: |
           mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v               -keystore ~/.android/debug.keystore               -storepass android -keypass android               -alias androiddebugkey               -keyalg RSA -keysize 2048 -validity 10000               -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          keytool -genkeypair -v \
+            -keystore ~/.android/debug.keystore \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          echo "::warning::Nouvelle clé de signature générée (opt-in ALLOW_NEW_DEBUG_KEY). L'APK ne s'installera pas par-dessus une version signée avec l'ancienne clé. Épinglez la nouvelle empreinte dans EXPECTED_DEBUG_KEY_SHA256 puis retirez l'opt-in."
 
       - name: Vérifier la clé de signature
-        # Si le cache a été évincé, générer une nouvelle clé produirait un
-        # APK incompatible avec l'app installée : mieux vaut échouer ici,
-        # visiblement, que livrer un APK qui refuse la mise à jour.
+        env:
+          CACHE_HIT: ${{ steps.debug-keystore.outputs.cache-hit }}
+          ALLOW_NEW_DEBUG_KEY: ${{ vars.ALLOW_NEW_DEBUG_KEY }}
         run: |
-          if [ "${{ steps.debug-keystore.outputs.cache-hit }}" != "true" ] && [ -f ~/.android/debug.keystore ]; then
-            echo "Cache de la clé absent mais clé présente : première génération."
+          if [ "$CACHE_HIT" != "true" ] && [ "$ALLOW_NEW_DEBUG_KEY" != "true" ]; then
+            echo "::error::Cache de la clé de signature absent (cache-hit=$CACHE_HIT) : le cache orbit-touch-debug-keystore-v1 a probablement été évincé. Générer une nouvelle clé produirait un APK incompatible avec l'application installée, donc la CI s'arrête ici. Restaurez le cache, ou, pour une rotation volontaire de la clé, définissez la variable de dépôt ALLOW_NEW_DEBUG_KEY=true (désinstallation de l'app nécessaire côté appareil, puis mise à jour de EXPECTED_DEBUG_KEY_SHA256)."
+            exit 1
           fi
-          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256|Owner" || true
+          if [ ! -f ~/.android/debug.keystore ]; then
+            echo "::error::Keystore de débogage introuvable (~/.android/debug.keystore) malgré la restauration du cache."
+            exit 1
+          fi
+          actual="$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
+            | grep -E 'SHA-?256:' | head -n 1 \
+            | sed -E 's/.*SHA-?256:[[:space:]]*//' \
+            | tr -d '[:space:]\r' | tr '[:lower:]' '[:upper:]')"
+          expected="$(printf '%s' "$EXPECTED_DEBUG_KEY_SHA256" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+          echo "Empreinte SHA-256 de la clé : ${actual:-introuvable}"
+          echo "Empreinte attendue          : $expected"
+          if [ -z "$actual" ]; then
+            echo "::error::Impossible de lire l'empreinte SHA-256 du keystore restauré."
+            exit 1
+          fi
+          if [ "$actual" != "$expected" ]; then
+            if [ "$CACHE_HIT" != "true" ] && [ "$ALLOW_NEW_DEBUG_KEY" = "true" ]; then
+              echo "::warning::Empreinte différente de l'attendue, mais génération opt-in demandée : épinglez $actual dans EXPECTED_DEBUG_KEY_SHA256, puis retirez ALLOW_NEW_DEBUG_KEY."
+            else
+              echo "::error::Empreinte de la clé restaurée ($actual) différente de l'empreinte attendue ($expected). L'APK serait incompatible avec l'application installée : CI interrompue."
+              exit 1
+            fi
+          fi
 
       - name: Compiler et analyser
         # Réessais : Maven Central limite parfois les téléchargements (429).
@@ -83,6 +128,50 @@ jobs:
             echo "Échec (tentative $attempt), nouvel essai dans 60 s..."
             sleep 60
           done
+
+      - name: Vérifier la signature de l'APK produit
+        env:
+          CACHE_HIT: ${{ steps.debug-keystore.outputs.cache-hit }}
+          ALLOW_NEW_DEBUG_KEY: ${{ vars.ALLOW_NEW_DEBUG_KEY }}
+        run: |
+          expected="$(printf '%s' "$EXPECTED_DEBUG_KEY_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          found=0
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            [ -f "$apk" ] || continue
+            found=1
+            actual=""
+            if [ -n "$apksigner" ] && [ -x "$apksigner" ]; then
+              actual="$("$apksigner" verify --print-certs "$apk" \
+                | grep -iE 'certificate SHA-256 digest:' | head -n 1 \
+                | sed -E 's/.*digest:[[:space:]]*//' \
+                | tr -d ':[:space:]\r' | tr '[:upper:]' '[:lower:]')"
+            fi
+            if [ -z "$actual" ]; then
+              actual="$(keytool -printcert -jarfile "$apk" \
+                | grep -E 'SHA-?256:' | head -n 1 \
+                | sed -E 's/.*SHA-?256:[[:space:]]*//' \
+                | tr -d ':[:space:]\r' | tr '[:upper:]' '[:lower:]')"
+            fi
+            echo "APK $apk signé par : ${actual:-introuvable}"
+            echo "Empreinte attendue  : $expected"
+            if [ -z "$actual" ]; then
+              echo "::error::Impossible de lire l'empreinte du signataire de $apk."
+              exit 1
+            fi
+            if [ "$actual" != "$expected" ]; then
+              if [ "$CACHE_HIT" != "true" ] && [ "$ALLOW_NEW_DEBUG_KEY" = "true" ]; then
+                echo "::warning::APK signé par la nouvelle clé opt-in : il ne s'installera pas par-dessus l'ancienne version. Épinglez la nouvelle empreinte dans EXPECTED_DEBUG_KEY_SHA256, puis retirez ALLOW_NEW_DEBUG_KEY."
+              else
+                echo "::error::Signature de $apk ($actual) différente de l'empreinte attendue ($expected) : APK incompatible avec l'application installée, publication refusée."
+                exit 1
+              fi
+            fi
+          done
+          if [ "$found" -ne 1 ]; then
+            echo "::error::Aucun APK trouvé dans app/build/outputs/apk/debug/."
+            exit 1
+          fi
 
       - name: Publier l'APK de débogage
         uses: actions/upload-artifact@v4

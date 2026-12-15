@@ -23,10 +23,14 @@ import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.FloatingShape
 import dev.miai.orbittouch.model.GestureAction
 import dev.miai.orbittouch.model.MenuLayout
+import dev.miai.orbittouch.gestures.ActivationFeedback
 import dev.miai.orbittouch.model.MenuTrigger
+import dev.miai.orbittouch.model.Trigger
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -76,12 +80,12 @@ class FloatingOverlayController(
             val view = FloatingItemView(
                 context = context,
                 item = item,
+                settings = settings,
                 accentColor = accentColor,
                 params = params,
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
-                onTap = { handleTrigger(item, MenuTrigger.TAP, params) },
-                onLongPress = { handleTrigger(item, MenuTrigger.LONG_PRESS, params) },
+                onTrigger = { trigger -> handleTrigger(item, trigger, params) },
                 onDragEnd = { xPercent, yPercent ->
                     onPositionChanged(item.id, xPercent, yPercent)
                 },
@@ -106,14 +110,24 @@ class FloatingOverlayController(
 
     private fun handleTrigger(
         item: FloatingItem,
-        trigger: MenuTrigger,
+        trigger: Trigger,
         anchorParams: WindowManager.LayoutParams,
     ) {
-        if (item.menuTrigger == trigger && item.menuActions.isNotEmpty()) {
+        val menuMatches = when (item.menuTrigger) {
+            MenuTrigger.NONE -> false
+            MenuTrigger.TAP -> trigger == Trigger.TAP
+            MenuTrigger.LONG_PRESS -> trigger == Trigger.LONG_PRESS
+            MenuTrigger.SWIPE_LONG -> trigger == Trigger.SWIPE_LONG
+            MenuTrigger.SWIPE_LEFT -> trigger == Trigger.SWIPE_LEFT
+            MenuTrigger.SWIPE_RIGHT -> trigger == Trigger.SWIPE_RIGHT
+            MenuTrigger.SWIPE_UP -> trigger == Trigger.SWIPE_UP
+            MenuTrigger.SWIPE_DOWN -> trigger == Trigger.SWIPE_DOWN
+        }
+        if (menuMatches && item.menuActions.isNotEmpty()) {
             openMenu(item, anchorParams)
             return
         }
-        val choice = if (trigger == MenuTrigger.TAP) item.tap else item.longPress
+        val choice = item.choiceFor(trigger)
         if (choice.action != GestureAction.NONE) onAction(choice)
     }
 
@@ -179,16 +193,21 @@ class FloatingOverlayController(
         ).apply { gravity = Gravity.TOP or Gravity.START }
 }
 
-/** Vue tactile d'un élément flottant : tap, appui long, déplacement au doigt. */
+/**
+ * Vue tactile d'un élément flottant : tap, appui long, déplacement au
+ * doigt, et glissement rapide (directionnel ou long). Un glissement
+ * rapide qui correspond à un déclencheur assigné déclenche l'action et
+ * remet l'élément à sa place ; un déplacement lent le repositionne.
+ */
 private class FloatingItemView(
     context: Context,
     private val item: FloatingItem,
+    private val settings: FloatingSettings,
     private val accentColor: Int,
     private val params: WindowManager.LayoutParams,
     private val screenWidth: Int,
     private val screenHeight: Int,
-    private val onTap: () -> Unit,
-    private val onLongPress: () -> Unit,
+    private val onTrigger: (Trigger) -> Unit,
     private val onDragEnd: (xPercent: Float, yPercent: Float) -> Unit,
     private val updateLayout: (View) -> Unit,
 ) : View(context) {
@@ -211,12 +230,15 @@ private class FloatingItemView(
     private var downParamsY = 0
     private var moved = false
     private var longTriggered = false
+    private var downTime = 0L
+    private var flashUntil = 0L
 
     private val longPressRunnable = Runnable {
         if (!moved) {
             longTriggered = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            onLongPress()
+            flash()
+            onTrigger(Trigger.LONG_PRESS)
         }
     }
 
@@ -254,6 +276,12 @@ private class FloatingItemView(
         }
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
 
+        if (System.currentTimeMillis() < flashUntil) {
+            // Éclair d'activation dans l'élément, en plus de l'anneau externe.
+            fillPaint.color = Color.WHITE
+            fillPaint.alpha = 90
+            canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        }
         glyphPaint.alpha = (alphaFactor * 255).toInt().coerceIn(0, 255)
         glyphPaint.textSize = min(width, height) * 0.48f
         val baseline = height / 2f - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
@@ -270,7 +298,11 @@ private class FloatingItemView(
                 downParamsY = params.y
                 moved = false
                 longTriggered = false
-                handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
+                downTime = event.eventTime
+                handler.postDelayed(
+                    longPressRunnable,
+                    settings.longPressMs.toLong().coerceIn(150L, 1500L),
+                )
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -292,8 +324,22 @@ private class FloatingItemView(
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressRunnable)
+                val dx = event.rawX - downRawX
+                val dy = event.rawY - downRawY
+                val swipeTrigger = swipeTriggerFor(dx, dy, event.eventTime - downTime)
                 when {
                     longTriggered -> Unit
+                    swipeTrigger != null -> {
+                        // Glissement rapide assigné : l'élément revient à sa
+                        // place de départ, la position persistée ne change pas.
+                        params.x = downParamsX
+                        params.y = downParamsY
+                        baseX = params.x
+                        updateLayout(this)
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        flash()
+                        onTrigger(swipeTrigger)
+                    }
                     moved -> {
                         val xPercent = if (screenWidth > params.width) {
                             params.x * 100f / (screenWidth - params.width)
@@ -309,7 +355,8 @@ private class FloatingItemView(
                     }
                     else -> {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onTap()
+                        flash()
+                        onTrigger(Trigger.TAP)
                     }
                 }
                 scheduleAutoHide()
@@ -322,6 +369,59 @@ private class FloatingItemView(
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    /**
+     * Déclencheur de glissement correspondant au geste, ou null si c'est
+     * un simple déplacement. Rapide = moins de 400 ms ; directionnel dès
+     * 48 dp, glisser long dès la distance réglée (prioritaire si assigné).
+     */
+    private fun swipeTriggerFor(dx: Float, dy: Float, durationMs: Long): Trigger? {
+        val distance = hypot(dx, dy)
+        if (durationMs > SWIPE_MAX_MS || distance < SWIPE_MIN_DP * density) return null
+        val direction = if (abs(dx) >= abs(dy)) {
+            if (dx >= 0) Trigger.SWIPE_RIGHT else Trigger.SWIPE_LEFT
+        } else {
+            if (dy >= 0) Trigger.SWIPE_DOWN else Trigger.SWIPE_UP
+        }
+        val longThreshold = max(
+            settings.longSwipeThresholdDp, SWIPE_MIN_DP + 20f,
+        ) * density
+        val menuOnLong = item.menuTrigger == MenuTrigger.SWIPE_LONG &&
+            item.menuActions.isNotEmpty()
+        if (distance >= longThreshold &&
+            (item.swipeLong.action != GestureAction.NONE || menuOnLong)
+        ) {
+            return Trigger.SWIPE_LONG
+        }
+        val menuOnDirection = item.menuActions.isNotEmpty() && when (direction) {
+            Trigger.SWIPE_LEFT -> item.menuTrigger == MenuTrigger.SWIPE_LEFT
+            Trigger.SWIPE_RIGHT -> item.menuTrigger == MenuTrigger.SWIPE_RIGHT
+            Trigger.SWIPE_UP -> item.menuTrigger == MenuTrigger.SWIPE_UP
+            Trigger.SWIPE_DOWN -> item.menuTrigger == MenuTrigger.SWIPE_DOWN
+            else -> false
+        }
+        return if (item.choiceFor(direction).action != GestureAction.NONE ||
+            menuOnDirection
+        ) {
+            direction
+        } else {
+            null
+        }
+    }
+
+    private fun flash() {
+        if (!settings.visualFeedback) return
+        flashUntil = System.currentTimeMillis() + FLASH_MS
+        invalidate()
+        handler.postDelayed({ invalidate() }, FLASH_MS + 20)
+        ActivationFeedback.showRing(
+            context = context,
+            centerX = params.x + params.width / 2f,
+            centerY = params.y + params.height / 2f,
+            startRadiusPx = max(params.width, params.height) / 2f,
+            color = if (item.colorArgb != 0L) item.colorArgb.toInt() else accentColor,
+        )
     }
 
     private fun scheduleAutoHide() {
@@ -366,8 +466,10 @@ private class FloatingItemView(
     }
 
     companion object {
-        private const val LONG_PRESS_MS = 450L
         private const val TOUCH_SLOP_DP = 10f
+        private const val SWIPE_MIN_DP = 48f
+        private const val SWIPE_MAX_MS = 400L
+        private const val FLASH_MS = 260L
         private const val AUTO_HIDE_DELAY_MS = 4_000L
     }
 }
@@ -499,6 +601,8 @@ private class FloatingMenuView(
 
     private fun shortLabel(choice: ActionChoice): String = when (choice.action) {
         GestureAction.OPEN_APP -> "App"
+        GestureAction.PREVIOUS_APP -> "App précédente"
+        GestureAction.OPEN_FILE -> choice.label.ifBlank { "Fichier" }
         GestureAction.NOTIFICATIONS -> "Notifications"
         GestureAction.QUICK_SETTINGS -> "Réglages rapides"
         GestureAction.RECENTS -> "Récents"
@@ -526,5 +630,7 @@ private class FloatingMenuView(
         GestureAction.MEDIA_NEXT -> "⏭"
         GestureAction.MEDIA_PREVIOUS -> "⏮"
         GestureAction.OPEN_APP -> "▦"
+        GestureAction.PREVIOUS_APP -> "⇄"
+        GestureAction.OPEN_FILE -> "▤"
     }
 }

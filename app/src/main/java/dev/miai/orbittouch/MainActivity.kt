@@ -1,6 +1,7 @@
 // Attention : Code généré par IA
 package dev.miai.orbittouch
 
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -36,10 +37,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +51,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -105,14 +111,29 @@ private fun OrbitTouchApp(resumeTick: Int) {
     var floatingSettings by remember { mutableStateOf(store.loadFloating()) }
     var showGestures by remember { mutableStateOf(false) }
     var showFloating by remember { mutableStateOf(false) }
-    val enabled = remember {
-        mutableStateListOf(
-            false,
-            store.loadFeatureEnabled("island", false),
-            false,
-        )
-    }
     val darkTheme = isSystemInDarkTheme()
+
+    // Resynchronisation : un bouton déplacé au doigt sur l'overlay écrit
+    // sa position dans les préférences depuis le service. Sans relecture,
+    // l'écran gardait l'ancienne position et la réécrasait à la première
+    // modification. On relit donc à chaque retour dans l'app et à chaque
+    // changement externe des préférences.
+    LaunchedEffect(resumeTick) {
+        if (resumeTick > 0) {
+            gestureSettings = store.loadGestures()
+            floatingSettings = store.loadFloating()
+        }
+    }
+    DisposableEffect(store) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key != null && key.startsWith("floating")) {
+                val loaded = store.loadFloating()
+                if (loaded != floatingSettings) floatingSettings = loaded
+            }
+        }
+        store.addListener(listener)
+        onDispose { store.removeListener(listener) }
+    }
 
     val colorScheme = if (darkTheme) {
         darkColorScheme(primary = accent, primaryContainer = accent.copy(alpha = 0.35f))
@@ -173,7 +194,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     val checked = when (index) {
                         0 -> gestureSettings.enabled
                         2 -> floatingSettings.enabled
-                        else -> enabled[index]
+                        else -> false
                     }
                     FeatureCard(
                         feature = feature,
@@ -194,10 +215,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                     floatingSettings = floatingSettings.copy(enabled = value)
                                     store.saveFloating(floatingSettings)
                                 }
-                                else -> {
-                                    enabled[index] = value
-                                    store.saveFeatureEnabled("island", value)
-                                }
+                                else -> Unit // Smart Island : phase suivante
                             }
                         },
                     )
@@ -235,6 +253,7 @@ private fun FeatureCard(
     onClick: (() -> Unit)?,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val title = stringResource(feature.title)
     Card(
         shape = RoundedCornerShape(cornerRadius.dp),
         colors = CardDefaults.cardColors(
@@ -242,7 +261,18 @@ private fun FeatureCard(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Ouvrir les réglages : $title"
+                        }
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -265,7 +295,7 @@ private fun FeatureCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(feature.title),
+                    text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -274,8 +304,47 @@ private fun FeatureCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    text = if (onClick != null) {
+                        "Toucher pour ouvrir les réglages"
+                    } else {
+                        "Bientôt disponible (phase suivante)"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            if (onClick != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Switch(checked = checked, onCheckedChange = onCheckedChange)
+                    Text(
+                        text = if (checked) "Activé" else "Désactivé",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "›",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else {
+                Text(
+                    text = "Phase 4",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

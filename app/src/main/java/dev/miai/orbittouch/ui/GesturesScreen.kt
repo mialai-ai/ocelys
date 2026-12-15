@@ -5,7 +5,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +60,8 @@ import dev.miai.orbittouch.model.GestureSettings
 import dev.miai.orbittouch.model.Trigger
 import dev.miai.orbittouch.model.ZoneSettings
 import dev.miai.orbittouch.service.OrbitAccessibilityService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal data class LaunchableApp(val label: String, val packageName: String)
 
@@ -72,6 +79,31 @@ fun GesturesScreen(
     var selectedTrigger by remember { mutableStateOf(Trigger.SWIPE) }
     var showActionPicker by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
+
+    // Sélecteur de fichiers système pour l'action « Raccourci vers un
+    // fichier » : permission persistante demandée pour rouvrir le fichier
+    // plus tard, sans aucun accès large au stockage.
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            val updated = settings.zone(selectedEdge, selectedSegment).withChoice(
+                selectedTrigger,
+                ActionChoice(
+                    GestureAction.OPEN_FILE,
+                    uri.toString(),
+                    documentDisplayName(context, uri),
+                ),
+            )
+            onSettingsChange(settings.withZone(updated))
+        }
+    }
 
     val overlayGranted = remember(resumeTick) { Settings.canDrawOverlays(context) }
     val accessibilityGranted = remember(resumeTick) { isAccessibilityEnabled(context) }
@@ -92,7 +124,8 @@ fun GesturesScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Glissez depuis un bord, touchez ou maintenez une zone pour déclencher une action.",
+            text = "Glissez depuis un bord (court, long ou dans une direction), " +
+                "touchez ou maintenez une zone pour déclencher une action.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -159,6 +192,9 @@ fun GesturesScreen(
                 ChoiceChip("Glisser", selectedTrigger == Trigger.SWIPE) {
                     selectedTrigger = Trigger.SWIPE
                 }
+                ChoiceChip("Glisser long", selectedTrigger == Trigger.SWIPE_LONG) {
+                    selectedTrigger = Trigger.SWIPE_LONG
+                }
                 ChoiceChip("Tap", selectedTrigger == Trigger.TAP) {
                     selectedTrigger = Trigger.TAP
                 }
@@ -166,6 +202,31 @@ fun GesturesScreen(
                     selectedTrigger = Trigger.LONG_PRESS
                 }
             }
+            Text(
+                text = "Glissement directionnel",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("← Gauche", selectedTrigger == Trigger.SWIPE_LEFT) {
+                    selectedTrigger = Trigger.SWIPE_LEFT
+                }
+                ChoiceChip("→ Droite", selectedTrigger == Trigger.SWIPE_RIGHT) {
+                    selectedTrigger = Trigger.SWIPE_RIGHT
+                }
+                ChoiceChip("↑ Haut", selectedTrigger == Trigger.SWIPE_UP) {
+                    selectedTrigger = Trigger.SWIPE_UP
+                }
+                ChoiceChip("↓ Bas", selectedTrigger == Trigger.SWIPE_DOWN) {
+                    selectedTrigger = Trigger.SWIPE_DOWN
+                }
+            }
+            Text(
+                text = "Le glisser long se déclenche à la distance longue ; " +
+                    "une direction précise remplace le glisser normal dans " +
+                    "cette direction.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Button(
                 onClick = { showActionPicker = true },
                 modifier = Modifier.fillMaxWidth(),
@@ -203,6 +264,22 @@ fun GesturesScreen(
                 range = 24f..120f,
                 onValueChange = { onSettingsChange(settings.copy(thresholdDp = it)) },
             )
+            SliderRow(
+                title = "Distance du glisser long",
+                valueText = "${settings.longSwipeThresholdDp.toInt()} dp",
+                value = settings.longSwipeThresholdDp,
+                range = 80f..260f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(longSwipeThresholdDp = it))
+                },
+            )
+            SliderRow(
+                title = "Durée de l'appui long",
+                valueText = "${settings.longPressMs.toInt()} ms",
+                value = settings.longPressMs,
+                range = 250f..900f,
+                onValueChange = { onSettingsChange(settings.copy(longPressMs = it)) },
+            )
             SwitchRow(
                 title = "Vibration",
                 subtitle = "Retour haptique au déclenchement",
@@ -211,7 +288,7 @@ fun GesturesScreen(
             )
             SwitchRow(
                 title = "Retour visuel",
-                subtitle = "Pilule colorée pendant le glisser",
+                subtitle = "Halo coloré uniquement au moment de l'activation",
                 checked = settings.visualFeedback,
                 onCheckedChange = { onSettingsChange(settings.copy(visualFeedback = it)) },
             )
@@ -270,6 +347,8 @@ fun GesturesScreen(
                 showActionPicker = false
                 if (action == GestureAction.OPEN_APP) {
                     showAppPicker = true
+                } else if (action == GestureAction.OPEN_FILE) {
+                    filePicker.launch(arrayOf("*/*"))
                 } else {
                     val updated = selectedZone.withChoice(
                         selectedTrigger,
@@ -576,8 +655,13 @@ internal fun AppPickerDialog(
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
-    val apps = remember { loadLaunchableApps(context) }
-    val filtered = apps.filter {
+    // Chargement hors du fil principal, avec indicateur visible : sur un
+    // téléphone chargé, l'énumération des apps peut prendre un moment.
+    var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
+    }
+    val filtered = (apps ?: emptyList()).filter {
         query.isBlank() || it.label.contains(query, ignoreCase = true)
     }
     AlertDialog(
@@ -590,9 +674,36 @@ internal fun AppPickerDialog(
                     onValueChange = { query = it },
                     label = { Text("Rechercher") },
                     singleLine = true,
+                    enabled = apps != null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LazyColumn(modifier = Modifier.height(360.dp)) {
+                if (apps == null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                            .padding(8.dp),
+                    ) {
+                        CircularProgressIndicator()
+                        Text("Chargement des applications…")
+                    }
+                } else if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Aucune application trouvée")
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier.height(
+                        if (apps == null || filtered.isEmpty()) 0.dp else 360.dp,
+                    ),
+                ) {
                     items(filtered) { app ->
                         Column(
                             modifier = Modifier
@@ -656,7 +767,27 @@ private fun zoneTitle(zone: ZoneSettings): String {
     return "$edgeLabel · $segmentLabel"
 }
 
+/** Nom affichable d'un document choisi, pour les réglages. */
+internal fun documentDisplayName(context: Context, uri: Uri): String {
+    val fromProvider = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+        }
+    }.getOrNull()
+    return fromProvider?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        ?: "Fichier"
+}
+
 internal fun choiceLabel(context: Context, choice: ActionChoice): String {
+    if (choice.action == GestureAction.OPEN_FILE) {
+        return if (choice.label.isNotBlank()) {
+            "Fichier : ${choice.label}"
+        } else {
+            "Raccourci vers un fichier"
+        }
+    }
     if (choice.action != GestureAction.OPEN_APP) return choice.action.label
     val appLabel = runCatching {
         val info = context.packageManager.getApplicationInfo(choice.packageName, 0)

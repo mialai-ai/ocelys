@@ -26,6 +26,10 @@ class SettingsStore(context: Context) {
             thicknessDp = prefs.getFloat(KEY_THICKNESS, defaults.thicknessDp),
             segmentLengthPercent = prefs.getFloat(KEY_SEGMENT_LENGTH, defaults.segmentLengthPercent),
             thresholdDp = prefs.getFloat(KEY_THRESHOLD, defaults.thresholdDp),
+            longSwipeThresholdDp = prefs.getFloat(
+                KEY_LONG_SWIPE_THRESHOLD, defaults.longSwipeThresholdDp,
+            ),
+            longPressMs = prefs.getFloat(KEY_LONG_PRESS_MS, defaults.longPressMs),
             vibration = prefs.getBoolean(KEY_VIBRATION, defaults.vibration),
             visualFeedback = prefs.getBoolean(KEY_VISUAL_FEEDBACK, defaults.visualFeedback),
             showZones = prefs.getBoolean(KEY_SHOW_ZONES, defaults.showZones),
@@ -42,6 +46,11 @@ class SettingsStore(context: Context) {
         swipe = ActionChoice.decode(
             prefs.getString("zone_${default.key}_swipe", null) ?: default.swipe.encode(),
         ),
+        swipeLong = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_long", null)),
+        swipeLeft = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_left", null)),
+        swipeRight = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_right", null)),
+        swipeUp = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_up", null)),
+        swipeDown = ActionChoice.decode(prefs.getString("zone_${default.key}_swipe_down", null)),
         tap = ActionChoice.decode(
             prefs.getString("zone_${default.key}_tap", null) ?: default.tap.encode(),
         ),
@@ -56,6 +65,8 @@ class SettingsStore(context: Context) {
             putFloat(KEY_THICKNESS, settings.thicknessDp)
             putFloat(KEY_SEGMENT_LENGTH, settings.segmentLengthPercent)
             putFloat(KEY_THRESHOLD, settings.thresholdDp)
+            putFloat(KEY_LONG_SWIPE_THRESHOLD, settings.longSwipeThresholdDp)
+            putFloat(KEY_LONG_PRESS_MS, settings.longPressMs)
             putBoolean(KEY_VIBRATION, settings.vibration)
             putBoolean(KEY_VISUAL_FEEDBACK, settings.visualFeedback)
             putBoolean(KEY_SHOW_ZONES, settings.showZones)
@@ -66,6 +77,11 @@ class SettingsStore(context: Context) {
             settings.zones.forEach { zone ->
                 putBoolean("zone_${zone.key}_enabled", zone.enabled)
                 putString("zone_${zone.key}_swipe", zone.swipe.encode())
+                putString("zone_${zone.key}_swipe_long", zone.swipeLong.encode())
+                putString("zone_${zone.key}_swipe_left", zone.swipeLeft.encode())
+                putString("zone_${zone.key}_swipe_right", zone.swipeRight.encode())
+                putString("zone_${zone.key}_swipe_up", zone.swipeUp.encode())
+                putString("zone_${zone.key}_swipe_down", zone.swipeDown.encode())
                 putString("zone_${zone.key}_tap", zone.tap.encode())
                 putString("zone_${zone.key}_long", zone.longPress.encode())
             }
@@ -84,6 +100,13 @@ class SettingsStore(context: Context) {
         return defaults.copy(
             enabled = prefs.getBoolean(KEY_FLOATING_ENABLED, defaults.enabled),
             activeInApp = prefs.getBoolean(KEY_FLOATING_ACTIVE_IN_APP, defaults.activeInApp),
+            longPressMs = prefs.getFloat(KEY_FLOATING_LONG_PRESS_MS, defaults.longPressMs),
+            longSwipeThresholdDp = prefs.getFloat(
+                KEY_FLOATING_LONG_SWIPE_THRESHOLD, defaults.longSwipeThresholdDp,
+            ),
+            visualFeedback = prefs.getBoolean(
+                KEY_FLOATING_VISUAL_FEEDBACK, defaults.visualFeedback,
+            ),
             items = items,
         )
     }
@@ -92,6 +115,9 @@ class SettingsStore(context: Context) {
         prefs.edit().apply {
             putBoolean(KEY_FLOATING_ENABLED, settings.enabled)
             putBoolean(KEY_FLOATING_ACTIVE_IN_APP, settings.activeInApp)
+            putFloat(KEY_FLOATING_LONG_PRESS_MS, settings.longPressMs)
+            putFloat(KEY_FLOATING_LONG_SWIPE_THRESHOLD, settings.longSwipeThresholdDp)
+            putBoolean(KEY_FLOATING_VISUAL_FEEDBACK, settings.visualFeedback)
             putString(
                 KEY_FLOATING_ITEMS,
                 settings.items.joinToString("\n") { it.encode() },
@@ -146,6 +172,8 @@ class SettingsStore(context: Context) {
         private const val KEY_THICKNESS = "gestures_thickness_dp"
         private const val KEY_SEGMENT_LENGTH = "gestures_segment_length_percent"
         private const val KEY_THRESHOLD = "gestures_threshold_dp"
+        private const val KEY_LONG_SWIPE_THRESHOLD = "gestures_long_swipe_threshold_dp"
+        private const val KEY_LONG_PRESS_MS = "gestures_long_press_ms"
         private const val KEY_VIBRATION = "gestures_vibration"
         private const val KEY_VISUAL_FEEDBACK = "gestures_visual_feedback"
         private const val KEY_SHOW_ZONES = "gestures_show_zones"
@@ -156,6 +184,9 @@ class SettingsStore(context: Context) {
         private const val KEY_FLOATING_ENABLED = "floating_enabled"
         private const val KEY_FLOATING_ACTIVE_IN_APP = "floating_active_in_app"
         private const val KEY_FLOATING_ITEMS = "floating_items_v1"
+        private const val KEY_FLOATING_LONG_PRESS_MS = "floating_long_press_ms"
+        private const val KEY_FLOATING_LONG_SWIPE_THRESHOLD = "floating_long_swipe_threshold_dp"
+        private const val KEY_FLOATING_VISUAL_FEEDBACK = "floating_visual_feedback"
         private const val KEY_ACCENT = "appearance_accent_argb"
         private const val KEY_CORNER_RADIUS = "appearance_corner_radius"
     }

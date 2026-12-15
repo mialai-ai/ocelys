@@ -7,7 +7,9 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.view.KeyEvent
+import android.widget.Toast
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.GestureAction
 
@@ -15,7 +17,10 @@ import dev.miai.orbittouch.model.GestureAction
  * Exécute les actions des gestes. Les actions globales passent par le
  * service d'accessibilité ; aucune ne lit le contenu de l'écran.
  */
-class ActionExecutor(private val service: AccessibilityService) {
+class ActionExecutor(
+    private val service: AccessibilityService,
+    private val previousPackageProvider: () -> String? = { null },
+) {
 
     private var torchOn = false
     private var torchCameraId: String? = null
@@ -48,6 +53,8 @@ class ActionExecutor(private val service: AccessibilityService) {
             GestureAction.MEDIA_NEXT -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
             GestureAction.MEDIA_PREVIOUS -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             GestureAction.OPEN_APP -> openApp(choice.packageName)
+            GestureAction.PREVIOUS_APP -> openPreviousApp()
+            GestureAction.OPEN_FILE -> openFile(choice)
         }
     }
 
@@ -56,6 +63,57 @@ class ActionExecutor(private val service: AccessibilityService) {
         val intent = service.packageManager.getLaunchIntentForPackage(packageName) ?: return
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { service.startActivity(intent) }
+    }
+
+    /**
+     * Application précédente : déduite des seuls changements de fenêtre
+     * reçus par le service (aucune lecture de contenu). Si aucune
+     * application précédente n'est encore connue, on le dit à l'utilisateur
+     * plutôt que de ne rien faire en silence.
+     */
+    private fun openPreviousApp() {
+        val previous = previousPackageProvider()
+        if (previous.isNullOrBlank() || previous == service.packageName) {
+            toast("Aucune application précédente connue pour le moment")
+            return
+        }
+        val intent = service.packageManager.getLaunchIntentForPackage(previous)
+        if (intent == null) {
+            toast("Application précédente introuvable")
+            return
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { service.startActivity(intent) }
+            .onFailure { toast("Impossible d'ouvrir l'application précédente") }
+    }
+
+    /**
+     * Raccourci vers un fichier choisi via le sélecteur système. L'URI
+     * persistante a été accordée au moment du choix ; si le fichier a été
+     * déplacé, supprimé ou si l'accès a été révoqué, on prévient proprement.
+     */
+    private fun openFile(choice: ActionChoice) {
+        val uri = runCatching { Uri.parse(choice.packageName) }.getOrNull()
+        if (uri == null || choice.packageName.isBlank()) {
+            toast("Aucun fichier associé à ce raccourci")
+            return
+        }
+        val type = runCatching { service.contentResolver.getType(uri) }.getOrNull()
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, type ?: "*/*")
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        runCatching { service.startActivity(intent) }
+            .onFailure {
+                toast("Fichier inaccessible : il a peut-être été déplacé ou supprimé")
+            }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun adjustVolume(direction: Int) {
