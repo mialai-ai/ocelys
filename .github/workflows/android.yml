@@ -142,8 +142,9 @@ jobs:
         # Pas de --refresh-dependencies : il force le retéléchargement et
         # déclenche justement ces limites ; le cache Gradle suffit.
         run: |
+          export ORBIT_DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
           for attempt in 1 2 3; do
-            if gradle --no-daemon :app:assembleDebug :app:lintDebug; then
+            if gradle --no-daemon --no-build-cache :app:assembleDebug :app:lintDebug; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then

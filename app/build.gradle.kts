@@ -17,6 +17,24 @@ android {
         versionName = "0.3.1"
     }
 
+    // Signature de débogage explicite : sans elle, Gradle peut générer sa
+    // propre clé au lieu d'utiliser celle restaurée en CI, et l'APK devient
+    // incompatible avec l'app déjà installée. Si le fichier est absent
+    // (poste de développement), le comportement par défaut est conservé.
+    signingConfigs {
+        getByName("debug") {
+            val keystorePath = System.getenv("ORBIT_DEBUG_KEYSTORE")
+                ?: "${System.getProperty("user.home")}/.android/debug.keystore"
+            if (java.io.File(keystorePath).isFile) {
+                storeFile = file(keystorePath)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+                storeType = "JKS"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
