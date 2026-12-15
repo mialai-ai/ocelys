@@ -7,13 +7,20 @@ Application Android open source de personnalisation :
 - **Smart Island** : média, notifications, charge et activités en cours dans une pilule dynamique.
 - **Boutons et barres flottants** : raccourcis déplaçables et menus (radial, grille, liste).
 - **Gestes** : zones personnalisables sur les bords et les coins de l'écran.
+- **Menu en arc et dock escamotable** : raccourcis au bord sous le pouce, optionnels et désactivés par défaut.
 - **Zones libres et widgets** : gestes hors bords, panneaux flottants (agenda, tâches, notes, lanceur, média, batterie, curseurs, presse-papiers), macros et profils.
 
 Chaque élément vise une personnalisation poussée : taille, position, forme, couleurs, opacité, type d'appui, vibration, action associée et profils importables/exportables.
 
 ## État du projet
 
-Version 0.6.0 — phases 5 et 6 et polissage de la Smart Island après retours sur captures.
+Version 0.7.0 — menu en arc et dock latéral escamotable inspirés de Side Dock / Arc, toujours optionnels.
+
+**Menu en arc** : poignée au bord gauche ou droit (position, longueur, épaisseur, couleur, opacité réglables) ; glisser vers l'intérieur ouvre jusqu'à 8 actions ou applications en arc sous le pouce (rayon, taille des icônes, angle d'ouverture et animation réglables), glisser jusqu'à une action la surligne avec vibration optionnelle, relâcher déclenche, relâcher au centre ou hors de l'arc annule.
+
+**Dock escamotable** : languette discrète au bord, ouverte au tap ou au glisser, panneau jusqu'à 12 entrées apps/outils (largeur, icônes, colonnes, arrondis, couleur/opacité, délai de masquage automatique, fermeture au toucher extérieur ou après choix), curseur de volume intégré et curseur de luminosité optionnel (accès spécial « modifier les réglages système » accordé par l'utilisateur, aucune permission déclarée). Les deux sont désactivés par défaut, activables séparément, et leurs réglages sont inclus dans la sauvegarde JSON (anciennes sauvegardes toujours importables). Ni IA cloud ni historique de presse-papiers repris de Side Dock.
+
+Base 0.6.0 — phases 5 et 6 et polissage de la Smart Island après retours sur captures.
 
 **Smart Island polie** : le poinçon caméra est mesuré via `DisplayCutout` et réservé dans la mise en page compacte (icône à gauche du trou, valeur à droite, aucun texte dessous — l'heure n'est plus coupée) ; fond « Noir OLED uni » par défaut (noir complet `#000000` sans dégradé ni bordure, styles Dégradé et Teinté en option, halo désactivable) ; repos discret sans duplication de la barre de statut (widgets de repos au choix : discret, horloge, batterie, date, rotation ; heure et batterie désactivables séparément au repos/compact) ; carte déployée en grille sans chevauchement, boutons **contextuels seulement** en pilules libellées (une carte notification ne montre que Ouvrir / Répondre / actions de la notification / Masquer, jamais torche ni réglages) ; dialogue des applications autorisées sans grand vide ; boutons du minuteur lisibles. Nouveaux modules : **vitesse réseau** locale (débit descendant/montant via `TrafficStats`, échantillonné toutes les 2 s, aucune permission `INTERNET`), **événements système** animés et anti-rebond, catégories activables séparément (mode avion, Wi-Fi connecté/déconnecté avec nom du réseau si accessible sans localisation, données mobiles, Bluetooth/casque, silencieux/vibreur/ne pas déranger, batterie faible/charge, rotation verrouillée), **appels** prioritaires, **téléchargements** avec progression depuis les notifications, **réponses rapides** (`RemoteInput`) et actions des notifications quand elles existent.
 
@@ -27,7 +34,7 @@ Base 0.5.0 — refonte de la Smart Island (voir Crédits ci-dessous) : états re
 
 ## Sauvegarde des paramètres
 
-Export et import **manuels, uniquement à la demande** depuis l'écran d'accueil — aucune sauvegarde automatique en arrière-plan. Le fichier est un JSON lisible (`orbit-touch-parametres.json`) choisi via le sélecteur de fichiers du système, sans permission de stockage large. Il contient `schemaVersion`, la version de l'app et la date d'export, puis les réglages des gestes, des boutons flottants, de la Smart Island, des zones libres/widgets/macros/profils, des animations et de l'apparence, sous des clés stables.
+Export et import **manuels, uniquement à la demande** depuis l'écran d'accueil — aucune sauvegarde automatique en arrière-plan. Le fichier est un JSON lisible (`orbit-touch-parametres.json`) choisi via le sélecteur de fichiers du système, sans permission de stockage large. Il contient `schemaVersion`, la version de l'app et la date d'export, puis les réglages des gestes, des boutons flottants, de la Smart Island, des zones libres/widgets/macros/profils, du menu en arc et du dock, des animations et de l'apparence, sous des clés stables.
 
 Compatibilité entre versions : l'import ignore les champs inconnus, remplace les champs manquants ou illisibles par les valeurs par défaut, borne les valeurs numériques et demande confirmation avant de remplacer les réglages actuels. Un fichier invalide ou un schéma plus récent que celui compris par l'app est refusé avec un message clair. Les raccourcis vers un fichier contiennent une URI : après restauration, il peut falloir rechoisir le fichier, car la permission d'accès accordée par le système n'est pas transférable d'un appareil ou d'une installation à l'autre. Le compte à rebours du minuteur en cours n'est pas exporté, seule sa durée l'est.
 

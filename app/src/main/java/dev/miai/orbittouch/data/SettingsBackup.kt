@@ -13,6 +13,7 @@ import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
+import dev.miai.orbittouch.model.ArcDockSettings
 import dev.miai.orbittouch.model.Phase6Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +31,7 @@ data class SettingsBackupData(
     val cornerRadius: Float,
     val useMaterialYou: Boolean = false,
     val phase6: Phase6Settings = Phase6Settings(),
+    val arcDock: ArcDockSettings = ArcDockSettings(),
 )
 
 data class SettingsImportResult(
@@ -79,6 +81,7 @@ object SettingsBackup {
         root.put("floating", exportFloating(data.floating))
         root.put("island", exportIsland(data.island))
         root.put("phase6", data.phase6.toJson())
+        root.put("arcDock", data.arcDock.toJson())
         return root.toString(2)
     }
 
@@ -122,6 +125,7 @@ object SettingsBackup {
             cornerRadius = appearance.floatOr("cornerRadius", 28f, 12f, 40f),
             useMaterialYou = appearance.boolOr("useMaterialYou", false),
             phase6 = Phase6Settings.fromJson(root.optJSONObject("phase6")),
+            arcDock = ArcDockSettings.fromJson(root.optJSONObject("arcDock")),
         )
         return SettingsImportResult(
             data = data,

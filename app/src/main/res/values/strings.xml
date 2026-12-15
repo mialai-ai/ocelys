@@ -12,10 +12,12 @@
     <string name="feature_floating_sub">Barres et raccourcis</string>
     <string name="feature_phase6">Zones libres et widgets</string>
     <string name="feature_phase6_sub">Gestes hors bords, panneaux, macros, profils</string>
+    <string name="feature_arc_dock">Menu en arc et dock</string>
+    <string name="feature_arc_dock_sub">Raccourcis au bord, sous le pouce</string>
     <string name="appearance">Apparence</string>
     <string name="accent_color">Couleur d\'accent</string>
     <string name="corner_radius">Arrondi des cartes</string>
-    <string name="phase_note">Version 0.6.0 : Smart Island polie (poinçon réservé, noir OLED, boutons contextuels), zones libres, widgets en superposition, macros, presse-papiers, profils et nouvelles actions. Touchez une carte pour ouvrir ses réglages ; l\'interrupteur active ou désactive la fonction.</string>
+    <string name="phase_note">Version 0.7.0 : menu en arc sous le pouce et dock latéral escamotable (optionnels, désactivés par défaut), en plus de la Smart Island, des zones libres, widgets, macros et profils. Touchez une carte pour ouvrir ses réglages ; l\'interrupteur active ou désactive la fonction.</string>
     <string name="notification_listener_label">Orbit Touch — Smart Island (média et notifications)</string>
     <string name="accessibility_label">Orbit Touch — gestes, boutons et Smart Island</string>
     <string name="accessibility_description">Permet à Orbit Touch d\'exécuter les actions de vos gestes (retour, accueil, applications récentes…) et de savoir quelle application est au premier plan. Le contenu de l\'écran n\'est jamais lu.</string>

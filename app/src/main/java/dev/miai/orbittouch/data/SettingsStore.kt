@@ -10,6 +10,7 @@ import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.model.IslandSettings
+import dev.miai.orbittouch.model.ArcDockSettings
 import dev.miai.orbittouch.model.Phase6Settings
 import org.json.JSONObject
 import dev.miai.orbittouch.model.FloatingItem
@@ -326,6 +327,16 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_PHASE6, settings.toJson().toString()).apply()
     }
 
+    fun loadArcDock(): ArcDockSettings {
+        val raw = prefs.getString(KEY_ARC_DOCK, null) ?: return ArcDockSettings()
+        return runCatching { ArcDockSettings.fromJson(JSONObject(raw)) }
+            .getOrDefault(ArcDockSettings())
+    }
+
+    fun saveArcDock(settings: ArcDockSettings) {
+        prefs.edit().putString(KEY_ARC_DOCK, settings.toJson().toString()).apply()
+    }
+
     fun loadAccentColor(defaultArgb: Long): Long = prefs.getLong(KEY_ACCENT, defaultArgb)
 
     fun saveAccentColor(argb: Long) {
@@ -421,6 +432,7 @@ class SettingsStore(context: Context) {
         private const val KEY_ISLAND_NETWORK = "island_module_network_speed"
         private const val KEY_ISLAND_SYSTEM_EVENTS = "island_module_system_events"
         private const val KEY_PHASE6 = "phase6_settings_json"
+        private const val KEY_ARC_DOCK = "arc_dock_settings_json"
         private const val KEY_ACCENT = "appearance_accent_argb"
         private const val KEY_MATERIAL_YOU = "appearance_material_you"
         private const val KEY_CORNER_RADIUS = "appearance_corner_radius"

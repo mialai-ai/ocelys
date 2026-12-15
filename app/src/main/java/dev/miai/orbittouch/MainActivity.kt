@@ -79,6 +79,7 @@ import dev.miai.orbittouch.ui.FloatingScreen
 import dev.miai.orbittouch.ui.SwitchRow
 import dev.miai.orbittouch.ui.IslandScreen
 import dev.miai.orbittouch.ui.GesturesScreen
+import dev.miai.orbittouch.ui.ArcDockScreen
 import dev.miai.orbittouch.ui.Phase6Screen
 
 private data class Feature(
@@ -92,6 +93,7 @@ private val features = listOf(
     Feature(R.drawable.ic_island, R.string.feature_island, R.string.feature_island_sub),
     Feature(R.drawable.ic_floating, R.string.feature_floating, R.string.feature_floating_sub),
     Feature(R.drawable.ic_widgets, R.string.feature_phase6, R.string.feature_phase6_sub),
+    Feature(R.drawable.ic_arc_dock, R.string.feature_arc_dock, R.string.feature_arc_dock_sub),
 )
 
 private val defaultAccent = Color(0xFF6750A4)
@@ -125,10 +127,12 @@ private fun OrbitTouchApp(resumeTick: Int) {
     var floatingSettings by remember { mutableStateOf(store.loadFloating()) }
     var islandSettings by remember { mutableStateOf(store.loadIsland()) }
     var phase6Settings by remember { mutableStateOf(store.loadPhase6()) }
+    var arcDockSettings by remember { mutableStateOf(store.loadArcDock()) }
     var showGestures by remember { mutableStateOf(false) }
     var showFloating by remember { mutableStateOf(false) }
     var showIsland by remember { mutableStateOf(false) }
     var showPhase6 by remember { mutableStateOf(false) }
+    var showArcDock by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<SettingsImportResult?>(null) }
     var backupError by remember { mutableStateOf<String?>(null) }
     val darkTheme = isSystemInDarkTheme()
@@ -144,6 +148,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
             floatingSettings = store.loadFloating()
             islandSettings = store.loadIsland()
             phase6Settings = store.loadPhase6()
+            arcDockSettings = store.loadArcDock()
         }
     }
     DisposableEffect(store) {
@@ -155,6 +160,10 @@ private fun OrbitTouchApp(resumeTick: Int) {
             if (key != null && key.startsWith("island")) {
                 val loaded = store.loadIsland()
                 if (loaded != islandSettings) islandSettings = loaded
+            }
+            if (key == "arc_dock_settings_json") {
+                val loaded = store.loadArcDock()
+                if (loaded != arcDockSettings) arcDockSettings = loaded
             }
             if (key == "phase6_settings_json") {
                 val loaded = store.loadPhase6()
@@ -174,13 +183,14 @@ private fun OrbitTouchApp(resumeTick: Int) {
         if (uri != null) {
             val appVersion = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "0.6.0"
+            }.getOrNull() ?: "0.7.0"
             val json = SettingsBackup.export(
                 SettingsBackupData(
                     gestures = gestureSettings,
                     floating = floatingSettings,
                     island = islandSettings,
                     phase6 = phase6Settings,
+                    arcDock = arcDockSettings,
                     accentArgb = accent.toArgb().toLong(),
                     cornerRadius = cornerRadius,
                     useMaterialYou = useMaterialYou,
@@ -246,6 +256,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 GesturesScreen(
                     settings = gestureSettings,
                     phase6 = phase6Settings,
+                    arcDock = arcDockSettings,
                     onSettingsChange = { updated ->
                         gestureSettings = updated
                         store.saveGestures(updated)
@@ -261,6 +272,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 FloatingScreen(
                     settings = floatingSettings,
                     phase6 = phase6Settings,
+                    arcDock = arcDockSettings,
                     onSettingsChange = { updated ->
                         floatingSettings = updated
                         store.saveFloating(updated)
@@ -282,6 +294,20 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     cornerRadius = cornerRadius,
                     resumeTick = resumeTick,
                     onBack = { showIsland = false },
+                )
+                return@Surface
+            }
+            if (showArcDock) {
+                BackHandler { showArcDock = false }
+                ArcDockScreen(
+                    settings = arcDockSettings,
+                    phase6 = phase6Settings,
+                    onSettingsChange = { updated ->
+                        arcDockSettings = updated
+                        store.saveArcDock(updated)
+                    },
+                    cornerRadius = cornerRadius,
+                    onBack = { showArcDock = false },
                 )
                 return@Surface
             }
@@ -325,6 +351,8 @@ private fun OrbitTouchApp(resumeTick: Int) {
                         2 -> floatingSettings.enabled
                         3 -> phase6Settings.freeZonesEnabled ||
                             phase6Settings.widgetsEnabled
+                        4 -> arcDockSettings.arc.enabled ||
+                            arcDockSettings.dock.enabled
                         else -> false
                     }
                     FeatureCard(
@@ -336,6 +364,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                             1 -> ({ showIsland = true })
                             2 -> ({ showFloating = true })
                             3 -> ({ showPhase6 = true })
+                            4 -> ({ showArcDock = true })
                             else -> null
                         },
                         onCheckedChange = { value ->
@@ -358,6 +387,13 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                         widgetsEnabled = value,
                                     )
                                     store.savePhase6(phase6Settings)
+                                }
+                                4 -> {
+                                    arcDockSettings = arcDockSettings.copy(
+                                        arc = arcDockSettings.arc.copy(enabled = value),
+                                        dock = arcDockSettings.dock.copy(enabled = value),
+                                    )
+                                    store.saveArcDock(arcDockSettings)
                                 }
                                 else -> Unit
                             }
@@ -414,7 +450,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                     text = {
                         Text(
                             buildString {
-                                append("Les réglages actuels (gestes, boutons, zones, widgets, ")
+                                append("Les réglages actuels (gestes, boutons, zones, widgets, arc, dock, ")
                                 append("Smart Island, animations, apparence) seront ")
                                 append("remplacés par ceux du fichier.")
                                 result.appVersion?.let {
@@ -444,6 +480,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                 floatingSettings = data.floating
                                 islandSettings = data.island
                                 phase6Settings = data.phase6
+                                arcDockSettings = data.arcDock
                                 accent = Color(data.accentArgb.toInt())
                                 cornerRadius = data.cornerRadius
                                 useMaterialYou = data.useMaterialYou
@@ -451,6 +488,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
                                 store.saveFloating(data.floating)
                                 store.saveIsland(data.island)
                                 store.savePhase6(data.phase6)
+                                store.saveArcDock(data.arcDock)
                                 store.saveAccentColor(data.accentArgb)
                                 store.saveCornerRadius(data.cornerRadius)
                                 store.saveUseMaterialYou(data.useMaterialYou)

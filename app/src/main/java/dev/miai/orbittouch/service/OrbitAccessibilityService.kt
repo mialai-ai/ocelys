@@ -16,6 +16,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import dev.miai.orbittouch.MainActivity
+import dev.miai.orbittouch.arcdock.ArcDockOverlayController
 import dev.miai.orbittouch.data.SettingsStore
 import dev.miai.orbittouch.floating.FloatingOverlayController
 import dev.miai.orbittouch.gestures.ActionExecutor
@@ -48,6 +49,7 @@ class OrbitAccessibilityService : AccessibilityService() {
     private lateinit var islandOverlay: IslandOverlayController
     private lateinit var freeZoneOverlay: FreeZoneOverlayController
     private lateinit var widgetOverlay: WidgetOverlayController
+    private lateinit var arcDockOverlay: ArcDockOverlayController
     private lateinit var executor: ActionExecutor
     private var foregroundPackage: String? = null
     private var macroDepth = 0
@@ -103,6 +105,9 @@ class OrbitAccessibilityService : AccessibilityService() {
         }
         widgetOverlay = WidgetOverlayController(this) { updated ->
             store.savePhase6(updated)
+        }
+        arcDockOverlay = ArcDockOverlayController(this) { choice ->
+            executor.execute(choice)
         }
         instance = this
         isRunning = true
@@ -163,6 +168,8 @@ class OrbitAccessibilityService : AccessibilityService() {
         if (::islandOverlay.isInitialized) islandOverlay.removeAll()
         if (::freeZoneOverlay.isInitialized) freeZoneOverlay.removeAll()
         if (::widgetOverlay.isInitialized) widgetOverlay.hide()
+        activeArcDockCount = 0
+        if (::arcDockOverlay.isInitialized) arcDockOverlay.removeAll()
         super.onDestroy()
     }
 
@@ -259,6 +266,23 @@ class OrbitAccessibilityService : AccessibilityService() {
                 },
                 accent,
             )
+        }
+        if (::arcDockOverlay.isInitialized) {
+            val arcDock = store.loadArcDock()
+            // Arc et dock visibles hors de l'app ; dans l'app seulement si
+            // l'option « aussi dans Orbit Touch » est active (test/réglage).
+            val arcVisible = arcDock.arc.activeInApp || !inApp
+            val dockVisible = arcDock.dock.activeInApp || !inApp
+            arcDockOverlay.update(
+                arcDock.copy(
+                    arc = if (arcVisible) arcDock.arc
+                    else arcDock.arc.copy(enabled = false),
+                    dock = if (dockVisible) arcDock.dock
+                    else arcDock.dock.copy(enabled = false),
+                ),
+                accent, true,
+            )
+            activeArcDockCount = arcDockOverlay.activeCount
         }
     }
 
@@ -511,6 +535,10 @@ class OrbitAccessibilityService : AccessibilityService() {
 
         @Volatile
         var activeFreeZoneCount: Int = 0
+            private set
+
+        @Volatile
+        var activeArcDockCount: Int = 0
             private set
     }
 }
