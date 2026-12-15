@@ -1,0 +1,196 @@
+// Attention : Code généré par IA
+package dev.miai.orbittouch.model
+
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+/** Forme d'un élément flottant. */
+enum class FloatingShape(val label: String) {
+    CIRCLE("Cercle"),
+    ROUNDED_SQUARE("Carré arrondi"),
+    PILL_HORIZONTAL("Pilule horizontale"),
+    BAR_VERTICAL("Barre verticale"),
+}
+
+/** Icône intégrée d'un élément flottant (glyphe dessiné en Canvas). */
+enum class FloatingIcon(val label: String, val glyph: String) {
+    ORBIT("Orbite", "◎"),
+    HOME("Accueil", "⌂"),
+    BACK("Retour", "←"),
+    GRID("Applications", "▦"),
+    BELL("Notifications", "♪"),
+    FLASHLIGHT("Lampe", "⚡"),
+    PLAY("Lecture", "▶"),
+    PLUS("Plus", "＋"),
+    STAR("Étoile", "★"),
+    LOCK("Verrouiller", "⚿"),
+}
+
+/** Masquage automatique après quelques secondes sans toucher l'élément. */
+enum class AutoHide(val label: String) {
+    NONE("Aucun"),
+    FADE("Semi-transparent"),
+    EDGE("Replié au bord"),
+}
+
+/** Disposition des entrées du menu d'un élément flottant. */
+enum class MenuLayout(val label: String) {
+    RADIAL("Radial"),
+    GRID("Grille"),
+    LIST("Liste"),
+}
+
+/** Déclencheur qui ouvre le menu plutôt qu'une action directe. */
+enum class MenuTrigger(val label: String) {
+    NONE("Aucun menu"),
+    TAP("Au tap"),
+    LONG_PRESS("À l'appui long"),
+}
+
+/**
+ * Un bouton ou une barre flottante.
+ * La position est en pourcentage de l'espace libre de l'écran
+ * (0 = bord gauche/haut, 100 = bord droit/bas), pour rester valable
+ * après une rotation ou un changement de résolution.
+ * [colorArgb] à 0 signifie « couleur d'accent de l'app ».
+ */
+data class FloatingItem(
+    val id: String,
+    val name: String = "Bouton",
+    val enabled: Boolean = true,
+    val shape: FloatingShape = FloatingShape.CIRCLE,
+    val icon: FloatingIcon = FloatingIcon.ORBIT,
+    val sizeDp: Float = 56f,
+    val opacityPercent: Float = 92f,
+    val colorArgb: Long = 0L,
+    val positionXPercent: Float = 92f,
+    val positionYPercent: Float = 55f,
+    val tap: ActionChoice = ActionChoice(),
+    val longPress: ActionChoice = ActionChoice(),
+    val draggable: Boolean = true,
+    val autoHide: AutoHide = AutoHide.NONE,
+    val menuTrigger: MenuTrigger = MenuTrigger.NONE,
+    val menuLayout: MenuLayout = MenuLayout.RADIAL,
+    val menuActions: List<ActionChoice> = emptyList(),
+) {
+    val widthDp: Float
+        get() = when (shape) {
+            FloatingShape.PILL_HORIZONTAL -> sizeDp * 2.2f
+            FloatingShape.BAR_VERTICAL -> sizeDp * 0.72f
+            else -> sizeDp
+        }
+
+    val heightDp: Float
+        get() = when (shape) {
+            FloatingShape.PILL_HORIZONTAL -> sizeDp * 0.72f
+            FloatingShape.BAR_VERTICAL -> sizeDp * 2.2f
+            else -> sizeDp
+        }
+
+    /**
+     * Sérialisation compacte versionnée (v1), champs séparés par « ; ».
+     * Les textes libres sont encodés en URL pour ne jamais casser le format.
+     */
+    fun encode(): String = listOf(
+        "v1",
+        id,
+        encodeText(name),
+        enabled.toString(),
+        shape.name,
+        icon.name,
+        sizeDp.toString(),
+        opacityPercent.toString(),
+        colorArgb.toString(),
+        positionXPercent.toString(),
+        positionYPercent.toString(),
+        encodeChoice(tap),
+        encodeChoice(longPress),
+        draggable.toString(),
+        autoHide.name,
+        menuTrigger.name,
+        menuLayout.name,
+        menuActions.take(MAX_MENU_ACTIONS).joinToString(",") { encodeChoice(it) },
+    ).joinToString(";")
+
+    companion object {
+        const val MAX_MENU_ACTIONS = 6
+
+        private fun encodeText(text: String): String =
+            URLEncoder.encode(text, "UTF-8")
+
+        private fun decodeText(text: String): String =
+            runCatching { URLDecoder.decode(text, "UTF-8") }.getOrDefault(text)
+
+        private fun encodeChoice(choice: ActionChoice): String =
+            "${choice.action.name}|${encodeText(choice.packageName)}"
+
+        private fun decodeChoice(raw: String): ActionChoice {
+            val parts = raw.split("|", limit = 2)
+            val action = runCatching { GestureAction.valueOf(parts[0]) }
+                .getOrDefault(GestureAction.NONE)
+            return ActionChoice(action, decodeText(parts.getOrElse(1) { "" }))
+        }
+
+        /** Décodage tolérant : tout champ manquant ou illisible prend sa valeur par défaut. */
+        fun decode(raw: String): FloatingItem? {
+            val fields = raw.split(";")
+            if (fields.size < 2 || fields[1].isBlank()) return null
+            val defaults = FloatingItem(id = fields[1])
+            fun field(index: Int): String = fields.getOrElse(index) { "" }
+            return defaults.copy(
+                name = decodeText(field(2)).ifBlank { defaults.name },
+                enabled = field(3).toBooleanStrictOrNull() ?: defaults.enabled,
+                shape = runCatching { FloatingShape.valueOf(field(4)) }
+                    .getOrDefault(defaults.shape),
+                icon = runCatching { FloatingIcon.valueOf(field(5)) }
+                    .getOrDefault(defaults.icon),
+                sizeDp = field(6).toFloatOrNull()?.coerceIn(32f, 120f) ?: defaults.sizeDp,
+                opacityPercent = field(7).toFloatOrNull()?.coerceIn(10f, 100f)
+                    ?: defaults.opacityPercent,
+                colorArgb = field(8).toLongOrNull() ?: defaults.colorArgb,
+                positionXPercent = field(9).toFloatOrNull()?.coerceIn(0f, 100f)
+                    ?: defaults.positionXPercent,
+                positionYPercent = field(10).toFloatOrNull()?.coerceIn(0f, 100f)
+                    ?: defaults.positionYPercent,
+                tap = decodeChoice(field(11)),
+                longPress = decodeChoice(field(12)),
+                draggable = field(13).toBooleanStrictOrNull() ?: defaults.draggable,
+                autoHide = runCatching { AutoHide.valueOf(field(14)) }
+                    .getOrDefault(defaults.autoHide),
+                menuTrigger = runCatching { MenuTrigger.valueOf(field(15)) }
+                    .getOrDefault(defaults.menuTrigger),
+                menuLayout = runCatching { MenuLayout.valueOf(field(16)) }
+                    .getOrDefault(defaults.menuLayout),
+                menuActions = field(17).split(",")
+                    .filter { it.isNotBlank() }
+                    .take(MAX_MENU_ACTIONS)
+                    .map { decodeChoice(it) },
+            )
+        }
+    }
+}
+
+/** Réglages globaux des éléments flottants. Désactivés par défaut. */
+data class FloatingSettings(
+    val enabled: Boolean = false,
+    val activeInApp: Boolean = false,
+    val items: List<FloatingItem> = listOf(defaultItem()),
+) {
+    fun withItem(updated: FloatingItem): FloatingSettings =
+        copy(items = items.map { if (it.id == updated.id) updated else it })
+
+    companion object {
+        fun defaultItem(): FloatingItem = FloatingItem(
+            id = "exemple",
+            name = "Menu rapide",
+            menuTrigger = MenuTrigger.TAP,
+            menuLayout = MenuLayout.RADIAL,
+            menuActions = listOf(
+                ActionChoice(GestureAction.BACK),
+                ActionChoice(GestureAction.HOME),
+                ActionChoice(GestureAction.RECENTS),
+                ActionChoice(GestureAction.NOTIFICATIONS),
+            ),
+        )
+    }
+}

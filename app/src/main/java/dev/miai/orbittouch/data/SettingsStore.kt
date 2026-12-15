@@ -4,6 +4,8 @@ package dev.miai.orbittouch.data
 import android.content.Context
 import android.content.SharedPreferences
 import dev.miai.orbittouch.model.ActionChoice
+import dev.miai.orbittouch.model.FloatingItem
+import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.GestureSettings
 import dev.miai.orbittouch.model.ZoneSettings
 
@@ -71,6 +73,46 @@ class SettingsStore(context: Context) {
         }
     }
 
+    fun loadFloating(): FloatingSettings {
+        val defaults = FloatingSettings()
+        val rawItems = prefs.getString(KEY_FLOATING_ITEMS, null)
+        val items = if (rawItems == null) {
+            defaults.items
+        } else {
+            rawItems.lines().mapNotNull { FloatingItem.decode(it) }
+        }
+        return defaults.copy(
+            enabled = prefs.getBoolean(KEY_FLOATING_ENABLED, defaults.enabled),
+            activeInApp = prefs.getBoolean(KEY_FLOATING_ACTIVE_IN_APP, defaults.activeInApp),
+            items = items,
+        )
+    }
+
+    fun saveFloating(settings: FloatingSettings) {
+        prefs.edit().apply {
+            putBoolean(KEY_FLOATING_ENABLED, settings.enabled)
+            putBoolean(KEY_FLOATING_ACTIVE_IN_APP, settings.activeInApp)
+            putString(
+                KEY_FLOATING_ITEMS,
+                settings.items.joinToString("\n") { it.encode() },
+            )
+            apply()
+        }
+    }
+
+    /** Position mise à jour après un déplacement au doigt sur l'overlay. */
+    fun saveFloatingPosition(itemId: String, xPercent: Float, yPercent: Float) {
+        val settings = loadFloating()
+        val updated = settings.items.map { item ->
+            if (item.id == itemId) {
+                item.copy(positionXPercent = xPercent, positionYPercent = yPercent)
+            } else {
+                item
+            }
+        }
+        saveFloating(settings.copy(items = updated))
+    }
+
     fun loadAccentColor(defaultArgb: Long): Long = prefs.getLong(KEY_ACCENT, defaultArgb)
 
     fun saveAccentColor(argb: Long) {
@@ -111,6 +153,9 @@ class SettingsStore(context: Context) {
         private const val KEY_OFFSET_X = "gestures_offset_x_dp"
         private const val KEY_OFFSET_Y = "gestures_offset_y_dp"
         private const val KEY_ACTIVE_IN_APP = "gestures_active_in_app"
+        private const val KEY_FLOATING_ENABLED = "floating_enabled"
+        private const val KEY_FLOATING_ACTIVE_IN_APP = "floating_active_in_app"
+        private const val KEY_FLOATING_ITEMS = "floating_items_v1"
         private const val KEY_ACCENT = "appearance_accent_argb"
         private const val KEY_CORNER_RADIUS = "appearance_corner_radius"
     }

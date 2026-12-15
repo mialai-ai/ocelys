@@ -56,7 +56,7 @@ import dev.miai.orbittouch.model.Trigger
 import dev.miai.orbittouch.model.ZoneSettings
 import dev.miai.orbittouch.service.OrbitAccessibilityService
 
-private data class LaunchableApp(val label: String, val packageName: String)
+internal data class LaunchableApp(val label: String, val packageName: String)
 
 @Composable
 fun GesturesScreen(
@@ -156,13 +156,13 @@ fun GesturesScreen(
                 },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TriggerChip("Glisser", selectedTrigger == Trigger.SWIPE) {
+                ChoiceChip("Glisser", selectedTrigger == Trigger.SWIPE) {
                     selectedTrigger = Trigger.SWIPE
                 }
-                TriggerChip("Tap", selectedTrigger == Trigger.TAP) {
+                ChoiceChip("Tap", selectedTrigger == Trigger.TAP) {
                     selectedTrigger = Trigger.TAP
                 }
-                TriggerChip("Appui long", selectedTrigger == Trigger.LONG_PRESS) {
+                ChoiceChip("Appui long", selectedTrigger == Trigger.LONG_PRESS) {
                     selectedTrigger = Trigger.LONG_PRESS
                 }
             }
@@ -297,7 +297,7 @@ fun GesturesScreen(
 }
 
 @Composable
-private fun SettingsCard(cornerRadius: Float, content: @Composable () -> Unit) {
+internal fun SettingsCard(cornerRadius: Float, content: @Composable () -> Unit) {
     Card(
         shape = RoundedCornerShape(cornerRadius.dp),
         colors = CardDefaults.cardColors(
@@ -467,7 +467,7 @@ private fun ZonePreview(
 }
 
 @Composable
-private fun TriggerChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50.dp))
@@ -488,7 +488,7 @@ private fun TriggerChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String?,
     checked: Boolean,
@@ -514,7 +514,7 @@ private fun SwitchRow(
 }
 
 @Composable
-private fun SliderRow(
+internal fun SliderRow(
     title: String,
     valueText: String,
     value: Float,
@@ -534,7 +534,7 @@ private fun SliderRow(
 }
 
 @Composable
-private fun ActionPickerDialog(
+internal fun ActionPickerDialog(
     current: GestureAction,
     onDismiss: () -> Unit,
     onSelect: (GestureAction) -> Unit,
@@ -570,7 +570,7 @@ private fun ActionPickerDialog(
 }
 
 @Composable
-private fun AppPickerDialog(
+internal fun AppPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (LaunchableApp) -> Unit,
 ) {
@@ -656,7 +656,7 @@ private fun zoneTitle(zone: ZoneSettings): String {
     return "$edgeLabel · $segmentLabel"
 }
 
-private fun choiceLabel(context: Context, choice: ActionChoice): String {
+internal fun choiceLabel(context: Context, choice: ActionChoice): String {
     if (choice.action != GestureAction.OPEN_APP) return choice.action.label
     val appLabel = runCatching {
         val info = context.packageManager.getApplicationInfo(choice.packageName, 0)

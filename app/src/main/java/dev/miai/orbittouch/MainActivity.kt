@@ -54,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.miai.orbittouch.data.SettingsStore
+import dev.miai.orbittouch.ui.FloatingScreen
 import dev.miai.orbittouch.ui.GesturesScreen
 
 private data class Feature(
@@ -101,12 +102,14 @@ private fun OrbitTouchApp(resumeTick: Int) {
     }
     var cornerRadius by remember { mutableFloatStateOf(store.loadCornerRadius(28f)) }
     var gestureSettings by remember { mutableStateOf(store.loadGestures()) }
+    var floatingSettings by remember { mutableStateOf(store.loadFloating()) }
     var showGestures by remember { mutableStateOf(false) }
+    var showFloating by remember { mutableStateOf(false) }
     val enabled = remember {
         mutableStateListOf(
             false,
             store.loadFeatureEnabled("island", false),
-            store.loadFeatureEnabled("floating", false),
+            false,
         )
     }
     val darkTheme = isSystemInDarkTheme()
@@ -133,6 +136,20 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 )
                 return@Surface
             }
+            if (showFloating) {
+                BackHandler { showFloating = false }
+                FloatingScreen(
+                    settings = floatingSettings,
+                    onSettingsChange = { updated ->
+                        floatingSettings = updated
+                        store.saveFloating(updated)
+                    },
+                    cornerRadius = cornerRadius,
+                    resumeTick = resumeTick,
+                    onBack = { showFloating = false },
+                )
+                return@Surface
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -153,26 +170,34 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 Spacer(modifier = Modifier.height(4.dp))
 
                 features.forEachIndexed { index, feature ->
-                    val checked = if (index == 0) gestureSettings.enabled else enabled[index]
+                    val checked = when (index) {
+                        0 -> gestureSettings.enabled
+                        2 -> floatingSettings.enabled
+                        else -> enabled[index]
+                    }
                     FeatureCard(
                         feature = feature,
                         checked = checked,
                         cornerRadius = cornerRadius,
-                        onClick = if (index == 0) {
-                            { showGestures = true }
-                        } else {
-                            null
+                        onClick = when (index) {
+                            0 -> ({ showGestures = true })
+                            2 -> ({ showFloating = true })
+                            else -> null
                         },
                         onCheckedChange = { value ->
-                            if (index == 0) {
-                                gestureSettings = gestureSettings.copy(enabled = value)
-                                store.saveGestures(gestureSettings)
-                            } else {
-                                enabled[index] = value
-                                store.saveFeatureEnabled(
-                                    if (index == 1) "island" else "floating",
-                                    value,
-                                )
+                            when (index) {
+                                0 -> {
+                                    gestureSettings = gestureSettings.copy(enabled = value)
+                                    store.saveGestures(gestureSettings)
+                                }
+                                2 -> {
+                                    floatingSettings = floatingSettings.copy(enabled = value)
+                                    store.saveFloating(floatingSettings)
+                                }
+                                else -> {
+                                    enabled[index] = value
+                                    store.saveFeatureEnabled("island", value)
+                                }
                             }
                         },
                     )

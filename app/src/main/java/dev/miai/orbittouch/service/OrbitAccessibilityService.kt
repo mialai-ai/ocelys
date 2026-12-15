@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import dev.miai.orbittouch.data.SettingsStore
 import dev.miai.orbittouch.gestures.ActionExecutor
+import dev.miai.orbittouch.floating.FloatingOverlayController
 import dev.miai.orbittouch.gestures.GestureOverlayController
 
 /**
@@ -23,6 +24,7 @@ class OrbitAccessibilityService : AccessibilityService() {
 
     private lateinit var store: SettingsStore
     private lateinit var overlay: GestureOverlayController
+    private lateinit var floatingOverlay: FloatingOverlayController
     private lateinit var executor: ActionExecutor
     private var foregroundPackage: String? = null
 
@@ -44,6 +46,13 @@ class OrbitAccessibilityService : AccessibilityService() {
         overlay = GestureOverlayController(this) { zone, trigger ->
             executor.execute(zone.choiceFor(trigger))
         }
+        floatingOverlay = FloatingOverlayController(
+            context = this,
+            onAction = { choice -> executor.execute(choice) },
+            onPositionChanged = { itemId, xPercent, yPercent ->
+                store.saveFloatingPosition(itemId, xPercent, yPercent)
+            },
+        )
         isRunning = true
         store.addListener(prefsListener)
         refreshOverlay()
@@ -82,8 +91,10 @@ class OrbitAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         isRunning = false
         activeZoneCount = 0
+        activeFloatingCount = 0
         if (::store.isInitialized) store.removeListener(prefsListener)
         if (::overlay.isInitialized) overlay.removeAll()
+        if (::floatingOverlay.isInitialized) floatingOverlay.removeAll()
         super.onDestroy()
     }
 
@@ -96,6 +107,13 @@ class OrbitAccessibilityService : AccessibilityService() {
         val visible = settings.activeInApp || foregroundPackage != packageName
         overlay.update(settings, accent, visible)
         activeZoneCount = overlay.activeZoneCount
+        if (::floatingOverlay.isInitialized) {
+            val floating = store.loadFloating()
+            val floatingVisible = floating.activeInApp || settings.activeInApp ||
+                foregroundPackage != packageName
+            floatingOverlay.update(floating, accent, floatingVisible)
+            activeFloatingCount = floatingOverlay.activeItemCount
+        }
     }
 
     companion object {
@@ -108,6 +126,10 @@ class OrbitAccessibilityService : AccessibilityService() {
 
         @Volatile
         var activeZoneCount: Int = 0
+            private set
+
+        @Volatile
+        var activeFloatingCount: Int = 0
             private set
     }
 }

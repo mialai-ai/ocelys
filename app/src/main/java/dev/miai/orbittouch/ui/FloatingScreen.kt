@@ -1,0 +1,550 @@
+// Attention : Code généré par IA
+package dev.miai.orbittouch.ui
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.miai.orbittouch.model.ActionChoice
+import dev.miai.orbittouch.model.AutoHide
+import dev.miai.orbittouch.model.FloatingIcon
+import dev.miai.orbittouch.model.FloatingItem
+import dev.miai.orbittouch.model.FloatingSettings
+import dev.miai.orbittouch.model.FloatingShape
+import dev.miai.orbittouch.model.GestureAction
+import dev.miai.orbittouch.model.MenuLayout
+import dev.miai.orbittouch.model.MenuTrigger
+import dev.miai.orbittouch.service.OrbitAccessibilityService
+
+private enum class ActionTarget { TAP, LONG_PRESS, MENU }
+
+private val floatingPalette = listOf(
+    0L, // Couleur d'accent de l'app
+    0xFF6750A4L,
+    0xFF0E7C86L,
+    0xFFC2185BL,
+    0xFFE65100L,
+    0xFF1565C0L,
+    0xFF2E7D32L,
+    0xFF37474FL,
+)
+
+@Composable
+fun FloatingScreen(
+    settings: FloatingSettings,
+    onSettingsChange: (FloatingSettings) -> Unit,
+    cornerRadius: Float,
+    resumeTick: Int,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    var selectedId by remember { mutableStateOf(settings.items.firstOrNull()?.id) }
+    var pickerTarget by remember { mutableStateOf<ActionTarget?>(null) }
+    var pickerMenuIndex by remember { mutableStateOf(0) }
+    var showAppPicker by remember { mutableStateOf(false) }
+
+    val item = settings.items.firstOrNull { it.id == selectedId }
+        ?: settings.items.firstOrNull()
+
+    fun updateItem(updated: FloatingItem) {
+        onSettingsChange(settings.withItem(updated))
+    }
+
+    fun applyChoice(choice: ActionChoice) {
+        val current = item ?: return
+        when (pickerTarget) {
+            ActionTarget.TAP -> updateItem(current.copy(tap = choice))
+            ActionTarget.LONG_PRESS -> updateItem(current.copy(longPress = choice))
+            ActionTarget.MENU -> {
+                val actions = current.menuActions.toMutableList()
+                if (pickerMenuIndex in actions.indices) {
+                    actions[pickerMenuIndex] = choice
+                } else if (actions.size < FloatingItem.MAX_MENU_ACTIONS) {
+                    actions.add(choice)
+                }
+                updateItem(current.copy(menuActions = actions))
+            }
+            null -> Unit
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TextButton(onClick = onBack) { Text("‹ Retour") }
+        Text(
+            text = "Boutons flottants",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "Des boutons et barres déplaçables par-dessus les applications : " +
+                "tap, appui long ou menu d'actions.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (!remember(resumeTick) { OrbitAccessibilityService.isRunning }) {
+            SettingsCard(cornerRadius) {
+                Text(
+                    text = "Service d'accessibilité requis",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Les éléments flottants sont affichés par le service " +
+                        "d'accessibilité d'Orbit Touch (le même que les gestes, " +
+                        "sans lecture du contenu de l'écran). Activez-le pour " +
+                        "les voir hors de l'app.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                            )
+                        }
+                    },
+                ) { Text("Activer le service") }
+            }
+        }
+
+        SettingsCard(cornerRadius) {
+            SwitchRow(
+                title = "Activer les boutons flottants",
+                subtitle = "Affichés hors d'Orbit Touch",
+                checked = settings.enabled,
+                onCheckedChange = { onSettingsChange(settings.copy(enabled = it)) },
+            )
+            SwitchRow(
+                title = "Activer aussi dans Orbit Touch",
+                subtitle = "Pour tester et positionner sans sortir de l'app",
+                checked = settings.activeInApp,
+                onCheckedChange = { onSettingsChange(settings.copy(activeInApp = it)) },
+            )
+            Text(
+                text = "Service : " +
+                    if (remember(resumeTick) { OrbitAccessibilityService.isRunning }) {
+                        "${OrbitAccessibilityService.activeFloatingCount} élément(s) affiché(s)"
+                    } else {
+                        "non démarré"
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsCard(cornerRadius) {
+            Text(
+                text = "Éléments",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FloatingPreview(
+                settings = settings,
+                selectedId = item?.id,
+                onSelect = { selectedId = it },
+            )
+            settings.items.forEach { entry ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (entry.id == item?.id) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                            } else {
+                                Color.Transparent
+                            },
+                        )
+                        .clickable { selectedId = entry.id }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(text = entry.icon.glyph, style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = entry.name, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = entry.shape.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = entry.enabled,
+                        onCheckedChange = { updateItem(entry.copy(enabled = it)) },
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        val newItem = FloatingItem(
+                            id = "element_${System.currentTimeMillis()}",
+                            name = "Bouton ${settings.items.size + 1}",
+                            positionXPercent = 8f,
+                            positionYPercent = 40f,
+                        )
+                        selectedId = newItem.id
+                        onSettingsChange(settings.copy(items = settings.items + newItem))
+                    },
+                    enabled = settings.items.size < 12,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Ajouter") }
+                if (item != null) {
+                    OutlinedButton(
+                        onClick = {
+                            val remaining = settings.items.filter { it.id != item.id }
+                            selectedId = remaining.firstOrNull()?.id
+                            onSettingsChange(settings.copy(items = remaining))
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Supprimer") }
+                }
+            }
+        }
+
+        if (item != null) {
+            SettingsCard(cornerRadius) {
+                Text(
+                    text = "Réglages de l'élément",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                OutlinedTextField(
+                    value = item.name,
+                    onValueChange = { updateItem(item.copy(name = it.take(30))) },
+                    label = { Text("Nom") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SwitchRow(
+                    title = "Élément activé",
+                    subtitle = null,
+                    checked = item.enabled,
+                    onCheckedChange = { updateItem(item.copy(enabled = it)) },
+                )
+
+                Text(text = "Forme", style = MaterialTheme.typography.labelLarge)
+                FloatingShape.entries.chunked(2).forEach { rowShapes ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowShapes.forEach { shape ->
+                            ChoiceChip(shape.label, item.shape == shape) {
+                                updateItem(item.copy(shape = shape))
+                            }
+                        }
+                    }
+                }
+
+                Text(text = "Icône", style = MaterialTheme.typography.labelLarge)
+                FloatingIcon.entries.chunked(5).forEach { rowIcons ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowIcons.forEach { icon ->
+                            ChoiceChip(icon.glyph, item.icon == icon) {
+                                updateItem(item.copy(icon = icon))
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Couleur (la première suit la couleur d'accent)",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    floatingPalette.forEach { argb ->
+                        val color = if (argb == 0L) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color(argb.toInt())
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(
+                                    width = 3.dp,
+                                    color = if (item.colorArgb == argb) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable { updateItem(item.copy(colorArgb = argb)) },
+                        )
+                    }
+                }
+
+                SliderRow(
+                    title = "Taille",
+                    valueText = "${item.sizeDp.toInt()} dp",
+                    value = item.sizeDp,
+                    range = 36f..96f,
+                    onValueChange = { updateItem(item.copy(sizeDp = it)) },
+                )
+                SliderRow(
+                    title = "Opacité",
+                    valueText = "${item.opacityPercent.toInt()} %",
+                    value = item.opacityPercent,
+                    range = 20f..100f,
+                    onValueChange = { updateItem(item.copy(opacityPercent = it)) },
+                )
+                SliderRow(
+                    title = "Position horizontale",
+                    valueText = "${item.positionXPercent.toInt()} %",
+                    value = item.positionXPercent,
+                    range = 0f..100f,
+                    onValueChange = { updateItem(item.copy(positionXPercent = it)) },
+                )
+                SliderRow(
+                    title = "Position verticale",
+                    valueText = "${item.positionYPercent.toInt()} %",
+                    value = item.positionYPercent,
+                    range = 0f..100f,
+                    onValueChange = { updateItem(item.copy(positionYPercent = it)) },
+                )
+                SwitchRow(
+                    title = "Déplaçable au doigt",
+                    subtitle = "Glisser déplace, tap sans déplacement déclenche",
+                    checked = item.draggable,
+                    onCheckedChange = { updateItem(item.copy(draggable = it)) },
+                )
+
+                Text(
+                    text = "Masquage automatique",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AutoHide.entries.forEach { mode ->
+                        ChoiceChip(mode.label, item.autoHide == mode) {
+                            updateItem(item.copy(autoHide = mode))
+                        }
+                    }
+                }
+            }
+
+            SettingsCard(cornerRadius) {
+                Text(
+                    text = "Actions et menu",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Button(
+                    onClick = { pickerTarget = ActionTarget.TAP },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Tap : ${choiceLabel(context, item.tap)}") }
+                Button(
+                    onClick = { pickerTarget = ActionTarget.LONG_PRESS },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Appui long : ${choiceLabel(context, item.longPress)}") }
+
+                Text(text = "Menu", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MenuTrigger.entries.forEach { trigger ->
+                        ChoiceChip(trigger.label, item.menuTrigger == trigger) {
+                            updateItem(item.copy(menuTrigger = trigger))
+                        }
+                    }
+                }
+                if (item.menuTrigger != MenuTrigger.NONE) {
+                    Text(
+                        text = "Le menu remplace l'action directe de ce déclencheur.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MenuLayout.entries.forEach { layout ->
+                            ChoiceChip(layout.label, item.menuLayout == layout) {
+                                updateItem(item.copy(menuLayout = layout))
+                            }
+                        }
+                    }
+                    item.menuActions.forEachIndexed { index, choice ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    pickerMenuIndex = index
+                                    pickerTarget = ActionTarget.MENU
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text("${index + 1}. ${choiceLabel(context, choice)}") }
+                            TextButton(
+                                onClick = {
+                                    updateItem(
+                                        item.copy(
+                                            menuActions = item.menuActions
+                                                .filterIndexed { i, _ -> i != index },
+                                        ),
+                                    )
+                                },
+                            ) { Text("✕") }
+                        }
+                    }
+                    if (item.menuActions.size < FloatingItem.MAX_MENU_ACTIONS) {
+                        Button(
+                            onClick = {
+                                pickerMenuIndex = item.menuActions.size
+                                pickerTarget = ActionTarget.MENU
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Ajouter une entrée au menu") }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    val target = pickerTarget
+    if (target != null && item != null) {
+        val current = when (target) {
+            ActionTarget.TAP -> item.tap.action
+            ActionTarget.LONG_PRESS -> item.longPress.action
+            ActionTarget.MENU ->
+                item.menuActions.getOrNull(pickerMenuIndex)?.action ?: GestureAction.NONE
+        }
+        ActionPickerDialog(
+            current = current,
+            onDismiss = { pickerTarget = null },
+            onSelect = { action ->
+                if (action == GestureAction.OPEN_APP) {
+                    showAppPicker = true
+                } else {
+                    applyChoice(ActionChoice(action))
+                    pickerTarget = null
+                }
+            },
+        )
+    }
+
+    if (showAppPicker) {
+        AppPickerDialog(
+            onDismiss = {
+                showAppPicker = false
+                pickerTarget = null
+            },
+            onSelect = { app ->
+                showAppPicker = false
+                applyChoice(ActionChoice(GestureAction.OPEN_APP, app.packageName))
+                pickerTarget = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun FloatingPreview(
+    settings: FloatingSettings,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(220.dp)
+                .height(360.dp)
+                .clip(RoundedCornerShape(36.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    2.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                    RoundedCornerShape(36.dp),
+                ),
+        ) {
+            settings.items.forEach { entry ->
+                val widthDp = (entry.widthDp * 0.55f).coerceAtLeast(18f)
+                val heightDp = (entry.heightDp * 0.55f).coerceAtLeast(18f)
+                val color = if (entry.colorArgb != 0L) {
+                    Color(entry.colorArgb.toInt())
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+                val radius = when (entry.shape) {
+                    FloatingShape.ROUNDED_SQUARE -> 10.dp
+                    else -> 50.dp
+                }
+                Box(
+                    modifier = Modifier
+                        .offset(
+                            x = ((220f - widthDp) * entry.positionXPercent / 100f).dp,
+                            y = ((360f - heightDp) * entry.positionYPercent / 100f).dp,
+                        )
+                        .size(width = widthDp.dp, height = heightDp.dp)
+                        .alpha(if (entry.enabled) entry.opacityPercent / 100f else 0.25f)
+                        .clip(RoundedCornerShape(radius))
+                        .background(color)
+                        .border(
+                            width = if (entry.id == selectedId) 3.dp else 0.dp,
+                            color = if (entry.id == selectedId) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                Color.Transparent
+                            },
+                            shape = RoundedCornerShape(radius),
+                        )
+                        .clickable { onSelect(entry.id) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = entry.icon.glyph,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}

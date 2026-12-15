@@ -12,7 +12,7 @@ Chaque élément vise une personnalisation poussée : taille, position, forme, c
 
 ## État du projet
 
-Phase 2 — gestes. Zones personnalisables sur les 4 bords de l'écran (3 segments par bord), trois déclencheurs par zone (glisser vers l'intérieur, tap, appui long) et actions assignables : retour, accueil, applications récentes, notifications, réglages rapides, écran partagé, capture d'écran, verrouillage, lampe torche, volume, média et ouverture d'application. Épaisseur, longueur des segments, distance de déclenchement, vibration et retour visuel réglables. Les boutons flottants et la Smart Island arrivent dans les phases suivantes (voir [docs/PLAN.md](docs/PLAN.md)).
+Phase 3 — boutons et barres flottants. Éléments déplaçables au doigt par-dessus les applications : forme (cercle, carré arrondi, pilule, barre), icône, taille, opacité, couleur et position réglables, tap et appui long assignables aux mêmes actions que les gestes, masquage automatique et menu jusqu'à 6 actions (radial, grille ou liste). Les gestes de bord de la phase 2 restent disponibles : zones personnalisables sur les 4 bords, trois déclencheurs par zone. La Smart Island arrive dans la phase suivante (voir [docs/PLAN.md](docs/PLAN.md)).
 
 ## Principes
 
