@@ -3,7 +3,7 @@
   Smart Island (2026)
   © Animesh Gupta — github.com/agupta07505
   Licensed under the GNU GPL v3 License
-  Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+  Do not remove or alter this notice. - Per GPL-3.0 Section 4 &amp; Section 5
 -->
 <resources>
     <string name="app_name">Ocelys</string>
@@ -939,7 +939,7 @@
     <string name="cutout_prompt_action">Set camera position</string>
     <string name="cutout_prompt_dismiss">Not now</string>
 
-    <!-- Navigation & Accessibility -->
+    <!-- Navigation &amp; Accessibility -->
     <string name="app_short_monogram">O</string>
     <string name="cd_back">Back</string>
     <string name="cd_app_logo">Ocelys logo</string>
@@ -948,7 +948,7 @@
     <string name="cd_increase_value">Increase %1$s</string>
     <string name="cd_accent_selected">%1$s selected</string>
 
-    <!-- Main Shell, Categories & Detail Titles -->
+    <!-- Main Shell, Categories &amp; Detail Titles -->
     <string name="welcome_take_tour">Take a quick gesture tour</string>
     <string name="category_notifications_apps">Notifications &amp; Apps</string>
     <string name="category_behavior_island">Behavior</string>
@@ -961,7 +961,7 @@
     <string name="detail_title_status_bar">Status Bar</string>
     <string name="settings_search_empty_hint">Try a keyword like battery, clock, lock screen, or notch</string>
 
-    <!-- Settings Hub & App Theme -->
+    <!-- Settings Hub &amp; App Theme -->
     <string name="card_notifications_privacy_desc">Choose what appears on the lock screen and set privacy rules.</string>
     <string name="card_island_font_summary">Custom fonts for text inside the island</string>
     <string name="card_status_bar_title">Status Bar</string>
@@ -981,7 +981,7 @@
     <string name="theme_accent_color_desc">Choose an accent color for the app</string>
     <string name="theme_custom_hue_label">Custom hue</string>
 
-    <!-- Layout, Color Studio & Event Notes -->
+    <!-- Layout, Color Studio &amp; Event Notes -->
     <string name="shadow_subtle_value">6 dp</string>
     <string name="shadow_medium_value">10 dp</string>
     <string name="shadow_standard_value">14 dp</string>
@@ -995,7 +995,7 @@
     <string name="event_action_grant">Grant</string>
     <string name="event_action_turn_on">Turn on</string>
 
-    <!-- Gestures & Demo -->
+    <!-- Gestures &amp; Demo -->
     <string name="gesture_ref_title">Gesture Reference</string>
     <string name="gesture_ref_subtitle">Tap any zone below to see how interactions behave right now</string>
     <string name="gesture_ref_group_count">%1$d actions</string>
@@ -1017,7 +1017,7 @@
     <string name="demo_face_id_cutout_no_face">Face ID cutout mode (not recognized)</string>
     <string name="demo_face_id_cutout_accepted">Face ID cutout mode (accepted)</string>
 
-    <!-- Permissions, Status Bar & Dev -->
+    <!-- Permissions, Status Bar &amp; Dev -->
     <string name="perm_overlay_warning_title">Hide System Overlay Banner</string>
     <string name="perm_overlay_warning_desc">Opens Android channel settings so you can hide the \"displaying over other apps\" notification.</string>
     <string name="perm_oem_autostart_title">Phone Autostart &amp; Background Protection</string>
@@ -1535,9 +1535,9 @@
     <string name="elements_magnetic">Magnetic snap to edges</string>
     <string name="elements_magnetic_desc">While moving an element, snap it to the edges and to an alignment grid.</string>
     <string name="elements_double_tap_delay">Double tap delay</string>
-    <string name="home_tools_title">Macros & panels</string>
+    <string name="home_tools_title">Macros &amp; panels</string>
     <string name="home_tools_desc">Macros, clipboard, profiles, panels and caffeine</string>
-    <string name="detail_title_tools">Macros & panels</string>
+    <string name="detail_title_tools">Macros &amp; panels</string>
     <string name="tools_desc">Optional tools, each switchable separately. Nothing runs or is kept without your choice.</string>
     <string name="tools_macros_title">Macros</string>
     <string name="tools_macros_enable">Enable macros</string>
@@ -1614,7 +1614,7 @@
     <string name="tools_panel_brightness">Brightness slider panel</string>
     <string name="tools_panel_agenda">Today agenda panel</string>
     <string name="tools_panel_agenda_desc">Today’s events at a glance. The island keeps showing the next event; this panel lists the whole day.</string>
-    <string name="tools_panel_disabled">This panel is disabled in Macros & panels</string>
+    <string name="tools_panel_disabled">This panel is disabled in Macros &amp; panels</string>
     <string name="tools_tasks_title">Tasks</string>
     <string name="tools_task_hint">New task</string>
     <string name="tools_task_add">Add</string>
@@ -1637,9 +1637,9 @@
     <string name="tools_caffeine_off">Caffeine off</string>
     <string name="tools_caffeine_card_title">Caffeine</string>
     <string name="tools_caffeine_card_text">Screen kept on • %1$d min left</string>
-    <string name="tools_caffeine_disabled">Caffeine is disabled in Macros & panels</string>
-    <string name="tools_target_empty">Nothing to choose yet. Create it first in Macros & panels.</string>
-    <string name="tools_demo_title">Macros, panels & caffeine demo</string>
+    <string name="tools_caffeine_disabled">Caffeine is disabled in Macros &amp; panels</string>
+    <string name="tools_target_empty">Nothing to choose yet. Create it first in Macros &amp; panels.</string>
+    <string name="tools_demo_title">Macros, panels &amp; caffeine demo</string>
     <string name="tools_demo_desc">Local preview only: nothing is executed, captured or kept.</string>
     <string name="tools_demo_simulate">Simulate</string>
     <string name="tools_demo_result">Would open or run: %1$s</string>
