@@ -52,6 +52,15 @@ object IslandPriority {
             n.mode == IslandMode.IncomingCall -> 0
             n.mode == IslandMode.Navigation -> 10
             event != null && event in URGENT_PULSE_EVENTS -> 15
+            // BUG-003 : la connexion d'un casque déclenche souvent un
+            // changement de volume dans la même rafale ; l'événement
+            // casque/Bluetooth passe avant le volume pour ne pas être
+            // masqué par la jauge. Un simple changement de volume garde
+            // son rang habituel.
+            event == IslandEvent.BLUETOOTH ||
+                event == IslandEvent.BLUETOOTH_DISCONNECTED ||
+                event == IslandEvent.HEADPHONES_CONNECTED ||
+                event == IslandEvent.HEADPHONES_DISCONNECTED -> 22
             n.mode == IslandMode.Volume -> 25
             n.mode == IslandMode.Music -> 30 + if (n.mediaIsPlaying) 0 else 1
             n.mode == IslandMode.DownloadUpload -> 40

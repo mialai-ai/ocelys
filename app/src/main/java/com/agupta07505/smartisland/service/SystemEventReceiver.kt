@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IslandEvent
@@ -82,9 +83,10 @@ class SystemEventReceiver(
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
                     val deviceName = try {
-                        device?.name?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
+                        device?.name?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.bluetooth_device_fallback)
                     } catch (e: SecurityException) {
-                        "Bluetooth Device"
+                        context.getString(R.string.bluetooth_device_fallback)
                     }
 
                     // Smartwatches, trackers and peripherals must not hijack the island with connection alerts
@@ -114,9 +116,9 @@ class SystemEventReceiver(
                         }
                     }
                     val statusText = if (batteryLevel in 0..100) {
-                        "Connected • $batteryLevel%"
+                        context.getString(R.string.bluetooth_connected_battery, batteryLevel)
                     } else {
-                        "Connected"
+                        context.getString(R.string.bluetooth_connected_status)
                     }
                     notificationRepository.postSystemEvent(
                         IslandNotification(
@@ -142,7 +144,9 @@ class SystemEventReceiver(
                         if (existing != null) {
                             notificationRepository.postNotification(
                                 existing.copy(
-                                    text = "Connected • $batteryLevel%",
+                                    text = context.getString(
+                                        R.string.bluetooth_connected_battery, batteryLevel
+                                    ),
                                     progress = batteryLevel,
                                     progressMax = 100
                                 ),
@@ -164,8 +168,41 @@ class SystemEventReceiver(
                     // the card while earbuds are connected
                     if (activeBluetoothAddress == null || disconnectedAddress == null
                         || disconnectedAddress == activeBluetoothAddress) {
+                        val wasActive = activeBluetoothAddress != null
                         activeBluetoothAddress = null
-                        notificationRepository.removeNotification("system_bluetooth")
+                        if (wasActive && !isIgnoredBluetoothDevice(
+                                disconnectedDevice,
+                                runCatching { disconnectedDevice?.name }.getOrNull().orEmpty()
+                            )
+                        ) {
+                            // BUG-003 : carte de déconnexion dédiée, optionnelle
+                            // via l'événement bluetooth_disconnected.
+                            val deviceName = try {
+                                disconnectedDevice?.name?.takeIf { it.isNotBlank() }
+                                    ?: context.getString(R.string.bluetooth_device_fallback)
+                            } catch (e: SecurityException) {
+                                context.getString(R.string.bluetooth_device_fallback)
+                            }
+                            notificationRepository.postSystemEvent(
+                                IslandNotification(
+                                    key = "system_bluetooth",
+                                    packageName = "com.android.bluetooth",
+                                    appName = "Bluetooth",
+                                    title = deviceName,
+                                    text = context.getString(
+                                        R.string.bluetooth_disconnected_status
+                                    ),
+                                    category = "bluetooth_disconnected",
+                                    mode = IslandMode.Bluetooth,
+                                    timeMillis = System.currentTimeMillis()
+                                ),
+                                IslandEvent.BLUETOOTH_DISCONNECTED.id,
+                                settingsProvider(),
+                                wantsExpand = false
+                            )
+                        } else {
+                            notificationRepository.removeNotification("system_bluetooth")
+                        }
                     }
                 }
                 Intent.ACTION_POWER_CONNECTED -> {

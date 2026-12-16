@@ -19,6 +19,7 @@ enum class IslandEvent(val id: String, val label: String, val shortLabel: String
     WIFI_DISCONNECTED("wifi_disconnected", "Wi-Fi disconnected", "Wi-Fi lost", "Connectivity"),
     VPN_DISCONNECTED("vpn_disconnected", "VPN disconnected (traffic no longer protected)", "VPN lost", "Connectivity"),
     BLUETOOTH("bluetooth", "Bluetooth connected", "Bluetooth", "Connectivity"),
+    BLUETOOTH_DISCONNECTED("bluetooth_disconnected", "Bluetooth disconnected", "Bluetooth off", "Connectivity"),
     USB_CONNECTED("usb_connected", "USB device plugged in", "USB in", "Connectivity"),
     USB_DISCONNECTED("usb_disconnected", "USB device unplugged", "USB out", "Connectivity"),
     HEADPHONES_CONNECTED("headphones_connected", "Wired Headphone plugged in", "Headphone in", "Connectivity"),
@@ -140,6 +141,7 @@ enum class IslandEvent(val id: String, val label: String, val shortLabel: String
                 "usb_disconnected" -> USB_DISCONNECTED
                 "headphones_connected" -> HEADPHONES_CONNECTED
                 "headphones_disconnected" -> HEADPHONES_DISCONNECTED
+                "bluetooth_disconnected" -> BLUETOOTH_DISCONNECTED
                 else -> DeviceStates.eventOf(n.category) ?: BLUETOOTH
             }
             IslandMode.Flashlight -> FLASHLIGHT

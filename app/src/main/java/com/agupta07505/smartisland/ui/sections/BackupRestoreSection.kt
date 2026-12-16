@@ -92,8 +92,6 @@ fun BackupRestoreSection(
 
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
 
-    }
-
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->

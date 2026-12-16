@@ -160,7 +160,10 @@ fun CollapsibleCard(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                     )
-                    Box(
+                    // BUG-002 : Column, pas Box — avec un Box, toutes les
+                    // lignes du contenu déplié se dessinaient les unes sur
+                    // les autres (exemples de démos illisibles).
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp)

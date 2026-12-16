@@ -78,7 +78,8 @@ internal fun eventDefaultColor(event: IslandEvent, settings: SmartIslandSettings
         IslandEvent.LOW_BATTERY -> batteryVisualColor(BatteryVisual.Low, Color(settings.batteryColor))
         IslandEvent.BATTERY_SAVER -> batteryVisualColor(BatteryVisual.Saver, Color(settings.batteryColor))
         IslandEvent.WIFI, IslandEvent.VPN, IslandEvent.BLUETOOTH -> Color(settings.bluetoothColor)
-        IslandEvent.WIFI_DISCONNECTED, IslandEvent.VPN_DISCONNECTED -> CONNECTION_LOST_RED
+        IslandEvent.WIFI_DISCONNECTED, IslandEvent.VPN_DISCONNECTED,
+        IslandEvent.BLUETOOTH_DISCONNECTED -> CONNECTION_LOST_RED
         IslandEvent.USB_CONNECTED, IslandEvent.USB_DISCONNECTED -> USB_ACCENT
         IslandEvent.HEADPHONES_CONNECTED, IslandEvent.HEADPHONES_DISCONNECTED -> HEADPHONES_ACCENT
         IslandEvent.HOTSPOT -> Color(settings.hotspotColor)

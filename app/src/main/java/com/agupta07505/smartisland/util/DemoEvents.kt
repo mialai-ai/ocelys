@@ -192,6 +192,12 @@ private class DemoCards(private val key: String, private val now: Long, private 
             title = "Wireless earbuds", text = "Connected • 82%", progress = 82, progressMax = 100,
             mode = IslandMode.Bluetooth, timeMillis = now
         )
+        IslandEvent.BLUETOOTH_DISCONNECTED -> IslandNotification(
+            key = key, packageName = "com.android.bluetooth", appName = "Bluetooth",
+            title = "Wireless earbuds", text = "Disconnected",
+            category = "bluetooth_disconnected",
+            mode = IslandMode.Bluetooth, timeMillis = now
+        )
         IslandEvent.HOTSPOT -> IslandNotification(
             key = key, packageName = "com.android.systemui", appName = "Hotspot",
             title = "Hotspot on", text = "2 devices connected",

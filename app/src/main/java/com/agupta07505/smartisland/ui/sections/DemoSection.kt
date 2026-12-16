@@ -162,7 +162,13 @@ private fun PulseScenarioCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = scenario.title,
+                            text = stringResource(
+                                when (scenario) {
+                                    PulseScenario.BURST -> R.string.demo_pulse_burst
+                                    PulseScenario.CALL_OVER_MUSIC -> R.string.demo_pulse_call
+                                    PulseScenario.RULES -> R.string.demo_pulse_rules
+                                }
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -170,7 +176,22 @@ private fun PulseScenarioCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    InfoDescriptionButton(title = scenario.title, description = scenario.hint)
+                    InfoDescriptionButton(
+                        title = stringResource(
+                            when (scenario) {
+                                PulseScenario.BURST -> R.string.demo_pulse_burst
+                                PulseScenario.CALL_OVER_MUSIC -> R.string.demo_pulse_call
+                                PulseScenario.RULES -> R.string.demo_pulse_rules
+                            }
+                        ),
+                        description = stringResource(
+                            when (scenario) {
+                                PulseScenario.BURST -> R.string.demo_pulse_burst_hint
+                                PulseScenario.CALL_OVER_MUSIC -> R.string.demo_pulse_call_hint
+                                PulseScenario.RULES -> R.string.demo_pulse_rules_hint
+                            }
+                        )
+                    )
                     FilledTonalButton(
                         onClick = { notificationRepository?.let { PulseDemo.play(context, it, scenario) } },
                         enabled = enabled && notificationRepository != null
@@ -202,9 +223,13 @@ private fun DemoGroupCard(
     ) { granted -> if (granted) DemoNotification.post(context) }
     val showingCount = events.count { isShowing(it) }
     CollapsibleCard(
-        title = group,
+        title = islandEventGroupLabel(group),
         stateKey = "demo_group_$group",
-        summary = if (showingCount > 0) "$showingCount showing" else "${events.size} samples",
+        summary = if (showingCount > 0) {
+            stringResource(R.string.demo_showing_count, showingCount)
+        } else {
+            stringResource(R.string.demo_samples_count, events.size)
+        },
         icon = iconFor(events.first()),
         initiallyExpanded = false
     ) {
@@ -216,7 +241,11 @@ private fun DemoGroupCard(
             val off = !settings.isEventEnabled(event.id)
             val offNote = if (off) stringResource(R.string.demo_disabled_note) else null
             DemoRow(
-                title = if (event == IslandEvent.FACE_UNLOCK) stringResource(R.string.demo_face_id_mix_no_face) else event.label,
+                title = if (event == IslandEvent.FACE_UNLOCK) {
+                    stringResource(R.string.demo_face_id_mix_no_face)
+                } else {
+                    islandEventLabel(event)
+                },
                 subtitle = offNote,
                 event = event,
                 showing = showing,
