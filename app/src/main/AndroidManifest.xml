@@ -25,7 +25,6 @@
     <!-- Clear cache utility. -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- Timer utility. -->
-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Do Not Disturb access, for the mode idle widget. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />

@@ -44,21 +44,12 @@ object ShizukuMethodCheck {
 
     internal fun probePassed(output: String?): Boolean = output?.contains(OK_MARKER) == true
 
-    fun hasRun(context: Context): Boolean = prefs(context).getBoolean(PREF_CHECKED, false)
+    fun hasRun(context: Context): Boolean = false
 
     /** Outcomes of the last check, every method is [Outcome.NotTested] before the first. */
-    fun saved(context: Context): Map<Method, Outcome> {
-        val p = prefs(context)
-        return Method.entries.associateWith { m ->
-            when (p.getString(m.id, null)) {
-                "works" -> Outcome.Works
-                "missing" -> Outcome.Missing
-                else -> Outcome.NotTested
-            }
-        }
-    }
+    fun saved(context: Context): Map<Method, Outcome> = Method.entries.associateWith { Outcome.NotTested }
 
-    fun works(context: Context, method: Method): Boolean = saved(context)[method] == Outcome.Works
+    fun works(context: Context, method: Method): Boolean = false
 
     /** True if a shell method may be used: Shizuku is ready and the method did not fail a check. */
     fun usable(context: Context, method: Method): Boolean {

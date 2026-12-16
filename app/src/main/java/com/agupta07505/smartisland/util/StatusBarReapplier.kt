@@ -254,14 +254,7 @@ class StatusBarReapplier(
             timeoutMs: Long,
             pollMs: Long = 500L,
             hasShizuku: () -> Boolean = { ShizukuManager.hasPermission() }
-        ): Boolean {
-            var waited = 0L
-            while (true) {
-                if (hasShizuku()) return true
-                if (waited >= timeoutMs) return false
-                delay(pollMs)
-                waited += pollMs
-            }
+        ): Boolean = hasShizuku() // Shizuku removed: never poll at boot
         }
     }
 }

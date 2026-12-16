@@ -468,29 +468,9 @@ object IdleWeather {
     fun hasLocationPermission(context: Context): Boolean = false // location removed
 
     /** Stored reading, whatever it was fetched for. */
-    fun cached(context: Context): WeatherSnapshot? {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!p.contains("at")) return null
-        return WeatherSnapshot(
-            temperatureC = p.getFloat("t", 0f),
-            weatherCode = p.getInt("c", 3),
-            isDay = p.getBoolean("d", true),
-            fetchedAtMs = p.getLong("at", 0L),
-            windKmh = p.getFloat("w", -1f),
-            windDirectionDeg = p.getInt("wd", -1),
-            feelsLikeC = p.getFloat("fl", Float.NaN),
-            // Readings stored before these fields existed count as not detailed
-            detailed = p.getBoolean("det", false),
-            extras = WeatherExtras.fromJson(p.getString("ex", null))
-        )
-    }
+    fun cached(context: Context): WeatherSnapshot? = null // weather removed, no stale data
 
-    fun cachedFor(context: Context, prefs: WeatherPrefs): WeatherSnapshot? {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val stored = p.getString("sig", null) ?: WeatherConfig.LEGACY_SIGNATURE
-        if (stored != WeatherConfig.signature(prefs)) return null
-        return cached(context)
-    }
+    fun cachedFor(context: Context, prefs: WeatherPrefs): WeatherSnapshot? = null
 
     /** Keeps the last known coarse location (rounded). */
     fun captureLocation(context: Context): Boolean = false // location removed

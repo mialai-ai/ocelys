@@ -14,7 +14,7 @@ ALLOWED = {
  "android.permission.FOREGROUND_SERVICE_SPECIAL_USE","android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
  "android.permission.RECEIVE_BOOT_COMPLETED","android.permission.VIBRATE","android.permission.POST_NOTIFICATIONS",
  "android.permission.WRITE_SETTINGS","android.permission.KILL_BACKGROUND_PROCESSES",
- "com.android.alarm.permission.SET_ALARM","android.permission.ACCESS_NOTIFICATION_POLICY",
+ "android.permission.ACCESS_NOTIFICATION_POLICY",
  "android.permission.READ_CALENDAR","android.permission.ACCESS_NETWORK_STATE","android.permission.ACCESS_WIFI_STATE",
  "android.permission.BLUETOOTH","android.permission.BLUETOOTH_CONNECT",
 }
