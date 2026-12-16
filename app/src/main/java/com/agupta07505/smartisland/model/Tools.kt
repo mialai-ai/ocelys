@@ -247,7 +247,7 @@ data class NoteItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda }
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg }
 
 data class ToolsSettings(
     val macrosEnabled: Boolean = false,
@@ -265,6 +265,15 @@ data class ToolsSettings(
     val volumePanelEnabled: Boolean = false,
     val brightnessPanelEnabled: Boolean = false,
     val agendaPanelEnabled: Boolean = false,
+    val recentsPanelEnabled: Boolean = false,
+    /** Suivi local des applications récentes : opt-in strict, aucun usage-stats. */
+    val recentsTrackingEnabled: Boolean = false,
+    val breezyPanelEnabled: Boolean = false,
+    val tasksOrgPanelEnabled: Boolean = false,
+    /** Opacité du fond par panneau, en pour cent (40 à 100). */
+    val panelOpacityPercent: Map<String, Float> = emptyMap(),
+    /** Fond noir pur OLED pour les panneaux. */
+    val panelOledBlack: Boolean = false,
     val tasks: List<TaskItem> = emptyList(),
     val notes: List<NoteItem> = emptyList(),
     val caffeineEnabled: Boolean = false,
@@ -278,7 +287,13 @@ data class ToolsSettings(
         PanelKind.Volume -> volumePanelEnabled
         PanelKind.Brightness -> brightnessPanelEnabled
         PanelKind.Agenda -> agendaPanelEnabled
+        PanelKind.Recents -> recentsPanelEnabled
+        PanelKind.Breezy -> breezyPanelEnabled
+        PanelKind.TasksOrg -> tasksOrgPanelEnabled
     }
+
+    fun opacityFor(kind: PanelKind): Float =
+        (panelOpacityPercent[kind.name] ?: 96f).coerceIn(40f, 100f)
 
     /** Profil gagnant : condition remplie, priorité la plus haute. */
     fun activeProfile(
@@ -310,6 +325,14 @@ data class ToolsSettings(
         put("volumePanelEnabled", volumePanelEnabled)
         put("brightnessPanelEnabled", brightnessPanelEnabled)
         put("agendaPanelEnabled", agendaPanelEnabled)
+        put("recentsPanelEnabled", recentsPanelEnabled)
+        put("recentsTrackingEnabled", recentsTrackingEnabled)
+        put("breezyPanelEnabled", breezyPanelEnabled)
+        put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
+        put("panelOpacityPercent", JSONObject().apply {
+            panelOpacityPercent.forEach { (k, v) -> put(k, v.toDouble()) }
+        })
+        put("panelOledBlack", panelOledBlack)
         put("tasks", JSONArray().apply { tasks.forEach { put(it.toJson()) } })
         put("notes", JSONArray().apply { notes.forEach { put(it.toJson()) } })
         put("caffeineEnabled", caffeineEnabled)
@@ -353,6 +376,18 @@ data class ToolsSettings(
                 volumePanelEnabled = json.boolOr("volumePanelEnabled", false),
                 brightnessPanelEnabled = json.boolOr("brightnessPanelEnabled", false),
                 agendaPanelEnabled = json.boolOr("agendaPanelEnabled", false),
+                recentsPanelEnabled = json.boolOr("recentsPanelEnabled", false),
+                recentsTrackingEnabled = json.boolOr("recentsTrackingEnabled", false),
+                breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
+                tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
+                panelOpacityPercent = run {
+                    val obj = json.optJSONObject("panelOpacityPercent")
+                    if (obj == null) emptyMap() else PanelKind.entries.mapNotNull { kind ->
+                        val raw = obj.opt(kind.name) as? Number ?: return@mapNotNull null
+                        kind.name to raw.toFloat().coerceIn(40f, 100f)
+                    }.toMap()
+                },
+                panelOledBlack = json.boolOr("panelOledBlack", false),
                 tasks = list("tasks", MAX_TASKS) { TaskItem.fromJson(it) }
                     .distinctBy { it.id },
                 notes = list("notes", MAX_NOTES) { NoteItem.fromJson(it) }

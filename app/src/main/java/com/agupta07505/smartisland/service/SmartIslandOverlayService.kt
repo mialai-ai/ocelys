@@ -296,6 +296,8 @@ class SmartIslandOverlayService : AccessibilityService() {
         val next = picked ?: if (locked) null else viewModel.foregroundPackage.value
         if (next != viewModel.foregroundPackage.value) {
             viewModel.foregroundPackage.value = next
+            // Récents locaux opt-in : aucun usage-stats, voir Integrations.kt.
+            if (!locked) RecentAppsStore.record(this, next)
             applyWindowLayout()
         }
         return true
@@ -752,7 +754,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     if (destroyed) return@collect
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     updateOverlaySession(settings.enabled)
-                    OcelysExtrasCards.onSettings(notificationRepository, settings)
+                    OcelysExtrasCards.onSettings(this, notificationRepository, settings)
                 }
             }
         }

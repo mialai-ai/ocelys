@@ -96,6 +96,9 @@ object ActionCatalog {
         gesture(GestureAction.VOLUME_PANEL, ActionCategory.Tools),
         gesture(GestureAction.BRIGHTNESS_PANEL, ActionCategory.Tools),
         gesture(GestureAction.AGENDA_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.RECENTS_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.BREEZY_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.TASKSORG_PANEL, ActionCategory.Tools),
         gesture(GestureAction.SWITCH_PROFILE, ActionCategory.Tools),
         gesture(GestureAction.CAFFEINE, ActionCategory.Tools)
     ) + SwipeAction.entries.map(::swipe)

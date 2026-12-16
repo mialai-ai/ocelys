@@ -294,6 +294,9 @@ private fun ToolsDemoCard() {
         GestureAction.VOLUME_PANEL to R.string.tools_panel_volume,
         GestureAction.BRIGHTNESS_PANEL to R.string.tools_panel_brightness,
         GestureAction.AGENDA_PANEL to R.string.tools_panel_agenda,
+        GestureAction.RECENTS_PANEL to R.string.tools_panel_recents,
+        GestureAction.BREEZY_PANEL to R.string.tools_panel_breezy,
+        GestureAction.TASKSORG_PANEL to R.string.tools_panel_tasksorg,
         GestureAction.CAFFEINE to R.string.tools_caffeine_title
     )
 

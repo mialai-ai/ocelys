@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -154,6 +155,9 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.VOLUME_PANEL -> R.string.gesture_action_volume_panel
     GestureAction.BRIGHTNESS_PANEL -> R.string.gesture_action_brightness_panel
     GestureAction.AGENDA_PANEL -> R.string.gesture_action_agenda_panel
+    GestureAction.RECENTS_PANEL -> R.string.gesture_action_recents_panel
+    GestureAction.BREEZY_PANEL -> R.string.gesture_action_breezy_panel
+    GestureAction.TASKSORG_PANEL -> R.string.gesture_action_tasksorg_panel
     GestureAction.SWITCH_PROFILE -> R.string.gesture_action_switch_profile
     GestureAction.CAFFEINE -> R.string.gesture_action_caffeine
     else -> R.string.gesture_action_unavailable
@@ -192,6 +196,9 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.VOLUME_PANEL -> Icons.Rounded.VolumeUp
     GestureAction.BRIGHTNESS_PANEL -> Icons.Rounded.Brightness6
     GestureAction.AGENDA_PANEL -> Icons.Rounded.CalendarMonth
+    GestureAction.RECENTS_PANEL -> Icons.Rounded.Apps
+    GestureAction.BREEZY_PANEL -> Icons.Rounded.Cloud
+    GestureAction.TASKSORG_PANEL -> Icons.Rounded.Checklist
     GestureAction.SWITCH_PROFILE -> Icons.Rounded.Person
     GestureAction.CAFFEINE -> Icons.Rounded.Coffee
     else -> Icons.Rounded.Block

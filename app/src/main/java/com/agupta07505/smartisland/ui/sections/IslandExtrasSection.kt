@@ -473,6 +473,22 @@ fun IslandExtrasSection(
                         onAdd = { pickingFor = "discreet" }
                     )
                 }
+                SettingsGroupTitle(stringResource(R.string.extras_integrations_title))
+                SettingsDescription(stringResource(R.string.extras_integrations_desc))
+                AppSwitchRow(
+                    title = stringResource(R.string.extras_breezy_card),
+                    subtitle = stringResource(R.string.extras_breezy_card_desc),
+                    checked = extras.breezyCardEnabled,
+                    onCheckedChange = { update(extras.copy(breezyCardEnabled = it)) },
+                    searchKey = "extras.breezy"
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.extras_tasksorg_card),
+                    subtitle = stringResource(R.string.extras_tasksorg_card_desc),
+                    checked = extras.tasksOrgCardEnabled,
+                    onCheckedChange = { update(extras.copy(tasksOrgCardEnabled = it)) },
+                    searchKey = "extras.tasksorg"
+                )
                 SettingsGroupTitle(stringResource(R.string.extras_priority_title))
                 SettingsDescription(stringResource(R.string.extras_priority_desc))
                 val orderedModes = extras.priorityOrder.mapNotNull { name ->

@@ -192,7 +192,7 @@ fun OverlayIsland(
     }
     // Idée 10 : anti-marquage OLED, micro-décalage lent de la pilule
     // repliée seulement, jamais pendant une carte développée.
-    var burnInStep by remember { mutableIntStateOf(0) }
+    var burnInStep by remember { mutableStateOf(0) }
     LaunchedEffect(ocelysExtras.burnInEnabled, ocelysExtras.burnInIntervalMinutes) {
         if (!ocelysExtras.burnInEnabled) return@LaunchedEffect
         while (true) {
@@ -466,7 +466,7 @@ private fun rememberOverlayMorph(
     }
     val morphRectState = rememberUpdatedState(morphRectNow)
     val targetReady = viewModel.rotationTargetReady.collectAsState()
-    val morphShownToken = remember { mutableIntStateOf(0) }
+    val morphShownToken = remember { mutableStateOf(0) }
     val morphProgress = remember { Animatable(1f) }
     val morphHandOver = remember { Animatable(1f) }
     LaunchedEffect(morphToken) {

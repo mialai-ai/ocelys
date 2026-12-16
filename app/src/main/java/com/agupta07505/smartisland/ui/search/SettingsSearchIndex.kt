@@ -705,7 +705,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
             "ne pas deranger", "anneau de charge", "anti-marquage", "oled",
             "note epinglee", "soleil", "lever", "coucher", "seuil batterie",
             "vitesse lecture", "reporter notification", "mode discret",
-            "priorite activites", "objectif", "compte a rebours"
+            "priorite activites", "objectif", "compte a rebours", "breezy", "meteo", "tasks.org", "taches"
         )
     )
     add(
@@ -769,7 +769,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         "tools.panels", str(R.string.tools_panels_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.tools_panels_desc),
-        listOf("panneau", "panel", "taches", "tasks", "notes", "volume", "luminosite", "brightness", "agenda"), "tools.panels"
+        listOf("panneau", "panel", "taches", "tasks", "notes", "volume", "luminosite", "brightness", "agenda", "recents", "applications recentes", "breezy", "meteo", "tasks.org", "opacite", "oled"), "tools.panels"
     )
     add(
         "tools.caffeine", str(R.string.tools_caffeine_title),

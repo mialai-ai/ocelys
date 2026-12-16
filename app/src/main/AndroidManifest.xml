@@ -32,9 +32,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <!-- Call card: mute mic and switch audio output. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Tasks.org, lecture seule, opt-in : demandée seulement si le panneau est activé. -->
+    <uses-permission android:name="org.tasks.permission.READ_TASKS" />
 
     <queries>
         <package android:name="com.android.systemui" />
+        <package android:name="org.breezyweather" />
+        <package android:name="org.tasks" />
         <package android:name="com.libremobileos.freeform" />
         <!-- Settings pages (hotspot, Wi-Fi). -->
         <package android:name="com.android.settings" />
@@ -216,6 +220,15 @@
         <receiver
             android:name=".receiver.TimerActionReceiver"
             android:exported="false" />
+
+        <!-- Partage de données Breezy Weather (format Gadgetbridge), opt-in. -->
+        <receiver
+            android:name=".service.BreezyWeatherReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="nodomain.freeyourgadget.gadgetbridge.ACTION_GENERIC_WEATHER" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

@@ -45,6 +45,8 @@ data class OcelysIslandExtras(
     val burnInOpacityVariation: Boolean = false,
     // Idée 15 — tâche/note épinglée temporairement.
     val pinnedNoteEnabled: Boolean = false,
+    val breezyCardEnabled: Boolean = false,
+    val tasksOrgCardEnabled: Boolean = false,
     val pinnedNoteText: String = "",
     // Idée 16 — lever/coucher du soleil, coordonnées manuelles, sans localisation.
     val sunTimesEnabled: Boolean = false,
@@ -84,6 +86,8 @@ data class OcelysIslandExtras(
         put("burnInIntervalMinutes", burnInIntervalMinutes)
         put("burnInOpacityVariation", burnInOpacityVariation)
         put("pinnedNoteEnabled", pinnedNoteEnabled)
+        put("breezyCardEnabled", breezyCardEnabled)
+        put("tasksOrgCardEnabled", tasksOrgCardEnabled)
         put("pinnedNoteText", pinnedNoteText)
         put("sunTimesEnabled", sunTimesEnabled)
         put("sunLatitude", sunLatitude.toDouble())
@@ -161,6 +165,8 @@ data class OcelysIslandExtras(
                 burnInIntervalMinutes = int("burnInIntervalMinutes", 5, 1, 60),
                 burnInOpacityVariation = bool("burnInOpacityVariation", false),
                 pinnedNoteEnabled = bool("pinnedNoteEnabled", false),
+                breezyCardEnabled = bool("breezyCardEnabled", false),
+                tasksOrgCardEnabled = bool("tasksOrgCardEnabled", false),
                 pinnedNoteText = obj.optString("pinnedNoteText").take(140),
                 sunTimesEnabled = bool("sunTimesEnabled", false),
                 sunLatitude = float("sunLatitude", 48.85f, -89f, 89f),

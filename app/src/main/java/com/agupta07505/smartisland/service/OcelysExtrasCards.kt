@@ -10,6 +10,7 @@
  */
 package com.agupta07505.smartisland.service
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.agupta07505.smartisland.data.INotificationRepository
@@ -22,12 +23,15 @@ internal object OcelysExtrasCards {
     const val PINNED_KEY = "ocelys.pinned_note"
     const val SUN_KEY = "ocelys.sun_times"
     const val CUSTOM_KEY = "ocelys.custom_activity"
+    const val BREEZY_KEY = "ocelys.breezy_weather"
+    const val TASKSORG_KEY = "ocelys.tasks_org"
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastJson: String? = null
     private var pending: Runnable? = null
 
     fun onSettings(
+        context: Context,
         repository: INotificationRepository,
         settings: SmartIslandSettings,
         force: Boolean = false
@@ -96,12 +100,53 @@ internal object OcelysExtrasCards {
             repository.removeNotification(CUSTOM_KEY)
         }
 
+        // Intégrations locales : données réelles ou rien, jamais inventées.
+        val breezy = if (extras.breezyCardEnabled) BreezyStore.load(context) else null
+        if (breezy != null && breezy.tempCelsius != null) {
+            repository.postNotification(
+                IslandNotification(
+                    key = BREEZY_KEY,
+                    packageName = BreezyStore.PACKAGE,
+                    appName = "Breezy Weather",
+                    title = "${breezy.tempCelsius} °C" +
+                        if (breezy.condition.isNotBlank()) " · ${breezy.condition}" else "",
+                    text = breezy.location.ifBlank { "Breezy Weather" },
+                    timeMillis = breezy.updatedAtMs.takeIf { it > 0L } ?: now,
+                    mode = IslandMode.LiveActivity,
+                    quietArrival = true
+                )
+            )
+        } else {
+            repository.removeNotification(BREEZY_KEY)
+        }
+
+        val nextTask = if (extras.tasksOrgCardEnabled) {
+            TasksOrgReader.upcoming(context, limit = 1).firstOrNull()
+        } else null
+        if (nextTask != null) {
+            repository.postNotification(
+                IslandNotification(
+                    key = TASKSORG_KEY,
+                    packageName = TasksOrgReader.PACKAGE,
+                    appName = "Tasks.org",
+                    title = nextTask.title,
+                    text = "Prochaine tâche Tasks.org",
+                    timeMillis = nextTask.dueMs ?: now,
+                    mode = IslandMode.LiveActivity,
+                    quietArrival = true
+                )
+            )
+        } else {
+            repository.removeNotification(TASKSORG_KEY)
+        }
+
         pending?.let { handler.removeCallbacks(it) }
         pending = null
-        if (extras.sunTimesEnabled || extras.customActivityEnabled) {
+        if (extras.sunTimesEnabled || extras.customActivityEnabled ||
+            extras.breezyCardEnabled || extras.tasksOrgCardEnabled) {
             val runnable = Runnable {
                 lastJson = null
-                onSettings(repository, settings, force = true)
+                onSettings(context, repository, settings, force = true)
             }
             pending = runnable
             handler.postDelayed(runnable, 15 * 60_000L)

@@ -881,6 +881,90 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 checked = tools.agendaPanelEnabled,
                 onCheckedChange = { update(tools.copy(agendaPanelEnabled = it)) }
             )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_recents),
+                subtitle = stringResource(R.string.tools_panel_recents_desc),
+                checked = tools.recentsPanelEnabled,
+                onCheckedChange = { update(tools.copy(recentsPanelEnabled = it)) },
+                searchKey = "tools.recents"
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_recents_tracking),
+                subtitle = stringResource(R.string.tools_recents_tracking_desc),
+                checked = tools.recentsTrackingEnabled,
+                onCheckedChange = { update(tools.copy(recentsTrackingEnabled = it)) }
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_breezy),
+                subtitle = stringResource(R.string.tools_panel_breezy_desc),
+                checked = tools.breezyPanelEnabled,
+                onCheckedChange = { update(tools.copy(breezyPanelEnabled = it)) },
+                searchKey = "tools.breezy"
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_tasksorg),
+                subtitle = stringResource(R.string.tools_panel_tasksorg_desc),
+                checked = tools.tasksOrgPanelEnabled,
+                onCheckedChange = { update(tools.copy(tasksOrgPanelEnabled = it)) },
+                searchKey = "tools.tasksorg"
+            )
+            if (tools.tasksOrgPanelEnabled) {
+                val context = LocalContext.current
+                Button(
+                    onClick = {
+                        (context as? android.app.Activity)?.requestPermissions(
+                            arrayOf("org.tasks.permission.READ_TASKS"), 4217
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.tools_tasksorg_grant)) }
+            }
+            SettingsGroupTitle(stringResource(R.string.tools_panels_opacity))
+            SettingsDescription(stringResource(R.string.tools_panels_opacity_desc))
+            val panelLabels = listOf(
+                com.agupta07505.smartisland.model.PanelKind.Clipboard to
+                    R.string.tools_clipboard_title,
+                com.agupta07505.smartisland.model.PanelKind.Tasks to
+                    R.string.tools_panel_tasks,
+                com.agupta07505.smartisland.model.PanelKind.Notes to
+                    R.string.tools_panel_notes,
+                com.agupta07505.smartisland.model.PanelKind.Volume to
+                    R.string.tools_panel_volume,
+                com.agupta07505.smartisland.model.PanelKind.Brightness to
+                    R.string.tools_panel_brightness,
+                com.agupta07505.smartisland.model.PanelKind.Agenda to
+                    R.string.tools_panel_agenda,
+                com.agupta07505.smartisland.model.PanelKind.Recents to
+                    R.string.tools_panel_recents,
+                com.agupta07505.smartisland.model.PanelKind.Breezy to
+                    R.string.tools_panel_breezy,
+                com.agupta07505.smartisland.model.PanelKind.TasksOrg to
+                    R.string.tools_panel_tasksorg
+            )
+            panelLabels.forEach { (kind, labelRes) ->
+                SliderSettingItem(
+                    label = stringResource(labelRes),
+                    value = tools.opacityFor(kind),
+                    range = 40f..100f,
+                    onValueChange = { value ->
+                        update(
+                            tools.copy(
+                                panelOpacityPercent =
+                                    tools.panelOpacityPercent + (kind.name to value)
+                            )
+                        )
+                    },
+                    suffix = "%",
+                    step = 1f
+                )
+            }
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panels_oled),
+                subtitle = stringResource(R.string.tools_panels_oled_desc),
+                checked = tools.panelOledBlack,
+                onCheckedChange = { update(tools.copy(panelOledBlack = it)) },
+                searchKey = "tools.panels.oled"
+            )
         }
     }
 }

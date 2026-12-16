@@ -67,6 +67,9 @@ enum class GestureAction(val supported: Boolean = true) {
     TASKS_PANEL,
     NOTES_PANEL,
     AGENDA_PANEL,
+    RECENTS_PANEL,
+    BREEZY_PANEL,
+    TASKSORG_PANEL,
     CAFFEINE,
     INPUT_METHOD;
 

@@ -17,6 +17,8 @@ ALLOWED = {
  "android.permission.ACCESS_NOTIFICATION_POLICY",
  "android.permission.READ_CALENDAR","android.permission.ACCESS_NETWORK_STATE","android.permission.ACCESS_WIFI_STATE",
  "android.permission.BLUETOOTH","android.permission.BLUETOOTH_CONNECT",
+ # Tasks.org lecture seule opt-in (intégration locale, aucun réseau)
+ "org.tasks.permission.READ_TASKS",
 }
 manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
 for p in re.findall(r'uses-permission[^>]*android:name="([^"]+)"',manifest):

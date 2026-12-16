@@ -30,6 +30,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -135,10 +136,17 @@ class ToolsPanelController(
         }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(16))
+            val tools = ToolsStore.load(context)
+            val alpha = (tools.opacityFor(kind) * 255f / 100f).toInt().coerceIn(0, 255)
             background = GradientDrawable().apply {
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.rgb(10, 13, 17))
-                setStroke(dp(1), Color.argb(150, 255, 255, 255))
+                cornerRadius = dp(28).toFloat()
+                // Opacité par panneau + noir pur OLED optionnel.
+                if (tools.panelOledBlack) {
+                    setColor(Color.argb(alpha, 0, 0, 0))
+                } else {
+                    setColor(Color.argb(alpha, 10, 13, 17))
+                }
+                setStroke(dp(1), Color.argb(120, 103, 232, 249))
             }
         }
         val header = LinearLayout(context).apply {
@@ -155,6 +163,9 @@ class ToolsPanelController(
                         PanelKind.Volume -> R.string.tools_panel_volume
                         PanelKind.Brightness -> R.string.tools_panel_brightness
                         PanelKind.Agenda -> R.string.tools_agenda_title
+                        PanelKind.Recents -> R.string.tools_panel_recents
+                        PanelKind.Breezy -> R.string.tools_panel_breezy
+                        PanelKind.TasksOrg -> R.string.tools_panel_tasksorg
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -179,6 +190,9 @@ class ToolsPanelController(
             PanelKind.Volume -> buildVolume(content)
             PanelKind.Brightness -> buildBrightness(content)
             PanelKind.Agenda -> buildAgenda(content)
+            PanelKind.Recents -> buildRecents(content)
+            PanelKind.Breezy -> buildBreezy(content)
+            PanelKind.TasksOrg -> buildTasksOrg(content)
         }
         root.addView(
             ScrollView(context).apply { addView(content) },
@@ -520,6 +534,120 @@ class ToolsPanelController(
             }
             content.addView(label("$whenText  ${event.title}"))
         }
+    }
+    private fun buildRecents(content: LinearLayout) {
+        val tools = ToolsStore.load(context)
+        if (!tools.recentsTrackingEnabled) {
+            content.addView(label(context.getString(R.string.tools_recents_tracking_off)))
+        }
+        val packages = RecentAppsStore.list(context)
+        if (packages.isEmpty()) {
+            content.addView(label(context.getString(R.string.tools_recents_empty)))
+        }
+        val pm = context.packageManager
+        packages.forEach { pkg ->
+            val appLabel = runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            }.getOrNull() ?: return@forEach
+            val row = row()
+            runCatching { pm.getApplicationIcon(pkg) }.getOrNull()?.let { icon ->
+                row.addView(
+                    ImageView(context).apply { setImageDrawable(icon) },
+                    LinearLayout.LayoutParams(dp(36), dp(36))
+                )
+            }
+            row.addView(
+                label(appLabel),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            row.setOnClickListener {
+                val launch = pm.getLaunchIntentForPackage(pkg)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(launch) }
+                }
+                close()
+            }
+            content.addView(row)
+        }
+        content.addView(label(context.getString(R.string.tools_recents_hint)))
+        if (packages.isNotEmpty()) {
+            content.addView(smallButton(R.string.tools_recents_clear) {
+                RecentAppsStore.clear(context)
+                refresh()
+            })
+        }
+    }
+
+    private fun buildBreezy(content: LinearLayout) {
+        if (!BreezyStore.installed(context)) {
+            content.addView(label(context.getString(R.string.tools_breezy_absent)))
+            return
+        }
+        val weather = BreezyStore.load(context)
+        if (weather == null) {
+            content.addView(label(context.getString(R.string.tools_breezy_waiting)))
+        } else {
+            val temp = weather.tempCelsius?.let { "$it °C" } ?: "—"
+            content.addView(label(
+                listOf(weather.location, temp, weather.condition)
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+            ))
+            val range = listOfNotNull(
+                weather.minCelsius?.let { "min $it °C" },
+                weather.maxCelsius?.let { "max $it °C" },
+                weather.humidity?.let { "$it %" }
+            ).joinToString(" · ")
+            if (range.isNotBlank()) content.addView(label(range))
+            if (weather.updatedAtMs > 0L) {
+                val format = SimpleDateFormat("HH:mm", Locale.getDefault())
+                content.addView(label(context.getString(
+                    R.string.tools_breezy_updated, format.format(Date(weather.updatedAtMs))
+                )))
+            }
+        }
+        content.addView(smallButton(R.string.tools_open_app) {
+            val launch = context.packageManager
+                .getLaunchIntentForPackage(BreezyStore.PACKAGE)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(launch) }
+            }
+            close()
+        })
+    }
+
+    private fun buildTasksOrg(content: LinearLayout) {
+        if (!TasksOrgReader.installed(context)) {
+            content.addView(label(context.getString(R.string.tools_tasksorg_absent)))
+            return
+        }
+        if (!TasksOrgReader.hasPermission(context)) {
+            content.addView(label(context.getString(R.string.tools_tasksorg_permission)))
+            return
+        }
+        val tasks = TasksOrgReader.upcoming(context)
+        if (tasks.isEmpty()) {
+            content.addView(label(context.getString(R.string.tools_tasksorg_empty)))
+        }
+        val format = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+        tasks.forEach { task ->
+            val due = task.dueMs?.let {
+                " · " + context.getString(
+                    R.string.tools_tasksorg_due, format.format(Date(it))
+                )
+            }.orEmpty()
+            content.addView(label("• ${task.title}$due"))
+        }
+        content.addView(smallButton(R.string.tools_open_app) {
+            val launch = context.packageManager
+                .getLaunchIntentForPackage(TasksOrgReader.PACKAGE)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(launch) }
+            }
+            close()
+        })
     }
 }
 

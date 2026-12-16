@@ -22,6 +22,13 @@ soutien de ces projets envers Ocelys.
   inspiration.
 - **Side Dock / Arc** — inspiration créditée pour le menu en arc et le
   dock d'Orbit Touch, devenu Ocelys (aucun code repris).
+- **Breezy Weather** — LGPL-3.0. Intégration locale opt-in via son
+  partage de données Gadgetbridge ; aucun code repris, Ocelys indépendant
+  et non affilié.
+- **Tasks.org** — GPL-3.0. Lecture locale opt-in via son fournisseur de
+  contenu OpenTasks ; aucun code repris, Ocelys indépendant et non affilié.
+- **Kvaesitso** — inspiration pour ces intégrations locales ; aucun code
+  repris.
 - AndroidX / Jetpack Compose / Material 3 / Hilt / DataStore — Apache-2.0.
 - Polices Inter Display, Lora, Poppins — SIL OFL 1.1 (voir
   `NOTICE.md` et `THIRD_PARTY_FONTS.md`).
