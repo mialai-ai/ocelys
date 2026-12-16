@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -66,11 +67,16 @@ fun ClickableRowItem(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            // Titre prioritaire : il prend toute la largeur disponible et
+            // passe à la ligne proprement. Le badge va dessous, jamais à
+            // côté, sinon un badge long écrase le titre en colonne illisible.
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             if (infoDescription.isNullOrBlank() && !subtitle.isNullOrBlank()) {
                 Text(
@@ -81,21 +87,22 @@ fun ClickableRowItem(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-        if (!value.isNullOrBlank()) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = valueContainerColor,
-                contentColor = valueTextColor
-            ) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+            if (!value.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = valueContainerColor,
+                    contentColor = valueTextColor,
+                    modifier = Modifier.widthIn(max = 240.dp)
+                ) {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
         if (!infoDescription.isNullOrBlank()) {

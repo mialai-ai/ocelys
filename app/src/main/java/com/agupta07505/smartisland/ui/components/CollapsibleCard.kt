@@ -158,7 +158,7 @@ fun CollapsibleCard(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                     )
                     Box(
                         modifier = Modifier
@@ -177,7 +177,7 @@ fun CollapsibleCard(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(AppDesignTokens.CardCornerRadius),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             body()

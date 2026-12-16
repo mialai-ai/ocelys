@@ -130,7 +130,7 @@ internal fun <T> SegmentedOptionBar(
             .alpha(if (enabled) 1f else 0.5f),
         shape = RoundedCornerShape(AppDesignTokens.PillCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (isGlass) 0.48f else 0.72f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
     ) {
         Row(
             modifier = Modifier
@@ -347,7 +347,7 @@ internal fun AppSearchField(
                 alpha = if (isGlass) 0.48f else 0.80f
             ),
             focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
         )
     )
 }

@@ -42,8 +42,8 @@ android {
         applicationId = "dev.miai.orbittouch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.0.0-refonte.4"
+        versionCode = 21
+        versionName = "1.0.0-refonte.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
