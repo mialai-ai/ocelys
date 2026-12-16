@@ -42,8 +42,8 @@ android {
         applicationId = "dev.miai.orbittouch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.0.0-refonte.1"
+        versionCode = 18
+        versionName = "1.0.0-refonte.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -52,10 +52,10 @@ android {
         buildConfig = true
     }
 
-    // The app ships five languages; libraries bring dozens more strings files that nobody can pick.
+    // The app ships six languages; libraries bring dozens more strings files that nobody can pick.
     // Add a language here when a values-<code> folder is added.
     androidResources {
-        localeFilters += listOf("en", "es", "ja", "pt-rBR", "zh-rCN")
+        localeFilters += listOf("en", "es", "fr", "ja", "pt-rBR", "zh-rCN")
     }
 
     // No dependency list inside the APK
