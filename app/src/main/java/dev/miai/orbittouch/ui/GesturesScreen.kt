@@ -196,7 +196,7 @@ fun GesturesScreen(
                 },
             )
             Text(
-                text = Surbrillance forte : en cours d'édition · teinte et coche : " +
+                text = "Surbrillance forte : en cours d'édition · teinte et coche : " +
                     "déjà configuré · neutre : aucune action.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
