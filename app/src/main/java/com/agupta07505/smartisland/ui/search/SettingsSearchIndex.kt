@@ -110,7 +110,7 @@ internal fun buildSettingsSearchIndex(
     index.addPermissionEntries()
     index.addScreenEntries()
     index.addOcelysEntries()
-    if (showDemoSection) index.addDemoEntry()
+    index.addDemoEntry() // démos toujours accessibles (refonte.8)
     return index.out
 }
 
@@ -210,8 +210,10 @@ private fun SearchIndexBuilder.addLayoutEntries() {
 
 private fun SearchIndexBuilder.addDemoEntry() {
     add(
-        "demo", str(R.string.tab_demo), SearchTarget.Tab(StudioTab.Demo), str(R.string.tab_demo),
-        Icons.Rounded.FlashOn, "", listOf("sample", "test", "preview", "show card", "try")
+        "demo", str(R.string.detail_title_demos), detail(FeatureDetailSection.Demos),
+        str(R.string.detail_title_demos),
+        Icons.Rounded.FlashOn, str(R.string.home_demos_desc),
+        listOf("sample", "test", "preview", "show card", "try", "demo", "demonstration", "exemple", "essayer")
     )
 }
 

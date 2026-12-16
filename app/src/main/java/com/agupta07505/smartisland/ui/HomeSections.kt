@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +74,10 @@ private val HOME_SECTIONS = listOf(
         FeatureDetailSection.BackupRestore,
         R.string.home_backup_title, R.string.home_backup_desc,
         Icons.Rounded.SettingsBackupRestore
+    ),
+    HomeSection(
+        FeatureDetailSection.Demos,
+        R.string.home_demos_title, R.string.home_demos_desc, Icons.Rounded.Science
     ),
     HomeSection(
         FeatureDetailSection.About,

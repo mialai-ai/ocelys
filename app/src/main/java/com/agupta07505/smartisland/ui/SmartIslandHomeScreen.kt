@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -138,7 +139,8 @@ internal enum class FeatureDetailSection {
     WeatherSettings,
     NetSpeedSettings,
     CalendarSettings,
-    StatusBarHide
+    StatusBarHide,
+    Demos
 }
 
 private val IDLE_SETTINGS_PAGES = setOf(
@@ -393,6 +395,7 @@ fun SmartIslandHomeScreen(
                     onBluetoothClick = { permissions.onBluetoothClick(context) },
                     onRefreshPermissions = { permissions.refreshAll(context) },
                     onNavigateTo = navigateTo,
+                    notificationRepository = resolvedNotificationRepository,
                     editing = editing,
                     onLayoutModeChange = { layoutMode = it },
                     onThemeModeChange = { mode ->
@@ -578,6 +581,16 @@ internal fun IslandSectionContent(
     PositionTab(
         settings, editing, resolvedRepository, onLayoutModeChange, onNavigateTo
     )
+    // Démonstrations de l'île (cartes d'exemple) et du reste, restaurées
+    // en accès direct (1.0.0-refonte.8).
+    SettingsCard {
+        com.agupta07505.smartisland.ui.components.ClickableRowItem(
+            label = stringResource(R.string.detail_title_demos),
+            infoDescription = stringResource(R.string.home_demos_desc),
+            icon = Icons.Rounded.Science,
+            onClick = { onNavigateTo(FeatureDetailSection.Demos) }
+        )
+    }
     // Balayages sur l'île elle-même : réglage d'île, pas un second menu
     // de gestes de bord (menu Gestes canonique = gestes de bord).
     SettingsCard {

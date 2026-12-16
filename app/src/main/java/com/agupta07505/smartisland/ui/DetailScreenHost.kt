@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
 import com.agupta07505.smartisland.service.SmartIslandNotificationListenerService
@@ -57,6 +58,7 @@ import com.agupta07505.smartisland.ui.sections.AppsSection
 import com.agupta07505.smartisland.ui.sections.BackupRestoreSection
 import com.agupta07505.smartisland.ui.sections.CalendarSettingsCard
 import com.agupta07505.smartisland.ui.sections.CustomizationsSection
+import com.agupta07505.smartisland.ui.sections.DemosSection
 import com.agupta07505.smartisland.ui.sections.DeveloperOptionsSection
 import com.agupta07505.smartisland.ui.sections.EdgeGesturesSection
 import com.agupta07505.smartisland.ui.sections.FaceIdSettingsSection
@@ -85,6 +87,7 @@ internal fun DetailScreenHost(
     onBluetoothClick: () -> Unit,
     onRefreshPermissions: () -> Unit,
     onNavigateTo: (FeatureDetailSection) -> Unit = {},
+    notificationRepository: INotificationRepository? = null,
     editing: EditingProfile? = null,
     onLayoutModeChange: (LayoutMode) -> Unit = {},
     onThemeModeChange: (String) -> Unit = {},
@@ -121,6 +124,7 @@ internal fun DetailScreenHost(
             onBluetoothClick = onBluetoothClick,
             onRefreshPermissions = onRefreshPermissions,
             onNavigateTo = onNavigateTo,
+            notificationRepository = notificationRepository,
             editing = editing,
             onLayoutModeChange = onLayoutModeChange,
             onThemeModeChange = onThemeModeChange,
@@ -169,6 +173,7 @@ private fun DetailHeader(
         FeatureDetailSection.NetSpeedSettings -> stringResource(R.string.net_cfg_title)
         FeatureDetailSection.CalendarSettings -> stringResource(R.string.cal_cfg_title)
         FeatureDetailSection.StatusBarHide -> stringResource(R.string.detail_title_status_bar)
+        FeatureDetailSection.Demos -> stringResource(R.string.detail_title_demos)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -222,6 +227,7 @@ private fun ColumnScope.DetailBody(
     onBluetoothClick: () -> Unit,
     onRefreshPermissions: () -> Unit,
     onNavigateTo: (FeatureDetailSection) -> Unit,
+    notificationRepository: INotificationRepository?,
     editing: EditingProfile?,
     onLayoutModeChange: (LayoutMode) -> Unit,
     onThemeModeChange: (String) -> Unit,
@@ -361,6 +367,9 @@ private fun ColumnScope.DetailBody(
         }
         FeatureDetailSection.StatusBarHide -> {
             StatusBarHideSection(settings = settings, repository = repository)
+        }
+        FeatureDetailSection.Demos -> {
+            DemosSection(settings = settings, notificationRepository = notificationRepository)
         }
     }
 }

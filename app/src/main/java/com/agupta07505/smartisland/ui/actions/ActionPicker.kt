@@ -169,7 +169,6 @@ internal fun gestureActionLabel(action: GestureAction): String =
     stringResource(gestureActionLabelRes(action))
 
 /** Construit les items affichables pour des entrées du catalogue. */
-@Composable
 internal fun actionCategoryLabelRes(category: ActionCategory): Int = when (category) {
     ActionCategory.Navigation -> R.string.actions_category_navigation
     ActionCategory.System -> R.string.actions_category_system
