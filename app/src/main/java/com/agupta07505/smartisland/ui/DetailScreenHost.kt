@@ -55,6 +55,7 @@ import com.agupta07505.smartisland.ui.sections.BackupRestoreSection
 import com.agupta07505.smartisland.ui.sections.CalendarSettingsCard
 import com.agupta07505.smartisland.ui.sections.CustomizationsSection
 import com.agupta07505.smartisland.ui.sections.DeveloperOptionsSection
+import com.agupta07505.smartisland.ui.sections.EdgeGesturesSection
 import com.agupta07505.smartisland.ui.sections.FaceIdSettingsSection
 import com.agupta07505.smartisland.ui.sections.GesturesSection
 import com.agupta07505.smartisland.ui.sections.IdleWidgetsSettingsSection
@@ -129,6 +130,7 @@ private fun DetailHeader(
         FeatureDetailSection.ColorStudio -> stringResource(R.string.detail_title_color_studio)
         FeatureDetailSection.GesturesGuide -> stringResource(R.string.detail_title_gestures_guide)
         FeatureDetailSection.PermissionsCenter -> stringResource(R.string.detail_title_permissions_center)
+        FeatureDetailSection.EdgeGestures -> stringResource(R.string.detail_title_edge_gestures)
         FeatureDetailSection.BackupRestore -> stringResource(R.string.detail_title_backup_restore)
         FeatureDetailSection.Diagnostics -> stringResource(R.string.detail_title_diagnostics)
         FeatureDetailSection.Timing -> stringResource(R.string.detail_title_timing)
@@ -232,6 +234,9 @@ private fun ColumnScope.DetailBody(
                 onBluetoothClick = onBluetoothClick,
                 onRefreshPermissions = onRefreshPermissions
             )
+        }
+        FeatureDetailSection.EdgeGestures -> {
+            EdgeGesturesSection()
         }
         FeatureDetailSection.BackupRestore -> {
             BackupRestoreSection(settings = settings, repository = repository)

@@ -203,6 +203,7 @@ private fun SmartIslandSettings.writeExpandedStyle(prefs: MutablePreferences) {
         .coerceIn(SmartIslandSettings.MIN_GRADIENT_STRENGTH, SmartIslandSettings.MAX_GRADIENT_STRENGTH)
     prefs[SettingsKeys.ThemeMode] = themeMode
     prefs[SettingsKeys.LiquidGlassTheme] = liquidGlassTheme
+    prefs[SettingsKeys.OledOptionsTheme] = oledOptionsTheme
     prefs[SettingsKeys.MaterialYou] = materialYou
     prefs[SettingsKeys.AccentColor] = validColor(accentColor, SmartIslandSettings.Default.accentColor)
     prefs[SettingsKeys.ExpandedTheme] =

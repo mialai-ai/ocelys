@@ -279,7 +279,9 @@ private fun utilityActive(type: UtilityType, context: Context): Boolean {
                 UtilityType.Flashlight -> UtilityActions.torchOn
                 UtilityType.WiFi -> UtilityActions.wifiEnabled(context)
                 UtilityType.MobileData -> UtilityActions.mobileDataEnabled(context)
-                UtilityType.ScreenRecorder -> UtilityActions.recording
+                // Screen recording is delegated to the system tile; its
+                // live state is not readable without privileged access.
+                UtilityType.ScreenRecorder -> false
                 UtilityType.Stopwatch -> InAppStopwatch.isActive
                 UtilityType.Timer -> InAppTimer.isActive
                 UtilityType.Hotspot -> HotspotUtil.isOn(context)

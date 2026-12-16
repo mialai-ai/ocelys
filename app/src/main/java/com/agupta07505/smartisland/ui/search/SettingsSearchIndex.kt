@@ -216,7 +216,8 @@ private fun SearchIndexBuilder.addDemoEntry() {
 private fun SearchIndexBuilder.addThemeEntry() {
     add(
         "settings.theme", "Theme", SearchTarget.Tab(StudioTab.Settings), settingsTab,
-        Icons.Rounded.Settings, "", listOf("dark", "light", "system", "mode", "night", "appearance")
+        Icons.Rounded.Settings, str(R.string.theme_oled_options_desc),
+        listOf("dark", "light", "system", "mode", "night", "appearance", "oled", "black", "noir")
     )
 }
 
@@ -621,6 +622,12 @@ private fun SearchIndexBuilder.addPermissionEntries() {
     add(
         "perm.battery", str(R.string.perm_battery_title), perms, permScreen, Icons.Rounded.Shield,
         "", listOf("optimisation", "optimization", "background", "restrict", "unrestricted", "doze")
+    )
+    add(
+        "gestures.edge", str(R.string.card_edge_gestures_title),
+        detail(FeatureDetailSection.EdgeGestures), str(R.string.detail_title_edge_gestures),
+        Icons.Rounded.Gesture, str(R.string.card_edge_gestures_desc),
+        listOf("edge", "gesture", "gestes", "bord", "swipe", "back", "home", "zones")
     )
 }
 

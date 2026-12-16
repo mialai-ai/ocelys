@@ -27,9 +27,11 @@ ou en stub), pas de localisation, pas d'usage-stats (applications
 récentes abandonnées), pas de `WRITE_SECURE_SETTINGS`.
 
 Réintégration des fonctionnalités Orbit Touch par étapes testables (voir
-`docs/REFONTE-INVENTAIRE.md`) : menu Autorisations fusionné et importeur
-de migration des sauvegardes JSON Orbit Touch 0.9.0 (les gestes de bord
-sont l'étape suivante). L'ancienne version 0.9.0 est archivée : tag
+`docs/REFONTE-INVENTAIRE.md`) : menu Autorisations fusionné, importeur
+de migration des sauvegardes JSON Orbit Touch 0.9.0, gestes de bord
+(4 bords × 3 segments, désactivés par défaut) et option de thème noir
+OLED complet pour les écrans d'options. L'ancienne version 0.9.0 est
+archivée : tag
 `v0.9.0`, branche `archive/0.9.0`, `main` intacte pendant la refonte.
 
 Même `applicationId` (`dev.miai.orbittouch`), versionCode croissant et

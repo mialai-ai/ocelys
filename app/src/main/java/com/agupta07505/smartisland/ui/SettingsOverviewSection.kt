@@ -62,6 +62,7 @@ internal fun SettingsOverviewSection(
     batteryIgnored: Boolean,
     onThemeModeChange: (String) -> Unit,
     onLiquidGlassChange: (Boolean) -> Unit,
+    onOledOptionsChange: (Boolean) -> Unit = {},
     onMaterialYouChange: (Boolean) -> Unit,
     onAccentChange: (Long) -> Unit,
     onIslandFontChange: (String) -> Unit,
@@ -90,6 +91,7 @@ internal fun SettingsOverviewSection(
                 settings = settings,
                 onThemeModeChange = onThemeModeChange,
                 onLiquidGlassChange = onLiquidGlassChange,
+                onOledOptionsChange = onOledOptionsChange,
                 onMaterialYouChange = onMaterialYouChange,
                 onAccentChange = onAccentChange,
                 onIslandFontChange = onIslandFontChange,
@@ -119,6 +121,7 @@ private fun AppearanceGroup(
     settings: SmartIslandSettings,
     onThemeModeChange: (String) -> Unit,
     onLiquidGlassChange: (Boolean) -> Unit,
+    onOledOptionsChange: (Boolean) -> Unit = {},
     onMaterialYouChange: (Boolean) -> Unit,
     onAccentChange: (Long) -> Unit,
     onIslandFontChange: (String) -> Unit,
@@ -148,6 +151,7 @@ private fun AppearanceGroup(
             AppThemeOptions(
                 settings = settings,
                 onLiquidGlassChange = onLiquidGlassChange,
+                onOledOptionsChange = onOledOptionsChange,
                 onMaterialYouChange = onMaterialYouChange,
                 onAccentChange = onAccentChange
             )
@@ -311,6 +315,16 @@ private fun SystemGroup(
             valueContainerColor = permBadgeBg,
             valueTextColor = permBadgeFg,
             onClick = { onNavigateTo(FeatureDetailSection.PermissionsCenter) }
+        )
+
+        GroupRowDivider()
+
+        ClickableRowItem(
+            label = stringResource(R.string.card_edge_gestures_title),
+            infoDescription = stringResource(R.string.card_edge_gestures_desc),
+            icon = Icons.Rounded.Gesture,
+            iconTint = MaterialTheme.colorScheme.primary,
+            onClick = { onNavigateTo(FeatureDetailSection.EdgeGestures) }
         )
 
         GroupRowDivider()

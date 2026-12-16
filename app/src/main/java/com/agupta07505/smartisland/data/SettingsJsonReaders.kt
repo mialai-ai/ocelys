@@ -300,6 +300,7 @@ internal fun SmartIslandSettings.readJsonThemeAndCutout(r: BackupReader): SmartI
         themeMode = obj.optString("themeMode", defaults.themeMode).takeIf { it in setOf("system", "light", "dark") }
             ?: defaults.themeMode,
         liquidGlassTheme = obj.optBoolean("liquidGlassTheme", defaults.liquidGlassTheme),
+        oledOptionsTheme = obj.optBoolean("oledOptionsTheme", defaults.oledOptionsTheme),
         materialYou = obj.optBoolean("materialYou", defaults.materialYou),
         accentColor = safeColor("accentColor", defaults.accentColor),
         expandedTheme = obj.optString("expandedTheme", defaults.expandedTheme).takeIf { it in VALID_EXPANDED_THEMES }

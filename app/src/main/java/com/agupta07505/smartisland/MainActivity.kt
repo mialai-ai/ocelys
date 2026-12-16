@@ -46,7 +46,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = themeSettings.themeMode,
                 liquidGlass = themeSettings.liquidGlassTheme,
                 materialYou = themeSettings.materialYou,
-                accentColor = themeSettings.accentColor
+                accentColor = themeSettings.accentColor,
+                oledOptions = themeSettings.oledOptionsTheme
             ) {
                 SmartIslandHomeScreen(
                     repository = settingsRepository,

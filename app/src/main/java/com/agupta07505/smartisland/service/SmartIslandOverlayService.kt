@@ -115,6 +115,10 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     private var eventMonitors: OverlayEventMonitors? = null
 
+    // Orbit Touch edge gestures, hosted by this same accessibility service
+    private val gestureAccent = MutableStateFlow(SmartIslandSettings.Default.accentColor)
+    private var edgeGestures: EdgeGestureHost? = null
+
     private val serviceScope = CoroutineScope(
         SupervisorJob() +
             Dispatchers.Main.immediate +
@@ -180,6 +184,11 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     // Fallback sync: check if keyguard locked state changed on window changes
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Edge gestures first: its anti-loop filter ignores our overlay
+        // windows and only tracks real foreground changes.
+        runCatchingLogged(TAG, "Edge gesture event failed") {
+            edgeGestures?.onAccessibilityEvent(event)
+        }
         runCatchingLogged(TAG, "onAccessibilityEvent failed") {
             if (destroyed || !viewModelHolder.ready) return@runCatchingLogged
             val eventType = event?.eventType
@@ -432,6 +441,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                 rotation.beginRotationVeil(quarterTurn = true)
             }
             rotation.refreshOrientation()
+            edgeGestures?.onConfigurationChanged()
             applyWindowLayout()
             // The same settling delay applies after a configuration change.
             rotation.scheduleOrientationRefresh()
@@ -496,6 +506,11 @@ class SmartIslandOverlayService : AccessibilityService() {
         startStateCollectors()
         startLayoutRefreshCollectors()
         startFullscreenHide(resolvedWindowManager)
+        // Orbit Touch edge gestures (optional, off by default)
+        runCatchingLogged(TAG, "Edge gestures start failed") {
+            edgeGestures = EdgeGestureHost(this, serviceScope, gestureAccent)
+                .also { it.start() }
+        }
     }
 
     private fun startFullscreenHide(wm: WindowManager) {
@@ -601,6 +616,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         serviceScope.launch {
             runSuspendCatchingLogged(TAG, "Settings collector failed") {
                 repository.settings.collect { settings ->
+                    gestureAccent.value = settings.accentColor
                     if (destroyed) return@collect
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     updateOverlaySession(settings.enabled)
@@ -842,6 +858,8 @@ class SmartIslandOverlayService : AccessibilityService() {
             screenStateReceiverRegistered = false
         }
         torch.stop()
+        edgeGestures?.stop()
+        edgeGestures = null
 
         eventMonitors?.stop()
         eventMonitors = null

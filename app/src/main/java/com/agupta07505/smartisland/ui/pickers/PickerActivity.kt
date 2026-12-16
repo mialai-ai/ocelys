@@ -52,7 +52,8 @@ class PickerActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 liquidGlass = settings.liquidGlassTheme,
                 materialYou = settings.materialYou,
-                accentColor = settings.accentColor
+                accentColor = settings.accentColor,
+                oledOptions = settings.oledOptionsTheme
             ) {
                 when (kind) {
                     KIND_APPS -> AppPickerDialog(

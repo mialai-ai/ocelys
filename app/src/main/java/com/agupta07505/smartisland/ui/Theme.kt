@@ -134,6 +134,32 @@ internal fun ColorScheme.asGlass(dark: Boolean): ColorScheme = copy(
     outlineVariant = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
 )
 
+
+/**
+ * Orbit Touch OLED options: pure black (#000000) background and surfaces,
+ * no gradient. Cards stay readable through near-black containers and
+ * outlines; accent/primary colours are kept.
+ */
+internal fun ColorScheme.asOledBlack(): ColorScheme = copy(
+    background = Color.Black,
+    onBackground = Color(0xFFF2F2F2),
+    surface = Color.Black,
+    onSurface = Color(0xFFF2F2F2),
+    surfaceVariant = Color(0xFF111111),
+    onSurfaceVariant = Color(0xFFB8B8B8),
+    surfaceTint = Color.Black,
+    surfaceBright = Color(0xFF1A1A1A),
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color.Black,
+    surfaceContainer = Color(0xFF0A0A0A),
+    surfaceContainerHigh = Color(0xFF111111),
+    surfaceContainerHighest = Color(0xFF161616),
+    outline = Color(0xFF3A3A3A),
+    outlineVariant = Color(0xFF222222),
+    scrim = Color.Black
+)
+
 @Composable
 fun SmartIslandTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -145,14 +171,18 @@ fun SmartIslandTheme(
     materialYou: Boolean = SmartIslandSettings.Default.materialYou,
     /** Accent colour (ARGB) the palette is built from when Material You is off. */
     accentColor: Long = SmartIslandSettings.Default.accentColor,
+    /** Orbit Touch: pure-black OLED options theme, on top of [themeMode]. */
+    oledOptions: Boolean = SmartIslandSettings.Default.oledOptionsTheme,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val useDark = when (themeMode) {
+    val useDark = oledOptions || when (themeMode) {
         "light" -> false
         "dark" -> true
         else -> darkTheme
     }
+    // OLED options: no liquid-glass backdrop or gradient over pure black
+    val effectiveLiquidGlass = liquidGlass && !oledOptions
     val solid = remember(materialYou, accentColor, useDark, context) {
         if (materialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -160,7 +190,11 @@ fun SmartIslandTheme(
             accentColorScheme(Color(accentColor.toInt()), useDark)
         }
     }
-    val colorScheme = if (liquidGlass) solid.asGlass(useDark) else solid
+    val colorScheme = when {
+        oledOptions -> solid.asOledBlack()
+        effectiveLiquidGlass -> solid.asGlass(useDark)
+        else -> solid
+    }
 
     // keep the status / navigation bar icons readable when the chosen theme differs from the phone's
     val view = LocalView.current
@@ -173,20 +207,22 @@ fun SmartIslandTheme(
         }
     }
 
-    val semanticColors = remember(useDark, liquidGlass) { appSemanticColors(useDark, liquidGlass) }
+    val semanticColors = remember(useDark, effectiveLiquidGlass) {
+        appSemanticColors(useDark, effectiveLiquidGlass)
+    }
     MaterialTheme(
         colorScheme = colorScheme,
         typography = SmartIslandTypography
     ) {
         CompositionLocalProvider(
-            LocalLiquidGlass provides liquidGlass,
+            LocalLiquidGlass provides effectiveLiquidGlass,
             LocalGlassDark provides useDark,
             LocalAppSemanticColors provides semanticColors,
             LocalGlassBackdropColors provides remember(solid) {
                 GlassBackdropColors(solid.background, solid.primary, solid.tertiary, solid.secondary)
             }
         ) {
-            if (liquidGlass) {
+            if (effectiveLiquidGlass) {
                 Box(Modifier.fillMaxSize()) {
                     LiquidGlassBackdrop(
                         base = solid.background,

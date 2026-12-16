@@ -89,6 +89,7 @@ private fun hueOf(argb: Long): Float {
 fun AppThemeOptions(
     settings: SmartIslandSettings,
     onLiquidGlassChange: (Boolean) -> Unit,
+    onOledOptionsChange: (Boolean) -> Unit = {},
     onMaterialYouChange: (Boolean) -> Unit,
     onAccentChange: (Long) -> Unit
 ) {
@@ -96,6 +97,15 @@ fun AppThemeOptions(
     val usingDynamic = settings.materialYou && dynamicAvailable
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppSwitchRow(
+            title = stringResource(R.string.theme_oled_options_title),
+            subtitle = stringResource(R.string.theme_oled_options_desc),
+            checked = settings.oledOptionsTheme,
+            onCheckedChange = onOledOptionsChange,
+            contentPadding = PaddingValues(vertical = 4.dp)
+        )
+
+        SettingsDivider(0.3f)
         AppSwitchRow(
             title = stringResource(R.string.theme_liquid_glass_title),
             subtitle = stringResource(R.string.theme_liquid_glass_desc),

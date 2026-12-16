@@ -117,6 +117,7 @@ internal enum class FeatureDetailSection {
     ColorStudio,
     GesturesGuide,
     PermissionsCenter,
+    EdgeGestures,
     BackupRestore,
     Diagnostics,
     Timing,
@@ -581,6 +582,7 @@ private fun SettingsTab(
             scope.launch { resolvedRepository.setThemeMode(mode) }
         },
         onLiquidGlassChange = { on -> scope.launch { resolvedRepository.setLiquidGlassTheme(on) } },
+        onOledOptionsChange = { on -> scope.launch { resolvedRepository.setOledOptionsTheme(on) } },
         onMaterialYouChange = { on -> scope.launch { resolvedRepository.setMaterialYou(on) } },
         onAccentChange = { argb -> scope.launch { resolvedRepository.setAccentColor(argb) } },
         onIslandFontChange = { font ->

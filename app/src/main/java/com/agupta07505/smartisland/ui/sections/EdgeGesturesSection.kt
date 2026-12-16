@@ -1,0 +1,993 @@
+/*
+ * Orbit Touch — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Écran Gestes de bord (1.0.0-refonte.4), adapté de l'écran 0.9.0 aux
+ * composants du clone : aperçu téléphone avec zones sélectionnables,
+ * déclencheurs surlignés quand configurés, curseurs avec reset, icônes
+ * Material vectorielles.
+ */
+
+package com.agupta07505.smartisland.ui.sections
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.AppShortcutProvider
+import com.agupta07505.smartisland.data.EdgeGestureStore
+import com.agupta07505.smartisland.data.LaunchableApp
+import com.agupta07505.smartisland.model.EdgeGestureSettings
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.model.GestureAnimation
+import com.agupta07505.smartisland.model.GestureEdge
+import com.agupta07505.smartisland.model.GestureTrigger
+import com.agupta07505.smartisland.model.GestureZone
+import com.agupta07505.smartisland.service.EdgeGestureFeedback
+import com.agupta07505.smartisland.ui.PermissionCard
+import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.SettingsDescription
+import com.agupta07505.smartisland.ui.SettingsGroupTitle
+import com.agupta07505.smartisland.ui.SliderSettingItem
+import com.agupta07505.smartisland.ui.components.AppSwitchRow
+import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun EdgeGesturesSection() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) tick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) { EdgeGestureStore.load(context) }
+    val settings by EdgeGestureStore.settings.collectAsStateWithLifecycle()
+    fun update(updated: EdgeGestureSettings) = EdgeGestureStore.save(context, updated)
+
+    var selectedEdge by remember { mutableStateOf(GestureEdge.LEFT) }
+    var selectedSegment by remember { mutableIntStateOf(1) }
+    var selectedTrigger by remember { mutableStateOf(GestureTrigger.SWIPE) }
+    var showActionPicker by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<GestureAction?>(null) }
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            val zone = settings.zone(selectedEdge, selectedSegment)
+            update(
+                settings.withZone(
+                    zone.withChoice(
+                        selectedTrigger,
+                        GestureActionChoice(
+                            GestureAction.OPEN_FILE,
+                            uri.toString(),
+                            documentDisplayName(context, uri)
+                        )
+                    )
+                )
+            )
+        }
+    }
+
+    val overlayGranted = remember(tick) { Settings.canDrawOverlays(context) }
+    val accessibilityGranted = remember(tick) {
+        context.isOverlayAccessibilityServiceEnabled()
+    }
+    val selectedZone = settings.zone(selectedEdge, selectedSegment)
+    val selectedChoice = selectedZone.choiceFor(selectedTrigger)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SettingsDescription(stringResource(R.string.gestures_desc))
+
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.gestures_perm_title))
+                SettingsDescription(stringResource(R.string.gestures_perm_desc))
+                SettingsDescription(
+                    stringResource(
+                        if (accessibilityGranted) R.string.gestures_service_active
+                        else R.string.gestures_service_waiting
+                    )
+                )
+            }
+        }
+        PermissionCard(
+            title = stringResource(R.string.perm_overlay_title),
+            description = stringResource(R.string.perm_overlay_desc),
+            granted = overlayGranted,
+            buttonText = stringResource(R.string.btn_grant),
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    )
+                }
+            }
+        )
+        PermissionCard(
+            title = stringResource(R.string.perm_accessibility_title),
+            description = stringResource(R.string.perm_accessibility_desc),
+            granted = accessibilityGranted,
+            buttonText = stringResource(R.string.btn_grant),
+            onClick = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            }
+        )
+
+        SettingsCard {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_enable),
+                    subtitle = stringResource(
+                        if (overlayGranted && accessibilityGranted) {
+                            R.string.gestures_enable_desc
+                        } else {
+                            R.string.gestures_enable_needs_perm
+                        }
+                    ),
+                    checked = settings.enabled,
+                    onCheckedChange = { update(settings.copy(enabled = it)) }
+                )
+            }
+        }
+
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.gestures_zones_title))
+                SettingsDescription(stringResource(R.string.gestures_zones_hint))
+                ZonePreview(
+                    settings = settings,
+                    selectedEdge = selectedEdge,
+                    selectedSegment = selectedSegment,
+                    onSelect = { edge, segment ->
+                        selectedEdge = edge
+                        selectedSegment = segment
+                    }
+                )
+                Text(
+                    text = zoneTitle(selectedZone),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_zone_enabled),
+                    checked = selectedZone.enabled,
+                    onCheckedChange = {
+                        update(settings.withZone(selectedZone.copy(enabled = it)))
+                    }
+                )
+                SettingsDescription(stringResource(R.string.gestures_legend))
+                TriggerChips(
+                    zone = selectedZone,
+                    triggers = listOf(
+                        GestureTrigger.SWIPE, GestureTrigger.SWIPE_LONG,
+                        GestureTrigger.SWIPE_HOLD, GestureTrigger.TAP,
+                        GestureTrigger.LONG_PRESS
+                    ),
+                    selectedTrigger = selectedTrigger,
+                    onSelect = { selectedTrigger = it }
+                )
+                Text(
+                    text = stringResource(R.string.gestures_directional),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                TriggerChips(
+                    zone = selectedZone,
+                    triggers = listOf(
+                        GestureTrigger.SWIPE_LEFT, GestureTrigger.SWIPE_RIGHT,
+                        GestureTrigger.SWIPE_UP, GestureTrigger.SWIPE_DOWN
+                    ),
+                    selectedTrigger = selectedTrigger,
+                    onSelect = { selectedTrigger = it }
+                )
+                SettingsDescription(stringResource(R.string.gestures_long_explain))
+                Button(
+                    onClick = { showActionPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.gestures_action_button,
+                            choiceLabel(selectedChoice)
+                        )
+                    )
+                }
+            }
+        }
+
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.gestures_settings_title))
+                val defaults = EdgeGestureSettings.Default
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_thickness),
+                    value = settings.thicknessDp, default = defaults.thicknessDp,
+                    range = 8f..40f, suffix = "dp"
+                ) { update(settings.copy(thicknessDp = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_segment_length),
+                    value = settings.segmentLengthPercent,
+                    default = defaults.segmentLengthPercent,
+                    range = 30f..100f, suffix = "%"
+                ) { update(settings.copy(segmentLengthPercent = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_threshold),
+                    value = settings.thresholdDp, default = defaults.thresholdDp,
+                    range = 24f..120f, suffix = "dp"
+                ) { update(settings.copy(thresholdDp = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_long_threshold),
+                    value = settings.longSwipeThresholdDp,
+                    default = defaults.longSwipeThresholdDp,
+                    range = 80f..260f, suffix = "dp"
+                ) { update(settings.copy(longSwipeThresholdDp = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_long_press),
+                    value = settings.longPressMs, default = defaults.longPressMs,
+                    range = 250f..900f, suffix = "ms", step = 10f
+                ) { update(settings.copy(longPressMs = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_swipe_hold),
+                    value = settings.swipeHoldMs, default = defaults.swipeHoldMs,
+                    range = 300f..2000f, suffix = "ms", step = 10f
+                ) { update(settings.copy(swipeHoldMs = it)) }
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_vibration),
+                    subtitle = stringResource(R.string.gestures_vibration_desc),
+                    checked = settings.vibration,
+                    onCheckedChange = { update(settings.copy(vibration = it)) }
+                )
+                OutlinedButton(
+                    onClick = { showResetConfirm = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.gestures_reset_sliders))
+                }
+                AnimationRow(
+                    selected = settings.animation,
+                    onSelect = { update(settings.copy(animation = it)) }
+                )
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_edge_inset),
+                    value = settings.edgeInsetDp, default = defaults.edgeInsetDp,
+                    range = -24f..48f, suffix = "dp"
+                ) { update(settings.copy(edgeInsetDp = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_offset_x),
+                    value = settings.offsetXDp, default = defaults.offsetXDp,
+                    range = -60f..60f, suffix = "dp"
+                ) { update(settings.copy(offsetXDp = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_offset_y),
+                    value = settings.offsetYDp, default = defaults.offsetYDp,
+                    range = -60f..60f, suffix = "dp"
+                ) { update(settings.copy(offsetYDp = it)) }
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_show_zones),
+                    subtitle = stringResource(R.string.gestures_show_zones_desc),
+                    checked = settings.showZones,
+                    onCheckedChange = { update(settings.copy(showZones = it)) }
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_active_in_app),
+                    subtitle = stringResource(R.string.gestures_active_in_app_desc),
+                    checked = settings.activeInApp,
+                    onCheckedChange = { update(settings.copy(activeInApp = it)) }
+                )
+            }
+        }
+
+        SettingsDescription(stringResource(R.string.gestures_miui_note))
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text(stringResource(R.string.gestures_reset_sliders)) },
+            text = { Text(stringResource(R.string.gestures_reset_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetConfirm = false
+                    val d = EdgeGestureSettings.Default
+                    update(
+                        settings.copy(
+                            thicknessDp = d.thicknessDp,
+                            segmentLengthPercent = d.segmentLengthPercent,
+                            thresholdDp = d.thresholdDp,
+                            longSwipeThresholdDp = d.longSwipeThresholdDp,
+                            longPressMs = d.longPressMs,
+                            swipeHoldMs = d.swipeHoldMs,
+                            edgeInsetDp = d.edgeInsetDp,
+                            offsetXDp = d.offsetXDp,
+                            offsetYDp = d.offsetYDp
+                        )
+                    )
+                }) { Text(stringResource(R.string.gestures_reset_sliders)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showActionPicker) {
+        ActionPickerDialog(
+            current = selectedChoice.action,
+            onDismiss = { showActionPicker = false },
+            onSelect = { action ->
+                showActionPicker = false
+                when (action) {
+                    GestureAction.OPEN_FILE -> filePicker.launch(arrayOf("*/*"))
+                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING ->
+                        pendingAction = action
+                    else -> update(
+                        settings.withZone(
+                            selectedZone.withChoice(
+                                selectedTrigger, GestureActionChoice(action)
+                            )
+                        )
+                    )
+                }
+            }
+        )
+    }
+
+    pendingAction?.let { action ->
+        if (action == GestureAction.OPEN_APP) {
+            AppPickerDialog(
+                onDismiss = { pendingAction = null },
+                onSelect = { app ->
+                    pendingAction = null
+                    update(
+                        settings.withZone(
+                            selectedZone.withChoice(
+                                selectedTrigger,
+                                GestureActionChoice(action, app.packageName, app.label)
+                            )
+                        )
+                    )
+                }
+            )
+        } else {
+            SettingPickerDialog(
+                onDismiss = { pendingAction = null },
+                onSelect = { key, label ->
+                    pendingAction = null
+                    update(
+                        settings.withZone(
+                            selectedZone.withChoice(
+                                selectedTrigger,
+                                GestureActionChoice(action, key, label)
+                            )
+                        )
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GestureSlider(
+    label: String,
+    value: Float,
+    default: Float,
+    range: ClosedFloatingPointRange<Float>,
+    suffix: String,
+    step: Float = 1f,
+    onValueChange: (Float) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            SliderSettingItem(
+                label = label,
+                value = value,
+                range = range,
+                onValueChange = onValueChange,
+                suffix = suffix,
+                step = step
+            )
+        }
+        IconButton(
+            onClick = { onValueChange(default) },
+            enabled = value != default
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = stringResource(R.string.gestures_reset_sliders),
+                tint = if (value != default) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                },
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ZonePreview(
+    settings: EdgeGestureSettings,
+    selectedEdge: GestureEdge,
+    selectedSegment: Int,
+    onSelect: (GestureEdge, Int) -> Unit
+) {
+    val previewThickness = settings.thicknessDp.coerceIn(10f, 28f).dp
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(220.dp)
+                .height(360.dp)
+                .clip(RoundedCornerShape(36.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    2.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                    RoundedCornerShape(36.dp)
+                )
+        ) {
+            settings.zones.forEach { zone ->
+                val selected = zone.edge == selectedEdge && zone.segment == selectedSegment
+                val color = when {
+                    !zone.enabled ->
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                    selected -> MaterialTheme.colorScheme.primary
+                    zone.hasAnyAction() ->
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                }
+                val segmentOffset = (zone.segment - 1) * 112
+                val modifier = when (zone.edge) {
+                    GestureEdge.LEFT -> Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(y = segmentOffset.dp)
+                        .size(width = previewThickness, height = 104.dp)
+                    GestureEdge.RIGHT -> Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(y = segmentOffset.dp)
+                        .size(width = previewThickness, height = 104.dp)
+                    GestureEdge.BOTTOM -> Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(x = ((zone.segment - 1) * 68).dp)
+                        .size(width = 62.dp, height = previewThickness)
+                    GestureEdge.TOP -> Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(x = ((zone.segment - 1) * 68).dp)
+                        .size(width = 62.dp, height = previewThickness)
+                }
+                Box(
+                    modifier = modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(color)
+                        .clickable { onSelect(zone.edge, zone.segment) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriggerChips(
+    zone: GestureZone,
+    triggers: List<GestureTrigger>,
+    selectedTrigger: GestureTrigger,
+    onSelect: (GestureTrigger) -> Unit
+) {
+    triggers.chunked(2).forEach { rowTriggers ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rowTriggers.forEach { trigger ->
+                val choice = zone.choiceFor(trigger)
+                ChoiceChip(
+                    label = triggerLabel(trigger),
+                    selected = selectedTrigger == trigger,
+                    configured = choice.action != GestureAction.NONE,
+                    configuredLabel = if (choice.action != GestureAction.NONE) {
+                        choiceLabel(choice)
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(trigger) }
+                )
+            }
+            if (rowTriggers.size == 1) Spacer(modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** Pastille : sélection forte, configuré teinté avec coche et nom d'action. */
+@Composable
+private fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    configured: Boolean,
+    configuredLabel: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val background = when {
+        selected -> MaterialTheme.colorScheme.primary
+        configured -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val foreground = when {
+        selected -> MaterialTheme.colorScheme.onPrimary
+        configured -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(background)
+            .border(
+                width = if (selected || configured) 2.dp else 0.dp,
+                color = if (selected || configured) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    Color.Transparent
+                },
+                shape = RoundedCornerShape(24.dp)
+            )
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (configured) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = foreground,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    color = foreground,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected || configured) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.Normal
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (configured && !configuredLabel.isNullOrBlank()) {
+                Text(
+                    text = configuredLabel,
+                    color = foreground.copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimationRow(
+    selected: GestureAnimation,
+    onSelect: (GestureAnimation) -> Unit
+) {
+    val context = LocalContext.current
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.gestures_animation_title),
+            style = MaterialTheme.typography.labelLarge
+        )
+        SettingsDescription(stringResource(R.string.gestures_animation_desc))
+        GestureAnimation.entries.chunked(2).forEach { rowAnimations ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowAnimations.forEach { animation ->
+                    ChoiceChip(
+                        label = animationLabel(animation),
+                        selected = selected == animation,
+                        configured = false,
+                        configuredLabel = null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onSelect(animation)
+                            EdgeGestureFeedback.showPreview(context, animation, accent)
+                        }
+                    )
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { EdgeGestureFeedback.showPreview(context, selected, accent) },
+            enabled = selected != GestureAnimation.NONE,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(stringResource(R.string.gestures_animation_preview)) }
+    }
+}
+
+@Composable
+private fun ActionPickerDialog(
+    current: GestureAction,
+    onDismiss: () -> Unit,
+    onSelect: (GestureAction) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.gesture_action_picker_title)) },
+        text = {
+            LazyColumn(modifier = Modifier.height(420.dp)) {
+                items(GestureAction.entries.filter { it.supported }) { action ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(action) }
+                            .padding(vertical = 12.dp, horizontal = 4.dp)
+                    ) {
+                        if (action == current) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = stringResource(
+                                    R.string.gesture_action_chosen
+                                ),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(text = actionLabel(action))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun AppPickerDialog(
+    onDismiss: () -> Unit,
+    onSelect: (LaunchableApp) -> Unit
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) {
+            AppShortcutProvider.installedApps(context)
+        }
+    }
+    val filtered = (apps ?: emptyList()).filter {
+        query.isBlank() || it.label.contains(query, ignoreCase = true)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.gesture_app_picker_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.gesture_app_search)) },
+                    singleLine = true,
+                    enabled = apps != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (apps == null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                            .padding(8.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(stringResource(R.string.gesture_apps_loading))
+                    }
+                } else if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(stringResource(R.string.gesture_apps_none))
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier.height(
+                        if (apps == null || filtered.isEmpty()) 0.dp else 360.dp
+                    )
+                ) {
+                    items(filtered) { app ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(app) }
+                                .padding(vertical = 10.dp, horizontal = 4.dp)
+                        ) {
+                            Text(text = app.label)
+                            Text(
+                                text = app.packageName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun SettingPickerDialog(
+    onDismiss: () -> Unit,
+    onSelect: (String, String) -> Unit
+) {
+    val options = listOf(
+        "wifi" to R.string.gesture_setting_wifi,
+        "bluetooth" to R.string.gesture_setting_bluetooth,
+        "display" to R.string.gesture_setting_display,
+        "sound" to R.string.gesture_setting_sound,
+        "battery" to R.string.gesture_setting_battery,
+        "apps" to R.string.gesture_setting_apps,
+        "accessibility" to R.string.gesture_setting_accessibility,
+        "date" to R.string.gesture_setting_date,
+        "input" to R.string.gesture_setting_input,
+        "security" to R.string.gesture_setting_security,
+        "general" to R.string.gesture_setting_general
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.gesture_setting_picker_title)) },
+        text = {
+            LazyColumn(modifier = Modifier.height(420.dp)) {
+                items(options) { (key, labelRes) ->
+                    val label = stringResource(labelRes)
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(key, label) }
+                            .padding(vertical = 12.dp, horizontal = 4.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun zoneTitle(zone: GestureZone): String {
+    val edgeLabel = stringResource(
+        when (zone.edge) {
+            GestureEdge.LEFT -> R.string.gesture_zone_left
+            GestureEdge.RIGHT -> R.string.gesture_zone_right
+            GestureEdge.BOTTOM -> R.string.gesture_zone_bottom
+            GestureEdge.TOP -> R.string.gesture_zone_top
+        }
+    )
+    val segmentRes = when (zone.edge) {
+        GestureEdge.LEFT, GestureEdge.RIGHT -> listOf(
+            R.string.gesture_segment_top,
+            R.string.gesture_segment_middle,
+            R.string.gesture_segment_bottom
+        )[zone.segment]
+        GestureEdge.BOTTOM, GestureEdge.TOP -> listOf(
+            R.string.gesture_segment_left,
+            R.string.gesture_segment_middle,
+            R.string.gesture_segment_right
+        )[zone.segment]
+    }
+    return "$edgeLabel · ${stringResource(segmentRes)}"
+}
+
+@Composable
+private fun triggerLabel(trigger: GestureTrigger): String = stringResource(
+    when (trigger) {
+        GestureTrigger.SWIPE -> R.string.gesture_trigger_swipe
+        GestureTrigger.SWIPE_LONG -> R.string.gesture_trigger_swipe_long
+        GestureTrigger.SWIPE_HOLD -> R.string.gesture_trigger_swipe_hold
+        GestureTrigger.SWIPE_LEFT -> R.string.gesture_dir_left
+        GestureTrigger.SWIPE_RIGHT -> R.string.gesture_dir_right
+        GestureTrigger.SWIPE_UP -> R.string.gesture_dir_up
+        GestureTrigger.SWIPE_DOWN -> R.string.gesture_dir_down
+        GestureTrigger.TAP -> R.string.gesture_trigger_tap
+        GestureTrigger.LONG_PRESS -> R.string.gesture_trigger_long_press
+    }
+)
+
+@Composable
+private fun animationLabel(animation: GestureAnimation): String = stringResource(
+    when (animation) {
+        GestureAnimation.NONE -> R.string.gesture_animation_none
+        GestureAnimation.CLASSIC -> R.string.gesture_animation_classic
+        GestureAnimation.HALO -> R.string.gesture_animation_halo
+        GestureAnimation.BOUNCE -> R.string.gesture_animation_bounce
+    }
+)
+
+@Composable
+private fun actionLabel(action: GestureAction): String = stringResource(
+    when (action) {
+        GestureAction.NONE -> R.string.gesture_action_none
+        GestureAction.BACK -> R.string.gesture_action_back
+        GestureAction.HOME -> R.string.gesture_action_home
+        GestureAction.RECENTS -> R.string.gesture_action_recents
+        GestureAction.NOTIFICATIONS -> R.string.gesture_action_notifications
+        GestureAction.QUICK_SETTINGS -> R.string.gesture_action_quick_settings
+        GestureAction.SPLIT_SCREEN -> R.string.gesture_action_split_screen
+        GestureAction.SCREENSHOT -> R.string.gesture_action_screenshot
+        GestureAction.LOCK_SCREEN -> R.string.gesture_action_lock_screen
+        GestureAction.POWER_MENU -> R.string.gesture_action_power_menu
+        GestureAction.FLASHLIGHT -> R.string.gesture_action_flashlight
+        GestureAction.VOLUME_UP -> R.string.gesture_action_volume_up
+        GestureAction.VOLUME_DOWN -> R.string.gesture_action_volume_down
+        GestureAction.MEDIA_PLAY_PAUSE -> R.string.gesture_action_media_play_pause
+        GestureAction.MEDIA_NEXT -> R.string.gesture_action_media_next
+        GestureAction.MEDIA_PREVIOUS -> R.string.gesture_action_media_previous
+        GestureAction.OPEN_APP -> R.string.gesture_action_open_app
+        GestureAction.PREVIOUS_APP -> R.string.gesture_action_previous_app
+        GestureAction.OPEN_FILE -> R.string.gesture_action_open_file
+        GestureAction.ROTATION_AUTO -> R.string.gesture_action_rotation_auto
+        GestureAction.DO_NOT_DISTURB -> R.string.gesture_action_do_not_disturb
+        GestureAction.OPEN_SETTING -> R.string.gesture_action_open_setting
+        GestureAction.INPUT_METHOD -> R.string.gesture_action_input_method
+        else -> R.string.gesture_action_unavailable
+    }
+)
+
+@Composable
+private fun choiceLabel(choice: GestureActionChoice): String = when {
+    choice.action == GestureAction.OPEN_FILE && choice.label.isNotBlank() ->
+        stringResource(R.string.gesture_open_file_named, choice.label)
+    choice.action == GestureAction.OPEN_APP && choice.label.isNotBlank() ->
+        stringResource(R.string.gesture_open_app_named, choice.label)
+    choice.label.isNotBlank() -> "${actionLabel(choice.action)} : ${choice.label}"
+    else -> actionLabel(choice.action)
+}
+
+private fun documentDisplayName(
+    context: android.content.Context,
+    uri: Uri
+): String {
+    val fromProvider = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+        }
+    }.getOrNull()
+    return fromProvider?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        ?: "Fichier"
+}

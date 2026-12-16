@@ -299,6 +299,7 @@ private fun SmartIslandSettings.readExpandedStyle(prefs: Preferences): SmartIsla
             .coerceIn(SmartIslandSettings.MIN_GRADIENT_STRENGTH, SmartIslandSettings.MAX_GRADIENT_STRENGTH),
         themeMode = prefs[SettingsKeys.ThemeMode] ?: defaults.themeMode,
         liquidGlassTheme = prefs[SettingsKeys.LiquidGlassTheme] ?: defaults.liquidGlassTheme,
+        oledOptionsTheme = prefs[SettingsKeys.OledOptionsTheme] ?: defaults.oledOptionsTheme,
         materialYou = prefs[SettingsKeys.MaterialYou] ?: defaults.materialYou,
         accentColor = validColor(prefs[SettingsKeys.AccentColor], defaults.accentColor),
         expandedTheme = prefs[SettingsKeys.ExpandedTheme]?.takeIf { it in SmartIslandSettings.VALID_EXPANDED_THEMES }

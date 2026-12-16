@@ -146,6 +146,7 @@ settingsObj.put("fingerprintAnimationEnabled", fingerprintAnimationEnabled)
 internal fun SmartIslandSettings.putThemeAndCutout(settingsObj: JSONObject) {
 settingsObj.put("themeMode", themeMode)
 settingsObj.put("liquidGlassTheme", liquidGlassTheme)
+settingsObj.put("oledOptionsTheme", oledOptionsTheme)
 settingsObj.put("materialYou", materialYou)
 settingsObj.put("accentColor", accentColor)
 settingsObj.put("expandedTheme", expandedTheme)

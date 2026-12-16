@@ -1,0 +1,317 @@
+/*
+ * Orbit Touch — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Gestes de bord réintégrés depuis Orbit Touch 0.9.0 (1.0.0-refonte.4) :
+ * 12 zones (4 bords × 3 segments), 9 déclencheurs par zone. Le format JSON
+ * est celui de la section `gestures` des sauvegardes 0.9.0, pour que la
+ * migration et l'export/import restent compatibles.
+ */
+
+package com.agupta07505.smartisland.model
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class GestureEdge { LEFT, RIGHT, BOTTOM, TOP }
+
+enum class GestureTrigger {
+    SWIPE, SWIPE_LONG, SWIPE_HOLD,
+    SWIPE_LEFT, SWIPE_RIGHT, SWIPE_UP, SWIPE_DOWN,
+    TAP, LONG_PRESS
+}
+
+enum class GestureAnimation { NONE, CLASSIC, HALO, BOUNCE }
+
+/**
+ * Catalogue d'actions Orbit. Les noms sont ceux de la 0.9.0 (compatibilité
+ * des sauvegardes) ; [supported] dit ce que la refonte sait exécuter.
+ * Widgets, macros, presse-papiers et profils ne sont pas encore
+ * réintégrés : une action non supportée importée devient « Aucune » et
+ * est signalée dans le résumé de migration.
+ */
+enum class GestureAction(val supported: Boolean = true) {
+    NONE,
+    BACK,
+    HOME,
+    RECENTS,
+    NOTIFICATIONS,
+    QUICK_SETTINGS,
+    SPLIT_SCREEN,
+    SCREENSHOT,
+    LOCK_SCREEN,
+    POWER_MENU,
+    FLASHLIGHT,
+    VOLUME_UP,
+    VOLUME_DOWN,
+    MEDIA_PLAY_PAUSE,
+    MEDIA_NEXT,
+    MEDIA_PREVIOUS,
+    OPEN_APP,
+    PREVIOUS_APP,
+    OPEN_FILE,
+    TOGGLE_WIDGET(supported = false),
+    VOLUME_PANEL(supported = false),
+    BRIGHTNESS_PANEL(supported = false),
+    RUN_MACRO(supported = false),
+    PASTE_TEXT(supported = false),
+    CLIPBOARD_PANEL(supported = false),
+    ROTATION_AUTO,
+    DO_NOT_DISTURB,
+    TIMER_EXPRESS(supported = false),
+    OPEN_SETTING,
+    SWITCH_PROFILE(supported = false),
+    SUBMENU(supported = false),
+    INPUT_METHOD;
+
+    companion object {
+        fun fromName(name: String?): GestureAction =
+            entries.firstOrNull { it.name == name } ?: NONE
+    }
+}
+
+/** Une action choisie ; [target] = paquet (OPEN_APP), URI (OPEN_FILE) ou clé de réglage. */
+data class GestureActionChoice(
+    val action: GestureAction = GestureAction.NONE,
+    val target: String = "",
+    val label: String = ""
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("action", action.name)
+        if (target.isNotBlank()) put("target", target)
+        if (label.isNotBlank()) put("label", label)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?): GestureActionChoice {
+            if (json == null) return GestureActionChoice()
+            return GestureActionChoice(
+                action = GestureAction.fromName(json.optString("action", "")),
+                target = json.optString("target", "").take(2048),
+                label = json.optString("label", "").take(200)
+            )
+        }
+    }
+}
+
+data class GestureZone(
+    val edge: GestureEdge,
+    val segment: Int,
+    val enabled: Boolean = true,
+    val swipe: GestureActionChoice = GestureActionChoice(),
+    val swipeLong: GestureActionChoice = GestureActionChoice(),
+    val swipeHold: GestureActionChoice = GestureActionChoice(),
+    val swipeLeft: GestureActionChoice = GestureActionChoice(),
+    val swipeRight: GestureActionChoice = GestureActionChoice(),
+    val swipeUp: GestureActionChoice = GestureActionChoice(),
+    val swipeDown: GestureActionChoice = GestureActionChoice(),
+    val tap: GestureActionChoice = GestureActionChoice(),
+    val longPress: GestureActionChoice = GestureActionChoice()
+) {
+    val key: String get() = "${edge.name}_$segment"
+
+    fun choiceFor(trigger: GestureTrigger): GestureActionChoice = when (trigger) {
+        GestureTrigger.SWIPE -> swipe
+        GestureTrigger.SWIPE_LONG -> swipeLong
+        GestureTrigger.SWIPE_HOLD -> swipeHold
+        GestureTrigger.SWIPE_LEFT -> swipeLeft
+        GestureTrigger.SWIPE_RIGHT -> swipeRight
+        GestureTrigger.SWIPE_UP -> swipeUp
+        GestureTrigger.SWIPE_DOWN -> swipeDown
+        GestureTrigger.TAP -> tap
+        GestureTrigger.LONG_PRESS -> longPress
+    }
+
+    fun withChoice(trigger: GestureTrigger, choice: GestureActionChoice): GestureZone =
+        when (trigger) {
+            GestureTrigger.SWIPE -> copy(swipe = choice)
+            GestureTrigger.SWIPE_LONG -> copy(swipeLong = choice)
+            GestureTrigger.SWIPE_HOLD -> copy(swipeHold = choice)
+            GestureTrigger.SWIPE_LEFT -> copy(swipeLeft = choice)
+            GestureTrigger.SWIPE_RIGHT -> copy(swipeRight = choice)
+            GestureTrigger.SWIPE_UP -> copy(swipeUp = choice)
+            GestureTrigger.SWIPE_DOWN -> copy(swipeDown = choice)
+            GestureTrigger.TAP -> copy(tap = choice)
+            GestureTrigger.LONG_PRESS -> copy(longPress = choice)
+        }
+
+    fun hasAnyAction(): Boolean =
+        GestureTrigger.entries.any { choiceFor(it).action != GestureAction.NONE }
+
+    fun hasUnsupportedAction(): Boolean =
+        GestureTrigger.entries.any {
+            val action = choiceFor(it).action
+            action != GestureAction.NONE && !action.supported
+        }
+
+    /** Remplace les actions non supportées par « Aucune » (import 0.9.0). */
+    fun withoutUnsupported(): GestureZone {
+        var zone = this
+        GestureTrigger.entries.forEach { trigger ->
+            val choice = zone.choiceFor(trigger)
+            if (!choice.action.supported) {
+                zone = zone.withChoice(trigger, GestureActionChoice())
+            }
+        }
+        return zone
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("edge", edge.name)
+        put("segment", segment)
+        put("enabled", enabled)
+        put("swipe", swipe.toJson())
+        put("swipeLong", swipeLong.toJson())
+        put("swipeHold", swipeHold.toJson())
+        put("swipeLeft", swipeLeft.toJson())
+        put("swipeRight", swipeRight.toJson())
+        put("swipeUp", swipeUp.toJson())
+        put("swipeDown", swipeDown.toJson())
+        put("tap", tap.toJson())
+        put("longPress", longPress.toJson())
+    }
+}
+
+data class EdgeGestureSettings(
+    val enabled: Boolean = false,
+    val thicknessDp: Float = 18f,
+    val segmentLengthPercent: Float = 90f,
+    val thresholdDp: Float = 56f,
+    val longSwipeThresholdDp: Float = 140f,
+    val longPressMs: Float = 450f,
+    val swipeHoldMs: Float = 650f,
+    val vibration: Boolean = true,
+    val animation: GestureAnimation = GestureAnimation.HALO,
+    val showZones: Boolean = false,
+    val edgeInsetDp: Float = 0f,
+    val offsetXDp: Float = 0f,
+    val offsetYDp: Float = 0f,
+    val activeInApp: Boolean = false,
+    val zones: List<GestureZone> = defaultZones()
+) {
+    fun zone(edge: GestureEdge, segment: Int): GestureZone =
+        zones.firstOrNull { it.edge == edge && it.segment == segment }
+            ?: GestureZone(edge, segment)
+
+    fun withZone(updated: GestureZone): EdgeGestureSettings =
+        copy(zones = zones.map { if (it.key == updated.key) updated else it })
+
+    /** Même format que la section `gestures` des sauvegardes Orbit 0.9.0. */
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("enabled", enabled)
+        put("thicknessDp", thicknessDp.toDouble())
+        put("segmentLengthPercent", segmentLengthPercent.toDouble())
+        put("thresholdDp", thresholdDp.toDouble())
+        put("longSwipeThresholdDp", longSwipeThresholdDp.toDouble())
+        put("longPressMs", longPressMs.toDouble())
+        put("swipeHoldMs", swipeHoldMs.toDouble())
+        put("vibration", vibration)
+        put("activationAnimation", animation.name)
+        put("showZones", showZones)
+        put("edgeInsetDp", edgeInsetDp.toDouble())
+        put("offsetXDp", offsetXDp.toDouble())
+        put("offsetYDp", offsetYDp.toDouble())
+        put("activeInApp", activeInApp)
+        put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
+    }
+
+    companion object {
+        val Default = EdgeGestureSettings()
+
+        fun defaultZones(): List<GestureZone> {
+            val defaults = mapOf(
+                (GestureEdge.LEFT to 1) to GestureAction.BACK,
+                (GestureEdge.RIGHT to 1) to GestureAction.BACK,
+                (GestureEdge.BOTTOM to 1) to GestureAction.HOME,
+                (GestureEdge.BOTTOM to 0) to GestureAction.RECENTS,
+                (GestureEdge.BOTTOM to 2) to GestureAction.NOTIFICATIONS
+            )
+            return GestureEdge.entries.flatMap { edge ->
+                (0..2).map { segment ->
+                    GestureZone(
+                        edge = edge,
+                        segment = segment,
+                        swipe = GestureActionChoice(
+                            defaults[edge to segment] ?: GestureAction.NONE
+                        )
+                    )
+                }
+            }
+        }
+
+        /**
+         * Lecture tolérante (sauvegarde 0.9.0 ou export refonte) : champs
+         * manquants/inconnus ignorés, valeurs bornées comme en 0.9.0.
+         */
+        fun fromJson(json: JSONObject?): EdgeGestureSettings {
+            if (json == null) return Default
+            val defaults = Default
+            val zonesByKey = defaults.zones.associateBy { it.key }.toMutableMap()
+            val zonesJson = json.optJSONArray("zones")
+            if (zonesJson != null) {
+                for (index in 0 until zonesJson.length()) {
+                    val zoneJson = zonesJson.optJSONObject(index) ?: continue
+                    val edge = GestureEdge.entries.firstOrNull {
+                        it.name == zoneJson.optString("edge", "")
+                    } ?: continue
+                    val segment = zoneJson.optInt("segment", -1)
+                    if (segment !in 0..2) continue
+                    val base = zonesByKey["${edge.name}_$segment"] ?: continue
+                    zonesByKey[base.key] = base.copy(
+                        enabled = zoneJson.boolOr("enabled", base.enabled),
+                        swipe = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipe")),
+                        swipeLong = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeLong")),
+                        swipeHold = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeHold")),
+                        swipeLeft = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeLeft")),
+                        swipeRight = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeRight")),
+                        swipeUp = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeUp")),
+                        swipeDown = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeDown")),
+                        tap = GestureActionChoice.fromJson(zoneJson.optJSONObject("tap")),
+                        longPress = GestureActionChoice.fromJson(zoneJson.optJSONObject("longPress"))
+                    )
+                }
+            }
+            return defaults.copy(
+                enabled = json.boolOr("enabled", defaults.enabled),
+                thicknessDp = json.floatOr("thicknessDp", defaults.thicknessDp, 8f, 40f),
+                segmentLengthPercent = json.floatOr(
+                    "segmentLengthPercent", defaults.segmentLengthPercent, 30f, 100f
+                ),
+                thresholdDp = json.floatOr("thresholdDp", defaults.thresholdDp, 24f, 120f),
+                longSwipeThresholdDp = json.floatOr(
+                    "longSwipeThresholdDp", defaults.longSwipeThresholdDp, 80f, 260f
+                ),
+                longPressMs = json.floatOr("longPressMs", defaults.longPressMs, 250f, 900f),
+                swipeHoldMs = json.floatOr("swipeHoldMs", defaults.swipeHoldMs, 250f, 2000f),
+                vibration = json.boolOr("vibration", defaults.vibration),
+                animation = GestureAnimation.entries.firstOrNull {
+                    it.name == json.optString("activationAnimation", "")
+                } ?: defaults.animation,
+                showZones = json.boolOr("showZones", defaults.showZones),
+                edgeInsetDp = json.floatOr("edgeInsetDp", defaults.edgeInsetDp, -24f, 48f),
+                offsetXDp = json.floatOr("offsetXDp", defaults.offsetXDp, -60f, 60f),
+                offsetYDp = json.floatOr("offsetYDp", defaults.offsetYDp, -60f, 60f),
+                activeInApp = json.boolOr("activeInApp", defaults.activeInApp),
+                zones = defaults.zones.map { zonesByKey[it.key] ?: it }
+            )
+        }
+
+        private fun JSONObject.boolOr(key: String, default: Boolean): Boolean =
+            opt(key) as? Boolean ?: default
+
+        private fun JSONObject.floatOr(
+            key: String,
+            default: Float,
+            min: Float,
+            max: Float
+        ): Float {
+            val value = when (val raw = opt(key)) {
+                is Number -> raw.toFloat()
+                is String -> raw.toFloatOrNull()
+                else -> null
+            } ?: return default
+            return if (value.isFinite()) value.coerceIn(min, max) else default
+        }
+    }
+}

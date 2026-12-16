@@ -6,6 +6,7 @@
 
 package com.agupta07505.smartisland.data
 
+import com.agupta07505.smartisland.model.EdgeGestureSettings
 import com.agupta07505.smartisland.model.IslandEvent
 import org.json.JSONObject
 import kotlin.math.ceil
@@ -22,10 +23,11 @@ import kotlin.math.ceil
  *
  * Fusion, pas remplacement : seuls les champs présents dans le fichier et
  * ayant un équivalent dans la refonte sont appliqués par-dessus les
- * réglages actuels. Le reste (gestes de bord — prochaine étape —,
- * boutons/barres, arc/dock, zones libres, widgets, macros, profils,
- * extras Aura sans équivalent) est ignoré proprement et listé dans le
- * résumé. Lecture tolérante : champs manquants/inconnus ignorés, valeurs
+ * réglages actuels, gestes de bord inclus (repris tels quels, actions
+ * non encore réintégrées remplacées par « Aucune » et signalées). Le
+ * reste (boutons/barres, arc/dock, zones libres, widgets, macros,
+ * profils, extras Aura sans équivalent) est ignoré proprement et listé
+ * dans le résumé. Lecture tolérante : champs manquants/inconnus ignorés, valeurs
  * bornées, aucun crash sur un fichier partiel. Manuel uniquement.
  */
 object OrbitBackupMigration {
@@ -52,7 +54,9 @@ object OrbitBackupMigration {
             val settings: SmartIslandSettings,
             val appVersion: String?,
             val applied: List<Category>,
-            val ignored: List<Category>
+            val ignored: List<Category>,
+            /** Gestes de bord repris de la sauvegarde, null si absents. */
+            val gestures: EdgeGestureSettings? = null
         ) : Result
     }
 
@@ -497,8 +501,21 @@ object OrbitBackupMigration {
             }
         }
 
+        // ---- Gestes de bord : repris tels quels ------------------------
+        var migratedGestures: EdgeGestureSettings? = null
+        val gesturesJson = root.optJSONObject("gestures")
+        if (gesturesJson != null) {
+            val parsed = EdgeGestureSettings.fromJson(gesturesJson)
+            if (parsed.zones.any { it.hasUnsupportedAction() }) {
+                ignored += Category.MISC
+            }
+            migratedGestures = parsed.copy(
+                zones = parsed.zones.map { it.withoutUnsupported() }
+            )
+            applied += Category.EDGE_GESTURES
+        }
+
         // ---- Sections non encore réintégrées ---------------------------
-        if (root.has("gestures")) ignored += Category.EDGE_GESTURES
         val floating = root.optJSONObject("floating")
         if (floating != null &&
             ((floating.optJSONArray("items")?.length() ?: 0) > 0 ||
@@ -520,7 +537,8 @@ object OrbitBackupMigration {
             settings = s,
             appVersion = root.optString("appVersion", "").ifBlank { null },
             applied = applied.toList(),
-            ignored = ignored.toList()
+            ignored = ignored.toList(),
+            gestures = migratedGestures
         )
     }
 

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.BuildConfig
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.data.OrbitBackupMigration
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
@@ -147,6 +148,20 @@ fun BackupRestoreSection(
             onConfirm = {
                 scope.launch {
                     repository.restoreSettings(pendingRestoreSettings)
+                    // Refonte backups also carry the edge gestures
+                    pendingRestoreJson?.let { json ->
+                        runCatching {
+                            val gestures = org.json.JSONObject(json)
+                                .optJSONObject("orbitGestures")
+                            if (gestures != null) {
+                                EdgeGestureStore.save(
+                                    context,
+                                    com.agupta07505.smartisland.model
+                                        .EdgeGestureSettings.fromJson(gestures)
+                                )
+                            }
+                        }
+                    }
                     context.showToast(context.getString(R.string.toast_backup_restored_success), long = true)
                 }
                 showRestoreDialog = false
@@ -165,6 +180,9 @@ fun BackupRestoreSection(
             onConfirm = {
                 scope.launch {
                     repository.restoreSettings(pendingMigration.settings)
+                    pendingMigration.gestures?.let {
+                        EdgeGestureStore.save(context, it)
+                    }
                     context.showToast(context.getString(R.string.migration_done), long = true)
                 }
                 pendingMigrationJson = null
@@ -195,7 +213,17 @@ private fun launchBackupExport(
 ) {
     scope.launch(Dispatchers.IO) {
         try {
-            val jsonString = settings.toJson(appVersion = BuildConfig.VERSION_NAME)
+            // Island settings in the Smart Island format, plus the Orbit
+            // Touch edge gestures in their own section (ignored by the
+            // original Smart Island, restored by the refonte).
+            val root = org.json.JSONObject(
+                settings.toJson(appVersion = BuildConfig.VERSION_NAME)
+            )
+            root.put(
+                "orbitGestures",
+                EdgeGestureStore.load(context).toJson()
+            )
+            val jsonString = root.toString(2)
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(jsonString.toByteArray(Charsets.UTF_8))
                 out.flush()

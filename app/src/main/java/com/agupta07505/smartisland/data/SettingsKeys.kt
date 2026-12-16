@@ -115,6 +115,7 @@ internal object SettingsKeys {
     val FingerprintAnimationEnabled = booleanPreferencesKey("fingerprint_animation_enabled")
     val ThemeMode = stringPreferencesKey("theme_mode")
     val LiquidGlassTheme = booleanPreferencesKey("liquid_glass_theme")
+    val OledOptionsTheme = booleanPreferencesKey("oled_options_theme")
     val MaterialYou = booleanPreferencesKey("material_you")
     val AccentColor = longPreferencesKey("accent_color")
     val ExpandedTheme = stringPreferencesKey("expanded_theme")
