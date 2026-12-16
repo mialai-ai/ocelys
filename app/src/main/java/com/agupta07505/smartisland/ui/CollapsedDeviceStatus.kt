@@ -139,6 +139,23 @@ internal fun BatteryCollapsedGlyph(notification: IslandNotification?, settings: 
         modifier = Modifier.size(sizeDp.dp).clip(CircleShape).background(accent.copy(alpha = 0.2f)),
         contentAlignment = Alignment.Center
     ) {
+        // Idée 10 : anneau de charge qui s'estompe après le seuil choisi.
+        val extras = settings.ocelysExtras()
+        if (extras.chargeRingEnabled &&
+            (visual == BatteryVisual.PluggedIn || visual == BatteryVisual.Full)
+        ) {
+            val ringAlpha = com.agupta07505.smartisland.model.OcelysIslandRules
+                .chargeRingAlpha(pct, extras.chargeRingFadePercent)
+            if (ringAlpha > 0f) {
+                SmoothCircularRingProgress(
+                    progress = (pct / 100f).coerceIn(0f, 1f),
+                    color = accent.copy(alpha = ringAlpha),
+                    strokeWidthDp = extras.chargeRingThicknessDp,
+                    trackColor = accent.copy(alpha = 0.18f * ringAlpha),
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+        }
         MorphSwap(icon) { shown ->
             Icon(
                 imageVector = shown,

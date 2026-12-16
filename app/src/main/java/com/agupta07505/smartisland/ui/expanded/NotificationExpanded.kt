@@ -313,6 +313,7 @@ fun NotificationExpanded(
             ) {
                 NotificationActionButtons(
                     notification = notification,
+                    settings = settings,
                     showActions = showActions,
                     // The chip already is this button
                     hiddenAction = if (!frozen) (otpChip as? OtpChip.AppAction)?.action else null,
@@ -446,6 +447,7 @@ private fun RowScope.NotificationTextColumn(
 @Composable
 private fun RowScope.NotificationActionButtons(
     notification: IslandNotification?,
+    settings: SmartIslandSettings = SmartIslandSettings.Default,
     showActions: Boolean,
     hiddenAction: IslandNotificationAction?,
     onReply: () -> Unit,
@@ -454,7 +456,10 @@ private fun RowScope.NotificationActionButtons(
     val context = LocalContext.current
     val swapActionsAlpha = LocalSwapActionsAlpha.current
     val shownActions = notification?.actionIntents.orEmpty().filter { it !== hiddenAction }
-    if (showActions && notification != null && shownActions.isNotEmpty()) {
+    val extras = settings.ocelysExtras()
+    if (showActions && notification != null &&
+        (shownActions.isNotEmpty() || extras.notifSnoozeEnabled)
+    ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -492,6 +497,31 @@ private fun RowScope.NotificationActionButtons(
                 ) {
                     Text(
                         text = action.title,
+                        color = Color(0xFF1F2937),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            // Idée 20 : report temporaire, seulement si activé.
+            if (extras.notifSnoozeEnabled) {
+                Box(
+                    modifier = Modifier
+                        .height(ACTION_BUTTON_HEIGHT)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(LocalIslandPalette.current.chipFill)
+                        .bounceClick {
+                            SmartIslandRepositories.notificationRepository(context)
+                                .snoozeNotification(
+                                    notification.key, extras.notifSnoozeMinutes
+                                )
+                            onCollapse()
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Reporter ${extras.notifSnoozeMinutes} min",
                         color = Color(0xFF1F2937),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium

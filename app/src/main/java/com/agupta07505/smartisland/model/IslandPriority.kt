@@ -113,9 +113,33 @@ object IslandPriority {
         return listOf(rest.first()) + battery + rest.drop(1)
     }
 
-    fun order(list: List<IslandNotification>): List<IslandNotification> {
+    fun order(list: List<IslandNotification>): List<IslandNotification> =
+        order(list, OcelysIslandExtras.Default)
+
+    /**
+     * Idées 8 et 28 : ordre de la pilule divisée (média ou minuteur
+     * d'abord) et priorité manuelle par type. Les appels restent toujours
+     * en tête, quoi qu'il arrive.
+     */
+    fun order(
+        list: List<IslandNotification>,
+        extras: OcelysIslandExtras
+    ): List<IslandNotification> {
         if (list.size < 2) return list
-        return placeBattery(newestNotificationsFirst(list.sortedBy { rank(it) }))  // both sorts are stable
+        fun effectiveRank(n: IslandNotification): Int {
+            if (n.mode == IslandMode.IncomingCall) return -100
+            OcelysIslandRules.manualRank(extras, n.mode)?.let { return -50 + it }
+            val splitBoost = when (extras.splitOrder) {
+                SplitOrder.MediaFirst -> if (n.mode == IslandMode.Music) -5 else 0
+                SplitOrder.TimerFirst ->
+                    if (n.mode == IslandMode.Timer || n.mode == IslandMode.Stopwatch) -5 else 0
+                SplitOrder.Priority -> 0
+            }
+            return rank(n) + splitBoost
+        }
+        return placeBattery(
+            newestNotificationsFirst(list.sortedBy { effectiveRank(it) })
+        )
     }
 
     private fun newestNotificationsFirst(ordered: List<IslandNotification>): List<IslandNotification> {

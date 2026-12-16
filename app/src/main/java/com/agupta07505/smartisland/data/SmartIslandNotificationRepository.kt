@@ -52,6 +52,9 @@ class SmartIslandNotificationRepository(
     /** Keys posted with auto-expand and until when the island is expected to open on them. */
     private val expectExpandUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** Idée 20 : cartes reportées, clé vers échéance murale. */
+    private val snoozedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     override fun expectsAutoExpand(key: String): Boolean {
         val until = expectExpandUntil[key] ?: return false
         if (nowMs() < until) return true
@@ -85,7 +88,24 @@ class SmartIslandNotificationRepository(
         }
     }
 
+    override fun snoozeNotification(key: String, minutes: Int) {
+        val card = _notifications.value.firstOrNull { it.key == key } ?: return
+        val delayMs = minutes.coerceIn(1, 240) * 60_000L
+        snoozedUntil[key] = System.currentTimeMillis() + delayMs
+        removeNotification(key)
+        scope.launch {
+            delay(delayMs)
+            if ((snoozedUntil[key] ?: 0L) <= System.currentTimeMillis()) {
+                snoozedUntil.remove(key)
+                postNotification(card.copy(quietArrival = false), autoExpand = true)
+            }
+        }
+    }
+
     override fun postNotification(notification: IslandNotification, autoExpand: Boolean) {
+        val snoozed = snoozedUntil[notification.key]
+        if (snoozed != null && snoozed > System.currentTimeMillis()) return
+        if (snoozed != null) snoozedUntil.remove(notification.key)
         TimerRings.feed(notification)
         synchronized(lock) {
             val now = nowMs()

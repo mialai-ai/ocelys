@@ -120,6 +120,7 @@ internal object SettingsKeys {
     val AccentColor = longPreferencesKey("accent_color")
     val ExpandedTheme = stringPreferencesKey("expanded_theme")
     val IslandFont = stringPreferencesKey("island_font")
+    val OcelysIslandExtras = stringPreferencesKey("ocelys_island_extras")
     val EnableNotchMode = booleanPreferencesKey("enable_notch_mode")
     /** Compact pill's and the notch's own size, position and radius ("w,h,x,y,r"). */
     val SavedCompactLayout = stringPreferencesKey("saved_compact_layout")

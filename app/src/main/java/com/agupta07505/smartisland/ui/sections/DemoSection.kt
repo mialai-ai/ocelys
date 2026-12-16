@@ -87,6 +87,8 @@ fun DemoSection(
 
         PulseScenarioCard(notificationRepository, settings.enabled, context)
 
+        ExtrasDemoCard(settings, notificationRepository)
+
         val faceIdState by FaceIdController.state.collectAsState()
         DemoEvents.available.groupBy { it.group }.forEach { (group, events) ->
             DemoGroupCard(
@@ -395,6 +397,100 @@ private fun DemoRow(
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.demo_show))
+            }
+        }
+    }
+}
+
+/** Maj île : exemples des cartes locales (note, soleil, objectif). */
+@Composable
+private fun ExtrasDemoCard(
+    settings: SmartIslandSettings,
+    notificationRepository: INotificationRepository?
+) {
+    val extras = settings.ocelysExtras()
+    SettingsCard {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.extras_cards_title))
+            val sun = com.agupta07505.smartisland.model.OcelysIslandRules
+                .sunTimesToday(extras)
+            listOf(
+                Triple(
+                    "ocelys.demo.pinned",
+                    extras.pinnedNoteText.ifBlank {
+                        stringResource(R.string.extras_pinned_title)
+                    },
+                    stringResource(R.string.extras_pinned_title)
+                ),
+                Triple(
+                    "ocelys.demo.sun",
+                    "Soleil " + com.agupta07505.smartisland.model.OcelysIslandRules
+                        .formatMinutes(sun.sunriseMinutes) + " – " +
+                        com.agupta07505.smartisland.model.OcelysIslandRules
+                            .formatMinutes(sun.sunsetMinutes),
+                    stringResource(R.string.extras_sun_title)
+                ),
+                Triple(
+                    "ocelys.demo.custom",
+                    extras.customActivityTitle.ifBlank {
+                        stringResource(R.string.extras_custom_title)
+                    },
+                    if (extras.customActivityTargetMs > 0L) {
+                        com.agupta07505.smartisland.model.OcelysIslandRules
+                            .countdownText(
+                                extras.customActivityTargetMs,
+                                System.currentTimeMillis()
+                            )
+                    } else {
+                        stringResource(R.string.extras_custom_no_target)
+                    }
+                )
+            ).forEach { (key, title, subtitle) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            notificationRepository?.postNotification(
+                                IslandNotification(
+                                    key = key,
+                                    packageName = "dev.miai.orbittouch",
+                                    appName = "Ocelys",
+                                    title = title,
+                                    text = subtitle,
+                                    timeMillis = System.currentTimeMillis(),
+                                    mode = com.agupta07505.smartisland.model
+                                        .IslandMode.LiveActivity,
+                                    quietArrival = true
+                                ),
+                                autoExpand = true
+                            )
+                        },
+                        enabled = notificationRepository != null && settings.enabled
+                    ) {
+                        Text(stringResource(R.string.demo_play))
+                    }
+                }
             }
         }
     }

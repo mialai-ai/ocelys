@@ -386,9 +386,16 @@ internal class IslandCardFeed(
         activeSettings,
         orientation
     ) { fg, raw, state ->
-        IslandExemption.modeFor(
-            fg, raw.islandExemptApps, raw.islandExemptAppsStatic, raw.islandExemptAppsLandscape, state.isLandscape
-        )
+        // Idée 8 : règles contextuelles, masquage dans les jeux choisis.
+        if (com.agupta07505.smartisland.model.OcelysIslandRules
+                .hidesInForeground(raw.ocelysExtras(), fg)
+        ) {
+            ExemptMode.Off
+        } else {
+            IslandExemption.modeFor(
+                fg, raw.islandExemptApps, raw.islandExemptAppsStatic, raw.islandExemptAppsLandscape, state.isLandscape
+            )
+        }
     }.distinctUntilChanged().stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -408,6 +415,9 @@ internal class IslandCardFeed(
 
     fun exemptionNow(): ExemptMode {
         val raw = rawSettings.value
+        if (com.agupta07505.smartisland.model.OcelysIslandRules
+                .hidesInForeground(raw.ocelysExtras(), foregroundPackage.value)
+        ) return ExemptMode.Off
         return IslandExemption.modeFor(
             foregroundPackage.value, raw.islandExemptApps, raw.islandExemptAppsStatic, raw.islandExemptAppsLandscape,
             orientation.value.isLandscape
@@ -461,8 +471,10 @@ internal class IslandCardFeed(
     }
 
     /** What the island shows, in priority order. */
-    val visibleNotifications: StateFlow<List<IslandNotification>> = visibleUnordered
-        .map { IslandPriority.order(it) }
+    val visibleNotifications: StateFlow<List<IslandNotification>> =
+        combine(visibleUnordered, rawSettings) { list, raw ->
+            IslandPriority.order(list, raw.ocelysExtras())
+        }
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,
@@ -613,7 +625,8 @@ internal class IslandCardFeed(
         applyPillHidden(
             visibleWith(foregroundPackage.value),
             _pillHidden.value
-        )
+        ),
+        rawSettings.value.ocelysExtras()
     )
 
     /** The posted cards the island may show with [foreground] as the app in front. */

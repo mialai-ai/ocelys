@@ -65,6 +65,7 @@ import com.agupta07505.smartisland.ui.sections.ElementsSection
 import com.agupta07505.smartisland.ui.sections.FaceIdSettingsSection
 import com.agupta07505.smartisland.ui.sections.GesturesSection
 import com.agupta07505.smartisland.ui.sections.IdleWidgetsSettingsSection
+import com.agupta07505.smartisland.ui.sections.IslandExtrasSection
 import com.agupta07505.smartisland.ui.sections.NetSpeedSettingsCard
 import com.agupta07505.smartisland.ui.sections.NotificationHistorySection
 import com.agupta07505.smartisland.ui.sections.NotificationsAndPrivacySection
@@ -177,6 +178,7 @@ private fun DetailHeader(
         FeatureDetailSection.NetSpeedSettings -> stringResource(R.string.net_cfg_title)
         FeatureDetailSection.CalendarSettings -> stringResource(R.string.cal_cfg_title)
         FeatureDetailSection.StatusBarHide -> stringResource(R.string.detail_title_status_bar)
+        FeatureDetailSection.IslandExtras -> stringResource(R.string.extras_title)
         FeatureDetailSection.Demos -> stringResource(R.string.detail_title_demos)
     }
 
@@ -377,6 +379,9 @@ private fun ColumnScope.DetailBody(
         }
         FeatureDetailSection.StatusBarHide -> {
             StatusBarHideSection(settings = settings, repository = repository)
+        }
+        FeatureDetailSection.IslandExtras -> {
+            IslandExtrasSection(settings = settings, repository = repository)
         }
         FeatureDetailSection.Demos -> {
             DemosSection(settings = settings, notificationRepository = notificationRepository)

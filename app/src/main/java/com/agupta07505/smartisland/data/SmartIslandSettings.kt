@@ -23,6 +23,8 @@ import com.agupta07505.smartisland.model.LandscapeLayoutStyle
 import com.agupta07505.smartisland.model.LedTick
 import com.agupta07505.smartisland.model.MergeStyle
 import com.agupta07505.smartisland.model.NetSpeedRules
+import com.agupta07505.smartisland.model.OcelysIslandExtras
+import com.agupta07505.smartisland.model.OcelysIslandRules
 import com.agupta07505.smartisland.model.WeatherConfig
 import com.agupta07505.smartisland.model.WeatherPill
 import com.agupta07505.smartisland.model.WeatherPrefs
@@ -324,6 +326,8 @@ data class SmartIslandSettings(
     val hideOnLockScreenEvents: Set<String> = emptySet(),
     val notificationsEnabled: Boolean = true,
     val hideOnLockScreenPackages: Set<String> = emptySet(),
+    /** Ocelys maj île : compléments Aura/14-28 en JSON tolérant, voir OcelysIslandExtras. */
+    val ocelysIslandExtrasJson: String = "",
     /** Set by forOrientation when the display uses the camera dot. Never stored. */
     val idleCutout: Boolean = false
 ) {
@@ -386,8 +390,12 @@ data class SmartIslandSettings(
      * The colour of the event of [notification]: the one the user gave it, else the one it starts with
      * ([EventColors.defaultFor]), null when it has neither (it then keeps its group's colour)
      */
+    fun ocelysExtras(): OcelysIslandExtras = OcelysIslandExtras.fromJson(ocelysIslandExtrasJson)
+
     fun eventColorFor(notification: IslandNotification?): Long? {
         if (notification == null) return null
+        // Idée 8 : accent par application, prioritaire sur la couleur d'événement.
+        OcelysIslandRules.accentFor(ocelysExtras(), notification.packageName)?.let { return it }
         // the events that start with a colour are all of these two modes, every other card pays nothing here
         val mayStartColored = notification.mode == IslandMode.Bluetooth || notification.mode == IslandMode.DownloadUpload
         if (eventColors.isEmpty() && !mayStartColored) return null

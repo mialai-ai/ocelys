@@ -8,6 +8,7 @@
 package com.agupta07505.smartisland.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.bluetooth.BluetoothDevice
@@ -38,6 +39,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.agupta07505.smartisland.data.EmergencySequence
+import com.agupta07505.smartisland.data.EmergencySequenceDetector
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandCommand
@@ -390,13 +393,17 @@ class SmartIslandOverlayService : AccessibilityService() {
     /** The press of Back the expanded island took, so its repeats and its release do not reach the app below. */
     private var backKeyTaken = false
 
-    // BUG-005 : combinaison d'urgence Volume haut + Volume bas maintenus
+    // BUG-005 (tactile totalement bloqué) : séquence volume d'urgence.
+    // L'ancien Volume haut + bas maintenus ouvre le menu d'accessibilité
+    // du système sur l'appareil de test : abandonné. Défaut : alternance
+    // Haut, Bas, Haut, Bas en 5 à 10 s, sans rapidité (voir EmergencyStop).
     private val emergencyHandler = Handler(Looper.getMainLooper())
-    private var volumeUpDown = false
-    private var volumeDownDown = false
-    private var emergencyArmed = false
-    private val emergencyRunnable = Runnable {
-        if (volumeUpDown && volumeDownDown) triggerEmergencyStop()
+    private val emergencyDetector = EmergencySequenceDetector()
+    private val emergencyHoldRunnable = Runnable {
+        if (emergencyDetector.holdReached(SystemClock.uptimeMillis())) {
+            emergencyDetector.reset()
+            triggerEmergencyStop()
+        }
     }
     private var reactivateReceiver: BroadcastReceiver? = null
 
@@ -407,33 +414,63 @@ class SmartIslandOverlayService : AccessibilityService() {
      * ([OverlayComposeView])
      */
     override fun onKeyEvent(event: KeyEvent?): Boolean {
-        if (destroyed || !viewModelHolder.ready || event == null) return false
+        if (event == null || destroyed) return false
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
             event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
         ) {
+            // Détection d'urgence avant tout autre garde-fou : elle doit
+            // marcher même si l'île est coupée ou pas encore prête.
+            val isUp = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
+            val sequence = EmergencyStop.currentSequence(this)
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
-                    if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) volumeUpDown = true
-                    else volumeDownDown = true
-                    if (volumeUpDown && volumeDownDown && !emergencyArmed) {
-                        emergencyArmed = true
-                        emergencyHandler.postDelayed(emergencyRunnable, 1_200L)
+                    if (event.repeatCount == 0) {
+                        val triggered = emergencyDetector.onKeyDown(
+                            sequence, isUp, event.eventTime
+                        )
+                        if (sequence == EmergencySequence.HoldDown && !isUp) {
+                            emergencyHandler.removeCallbacks(emergencyHoldRunnable)
+                            emergencyHandler.postDelayed(
+                                emergencyHoldRunnable,
+                                EmergencySequenceDetector.HOLD_MS
+                            )
+                        }
+                        EmergencyStop.updateDiagnostic { diag ->
+                            diag.copy(
+                                volumeUpPressed = if (isUp) true else diag.volumeUpPressed,
+                                volumeDownPressed = if (!isUp) true else diag.volumeDownPressed,
+                                lastKeyLabel = if (isUp) "Volume haut" else "Volume bas",
+                                lastKeyAtMs = System.currentTimeMillis(),
+                                sequenceProgress = emergencyDetector.currentProgress,
+                                sequenceTarget = emergencyDetector.target(sequence)
+                            )
+                        }
+                        if (triggered) triggerEmergencyStop()
                     }
-                    eventMonitors?.onVolumeKeyPressed(event.keyCode)
+                    if (viewModelHolder.ready) {
+                        eventMonitors?.onVolumeKeyPressed(event.keyCode)
+                    }
                 }
                 KeyEvent.ACTION_UP -> {
-                    if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) volumeUpDown = false
-                    else volumeDownDown = false
-                    if (!volumeUpDown || !volumeDownDown) {
-                        emergencyArmed = false
-                        emergencyHandler.removeCallbacks(emergencyRunnable)
+                    emergencyDetector.onKeyUp(sequence, isUp)
+                    if (sequence == EmergencySequence.HoldDown && !isUp) {
+                        emergencyHandler.removeCallbacks(emergencyHoldRunnable)
+                    }
+                    EmergencyStop.updateDiagnostic { diag ->
+                        diag.copy(
+                            volumeUpPressed = if (isUp) false else diag.volumeUpPressed,
+                            volumeDownPressed = if (!isUp) false else diag.volumeDownPressed,
+                            sequenceProgress = emergencyDetector.currentProgress,
+                            sequenceTarget = emergencyDetector.target(sequence)
+                        )
                     }
                 }
             }
             // Jamais consommées : le volume et les combinaisons système
-            // (capture, redémarrage forcé) restent intacts.
+            // restent intacts.
             return false
         }
+        if (!viewModelHolder.ready) return false
         if (event.action == KeyEvent.ACTION_DOWN &&
             event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
         ) {
@@ -471,13 +508,20 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (viewModelHolder.ready) viewModel.collapse()
         edgeGestures?.emergencyStop()
         removeCollapsedWindow()
-        AppLogRecorder.w("EmergencyStop", "overlays coupés par la combinaison Volume haut + bas")
+        EmergencyStop.updateDiagnostic {
+            it.copy(lastTriggerAtMs = System.currentTimeMillis(), sequenceProgress = 0)
+        }
+        AppLogRecorder.w("EmergencyStop", "overlays coupés par la séquence volume d'urgence")
     }
 
     private fun registerReactivateReceiver() {
         if (reactivateReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                if (intent?.action == EmergencyStop.ACTION_TEST_STOP) {
+                    triggerEmergencyStop()
+                    return
+                }
                 if (intent?.action != EmergencyStop.ACTION_REACTIVATE) return
                 EmergencyStop.setStopped(this@SmartIslandOverlayService, false)
                 edgeGestures?.refreshNow()
@@ -494,12 +538,16 @@ class SmartIslandOverlayService : AccessibilityService() {
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(
                     receiver,
-                    IntentFilter(EmergencyStop.ACTION_REACTIVATE),
+                    IntentFilter(EmergencyStop.ACTION_REACTIVATE).apply {
+                        addAction(EmergencyStop.ACTION_TEST_STOP)
+                    },
                     android.content.Context.RECEIVER_NOT_EXPORTED
                 )
             } else {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
-                registerReceiver(receiver, IntentFilter(EmergencyStop.ACTION_REACTIVATE))
+                registerReceiver(receiver, IntentFilter(EmergencyStop.ACTION_REACTIVATE).apply {
+                    addAction(EmergencyStop.ACTION_TEST_STOP)
+                })
             }
         }
     }
@@ -704,6 +752,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     if (destroyed) return@collect
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     updateOverlaySession(settings.enabled)
+                    OcelysExtrasCards.onSettings(notificationRepository, settings)
                 }
             }
         }
@@ -877,6 +926,28 @@ class SmartIslandOverlayService : AccessibilityService() {
         SystemNight.update(resources.configuration.uiMode)
         super.onServiceConnected()
         isSystemConnected = true
+        // BUG-005 : après une mise à jour qui change la config XML, Android
+        // peut garder l'ancienne info tant que le service n'est pas
+        // réactivé. On force le filtrage des touches à l'exécution.
+        runCatching {
+            val info = serviceInfo
+            if (info != null &&
+                info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS == 0
+            ) {
+                info.flags = info.flags or
+                    AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+                serviceInfo = info
+            }
+        }
+        EmergencyStop.updateDiagnostic { diag ->
+            diag.copy(
+                serviceConnected = true,
+                filterKeyEventsActive = runCatching {
+                    (serviceInfo?.flags ?: 0) and
+                        AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
+                }.getOrDefault(false)
+            )
+        }
         SystemServiceRecovery.resetAccessibilityRefreshAttempt()
         launcher.installUtilityBridge()
         InAppStopwatch.restore(this)
@@ -896,6 +967,9 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         isSystemConnected = false
+        EmergencyStop.updateDiagnostic {
+            it.copy(serviceConnected = false, volumeUpPressed = false, volumeDownPressed = false)
+        }
         fullscreenProbe?.stop()
         fullscreenHide?.stop()
         SystemServiceRecovery.resetAccessibilityRefreshAttempt()
@@ -951,7 +1025,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             }
             screenStateReceiverRegistered = false
         }
-        emergencyHandler.removeCallbacks(emergencyRunnable)
+        emergencyHandler.removeCallbacks(emergencyHoldRunnable)
         reactivateReceiver?.let { runCatching { unregisterReceiver(it) } }
         reactivateReceiver = null
         torch.stop()

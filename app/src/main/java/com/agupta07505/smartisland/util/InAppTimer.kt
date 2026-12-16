@@ -57,34 +57,19 @@ object InAppTimer {
     /** True while a timer exists (running, paused or finished, not yet stopped), lights the Timer tile. */
     val isActive: Boolean get() = state.active
 
-    /** Safe to call repeatedly */
+    /**
+     * Décision Miai : plus de minuteur interne. Un ancien minuteur
+     * interne encore persisté est simplement effacé, sans sonnerie.
+     */
     fun restore(context: Context) {
         val app = context.applicationContext
         val saved = TimerState.decode(prefs(app).getString(PREF_STATE, null))
-        if (!saved.active) return
-        state = saved
-        val now = System.currentTimeMillis()
-        if (state.isDue(now)) {
-            // Ended while the app was away: ring only if that was just now
-            if (now - state.endMs > FINISHED_LINGER_MS) stop(app) else finish(app)
-            return
-        }
-        if (state.finished) {
-            stop(app)
-            return
-        }
-        post(app)
-        schedule(app)
+        if (saved.active) stop(app)
     }
 
-    /** Replaces any timer that exists. */
+    /** Ne démarre plus rien : le minuteur est celui de l'horloge système. */
     fun start(context: Context, seconds: Int) {
-        val app = context.applicationContext
-        silence()
-        state = TimerState().start(System.currentTimeMillis(), seconds * 1000L)
-        save(app)
-        post(app)
-        schedule(app)
+        restore(context)
     }
 
     fun toggle(context: Context) = change(context) { it.toggle(System.currentTimeMillis()) }

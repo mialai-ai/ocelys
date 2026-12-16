@@ -304,6 +304,7 @@ private fun SmartIslandSettings.readExpandedStyle(prefs: Preferences): SmartIsla
         accentColor = validColor(prefs[SettingsKeys.AccentColor], defaults.accentColor),
         expandedTheme = prefs[SettingsKeys.ExpandedTheme]?.takeIf { it in SmartIslandSettings.VALID_EXPANDED_THEMES }
             ?: defaults.expandedTheme,
+        ocelysIslandExtrasJson = prefs[SettingsKeys.OcelysIslandExtras] ?: defaults.ocelysIslandExtrasJson,
         islandFont = prefs[SettingsKeys.IslandFont]?.takeIf { SmartIslandSettings.isValidFont(it) }
             ?: defaults.islandFont
     )

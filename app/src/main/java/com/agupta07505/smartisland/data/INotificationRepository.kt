@@ -30,6 +30,8 @@ interface INotificationRepository {
 
     /** Changes 1 stored card in place (never adds one, never auto-expands). */
     fun updateNotification(key: String, transform: (IslandNotification) -> IslandNotification) {}
+    /** Idée 20 : report temporaire d'une carte, réaffichée après le délai. */
+    fun snoozeNotification(key: String, minutes: Int) {}
     fun removeNotification(key: String)
     fun removeNotificationsForPackage(packageName: String)
     fun removeAllNotifications()

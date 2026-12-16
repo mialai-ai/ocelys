@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
@@ -142,6 +143,7 @@ internal enum class FeatureDetailSection {
     NetSpeedSettings,
     CalendarSettings,
     StatusBarHide,
+    IslandExtras,
     Demos
 }
 
@@ -583,6 +585,14 @@ internal fun IslandSectionContent(
     PositionTab(
         settings, editing, resolvedRepository, onLayoutModeChange, onNavigateTo
     )
+    SettingsCard {
+        com.agupta07505.smartisland.ui.components.ClickableRowItem(
+            label = stringResource(R.string.extras_title),
+            infoDescription = stringResource(R.string.extras_desc),
+            icon = Icons.Rounded.AutoAwesome,
+            onClick = { onNavigateTo(FeatureDetailSection.IslandExtras) }
+        )
+    }
     // Démonstrations de l'île (cartes d'exemple) et du reste, restaurées
     // en accès direct (1.0.0-refonte.8).
     SettingsCard {

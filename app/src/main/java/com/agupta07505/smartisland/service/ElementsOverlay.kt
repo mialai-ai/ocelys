@@ -33,6 +33,7 @@ import com.agupta07505.smartisland.model.ElementEdge
 import com.agupta07505.smartisland.model.ElementIcon
 import com.agupta07505.smartisland.model.ElementMenuEntry
 import com.agupta07505.smartisland.model.ElementMenuStyle
+import com.agupta07505.smartisland.model.ElementMenuTrigger
 import com.agupta07505.smartisland.model.ElementShape
 import com.agupta07505.smartisland.model.ElementType
 import com.agupta07505.smartisland.model.ElementsSettings
@@ -268,6 +269,23 @@ private class ElementView(
     private var arcOpened = false
     private var snapped = false
     private var pendingTapAtMs = 0L
+    private var swipeCandidate: GestureActionChoice? = null
+    private var swipeCandidateTrigger: ElementMenuTrigger? = null
+    private var swipeHoldArmed = false
+    private val swipeHoldRunnable = Runnable {
+        swipeHoldArmed = false
+        if (swipeFired || dragging) return@Runnable
+        swipeFired = true
+        handler.removeCallbacks(longPressRunnable)
+        haptic()
+        if (element.menuTrigger == ElementMenuTrigger.SwipeHold &&
+            element.menuEntries.isNotEmpty()
+        ) {
+            openMenu(arcDrag = false)
+        } else if (element.swipeHold.action != GestureAction.NONE) {
+            fireAction(element.swipeHold)
+        }
+    }
     private val pendingTapRunnable = Runnable {
         pendingTapAtMs = 0L
         performTap()
@@ -275,7 +293,13 @@ private class ElementView(
 
     private val longPressRunnable = Runnable {
         if (dragging || swipeFired) return@Runnable
-        if (element.movable && !element.isHandle) {
+        if (element.menuTrigger == ElementMenuTrigger.LongPress &&
+            element.menuEntries.isNotEmpty() && !element.isHandle
+        ) {
+            longFired = true
+            haptic()
+            openMenu(arcDrag = false)
+        } else if (element.movable && !element.isHandle) {
             dragging = true
             haptic()
             invalidate()
@@ -325,6 +349,7 @@ private class ElementView(
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(autoHideRunnable)
         handler.removeCallbacks(pendingTapRunnable)
+        handler.removeCallbacks(swipeHoldRunnable)
         super.onDetachedFromWindow()
     }
 
@@ -366,12 +391,36 @@ private class ElementView(
     private fun performTap() {
         when {
             element.isHandle -> openMenu(arcDrag = false)
+            element.menuTrigger == ElementMenuTrigger.Tap &&
+                element.menuEntries.isNotEmpty() -> openMenu(arcDrag = false)
             element.tap.action != GestureAction.NONE -> fireAction(element.tap)
-            element.menuEntries.isNotEmpty() &&
+            element.menuTrigger == ElementMenuTrigger.Auto &&
+                element.menuEntries.isNotEmpty() &&
                 element.menuStyle != ElementMenuStyle.None -> openMenu(arcDrag = false)
             else -> Unit
         }
     }
+
+    private fun directionTrigger(dx: Float, dy: Float): ElementMenuTrigger = when {
+        abs(dx) > abs(dy) && dx > 0 -> ElementMenuTrigger.SwipeRight
+        abs(dx) > abs(dy) -> ElementMenuTrigger.SwipeLeft
+        dy > 0 -> ElementMenuTrigger.SwipeDown
+        else -> ElementMenuTrigger.SwipeUp
+    }
+
+    private fun directionChoice(trigger: ElementMenuTrigger): GestureActionChoice =
+        when (trigger) {
+            ElementMenuTrigger.SwipeRight -> element.swipeRight
+            ElementMenuTrigger.SwipeLeft -> element.swipeLeft
+            ElementMenuTrigger.SwipeDown -> element.swipeDown
+            else -> element.swipeUp
+        }
+
+    private fun hasLongSwipe(): Boolean =
+        element.swipeLong.action != GestureAction.NONE ||
+            element.swipeHold.action != GestureAction.NONE ||
+            element.menuTrigger == ElementMenuTrigger.SwipeLong ||
+            element.menuTrigger == ElementMenuTrigger.SwipeHold
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -446,6 +495,10 @@ private class ElementView(
                 longFired = false
                 swipeFired = false
                 arcOpened = false
+                swipeCandidate = null
+                swipeCandidateTrigger = null
+                handler.removeCallbacks(swipeHoldRunnable)
+                swipeHoldArmed = false
                 handler.postDelayed(longPressRunnable, 420L)
                 return true
             }
@@ -497,26 +550,65 @@ private class ElementView(
                     invalidate()
                     return true
                 }
-                if (!swipeFired && distance > 48f * density &&
-                    event.eventTime - downTime < 450L
-                ) {
-                    val choice = when {
-                        abs(dx) > abs(dy) && dx > 0 -> element.swipeRight
-                        abs(dx) > abs(dy) -> element.swipeLeft
-                        dy > 0 -> element.swipeDown
-                        else -> element.swipeUp
-                    }
-                    if (choice.action != GestureAction.NONE) {
+                if (!swipeFired && distance > 48f * density) {
+                    val trigger = directionTrigger(dx, dy)
+                    swipeCandidateTrigger = trigger
+                    swipeCandidate = directionChoice(trigger)
+                    // Glissement long (distance) : environ 120 dp.
+                    if (distance > 120f * density &&
+                        (element.swipeLong.action != GestureAction.NONE ||
+                            element.menuTrigger == ElementMenuTrigger.SwipeLong)
+                    ) {
                         swipeFired = true
                         handler.removeCallbacks(longPressRunnable)
+                        handler.removeCallbacks(swipeHoldRunnable)
                         haptic()
-                        fireAction(choice)
+                        if (element.menuTrigger == ElementMenuTrigger.SwipeLong &&
+                            element.menuEntries.isNotEmpty()
+                        ) {
+                            openMenu(arcDrag = false)
+                        } else {
+                            fireAction(element.swipeLong)
+                        }
+                        return true
                     }
+                    // Glissé long (temps) : glisser puis maintenir.
+                    if (element.swipeHold.action != GestureAction.NONE ||
+                        element.menuTrigger == ElementMenuTrigger.SwipeHold
+                    ) {
+                        if (swipeCandidate != null && !swipeHoldArmed) {
+                            swipeHoldArmed = true
+                            handler.postDelayed(swipeHoldRunnable, 600L)
+                        }
+                    } else if (!hasLongSwipe() &&
+                        event.eventTime - downTime < 450L
+                    ) {
+                        // Comportement historique sans glisser long configuré.
+                        val choice = swipeCandidate
+                        if (element.menuTrigger == trigger &&
+                            element.menuEntries.isNotEmpty()
+                        ) {
+                            swipeFired = true
+                            handler.removeCallbacks(longPressRunnable)
+                            haptic()
+                            openMenu(arcDrag = false)
+                        } else if (choice != null &&
+                            choice.action != GestureAction.NONE
+                        ) {
+                            swipeFired = true
+                            handler.removeCallbacks(longPressRunnable)
+                            haptic()
+                            fireAction(choice)
+                        }
+                    }
+                } else if (distance <= 32f * density) {
+                    handler.removeCallbacks(swipeHoldRunnable)
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressRunnable)
+                handler.removeCallbacks(swipeHoldRunnable)
                 scheduleAutoHide()
                 if (event.actionMasked == MotionEvent.ACTION_CANCEL) return true
                 if (element.type == ElementType.ArcMenu && arcOpened) {
@@ -534,6 +626,24 @@ private class ElementView(
                 }
                 if (longFired || swipeFired) return true
                 val distance = hypot(event.rawX - downRawX, event.rawY - downRawY)
+                // Glisser normal différé quand un glisser long est
+                // configuré : il part au relâchement, sous le seuil long.
+                if (hasLongSwipe() && distance > 48f * density &&
+                    distance <= 120f * density && !element.isHandle
+                ) {
+                    haptic()
+                    val trigger = swipeCandidateTrigger
+                        ?: directionTrigger(event.rawX - downRawX, event.rawY - downRawY)
+                    val choice = swipeCandidate ?: directionChoice(trigger)
+                    if (element.menuTrigger == trigger &&
+                        element.menuEntries.isNotEmpty()
+                    ) {
+                        openMenu(arcDrag = false)
+                    } else if (choice.action != GestureAction.NONE) {
+                        fireAction(choice)
+                    }
+                    return true
+                }
                 if (distance > 64f * density && element.type == ElementType.Dock) {
                     val inward = if (element.edge == ElementEdge.Left) {
                         event.rawX - downRawX
@@ -549,17 +659,24 @@ private class ElementView(
                 if (distance <= 24f * density) {
                     haptic()
                     val delayMs = doubleTapDelayMs().toLong().coerceIn(180L, 600L)
-                    if (!element.isHandle &&
-                        element.doubleTap.action != GestureAction.NONE &&
+                    val doubleTapConfigured = !element.isHandle &&
+                        (element.doubleTap.action != GestureAction.NONE ||
+                            (element.menuTrigger == ElementMenuTrigger.DoubleTap &&
+                                element.menuEntries.isNotEmpty()))
+                    if (doubleTapConfigured &&
                         pendingTapAtMs > 0L &&
                         event.eventTime - pendingTapAtMs <= delayMs
                     ) {
                         handler.removeCallbacks(pendingTapRunnable)
                         pendingTapAtMs = 0L
-                        fireAction(element.doubleTap)
-                    } else if (!element.isHandle &&
-                        element.doubleTap.action != GestureAction.NONE
-                    ) {
+                        if (element.menuTrigger == ElementMenuTrigger.DoubleTap &&
+                            element.menuEntries.isNotEmpty()
+                        ) {
+                            openMenu(arcDrag = false)
+                        } else {
+                            fireAction(element.doubleTap)
+                        }
+                    } else if (doubleTapConfigured) {
                         pendingTapAtMs = event.eventTime
                         handler.removeCallbacks(pendingTapRunnable)
                         handler.postDelayed(pendingTapRunnable, delayMs)

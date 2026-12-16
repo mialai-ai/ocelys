@@ -69,7 +69,7 @@ import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
 import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 
-private enum class DemoCategory { Island, Actions, Tools, Appearance }
+private enum class DemoCategory { Island, Actions, Tools, Appearance, Emergency }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,6 +102,7 @@ fun DemosSection(
                                     DemoCategory.Actions -> R.string.demos_cat_actions
                                     DemoCategory.Tools -> R.string.demos_cat_tools
                                     DemoCategory.Appearance -> R.string.demos_cat_appearance
+                                    DemoCategory.Emergency -> R.string.demos_cat_emergency
                                 }
                             )
                         )
@@ -118,6 +119,8 @@ fun DemosSection(
             DemoCategory.Actions -> ActionDemoCard()
             DemoCategory.Tools -> ToolsDemoCard()
             DemoCategory.Appearance -> AppearanceDemoCard(settings)
+            // BUG-005 : test du raccourci d'urgence, touches en direct.
+            DemoCategory.Emergency -> EmergencyDiagnosticCard()
         }
     }
 }

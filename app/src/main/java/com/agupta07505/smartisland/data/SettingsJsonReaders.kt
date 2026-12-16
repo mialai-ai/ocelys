@@ -306,6 +306,7 @@ internal fun SmartIslandSettings.readJsonThemeAndCutout(r: BackupReader): SmartI
         expandedTheme = obj.optString("expandedTheme", defaults.expandedTheme).takeIf { it in VALID_EXPANDED_THEMES }
             ?: defaults.expandedTheme,
         islandFont = obj.optString("islandFont", defaults.islandFont).takeIf { isValidFont(it) } ?: defaults.islandFont,
+        ocelysIslandExtrasJson = obj.optString("ocelysIslandExtrasJson", defaults.ocelysIslandExtrasJson),
         enableNotchMode = obj.optBoolean("enableNotchMode", defaults.enableNotchMode),
         cameraCutoutManual = obj.optBoolean("cameraCutoutManual", defaults.cameraCutoutManual),
         cameraCutoutStyle = obj.optString("cameraCutoutStyle", defaults.cameraCutoutStyle)

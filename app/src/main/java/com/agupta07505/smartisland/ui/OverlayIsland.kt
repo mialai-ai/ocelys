@@ -163,8 +163,71 @@ fun OverlayIsland(
     )
 
     val isContentRedacted = isLocked && settings.lockScreenPrivacy == "AppIconOnly"
-    val processedNotifications = remember(notifications, isContentRedacted) {
-        if (isContentRedacted) redactContents(notifications) else notifications
+    // Idée 27 : mode discret public, par application et/ou écran verrouillé.
+    val ocelysExtras = remember(settings.ocelysIslandExtrasJson) { settings.ocelysExtras() }
+    val processedNotifications = remember(
+        notifications, isContentRedacted, ocelysExtras, isLocked
+    ) {
+        when {
+            isContentRedacted -> redactContents(notifications)
+            ocelysExtras.discreetEnabled -> notifications.map { notif ->
+                if (notif.mode == IslandMode.Notification &&
+                    com.agupta07505.smartisland.model.OcelysIslandRules.isDiscreet(
+                        ocelysExtras, notif.packageName, isLocked
+                    )
+                ) {
+                    notif.copy(
+                        title = notif.appName,
+                        text = "Contenu masqué",
+                        bigText = "",
+                        readerText = "",
+                        actionIntents = emptyList(),
+                        media = emptyList(),
+                        suggestedReplies = emptyList()
+                    )
+                } else notif
+            }
+            else -> notifications
+        }
+    }
+    // Idée 10 : anti-marquage OLED, micro-décalage lent de la pilule
+    // repliée seulement, jamais pendant une carte développée.
+    var burnInStep by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ocelysExtras.burnInEnabled, ocelysExtras.burnInIntervalMinutes) {
+        if (!ocelysExtras.burnInEnabled) return@LaunchedEffect
+        while (true) {
+            delay(ocelysExtras.burnInIntervalMinutes.coerceIn(1, 60) * 60_000L)
+            burnInStep++
+        }
+    }
+    val burnInOffset = if (ocelysExtras.burnInEnabled && !expanded) {
+        com.agupta07505.smartisland.model.OcelysIslandRules.burnInOffset(
+            burnInStep.toLong(), ocelysExtras.burnInAmplitudeDp
+        )
+    } else 0f to 0f
+    val burnInAlpha = if (ocelysExtras.burnInEnabled && !expanded) {
+        com.agupta07505.smartisland.model.OcelysIslandRules.burnInAlpha(
+            burnInStep.toLong(), ocelysExtras.burnInOpacityVariation
+        )
+    } else 1f
+    // Idée 8 : Ne pas déranger en mode atténué (vérifié à chaque
+    // changement de cartes, aucun sondage).
+    val contextForDnd = LocalContext.current
+    val dndDimFactor = remember(notifications, ocelysExtras.dndMode) {
+        if (ocelysExtras.dndMode !=
+            com.agupta07505.smartisland.model.IslandDndMode.Dim
+        ) {
+            1f
+        } else {
+            val manager = contextForDnd.getSystemService(
+                android.app.NotificationManager::class.java
+            )
+            val filter = manager?.currentInterruptionFilter
+            if (filter != null &&
+                filter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL &&
+                filter != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+            ) 0.55f else 1f
+        }
     }
     val launcherApps by rememberLauncherApps(settings)
 
@@ -297,7 +360,9 @@ fun OverlayIsland(
         onAutoHiddenChange = { autoHidden.value = it },
         widgetIslandSnap = widgetIslandSnap,
         modifier = modifier.graphicsLayer {
-            alpha = morph.islandAlpha(veilVisible.value)
+            alpha = morph.islandAlpha(veilVisible.value) * burnInAlpha * dndDimFactor
+            translationX = burnInOffset.first * density
+            translationY = burnInOffset.second * density
         }
     )
     if (morph.morphing.value) {

@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.SubscriptionManager
@@ -380,10 +381,24 @@ object UtilityActions {
 
     val TIMER_CHOICES_MINUTES: List<Int> = listOf(1, 5, 10, 15, 30)
 
-    /** Starts the island's own countdown of [seconds]; no clock app is involved. */
+    /**
+     * Décision Miai : minuteur = horloge système seulement, aucun
+     * minuteur interne concurrent. Ouvre l'horloge système avec la durée
+     * demandée (confirmation dans l'horloge, pas de démarrage silencieux) ;
+     * l'activité du minuteur s'affiche ensuite dans l'île si Android
+     * l'expose via sa notification, comme avant.
+     */
     fun startTimer(context: Context, seconds: Int) {
-        InAppTimer.start(context, seconds.coerceIn(1, 24 * 60 * 60))
-        UtilityBridge.collapse?.invoke()
+        val length = seconds.coerceIn(1, 24 * 60 * 60)
+        val setTimer = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+            putExtra(AlarmClock.EXTRA_LENGTH, length)
+            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val showTimers = Intent(AlarmClock.ACTION_SHOW_TIMERS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startFirst(context, listOf(setTimer, showTimers))
     }
 
     private fun toggleStopwatch(context: Context) {

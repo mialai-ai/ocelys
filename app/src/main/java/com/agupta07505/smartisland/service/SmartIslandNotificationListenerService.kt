@@ -1221,7 +1221,12 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             )
         },
         quietedByDnd = {
-            val quieted = !settings.autoExpandDuringDnd && isBlockedByDoNotDisturb(sbn, capturedRanking = capturedRanking)
+            // Idée 8 : mode Ne pas déranger « pas de bannières » forcé,
+            // sinon le réglage existant décide.
+            val noBanners = settings.ocelysExtras().dndMode ==
+                com.agupta07505.smartisland.model.IslandDndMode.NoBanners
+            val quieted = (noBanners || !settings.autoExpandDuringDnd) &&
+                isBlockedByDoNotDisturb(sbn, capturedRanking = capturedRanking)
             if (quieted) tracer.traceStage(sbn, "NO-AUTO-EXPAND", "stage=do-not-disturb mode=$mode")
             quieted
         },

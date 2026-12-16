@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.material.icons.Icons
@@ -99,6 +100,7 @@ import com.agupta07505.smartisland.model.TrackLyricsQuery
 import com.agupta07505.smartisland.ui.LocalCardShown
 import com.agupta07505.smartisland.ui.LocalExpandedAlpha
 import com.agupta07505.smartisland.ui.WavyMusicSeekBar
+import com.agupta07505.smartisland.ui.bounceClick
 import com.agupta07505.smartisland.util.MediaArt
 import com.agupta07505.smartisland.util.MediaOutput
 import com.agupta07505.smartisland.util.MediaOutputRules
@@ -344,6 +346,49 @@ fun MusicExpanded(
                     customs = customs,
                     resetTimer = resetTimer
                 )
+                // Idée 19 : vitesse de lecture, seulement si activée et
+                // si la session média l'expose vraiment.
+                val extras = settings.ocelysExtras()
+                val speedSupported = playbackState?.let {
+                    it.actions and PlaybackState.ACTION_SET_PLAYBACK_SPEED != 0L
+                } == true
+                if (extras.mediaSpeedEnabled && speedSupported && controller != null) {
+                    val currentSpeed = playbackState?.playbackSpeed ?: 1f
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                            val selected = kotlin.math.abs(currentSpeed - speed) < 0.01f
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) palette.text.copy(alpha = 0.22f)
+                                        else palette.text.copy(alpha = 0.08f)
+                                    )
+                                    .bounceClick {
+                                        resetTimer()
+                                        runCatchingLogged(TAG, "Failed to set playback speed") {
+                                            controller.transportControls
+                                                .setPlaybackSpeed(speed)
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (speed == 1f) "1×"
+                                    else speed.toString().trimEnd('0').trimEnd('.') + "×",
+                                    color = palette.text,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

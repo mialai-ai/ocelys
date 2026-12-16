@@ -43,6 +43,7 @@ class SystemEventReceiver(
     /** 0 none, 1 low (20% or below), 2 critical (below 10%): each tier is announced once. */
     private var lastLowTier: Int = 0
     private var isCurrentlyCharging: Boolean = false
+    private var chargeAlertAnnounced: Boolean = false
     private var chargingKnown: Boolean = false
     private var unpluggedCardUntil: Long = 0L
     private var pluggedInCardUntil: Long = 0L
@@ -327,7 +328,11 @@ class SystemEventReceiver(
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val isPowerSave = powerManager?.isPowerSaveMode == true
-        val isLowBattery = batteryPct <= 20 || intent?.action == Intent.ACTION_BATTERY_LOW
+        // Idée 17 : seuil bas personnalisé (0 = seuil système de 20 %).
+        val lowThreshold = settingsProvider().ocelysExtras().lowBatteryAlertPercent
+            .takeIf { it > 0 } ?: 20
+        val isLowBattery = batteryPct <= lowThreshold ||
+            intent?.action == Intent.ACTION_BATTERY_LOW
 
         if (isCurrentlyCharging) {
             updateBatteryIsland(context, intentToUse, autoExpand)
@@ -405,6 +410,33 @@ class SystemEventReceiver(
         val isFull = status == BatteryManager.BATTERY_STATUS_FULL
         val isPlugEvent = event == "plugged_in" && !isFull
         if (!isFull && !isPlugEvent) {
+            // Idée 17 : alerte au seuil de charge choisi, une seule fois.
+            val chargeAlert = settingsProvider().ocelysExtras().chargeAlertPercent
+            if (chargeAlert in 1..99 && batteryPct >= chargeAlert &&
+                !chargeAlertAnnounced
+            ) {
+                chargeAlertAnnounced = true
+                notificationRepository.postSystemEvent(
+                    IslandNotification(
+                        key = "system_battery",
+                        packageName = "com.android.systemui",
+                        appName = "System",
+                        title = "Charge $chargeAlert % atteinte",
+                        text = "$batteryPct%",
+                        category = "battery_plugged_in",
+                        mode = IslandMode.Battery,
+                        timeMillis = System.currentTimeMillis()
+                    ),
+                    IslandEvent.PLUGGED_IN.id,
+                    settingsProvider(),
+                    wantsExpand = true
+                )
+                scheduleWarningRemoval("battery_plugged_in")
+                return
+            }
+            if (chargeAlert in 1..99 && batteryPct < chargeAlert) {
+                chargeAlertAnnounced = false
+            }
             // Charging, not full, no plug event: no card
             // Clears the brief plugged-in card once over, unless it is open in the expanded island (the held timer
             // clears it after)

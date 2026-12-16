@@ -23,6 +23,17 @@ enum class ElementShape { Circle, Rounded, Pill, Square }
 
 enum class ElementMenuStyle { None, Radial, Grid, List }
 
+/**
+ * Déclencheur qui ouvre le menu d'un bouton/barre (reste BUG-006,
+ * fonctionnalités boutons d'avant). Auto = comportement historique
+ * (appui si aucune action, sinon appui long).
+ */
+enum class ElementMenuTrigger {
+    Auto, Tap, DoubleTap, LongPress,
+    SwipeUp, SwipeDown, SwipeLeft, SwipeRight,
+    SwipeLong, SwipeHold
+}
+
 enum class ElementEdge { Left, Right }
 
 /** Icônes vectorielles proposées pour les éléments. */
@@ -94,6 +105,11 @@ data class FloatingElement(
     val swipeDown: GestureActionChoice = GestureActionChoice(),
     val swipeLeft: GestureActionChoice = GestureActionChoice(),
     val swipeRight: GestureActionChoice = GestureActionChoice(),
+    /** Glissement long (distance) : glisser loin, environ 120 dp. */
+    val swipeLong: GestureActionChoice = GestureActionChoice(),
+    /** Glissé long (temps) : glisser puis maintenir environ 0,6 s. */
+    val swipeHold: GestureActionChoice = GestureActionChoice(),
+    val menuTrigger: ElementMenuTrigger = ElementMenuTrigger.Auto,
     val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
     val menuEntries: List<ElementMenuEntry> = emptyList()
 ) {
@@ -127,6 +143,9 @@ data class FloatingElement(
         put("swipeDown", swipeDown.toJson())
         put("swipeLeft", swipeLeft.toJson())
         put("swipeRight", swipeRight.toJson())
+        put("swipeLong", swipeLong.toJson())
+        put("swipeHold", swipeHold.toJson())
+        put("menuTrigger", menuTrigger.name)
         put("menuStyle", menuStyle.name)
         put("menuEntries", JSONArray().apply { menuEntries.forEach { put(it.toJson()) } })
     }
@@ -200,6 +219,11 @@ data class FloatingElement(
                 swipeDown = choice("swipeDown"),
                 swipeLeft = choice("swipeLeft"),
                 swipeRight = choice("swipeRight"),
+                swipeLong = choice("swipeLong"),
+                swipeHold = choice("swipeHold"),
+                menuTrigger = ElementMenuTrigger.entries.firstOrNull {
+                    it.name == json.optString("menuTrigger", "")
+                } ?: base.menuTrigger,
                 menuStyle = ElementMenuStyle.entries.firstOrNull {
                     it.name == json.optString("menuStyle", "")
                 } ?: base.menuStyle,

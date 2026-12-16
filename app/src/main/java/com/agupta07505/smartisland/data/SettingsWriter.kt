@@ -209,6 +209,7 @@ private fun SmartIslandSettings.writeExpandedStyle(prefs: MutablePreferences) {
     prefs[SettingsKeys.ExpandedTheme] =
         if (expandedTheme in SmartIslandSettings.VALID_EXPANDED_THEMES) expandedTheme else SmartIslandSettings.Default.expandedTheme
     prefs[SettingsKeys.IslandFont] = islandFont
+    prefs[SettingsKeys.OcelysIslandExtras] = ocelysIslandExtrasJson
 }
 
 private fun SmartIslandSettings.writeAppBehaviour(prefs: MutablePreferences) {

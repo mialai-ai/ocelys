@@ -74,6 +74,7 @@ import com.agupta07505.smartisland.model.ElementEdge
 import com.agupta07505.smartisland.model.ElementIcon
 import com.agupta07505.smartisland.model.ElementMenuEntry
 import com.agupta07505.smartisland.model.ElementMenuStyle
+import com.agupta07505.smartisland.model.ElementMenuTrigger
 import com.agupta07505.smartisland.model.ElementShape
 import com.agupta07505.smartisland.model.ElementType
 import com.agupta07505.smartisland.model.ElementsSettings
@@ -572,10 +573,56 @@ private fun ElementCard(
                     TriggerRow(R.string.elements_trigger_right, element.swipeRight, onPickAction) {
                         onUpdate(element.copy(swipeRight = it))
                     }
+                    TriggerRow(
+                        R.string.elements_trigger_swipe_long, element.swipeLong, onPickAction
+                    ) {
+                        onUpdate(element.copy(swipeLong = it))
+                    }
+                    TriggerRow(
+                        R.string.elements_trigger_swipe_hold, element.swipeHold, onPickAction
+                    ) {
+                        onUpdate(element.copy(swipeHold = it))
+                    }
+                    SettingsDescription(
+                        stringResource(R.string.elements_long_swipe_desc)
+                    )
                 }
 
                 SettingsGroupTitle(stringResource(R.string.elements_menu_title))
                 SettingsDescription(stringResource(R.string.elements_menu_desc))
+                if (!element.isHandle) {
+                    SettingsGroupTitle(
+                        stringResource(R.string.elements_menu_trigger_title)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            ElementMenuTrigger.Auto to R.string.elements_menu_trigger_auto,
+                            ElementMenuTrigger.Tap to R.string.elements_trigger_tap,
+                            ElementMenuTrigger.DoubleTap to
+                                R.string.elements_trigger_double_tap,
+                            ElementMenuTrigger.LongPress to R.string.elements_trigger_long,
+                            ElementMenuTrigger.SwipeUp to R.string.elements_trigger_up,
+                            ElementMenuTrigger.SwipeDown to R.string.elements_trigger_down,
+                            ElementMenuTrigger.SwipeLeft to R.string.elements_trigger_left,
+                            ElementMenuTrigger.SwipeRight to R.string.elements_trigger_right,
+                            ElementMenuTrigger.SwipeLong to
+                                R.string.elements_trigger_swipe_long,
+                            ElementMenuTrigger.SwipeHold to
+                                R.string.elements_trigger_swipe_hold
+                        ).forEach { (trigger, labelRes) ->
+                            FilterChip(
+                                selected = element.menuTrigger == trigger,
+                                onClick = {
+                                    onUpdate(element.copy(menuTrigger = trigger))
+                                },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                }
                 if (element.type == ElementType.FloatingButton ||
                     element.type == ElementType.FloatingBar
                 ) {

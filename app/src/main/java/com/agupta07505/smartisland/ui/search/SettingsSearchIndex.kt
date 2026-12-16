@@ -697,6 +697,27 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("ile", "island", "events", "layout", "position", "disposition")
     )
     add(
+        "home.island_extras", str(R.string.extras_title),
+        detail(FeatureDetailSection.IslandExtras), home, Icons.Rounded.FlashOn,
+        str(R.string.extras_desc),
+        listOf(
+            "aura", "pilule divisee", "accent par application", "jeux",
+            "ne pas deranger", "anneau de charge", "anti-marquage", "oled",
+            "note epinglee", "soleil", "lever", "coucher", "seuil batterie",
+            "vitesse lecture", "reporter notification", "mode discret",
+            "priorite activites", "objectif", "compte a rebours"
+        )
+    )
+    add(
+        "home.emergency_demo", str(R.string.emergency_title),
+        detail(FeatureDetailSection.Demos), home, Icons.Rounded.Shield,
+        str(R.string.emergency_desc),
+        listOf(
+            "urgence", "arret", "volume haut bas", "sequence", "diagnostic",
+            "touches physiques", "overlays coupes", "tactile bloque"
+        )
+    )
+    add(
         "home.gestures", gesturesScreen,
         detail(FeatureDetailSection.EdgeGestures), gesturesScreen, Icons.Rounded.Gesture,
         str(R.string.home_gestures_desc),
