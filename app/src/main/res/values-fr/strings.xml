@@ -1183,7 +1183,7 @@
     <string name="gestures_vibration">Vibration</string>
     <string name="gestures_vibration_desc">Retour haptique au déclenchement</string>
     <string name="gestures_animation_title">Animation d\'activation</string>
-    <string name="gestures_animation_desc">Affichée uniquement au moment du déclenchement. « Classique » est l\'ancienne pilule des glissements.</string>
+    <string name="gestures_animation_desc">Retour visuel affiché sur le bord de l’écran au moment où un geste de bord se déclenche (et sur les boutons pour leur propre réglage). Touchez un style pour voir l’aperçu ici : Classique = pilule au bord, Halo = anneau qui s’élargit, Rebond = points qui jaillissent.</string>
     <string name="gesture_animation_none">Aucune</string>
     <string name="gesture_animation_classic">Classique</string>
     <string name="gesture_animation_halo">Halo</string>
@@ -1662,4 +1662,11 @@
     <string name="transfer_failed">Échec</string>
     <string name="transfer_done">Terminé</string>
     <string name="transfer_estimated">Estimé depuis la vitesse réseau</string>
+    <string name="elements_autohide_edge">Rétractable au bord (se replie à moitié hors de l’écran)</string>
+    <string name="elements_autohide_fade">Semi-transparent après le délai</string>
+    <string name="elements_slider_autohide_opacity">Opacité une fois masqué</string>
+    <string name="emergency_title">Arrêt d’urgence</string>
+    <string name="emergency_desc">Maintenez Volume haut + Volume bas ensemble environ une seconde : tous les overlays Ocelys (île, boutons, menus, gestes de bord) se coupent immédiatement, avec vibration. Réactivation uniquement depuis ici.</string>
+    <string name="emergency_reactivate">Réactiver les overlays</string>
+    <string name="emergency_stopped">Les overlays sont actuellement coupés par la combinaison d’urgence.</string>
 </resources>

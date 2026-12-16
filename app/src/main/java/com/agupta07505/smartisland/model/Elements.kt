@@ -81,6 +81,9 @@ data class FloatingElement(
     val yPercent: Float = 50f,
     val movable: Boolean = true,
     val autoHide: Boolean = false,
+    val autoHideEdge: Boolean = false,
+    val autoHideFade: Boolean = false,
+    val autoHideOpacityPercent: Float = 30f,
     val autoHideDelaySec: Float = 6f,
     val edge: ElementEdge = ElementEdge.Right,
     val arcRadiusDp: Float = 118f,
@@ -111,6 +114,9 @@ data class FloatingElement(
         put("yPercent", yPercent.toDouble())
         put("movable", movable)
         put("autoHide", autoHide)
+        put("autoHideEdge", autoHideEdge)
+        put("autoHideFade", autoHideFade)
+        put("autoHideOpacityPercent", autoHideOpacityPercent.toDouble())
         put("autoHideDelaySec", autoHideDelaySec.toDouble())
         put("edge", edge.name)
         put("arcRadiusDp", arcRadiusDp.toDouble())
@@ -175,6 +181,13 @@ data class FloatingElement(
                 yPercent = json.floatOr("yPercent", base.yPercent, 0f, 100f),
                 movable = json.boolOr("movable", base.movable),
                 autoHide = json.boolOr("autoHide", false),
+                autoHideEdge = json.boolOr("autoHideEdge", false),
+                autoHideFade = json.boolOr(
+                    "autoHideFade", json.boolOr("autoHide", false)
+                ),
+                autoHideOpacityPercent = json.floatOr(
+                    "autoHideOpacityPercent", base.autoHideOpacityPercent, 5f, 90f
+                ),
                 autoHideDelaySec = json.floatOr("autoHideDelaySec", base.autoHideDelaySec, 2f, 60f),
                 edge = ElementEdge.entries.firstOrNull {
                     it.name == json.optString("edge", "")
@@ -201,6 +214,7 @@ data class ElementsSettings(
     val activeInApp: Boolean = false,
     val vibration: Boolean = true,
     val magneticSnap: Boolean = false,
+    val activationAnimation: GestureAnimation = GestureAnimation.HALO,
     val doubleTapDelayMs: Float = 320f,
     val elements: List<FloatingElement> = emptyList()
 ) {
@@ -212,6 +226,7 @@ data class ElementsSettings(
         put("activeInApp", activeInApp)
         put("vibration", vibration)
         put("magneticSnap", magneticSnap)
+        put("activationAnimation", activationAnimation.name)
         put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
         put("elements", JSONArray().apply { elements.forEach { put(it.toJson()) } })
     }
@@ -232,6 +247,9 @@ data class ElementsSettings(
                 activeInApp = json.boolOr("activeInApp", false),
                 vibration = json.boolOr("vibration", true),
                 magneticSnap = json.boolOr("magneticSnap", false),
+                activationAnimation = GestureAnimation.entries.firstOrNull {
+                    it.name == json.optString("activationAnimation", "")
+                } ?: GestureAnimation.HALO,
                 doubleTapDelayMs = json.floatOr("doubleTapDelayMs", 320f, 180f, 600f),
                 elements = elements
             )

@@ -519,10 +519,39 @@ object EdgeGestureFeedback {
             paint.alpha = alpha
             val radius = min(rect.width(), rect.height()) / 2f
             canvas.drawRoundRect(rect, radius, radius, paint)
-            if (style != GestureAnimation.CLASSIC) {
-                paint.alpha = min(255, alpha + 40)
-                canvas.drawCircle(centerX, centerY, (7f + 9f * eased) * density, paint)
+            when (style) {
+                GestureAnimation.HALO -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = max(2f, (6f - 3f * progress) * density)
+                    paint.alpha = min(255, alpha + 40)
+                    canvas.drawCircle(
+                        centerX, centerY, (16f + 34f * eased) * density, paint
+                    )
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(centerX, centerY, 7f * density, paint)
+                }
+                GestureAnimation.BOUNCE -> {
+                    paint.alpha = min(255, alpha + 40)
+                    for (i in 0 until 6) {
+                        val angle = i * Math.PI / 3
+                        val dist = (18f + 36f * eased) * density
+                        canvas.drawCircle(
+                            centerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                            centerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                            5f * density, paint
+                        )
+                    }
+                }
+                else -> Unit
             }
+        }
+    }
+
+    /** BUG-007 : retour d'activation d'un bouton/barre, centré sur lui. */
+    fun showAt(context: Context, centerX: Float, centerY: Float, color: Int, style: GestureAnimation) {
+        if (style == GestureAnimation.NONE) return
+        show(context) { canvas, progress, _, _, density ->
+            drawRing(canvas, centerX, centerY, 30f * density, color, style, progress, density)
         }
     }
 

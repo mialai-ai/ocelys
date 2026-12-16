@@ -9,6 +9,7 @@ package com.agupta07505.smartisland.service
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import com.agupta07505.smartisland.data.EdgeGestureStore
+import com.agupta07505.smartisland.data.EmergencyStop
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -202,7 +203,20 @@ class EdgeGestureHost(
         }
     }
 
+    fun emergencyStop() {
+        executor.shutdown()
+        overlay.removeAll()
+        elements.removeAll()
+    }
+
+    fun refreshNow() = refresh()
+
     private fun refresh() {
+        if (EmergencyStop.isStopped(service)) {
+            overlay.removeAll()
+            elements.removeAll()
+            return
+        }
         val calendar = Calendar.getInstance()
         val minuteOfDay = calendar.get(Calendar.HOUR_OF_DAY) * 60 +
             calendar.get(Calendar.MINUTE)

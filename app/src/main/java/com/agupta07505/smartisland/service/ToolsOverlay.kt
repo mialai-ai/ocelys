@@ -93,11 +93,19 @@ class ToolsPanelController(
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         runCatching { windowManager.addView(view, params) }
-            .onSuccess { panelView = view }
+            .onSuccess {
+                panelView = view
+                autoCloseHandler.removeCallbacks(autoCloseRunnable)
+                autoCloseHandler.postDelayed(autoCloseRunnable, 90_000L)
+            }
             .onFailure { currentKind = null }
     }
 
+    private val autoCloseHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autoCloseRunnable = Runnable { close() }
+
     fun close() {
+        autoCloseHandler.removeCallbacks(autoCloseRunnable)
         panelView?.let { view -> runCatching { windowManager.removeView(view) } }
         panelView = null
         currentKind = null

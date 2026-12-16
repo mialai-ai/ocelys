@@ -21,6 +21,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -738,7 +745,16 @@ private fun AnimationRow(
     onSelect: (GestureAnimation) -> Unit
 ) {
     val context = LocalContext.current
-    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    val accentColor = MaterialTheme.colorScheme.primary
+    val accent = accentColor.toArgb()
+    var previewRun by remember { mutableStateOf(0) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(selected, previewRun) {
+        if (selected != GestureAnimation.NONE) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(650))
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.gestures_animation_title),
@@ -756,14 +772,72 @@ private fun AnimationRow(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             onSelect(animation)
+                            previewRun++
                             EdgeGestureFeedback.showPreview(context, animation, accent)
                         }
                     )
                 }
             }
         }
+        // BUG-007 : aperçu dans l'écran même, toujours visible, même sans
+        // permission de superposition (l'aperçu overlay pouvait échouer
+        // silencieusement).
+        Canvas(
+            modifier = Modifier.fillMaxWidth().height(72.dp)
+        ) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val p = progress.value
+            val alpha = (1f - p).coerceIn(0f, 1f)
+            when (selected) {
+                GestureAnimation.NONE -> drawCircle(
+                    accentColor.copy(alpha = 0.35f), 10.dp.toPx(), Offset(cx, cy)
+                )
+                GestureAnimation.CLASSIC -> {
+                    val halfW = (30f + 70f * p).dp.toPx()
+                    val halfH = (16f - 4f * p).dp.toPx()
+                    drawRoundRect(
+                        accentColor.copy(alpha = alpha * 0.85f),
+                        topLeft = Offset(cx - halfW, cy - halfH),
+                        size = androidx.compose.ui.geometry.Size(halfW * 2, halfH * 2),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(halfH, halfH)
+                    )
+                }
+                GestureAnimation.HALO -> {
+                    drawCircle(
+                        accentColor.copy(alpha = alpha),
+                        (14f + 26f * p).dp.toPx(), Offset(cx, cy),
+                        style = Stroke(width = (5f - 3f * p).dp.toPx())
+                    )
+                    drawCircle(accentColor.copy(alpha = alpha), 7.dp.toPx(), Offset(cx, cy))
+                }
+                GestureAnimation.BOUNCE -> {
+                    val eased = p + 0.45f * sin(p * Math.PI).toFloat() * (1f - p)
+                    drawCircle(
+                        accentColor.copy(alpha = alpha * 0.5f),
+                        (14f * (1f + 0.25f * sin(p * Math.PI).toFloat())).dp.toPx(),
+                        Offset(cx, cy)
+                    )
+                    for (i in 0 until 6) {
+                        val angle = i * Math.PI / 3
+                        val dist = (18f + 30f * eased).dp.toPx()
+                        drawCircle(
+                            accentColor.copy(alpha = alpha),
+                            5.dp.toPx(),
+                            Offset(
+                                cx + (dist * cos(angle)).toFloat(),
+                                cy + (dist * sin(angle)).toFloat()
+                            )
+                        )
+                    }
+                }
+            }
+        }
         OutlinedButton(
-            onClick = { EdgeGestureFeedback.showPreview(context, selected, accent) },
+            onClick = {
+                previewRun++
+                EdgeGestureFeedback.showPreview(context, selected, accent)
+            },
             enabled = selected != GestureAnimation.NONE,
             modifier = Modifier.fillMaxWidth()
         ) { Text(stringResource(R.string.gestures_animation_preview)) }

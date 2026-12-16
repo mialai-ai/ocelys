@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.GestureAction
@@ -64,6 +65,7 @@ import com.agupta07505.smartisland.model.SavedText
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.SliderSettingItem
 import com.agupta07505.smartisland.ui.actions.SharedActionPickerDialog
@@ -145,11 +147,33 @@ fun ToolsSection() {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SettingsDescription(stringResource(R.string.tools_desc))
+        EmergencyCard()
         MacrosCard(tools, ::update)
         ClipboardCard(tools, ::update)
         ProfilesCard(tools, ::update)
         PanelsCard(tools, ::update)
         CaffeineCard(tools, ::update)
+    }
+}
+
+@Composable
+private fun EmergencyCard() {
+    val context = LocalContext.current
+    val stopped by EmergencyStop.stopped.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { EmergencyStop.isStopped(context) }
+    CollapsibleCard(
+        title = stringResource(R.string.emergency_title),
+        stateKey = "tools.emergency",
+        initiallyExpanded = stopped
+    ) {
+        SettingsDescription(stringResource(R.string.emergency_desc))
+        if (stopped) {
+            SettingsDescription(stringResource(R.string.emergency_stopped))
+        }
+        Button(
+            onClick = { EmergencyStop.requestReactivate(context) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(stringResource(R.string.emergency_reactivate)) }
     }
 }
 

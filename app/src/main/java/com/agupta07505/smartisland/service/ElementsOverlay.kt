@@ -56,6 +56,11 @@ class ElementsOverlayController(
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val views = mutableListOf<View>()
     private var menuView: ElementMenuView? = null
+    private var menuOffsetX = 0
+    private var menuOffsetY = 0
+    private val menuHandler = Handler(Looper.getMainLooper())
+    private val menuAutoClose = Runnable { closeMenu() }
+    private var activationAnimation = com.agupta07505.smartisland.model.GestureAnimation.HALO
     private var lastState: String? = null
     private var vibration: Boolean = true
     private var magneticSnap: Boolean = false
@@ -68,6 +73,7 @@ class ElementsOverlayController(
         lastState = state
         vibration = settings.vibration
         magneticSnap = settings.magneticSnap
+        activationAnimation = settings.activationAnimation
         doubleTapDelayMs = settings.doubleTapDelayMs
         closeMenu()
         removeElementViews()
@@ -104,6 +110,7 @@ class ElementsOverlayController(
                 vibration = { vibration },
                 magneticSnap = { magneticSnap },
                 doubleTapDelayMs = { doubleTapDelayMs },
+                activationAnimation = { activationAnimation },
                 onAction = { choice ->
                     if (vibration) {
                         // Retour haptique déjà joué par la vue touchée.
@@ -138,6 +145,7 @@ class ElementsOverlayController(
     }
 
     private fun closeMenu() {
+        menuHandler.removeCallbacks(menuAutoClose)
         menuView?.let { view -> runCatching { windowManager.removeView(view) } }
         menuView = null
     }
@@ -156,11 +164,21 @@ class ElementsOverlayController(
             return
         }
         closeMenu()
+        // BUG-005 : fenêtre bornée autour de l'ancre (rayon du menu +
+        // marge), jamais plein écran tactile.
+        val density = context.resources.displayMetrics.density
+        val menuRadius = max(element.arcRadiusDp, 190f) * density
+        val menuWidth = min(screenWidth, (menuRadius * 2).toInt())
+        val menuHeight = min(screenHeight, (menuRadius * 2).toInt())
+        menuOffsetX = (anchorX - menuWidth / 2f).toInt()
+            .coerceIn(0, max(0, screenWidth - menuWidth))
+        menuOffsetY = (anchorY - menuHeight / 2f).toInt()
+            .coerceIn(0, max(0, screenHeight - menuHeight))
         val view = ElementMenuView(
             context = context,
             element = element,
-            anchorX = anchorX,
-            anchorY = anchorY,
+            anchorX = anchorX - menuOffsetX,
+            anchorY = anchorY - menuOffsetY,
             arcDrag = arcDrag,
             onAction = { choice ->
                 closeMenu()
@@ -168,9 +186,14 @@ class ElementsOverlayController(
             },
             onClose = { closeMenu() }
         )
-        val params = overlayParams(screenWidth, screenHeight, 0, 0)
+        val params = overlayParams(menuWidth, menuHeight, menuOffsetX, menuOffsetY)
+        params.flags = params.flags or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         runCatching { windowManager.addView(view, params) }
-            .onSuccess { menuView = view }
+            .onSuccess {
+                menuView = view
+                menuHandler.postDelayed(menuAutoClose, 20_000L)
+            }
     }
 
     private fun overlayParams(
@@ -204,6 +227,8 @@ private class ElementView(
     private val vibration: () -> Boolean,
     private val magneticSnap: () -> Boolean = { false },
     private val doubleTapDelayMs: () -> Float = { 320f },
+    private val activationAnimation: () -> com.agupta07505.smartisland.model.GestureAnimation =
+        { com.agupta07505.smartisland.model.GestureAnimation.HALO },
     private val onAction: (GestureActionChoice) -> Unit,
     private val onOpenMenu: (Float, Float, Boolean) -> Unit,
     private val onArcDrag: (Float, Float) -> Unit,
@@ -257,7 +282,7 @@ private class ElementView(
         } else if (element.longPress.action != GestureAction.NONE) {
             longFired = true
             haptic()
-            onAction(element.longPress)
+            fireAction(element.longPress)
         } else if (element.menuEntries.isNotEmpty()) {
             longFired = true
             haptic()
@@ -265,8 +290,30 @@ private class ElementView(
         }
     }
 
+    private var homeX: Int = -1
     private val autoHideRunnable = Runnable {
-        if (element.autoHide) alpha = 0.28f
+        // BUG-006 : rétractable au bord ET semi-transparent, combinables.
+        if (element.autoHideFade || element.autoHide) {
+            alpha = (element.autoHideOpacityPercent / 100f).coerceIn(0.05f, 0.9f)
+        }
+        if (element.autoHideEdge && !element.isHandle) {
+            if (homeX < 0) homeX = params.x
+            val peek = (14f * density).toInt()
+            params.x = if (params.x + width / 2 < screenWidth / 2) {
+                -(width - peek).coerceAtLeast(0)
+            } else {
+                screenWidth - peek
+            }
+            runCatching { windowManager.updateViewLayout(this, params) }
+        }
+    }
+
+    private fun wakeFromAutoHide() {
+        alpha = 1f
+        if (homeX >= 0 && params.x != homeX) {
+            params.x = homeX
+            runCatching { windowManager.updateViewLayout(this, params) }
+        }
     }
 
     init {
@@ -283,7 +330,7 @@ private class ElementView(
 
     private fun scheduleAutoHide() {
         handler.removeCallbacks(autoHideRunnable)
-        if (element.autoHide) {
+        if (element.autoHide || element.autoHideEdge || element.autoHideFade) {
             handler.postDelayed(
                 autoHideRunnable,
                 (element.autoHideDelaySec * 1000f).toLong().coerceIn(2_000L, 60_000L)
@@ -305,10 +352,21 @@ private class ElementView(
         )
     }
 
+    private fun fireAction(choice: GestureActionChoice) {
+        EdgeGestureFeedback.showAt(
+            context,
+            params.x + width / 2f,
+            params.y + height / 2f,
+            element.colorArgb.toInt(),
+            activationAnimation()
+        )
+        onAction(choice)
+    }
+
     private fun performTap() {
         when {
             element.isHandle -> openMenu(arcDrag = false)
-            element.tap.action != GestureAction.NONE -> onAction(element.tap)
+            element.tap.action != GestureAction.NONE -> fireAction(element.tap)
             element.menuEntries.isNotEmpty() &&
                 element.menuStyle != ElementMenuStyle.None -> openMenu(arcDrag = false)
             else -> Unit
@@ -377,7 +435,7 @@ private class ElementView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                alpha = 1f
+                wakeFromAutoHide()
                 handler.removeCallbacks(autoHideRunnable)
                 downRawX = event.rawX
                 downRawY = event.rawY
@@ -452,7 +510,7 @@ private class ElementView(
                         swipeFired = true
                         handler.removeCallbacks(longPressRunnable)
                         haptic()
-                        onAction(choice)
+                        fireAction(choice)
                     }
                 }
                 return true
@@ -498,7 +556,7 @@ private class ElementView(
                     ) {
                         handler.removeCallbacks(pendingTapRunnable)
                         pendingTapAtMs = 0L
-                        onAction(element.doubleTap)
+                        fireAction(element.doubleTap)
                     } else if (!element.isHandle &&
                         element.doubleTap.action != GestureAction.NONE
                     ) {
@@ -733,6 +791,10 @@ private class ElementMenuView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onClose()
+            return true
+        }
         if (arcDrag) return true
         if (event.actionMasked == MotionEvent.ACTION_UP) {
             val isList = element.type != ElementType.ArcMenu &&

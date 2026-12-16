@@ -19,6 +19,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
+import android.os.Vibrator
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -37,6 +38,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandCommand
 import com.agupta07505.smartisland.data.SmartIslandSettings
@@ -388,6 +390,16 @@ class SmartIslandOverlayService : AccessibilityService() {
     /** The press of Back the expanded island took, so its repeats and its release do not reach the app below. */
     private var backKeyTaken = false
 
+    // BUG-005 : combinaison d'urgence Volume haut + Volume bas maintenus
+    private val emergencyHandler = Handler(Looper.getMainLooper())
+    private var volumeUpDown = false
+    private var volumeDownDown = false
+    private var emergencyArmed = false
+    private val emergencyRunnable = Runnable {
+        if (volumeUpDown && volumeDownDown) triggerEmergencyStop()
+    }
+    private var reactivateReceiver: BroadcastReceiver? = null
+
     /**
      * Back key (a hardware key or the 3-button bar). It closes the widget island, and an expanded island that owns
      * Back (one the user opened, held with the white pill or with a selected text) takes it: a selection first, then
@@ -396,10 +408,34 @@ class SmartIslandOverlayService : AccessibilityService() {
      */
     override fun onKeyEvent(event: KeyEvent?): Boolean {
         if (destroyed || !viewModelHolder.ready || event == null) return false
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+            event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        ) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) volumeUpDown = true
+                    else volumeDownDown = true
+                    if (volumeUpDown && volumeDownDown && !emergencyArmed) {
+                        emergencyArmed = true
+                        emergencyHandler.postDelayed(emergencyRunnable, 1_200L)
+                    }
+                    eventMonitors?.onVolumeKeyPressed(event.keyCode)
+                }
+                KeyEvent.ACTION_UP -> {
+                    if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) volumeUpDown = false
+                    else volumeDownDown = false
+                    if (!volumeUpDown || !volumeDownDown) {
+                        emergencyArmed = false
+                        emergencyHandler.removeCallbacks(emergencyRunnable)
+                    }
+                }
+            }
+            // Jamais consommées : le volume et les combinaisons système
+            // (capture, redémarrage forcé) restent intacts.
+            return false
+        }
         if (event.action == KeyEvent.ACTION_DOWN &&
-            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
-                event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
-                event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)
+            event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
         ) {
             eventMonitors?.onVolumeKeyPressed(event.keyCode)
             return false
@@ -419,6 +455,53 @@ class SmartIslandOverlayService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    /** BUG-005 : coupe immédiatement tous les overlays Ocelys. */
+    private fun triggerEmergencyStop() {
+        EmergencyStop.setStopped(this, true)
+        runCatching {
+            val vibrator = getSystemService(Vibrator::class.java)
+            vibrator?.vibrate(
+                android.os.VibrationEffect.createWaveform(
+                    longArrayOf(0, 180, 90, 180), -1
+                )
+            )
+        }
+        if (viewModelHolder.ready) viewModel.collapse()
+        edgeGestures?.emergencyStop()
+        removeCollapsedWindow()
+        AppLogRecorder.w("EmergencyStop", "overlays coupés par la combinaison Volume haut + bas")
+    }
+
+    private fun registerReactivateReceiver() {
+        if (reactivateReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                if (intent?.action != EmergencyStop.ACTION_REACTIVATE) return
+                EmergencyStop.setStopped(this@SmartIslandOverlayService, false)
+                edgeGestures?.refreshNow()
+                if (!destroyed && viewModelHolder.ready &&
+                    viewModel.displaySettings.value.enabled
+                ) {
+                    ensureCollapsedWindow()
+                    applyWindowLayout()
+                }
+            }
+        }
+        reactivateReceiver = receiver
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(
+                    receiver,
+                    IntentFilter(EmergencyStop.ACTION_REACTIVATE),
+                    android.content.Context.RECEIVER_NOT_EXPORTED
+                )
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, IntentFilter(EmergencyStop.ACTION_REACTIVATE))
+            }
+        }
     }
 
     override fun onInterrupt() {
@@ -460,6 +543,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         destroyed = false
+        registerReactivateReceiver()
         // the system animator duration scale (Developer options / Remove animations)
         SystemAnimScale.start(this)
 
@@ -867,6 +951,9 @@ class SmartIslandOverlayService : AccessibilityService() {
             }
             screenStateReceiverRegistered = false
         }
+        emergencyHandler.removeCallbacks(emergencyRunnable)
+        reactivateReceiver?.let { runCatching { unregisterReceiver(it) } }
+        reactivateReceiver = null
         torch.stop()
         edgeGestures?.stop()
         edgeGestures = null
@@ -923,6 +1010,7 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun ensureCollapsedWindow() {
+        if (EmergencyStop.isStopped(this)) return
         if (destroyed ||
             islandView != null ||
             !::windowManager.isInitialized ||
@@ -1060,6 +1148,10 @@ class SmartIslandOverlayService : AccessibilityService() {
             (landscape && !settings.showInLandscape) || viewModel.exemptionNow() == ExemptMode.Off
 
     private fun updateWindowLayoutParams(expanded: Boolean, settings: SmartIslandSettings) {
+        if (EmergencyStop.isStopped(this)) {
+            removeCollapsedWindow()
+            return
+        }
         if (destroyed || !::windowManager.isInitialized || !viewModelHolder.ready) return
         val view = islandView ?: return
         val density = resources.displayMetrics.density
@@ -1136,7 +1228,14 @@ class SmartIslandOverlayService : AccessibilityService() {
         val h = if (boundedExpandedHeight != null) {
             boundedExpandedHeight
         } else if (fullWindow || preGrown) {
-            WindowManager.LayoutParams.MATCH_PARENT
+            // BUG-005 : jamais de fenêtre tactile plein écran durable.
+            // Même modale/widget, la fenêtre est plafonnée à 85 % de la
+            // hauteur : une bande tactile libre subsiste toujours en bas.
+            if (preGrown && !fullWindow) {
+                WindowManager.LayoutParams.MATCH_PARENT
+            } else {
+                (screenHeightPx * 0.85f).toInt().coerceAtLeast(1)
+            }
         } else {
             maxOf(
                 ((settings.height + 16f + topShiftDp) * density).toInt(),

@@ -518,16 +518,34 @@ private fun ElementCard(
                     checked = element.movable,
                     onCheckedChange = { onUpdate(element.copy(movable = it)) }
                 )
+                // BUG-006 : les deux effets d'origine, combinables.
                 AppSwitchRow(
-                    title = stringResource(R.string.elements_autohide),
-                    checked = element.autoHide,
-                    onCheckedChange = { onUpdate(element.copy(autoHide = it)) }
+                    title = stringResource(R.string.elements_autohide_edge),
+                    checked = element.autoHideEdge,
+                    onCheckedChange = { onUpdate(element.copy(autoHideEdge = it)) }
                 )
-                if (element.autoHide) {
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_autohide_fade),
+                    checked = element.autoHideFade || element.autoHide,
+                    onCheckedChange = {
+                        onUpdate(element.copy(autoHideFade = it, autoHide = false))
+                    }
+                )
+                if (element.autoHideEdge || element.autoHideFade || element.autoHide) {
                     SliderSettingItem(
                         label = stringResource(R.string.elements_slider_autohide_delay),
                         value = element.autoHideDelaySec, range = 2f..60f, suffix = "s",
                         onValueChange = { onUpdate(element.copy(autoHideDelaySec = it)) }
+                    )
+                }
+                if (element.autoHideFade || element.autoHide) {
+                    SliderSettingItem(
+                        label = stringResource(R.string.elements_slider_autohide_opacity),
+                        value = element.autoHideOpacityPercent, range = 5f..90f,
+                        suffix = " %",
+                        onValueChange = {
+                            onUpdate(element.copy(autoHideOpacityPercent = it))
+                        }
                     )
                 }
 

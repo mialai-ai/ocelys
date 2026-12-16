@@ -253,7 +253,6 @@ private fun RowScope.DownloadReadout(
                 softWrap = false
             )
         }
-        }
         if (fileName != null) {
             Text(text = fileName, color = palette.text, fontSize = 14.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)

@@ -1183,7 +1183,7 @@
     <string name="gestures_vibration">Vibration</string>
     <string name="gestures_vibration_desc">Haptic feedback when a gesture triggers</string>
     <string name="gestures_animation_title">Activation animation</string>
-    <string name="gestures_animation_desc">Shown only when a gesture triggers. “Classic” is the original swipe pill.</string>
+    <string name="gestures_animation_desc">Visual feedback shown at the screen edge when an edge gesture fires (and on buttons for their own setting). Tap a style to preview it here: Classic = edge pill, Halo = expanding ring, Bounce = bursting dots.</string>
     <string name="gesture_animation_none">None</string>
     <string name="gesture_animation_classic">Classic</string>
     <string name="gesture_animation_halo">Halo</string>
@@ -1662,4 +1662,11 @@
     <string name="transfer_failed">Failed</string>
     <string name="transfer_done">Done</string>
     <string name="transfer_estimated">Estimated from network speed</string>
+    <string name="elements_autohide_edge">Retractable at the edge (slides half off-screen)</string>
+    <string name="elements_autohide_fade">Semi-transparent after the delay</string>
+    <string name="elements_slider_autohide_opacity">Opacity once hidden</string>
+    <string name="emergency_title">Emergency stop</string>
+    <string name="emergency_desc">Hold Volume up + Volume down together for about a second: every Ocelys overlay (island, buttons, menus, edge gestures) switches off immediately with a vibration. Reactivate only from here.</string>
+    <string name="emergency_reactivate">Reactivate overlays</string>
+    <string name="emergency_stopped">Overlays are currently stopped by the emergency combination.</string>
 </resources>
