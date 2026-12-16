@@ -9,7 +9,6 @@ package com.agupta07505.smartisland.service
 
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityOptions
-import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Rect
@@ -17,7 +16,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.widget.Toast
@@ -32,15 +30,10 @@ import com.agupta07505.smartisland.model.SplitPlan
 import com.agupta07505.smartisland.model.floatingWindowRoute
 import com.agupta07505.smartisland.model.splitScreenPlan
 import com.agupta07505.smartisland.ui.IslandViewModel
-import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.LmoFreeform
-import com.agupta07505.smartisland.util.ShizukuManager
 import com.agupta07505.smartisland.util.UtilityBridge
 import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.util.sendIntentWithOptions
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Notification taps, shortcut actions, floating windows (system freeform and LMO Freeform), split screen and the
@@ -50,7 +43,6 @@ import kotlinx.coroutines.launch
 internal class OverlayAppLauncher(
     private val service: AccessibilityService,
     private val notificationRepository: INotificationRepository,
-    private val serviceScope: CoroutineScope,
     private val windowHandler: Handler,
     private val viewModelHolder: OverlayViewModelHolder,
     private val isReady: () -> Boolean,
@@ -376,112 +368,11 @@ internal class OverlayAppLauncher(
     }
 
     private fun openInLmoFreeform(notification: IslandNotification): Boolean {
-        val lmo = LmoFreeform
-        if (!lmo.isInstalled(service)) {
+        if (!LmoFreeform.isInstalled(service)) {
             Toast.makeText(service, "LMO Freeform is not installed on this device.", Toast.LENGTH_SHORT).show()
             return false
         }
-        val pending = notification.contentIntent
-        if (pending == null || !ShizukuManager.hasPermission()) return openInLmoFallback(notification)
-        serviceScope.launch {
-            // preferred: open the chat straight on LMO's own display
-            if (openInLmoDisplay(notification, pending)) return@launch
-            val beforeOut = ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-            val beforeTasks = lmo.parseTasks(beforeOut)
-            val before = beforeTasks.map { it.taskId }.toSet()
-            val sent = runCatchingLogged(TAG, "Failed to open the notification's chat") {
-                val fill = Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    ActivityOptions.makeBasic().apply {
-                        setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-                    }.toBundle()
-                } else null
-                pending.send(service, 0, fill, null, null, null, options)
-            } != null
-            if (!sent) {
-                openInLmoFallback(notification)
-                return@launch
-            }
-            // The chat is on screen full size from here until LMO takes the task
-            var task: LmoFreeform.TaskInfo? = null
-            var pollsUsed = 0
-            val pollDeadline = SystemClock.elapsedRealtime() + LMO_TASK_POLL_WINDOW_MS
-            while (task == null && (pollsUsed == 0 || SystemClock.elapsedRealtime() < pollDeadline)) {
-                pollsUsed++
-                val after = lmo.parseTasks(
-                    ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-                )
-                task = lmo.pickTask(after, before, notification.packageName)
-                    ?.takeIf { it.taskId !in before }
-                if (task == null) delay(LMO_TASK_POLL_MS)
-            }
-            // No new task appeared: the app reused one it had, so take its front-most task
-            if (task == null) {
-                val reusedOut = ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-                task = lmo.pickTask(lmo.parseTasks(reusedOut), before, notification.packageName)
-            }
-            val found = task
-            if (found == null) {
-                AppLogRecorder.w(TAG, "LMO: no task for ${notification.packageName}, launching it in LMO instead")
-                openInLmoFallback(notification)
-            } else {
-                runCatchingLogged(TAG, "Failed to ask LMO Freeform to move task ${found.taskId}") {
-                    sendBroadcast(lmo.startIntent(found.component, found.userId, found.taskId))
-                }
-            }
-        }
-        return true
-    }
-
-    private suspend fun openInLmoDisplay(notification: IslandNotification, pending: PendingIntent): Boolean {
-        val lmo = LmoFreeform
-        val shizuku = ShizukuManager
-        val pkg = notification.packageName
-        val component = lmo.pendingIntentActivity(pending) ?: lmo.launcherComponent(packageManager, pkg)
-        if (component == null) {
-            return false
-        }
-        val knownDisplays = lmo.parseDisplayIds(shizuku.runShellForOutput(lmo.LIST_DISPLAYS_COMMAND).getOrDefault(""),
-            pkg)
-        val before = lmo.parseTasks(shizuku.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault(""))
-            .map { it.taskId }.toSet()
-        runCatchingLogged(TAG, "Failed to ask LMO Freeform for a window") {
-            sendBroadcast(lmo.startIntent(component))
-        } ?: return false
-        var displayId: Int? = null
-        val deadline = SystemClock.elapsedRealtime() + LMO_DISPLAY_WAIT_MS
-        while (displayId == null && SystemClock.elapsedRealtime() < deadline) {
-            val ids = lmo.parseDisplayIds(shizuku.runShellForOutput(lmo.LIST_DISPLAYS_COMMAND).getOrDefault(""), pkg)
-            displayId = (ids - knownDisplays).maxOrNull()
-            if (displayId == null) delay(LMO_TASK_POLL_MS)
-        }
-        if (displayId == null) {
-            return false
-        }
-        val options = ActivityOptions.makeBasic().apply {
-            setLaunchDisplayId(displayId)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-            }
-        }.toBundle()
-        val sent = runCatchingLogged(TAG, "Failed to send the chat to LMO's display") {
-            pending.send(service, 0, Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), null, null, null, options)
-        } != null
-        if (!sent) {
-            return true
-        }
-        // Did Android honour the display?
-        delay(500)
-        val out = shizuku.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-        val displays = lmo.taskDisplays(out)
-        val tasks = lmo.parseTasks(out).filter { it.packageName == pkg }
-        val misplaced = tasks.filter { it.taskId !in before && displays[it.taskId] == 0 }.maxByOrNull { it.taskId }
-        if (misplaced != null) {
-            runCatchingLogged(TAG, "Failed to move task ${misplaced.taskId}") {
-                sendBroadcast(lmo.startIntent(misplaced.component, misplaced.userId, misplaced.taskId))
-            }
-        }
-        return true
+        return openInLmoFallback(notification)
     }
 
     private fun openInLmoFallback(notification: IslandNotification): Boolean {
@@ -499,9 +390,6 @@ internal class OverlayAppLauncher(
 
     private companion object {
         const val TAG = "SmartIslandOverlayService"
-        const val LMO_TASK_POLL_WINDOW_MS = 3_000L
-        const val LMO_TASK_POLL_MS = 30L
-        const val LMO_DISPLAY_WAIT_MS = 2_000L
         const val WINDOWING_MODE_FREEFORM = 5
         const val SPLIT_LAUNCH_DELAY_MS = 450L
         const val SPLIT_PICKER_DELAY_MS = 600L

@@ -46,7 +46,7 @@ internal class LatePictureReader(
                     if (callPostGuard.isStale(key, sbn.postTime)) return@runSuspendCatchingLogged
                     if (notificationRepository().notifications.value.none { it.key == key }) return@runSuspendCatchingLogged
                     val found = runCatchingLogged(TAG, "Late picture read failed") {
-                        mediaReader().read(key, notification, notifText, sbn.packageName, allowFallbacks = true)
+                        mediaReader().read(key, notification, notifText)
                     }.orEmpty()
                     if (found.isNotEmpty()) {
                         val reader = runCatchingLogged(TAG, "Late picture reader text failed") {

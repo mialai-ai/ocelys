@@ -17,20 +17,15 @@ import com.agupta07505.smartisland.ui.IslandViewModel
 import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.FaceIdController
 import com.agupta07505.smartisland.util.FaceUnlockCoordinator
-import com.agupta07505.smartisland.util.FaceUnlockLog
-import com.agupta07505.smartisland.util.FaceUnlockLogEvent
 import com.agupta07505.smartisland.util.FaceUnlockMode
-import com.agupta07505.smartisland.util.FaceUnlockWatcher
-import com.agupta07505.smartisland.util.MiuiAppLockEvent
-import com.agupta07505.smartisland.util.ShizukuManager
-import com.agupta07505.smartisland.util.UnlockType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Wires the Face ID scan to the island: the output the coordinator draws through, the system-log watcher and the
- * screen events the service forwards. The service owns the receiver registration and calls [start] and [stop]
+ * Wires the Face ID scan to the island: the output the coordinator draws through and the screen events the
+ * service forwards. The system log is not read, so log-only signals (app scans, face-only success) never
+ * arrive and the coordinator degrades to any-unlock. The service calls [start] and [stop]
  */
 internal class OverlayFaceUnlockController(
     private val context: Context,
@@ -39,9 +34,7 @@ internal class OverlayFaceUnlockController(
 ) {
     private val viewModel: IslandViewModel get() = viewModelHolder.get()
 
-    private var watcher: FaceUnlockWatcher? = null
-
-    // Face ID scan: driven by screen events, the unlock broadcast and the system log
+    // Face ID scan: driven by screen events and the unlock broadcast
     private val coordinator = FaceUnlockCoordinator(
         object : FaceUnlockCoordinator.Output {
             override fun startScan() = startScan(FaceIdController.REAL_WAIT_MS)
@@ -112,47 +105,18 @@ internal class OverlayFaceUnlockController(
         }
     )
 
-    private fun handleMiuiAppLock(event: MiuiAppLockEvent) {
-        val now = SystemClock.elapsedRealtime()
-        when (event) {
-            MiuiAppLockEvent.PromptShown,
-            MiuiAppLockEvent.ScanStart -> {
-                syncStateFromSystem()
-                if (event == MiuiAppLockEvent.PromptShown) {
-                    coordinator.onAppLockRequired()
-                } else {
-                    coordinator.onLog(
-                        FaceUnlockLogEvent.Start,
-                        now,
-                        strong = true,
-                        fromApp = true
-                    )
-                }
-            }
-            MiuiAppLockEvent.FaceMatched -> coordinator.onAppUnlocked(now)
-            MiuiAppLockEvent.FingerprintMatched ->
-                coordinator.onUnlockType(UnlockType.Fingerprint, now)
-        }
-    }
-
     fun configure(effective: SmartIslandSettings) {
         val on = effective.enabled &&
             effective.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
-        val shizuku = ShizukuManager.hasPermission()
-        val logAvailable = on && shizuku
-        // App scans show up only in the system log, so they need Shizuku
-        val appOn = effective.enabled && effective.appFaceIdEnabled && shizuku
         coordinator.configure(
             enabled = on,
             mode = FaceUnlockMode.fromId(effective.faceUnlockMode),
-            logAvailable = logAvailable,
-            appEnabled = appOn,
+            logAvailable = false,
+            appEnabled = false,
             fingerprintEnabled = effective.fingerprintAnimationEnabled
         )
-        val current = watcher
-        if ((logAvailable || appOn) && current != null) current.start() else current?.stop()
-        val summary = "lockScreen=$on appFaceId=${effective.appFaceIdEnabled} fingerprint=${effective.fingerprintAnimationEnabled} shizuku=$shizuku appOn=$appOn " +
-            "watcherRunning=${current?.running == true} mode=${effective.faceUnlockMode}"
+        val summary = "lockScreen=$on appFaceId=${effective.appFaceIdEnabled} " +
+            "fingerprint=${effective.fingerprintAnimationEnabled} mode=${effective.faceUnlockMode}"
         if (summary != lastConfig) {
             lastConfig = summary
             AppLogRecorder.i("FaceUnlock", "config: $summary")
@@ -162,64 +126,16 @@ internal class OverlayFaceUnlockController(
     private var lastConfig: String? = null
 
     fun start(locked: Boolean) {
-        watcher = FaceUnlockWatcher(
-            scope,
-            onUnlock = { type, _ ->
-                scope.launch {
-                    syncStateFromSystem()
-                    coordinator.onUnlockType(type, SystemClock.elapsedRealtime())
-                }
-            },
-            onBouncer = {
-                scope.launch { coordinator.onBouncerShown() }
-            },
-            onAppLockRequired = {
-                // "requireUnlock = true" is also logged when a locked app posts a notification
-                AppLogRecorder.i(
-                    "FaceUnlock",
-                    "app lock line seen: waiting for the real prompt before showing the scanner"
-                )
-            },
-            onPromptDismissed = {
-                scope.launch { coordinator.onAppPromptDismissed() }
-            },
-            onAppUnlocked = {
-                scope.launch { coordinator.onAppUnlocked(SystemClock.elapsedRealtime()) }
-            },
-            onMiuiAppLock = { miuiEvent ->
-                scope.launch { handleMiuiAppLock(miuiEvent) }
-            }
-        ) { event, line ->
-            val strong = FaceUnlockLog.isStrongSuccess(line)
-            val fromApp = FaceUnlockLog.isAppScanStart(line)
-            scope.launch {
-                if (fromApp || event == FaceUnlockLogEvent.Start) {
-                    // the screen-on broadcast trails the scan: read the real state
-                    val (interactive, keyguardLocked) = syncStateFromSystem()
-                    if (!fromApp) {
-                        AppLogRecorder.i(
-                            "FaceUnlock",
-                            "face start line: interactive=$interactive locked=$keyguardLocked"
-                        )
-                    }
-                }
-                coordinator.onLog(event, SystemClock.elapsedRealtime(), strong, fromApp)
-            }
-        }
         coordinator.syncState(
             screenOn = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false,
             locked = locked
         )
     }
 
-    fun stop() {
-        watcher?.stop()
-        watcher = null
-    }
+    fun stop() = Unit
 
     fun onScreenOn(locked: Boolean) {
         AppLogRecorder.i("FaceUnlock", "screen-on broadcast received: locked=$locked")
-        // Shizuku may have come up since the last check
         configure(viewModel.displaySettings.value)
         coordinator.onScreenOn(locked, SystemClock.elapsedRealtime())
     }

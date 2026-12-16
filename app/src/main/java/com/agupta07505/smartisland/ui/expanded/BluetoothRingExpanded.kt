@@ -67,7 +67,7 @@ internal fun BluetoothRingExpanded(
     var turnedOff by remember(notification?.key) { mutableStateOf(false) }
     var presses by remember { mutableIntStateOf(0) }
 
-    // with Shizuku the switch turns Bluetooth off
+    // the switch opens Bluetooth settings, where it can be turned off
     LaunchedEffect(presses) {
         if (presses > 0) {
             delay(800L)

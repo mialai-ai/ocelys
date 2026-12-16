@@ -12,6 +12,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.BuildConfig
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.OrbitBackupMigration
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
 import com.agupta07505.smartisland.ui.SettingsCard
@@ -90,6 +94,14 @@ fun BackupRestoreSection(
 
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
 
+    // Orbit Touch 0.9.0 migration: same JSON-kept pattern, merged on confirm
+    var pendingMigrationJson by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingMigration = remember(pendingMigrationJson, settings) {
+        pendingMigrationJson?.let {
+            OrbitBackupMigration.migrate(it, settings) as? OrbitBackupMigration.Result.Migrated
+        }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
@@ -105,10 +117,12 @@ fun BackupRestoreSection(
             scope = scope,
             context = context,
             uri = uri,
+            currentSettings = settings,
             onPicked = { jsonString ->
                 pendingRestoreJson = jsonString
                 showRestoreDialog = true
-            }
+            },
+            onOrbitPicked = { jsonString -> pendingMigrationJson = jsonString }
         )
     }
 
@@ -118,7 +132,7 @@ fun BackupRestoreSection(
     ) {
         BackupOverviewCard(settings = settings)
 
-        ExportBackupCard(onExport = { exportLauncher.launch("smartisland_backup_${fileTimestamp()}.json") })
+        ExportBackupCard(onExport = { exportLauncher.launch("orbit_touch_backup_${fileTimestamp()}.json") })
 
         RestoreBackupCard(
             onRestore = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
@@ -142,6 +156,20 @@ fun BackupRestoreSection(
                 showRestoreDialog = false
                 pendingRestoreJson = null
             }
+        )
+    }
+
+    if (pendingMigration != null) {
+        MigrationDialog(
+            migration = pendingMigration,
+            onConfirm = {
+                scope.launch {
+                    repository.restoreSettings(pendingMigration.settings)
+                    context.showToast(context.getString(R.string.migration_done), long = true)
+                }
+                pendingMigrationJson = null
+            },
+            onDismiss = { pendingMigrationJson = null }
         )
     }
 
@@ -188,13 +216,36 @@ private fun launchBackupImport(
     scope: CoroutineScope,
     context: Context,
     uri: Uri,
-    onPicked: (String) -> Unit
+    currentSettings: SmartIslandSettings,
+    onPicked: (String) -> Unit,
+    onOrbitPicked: (String) -> Unit
 ) {
     scope.launch(Dispatchers.IO) {
         try {
             val jsonString = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
                 it.readText()
             }?.takeIf { it.isNotBlank() }
+
+            // Format detection: Orbit Touch 0.9.0 backups go to the
+            // migration importer; everything else keeps the original
+            // Smart Island restore path, unchanged.
+            when (val migration = jsonString?.let {
+                OrbitBackupMigration.migrate(it, currentSettings)
+            }) {
+                is OrbitBackupMigration.Result.Migrated -> {
+                    withContext(Dispatchers.Main) { onOrbitPicked(requireNotNull(jsonString)) }
+                    return@launch
+                }
+                is OrbitBackupMigration.Result.TooNew -> {
+                    context.showToastOnMain(
+                        context.getString(R.string.migration_too_new, migration.schema),
+                        long = true
+                    )
+                    return@launch
+                }
+                else -> Unit
+            }
+
             val restored = jsonString?.let { quietly { SmartIslandSettings.fromJson(it) } }
 
             if (jsonString == null || restored == null) {
@@ -446,4 +497,99 @@ private fun ResetSettingsDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         onConfirm = onConfirm,
         onDismiss = onDismiss
     )
+}
+
+
+@Composable
+private fun MigrationDialog(
+    migration: OrbitBackupMigration.Result.Migrated,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ConfirmDialog(
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.SettingsBackupRestore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = stringResource(R.string.migration_dialog_title),
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.migration_dialog_intro,
+                        migration.appVersion ?: "0.9.0"
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (migration.applied.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.migration_applied_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    migration.applied.forEach { category ->
+                        Text(
+                            text = "• " + stringResource(category.labelRes()),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                if (migration.ignored.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.migration_ignored_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    migration.ignored.forEach { category ->
+                        Text(
+                            text = "• " + stringResource(category.labelRes()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmLabel = stringResource(R.string.migration_confirm),
+        cancelLabel = stringResource(android.R.string.cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = false
+    )
+}
+
+private fun OrbitBackupMigration.Category.labelRes(): Int = when (this) {
+    OrbitBackupMigration.Category.APPEARANCE -> R.string.mig_applied_appearance
+    OrbitBackupMigration.Category.ISLAND -> R.string.mig_applied_island
+    OrbitBackupMigration.Category.COLORS -> R.string.mig_applied_colors
+    OrbitBackupMigration.Category.IDLE -> R.string.mig_applied_idle
+    OrbitBackupMigration.Category.MODULES -> R.string.mig_applied_modules
+    OrbitBackupMigration.Category.EVENTS -> R.string.mig_applied_events
+    OrbitBackupMigration.Category.INTERACTIONS -> R.string.mig_applied_interactions
+    OrbitBackupMigration.Category.LANDSCAPE -> R.string.mig_applied_landscape
+    OrbitBackupMigration.Category.LOCK -> R.string.mig_applied_lock
+    OrbitBackupMigration.Category.EXCLUDED_APPS -> R.string.mig_applied_excluded_apps
+    OrbitBackupMigration.Category.HISTORY -> R.string.mig_applied_history
+    OrbitBackupMigration.Category.EDGE_GESTURES -> R.string.mig_ignored_edge_gestures
+    OrbitBackupMigration.Category.FLOATING -> R.string.mig_ignored_floating
+    OrbitBackupMigration.Category.ARC_DOCK -> R.string.mig_ignored_arc_dock
+    OrbitBackupMigration.Category.PHASE6 -> R.string.mig_ignored_phase6
+    OrbitBackupMigration.Category.AURA -> R.string.mig_ignored_aura
+    OrbitBackupMigration.Category.NOTIF_ALLOWLIST -> R.string.mig_ignored_notif_allowlist
+    OrbitBackupMigration.Category.MISC -> R.string.mig_ignored_misc
 }

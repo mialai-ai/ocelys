@@ -20,17 +20,6 @@ object MediaOutputSwitcher {
     private const val SYSTEMUI = "com.android.systemui"
     private val PACKAGE_NAME = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
 
-    /** Null if the name is not a plain package name, nothing is quoted into a shell. */
-    fun broadcastCommand(packageName: String): String? {
-        if (packageName.length > 255 || !PACKAGE_NAME.matches(packageName)) return null
-        return "am broadcast -a $ACTION -p $SYSTEMUI --es package_name $packageName 2>&1"
-    }
-
-    fun systemBroadcastCommand(): String = "am broadcast -a $ACTION_SYSTEM -p $SYSTEMUI 2>&1"
-
-    fun broadcastSucceeded(output: String): Boolean =
-        output.contains("Broadcast completed", ignoreCase = true) && !output.contains("Exception", ignoreCase = true)
-
     private fun directIntent(packageName: String?): Intent {
         val usable = packageName?.takeIf { it.length <= 255 && PACKAGE_NAME.matches(it) }
         return Intent(if (usable != null) ACTION else ACTION_SYSTEM).setPackage(SYSTEMUI).apply {
@@ -38,7 +27,7 @@ object MediaOutputSwitcher {
         }
     }
 
-    /** Direct broadcast, then Shizuku shell broadcast, then volume panel / Bluetooth settings. Returns what was used. */
+    /** Direct broadcast, then volume panel / Bluetooth settings. Returns what was used. */
     suspend fun open(context: Context, packageName: String): Used {
         val direct = directIntent(packageName)
         val receiverVisible = runCatchingLogged(TAG, "receiver lookup failed") {
@@ -50,11 +39,6 @@ object MediaOutputSwitcher {
                 true
             } == true
             if (sent) return Used.SystemDialog
-        }
-        val command = broadcastCommand(packageName) ?: systemBroadcastCommand()
-        if (ShizukuManager.hasPermission()) {
-            val out = ShizukuManager.runShellForOutput(command).getOrNull()
-            if (out != null && broadcastSucceeded(out)) return Used.SystemDialog
         }
         return if (openFallback(context)) Used.Panel else Used.Nothing
     }

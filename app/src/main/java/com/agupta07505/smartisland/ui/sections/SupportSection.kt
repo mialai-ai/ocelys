@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,26 +51,20 @@ fun SupportSection() {
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 
+                Text(
+                    text = stringResource(R.string.support_independent_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
                 ClickableRowItem(
                     label = stringResource(R.string.star_on_github),
                     subtitle = stringResource(R.string.star_on_github_desc),
                     icon = Icons.Rounded.Star,
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/agupta07505/SmartIsland"))
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mialai-ai/orbit-touch"))
                         runCatchingLogged(TAG, "Failed to open Star on GitHub link") {
-                            context.startActivity(intent)
-                        } ?: context.showToast("Cannot open link")
-                    }
-                )
-                SettingsDivider(0.25f)
-
-                ClickableRowItem(
-                    label = stringResource(R.string.join_telegram),
-                    subtitle = stringResource(R.string.join_telegram_desc),
-                    icon = Icons.Rounded.People,
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://telegram.me/SmartIslandApp"))
-                        runCatchingLogged(TAG, "Failed to open Telegram Community link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")
                     }
@@ -84,7 +77,7 @@ fun SupportSection() {
                     icon = Icons.Rounded.Feedback,
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/agupta07505/SmartIsland/issues/new?template=feature_request.md"))
+                            Uri.parse("https://github.com/mialai-ai/orbit-touch/issues"))
                         runCatchingLogged(TAG, "Failed to open Feature Request link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")
@@ -98,7 +91,7 @@ fun SupportSection() {
                     icon = Icons.Rounded.BugReport,
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/agupta07505/SmartIsland/issues/new?template=bug_report.md"))
+                            Uri.parse("https://github.com/mialai-ai/orbit-touch/issues"))
                         runCatchingLogged(TAG, "Failed to open Bug Report link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")
@@ -112,7 +105,7 @@ fun SupportSection() {
                     icon = Icons.Rounded.Gavel,
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/agupta07505/SmartIsland/blob/main/LICENSE"))
+                            Uri.parse("https://github.com/mialai-ai/orbit-touch/blob/refonte/LICENSE"))
                         runCatchingLogged(TAG, "Failed to open License link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")

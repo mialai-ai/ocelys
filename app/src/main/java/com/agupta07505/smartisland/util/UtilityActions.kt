@@ -20,7 +20,6 @@ import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -80,8 +79,6 @@ object UtilityActions {
     @Volatile var torchOn: Boolean = false
         private set
     @Volatile private var torchCallbackRegistered = false
-    @Volatile var recording: Boolean = false
-        private set
 
     fun run(context: Context, type: UtilityType, calculatorPackage: String = "") {
         val app = context.applicationContext
@@ -123,29 +120,14 @@ object UtilityActions {
     }
 
     private fun toggleBluetooth(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
-            val verb = if (bluetoothEnabled(context)) "disable" else "enable"
-            shell("svc bluetooth $verb || cmd bluetooth_manager $verb")
-        } else {
-            startFirst(context, listOf(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)))
-        }
+        startFirst(context, listOf(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)))
     }
 
     fun airplaneModeEnabled(context: Context): Boolean =
         Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
 
     private fun toggleAirplane(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
-            val on = !airplaneModeEnabled(context)
-            val verb = if (on) "enable" else "disable"
-            val value = if (on) 1 else 0
-            shell(
-                "cmd connectivity airplane-mode $verb || " +
-                    "(settings put global airplane_mode_on $value; am broadcast -a android.intent.action.AIRPLANE_MODE --ez state $on)"
-            )
-        } else {
-            startFirst(context, listOf(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)))
-        }
+        startFirst(context, listOf(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)))
     }
 
     fun autoRotateEnabled(context: Context): Boolean =
@@ -167,11 +149,7 @@ object UtilityActions {
             Configuration.UI_MODE_NIGHT_YES
 
     private fun toggleDarkMode(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
-            shell("cmd uimode night ${if (darkModeEnabled(context)) "no" else "yes"}")
-        } else {
-            startFirst(context, listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS)))
-        }
+        startFirst(context, listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS)))
     }
 
     fun batterySaverEnabled(context: Context): Boolean = quietly(false) {
@@ -179,16 +157,7 @@ object UtilityActions {
     }
 
     private fun toggleBatterySaver(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
-            val on = if (batterySaverEnabled(context)) 0 else 1
-            shell(
-                "cmd power set-mode $on 2>&1; " +
-                    "settings put global low_power_sticky $on 2>&1; " +
-                    "settings put global low_power $on 2>&1"
-            )
-        } else {
-            startFirst(context, listOf(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)))
-        }
+        startFirst(context, listOf(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)))
     }
 
     fun autoBrightnessEnabled(context: Context): Boolean =
@@ -309,15 +278,6 @@ object UtilityActions {
         }
     }
 
-    private fun shizukuReady(): Boolean = ShizukuManager.isBinderAvailable() && ShizukuManager.hasPermission()
-
-    private fun shizukuUsable(context: Context, method: ShizukuMethodCheck.Method): Boolean =
-        ShizukuMethodCheck.usable(context, method)
-
-    private fun shell(command: String) {
-        scope.launch { ShizukuManager.runShellForOutput(command) }
-    }
-
     fun wifiEnabled(context: Context): Boolean =
         (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
 
@@ -327,8 +287,6 @@ object UtilityActions {
         val enable = !wm.isWifiEnabled
         when {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> runCatchingLogged(TAG, "Could not toggle Wi-Fi") { wm.isWifiEnabled = enable }
-            shizukuUsable(context, ShizukuMethodCheck.Method.WifiData) ->
-                shell(if (enable) "svc wifi enable" else "svc wifi disable")
             else -> openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
         }
     }
@@ -344,10 +302,7 @@ object UtilityActions {
     }
 
     private fun toggleMobileData(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.WifiData)) {
-            val verb = if (mobileDataEnabled(context)) "disable" else "enable"
-            shell("svc data $verb || cmd phone data $verb")
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             openPanel(context, Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_DATA_ROAMING_SETTINGS)
         } else {
             startFirst(context, listOf(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS),
@@ -386,8 +341,6 @@ object UtilityActions {
             runCatchingLogged(TAG, "Could not clear the app cache") {
                 context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
             }
-            if (shizukuUsable(context,
-                ShizukuMethodCheck.Method.TrimCache)) ShizukuManager.runShellForOutput("pm trim-caches 999G")
             main.post { toast(context, R.string.utility_cache_cleared) }
         }
         UtilityBridge.collapse?.invoke()
@@ -412,36 +365,16 @@ object UtilityActions {
     }
 
     private fun toggleScreenRecord(context: Context) {
-        if (!shizukuUsable(context, ShizukuMethodCheck.Method.ScreenRecorder)) {
-            UtilityBridge.collapse?.invoke()
-            main.postDelayed({
-                if (UtilityBridge.globalAction?.invoke(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) == true) {
-                    toast(context, R.string.utility_recorder_use_tile)
-                }
-            }, SCREENSHOT_DELAY_MS)
-            return
-        }
-        if (recording) {
-            recording = false
-            shell("pkill -2 screenrecord")
-        } else {
-            recording = true
-            val movies = Environment.getExternalStorageDirectory().path + "/Movies"
-            shell(
-                "mkdir -p $movies && nohup screenrecord --time-limit 180 " +
-                    "$movies/SmartIsland_\$(date +%Y%m%d_%H%M%S).mp4 >/dev/null 2>&1 &"
-            )
-            main.postDelayed({ recording = false }, 180_000L)
-            UtilityBridge.collapse?.invoke()
-        }
+        UtilityBridge.collapse?.invoke()
+        main.postDelayed({
+            if (UtilityBridge.globalAction?.invoke(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) == true) {
+                toast(context, R.string.utility_recorder_use_tile)
+            }
+        }, SCREENSHOT_DELAY_MS)
     }
 
     private fun toggleHotspot(context: Context) {
-        if (shizukuReady() && ShizukuMethodCheck.works(context, ShizukuMethodCheck.Method.Hotspot)) {
-            scope.launch { HotspotUtil.toggleWithShizuku(context) }
-        } else {
-            HotspotUtil.toggleWithoutShell(context)
-        }
+        HotspotUtil.toggle(context)
         UtilityBridge.collapse?.invoke()
     }
 

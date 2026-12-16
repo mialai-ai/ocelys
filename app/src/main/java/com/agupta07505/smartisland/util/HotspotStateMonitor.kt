@@ -79,7 +79,6 @@ class HotspotStateMonitor(
                 runSuspendCatchingLogged(TAG, "Hotspot poll iteration failed") {
                     if (!broadcastSeen) setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() })
                     reconcile(startup = false)
-                    if (on) HotspotClients.read()?.let { updateClients(it) }
                 }
             }
         }
@@ -109,13 +108,6 @@ class HotspotStateMonitor(
             clients = null
         }
         reconcile(startup)
-        if (value) {
-            scope.launch {
-                runSuspendCatchingLogged(TAG, "Hotspot client read failed") {
-                    HotspotClients.read()?.let { updateClients(it) }
-                }
-            }
-        }
     }
 
     private fun updateClients(count: Int?) {

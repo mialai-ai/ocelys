@@ -229,10 +229,6 @@ object AppLogRecorder {
         val displayMetrics = context.resources.displayMetrics
         val overlayAllowed = Settings.canDrawOverlays(context)
 
-        val shizukuActive: Boolean = runCatching {
-            ShizukuManager.isBinderAvailable() && ShizukuManager.hasPermission()
-        }.getOrDefault(false)
-
         buildString {
             appendLine("================================================================")
             appendLine(" SMART ISLAND DIAGNOSTIC LOG REPORT")
@@ -260,7 +256,6 @@ object AppLogRecorder {
             appendLine()
             appendLine("--- 3. PERMISSION & SERVICE STATUS ---")
             appendLine("Can Draw Overlays: $overlayAllowed")
-            appendLine("Shizuku Authorized: $shizukuActive")
             appendLine("Notification Listener Enabled: ${isNotificationListenerEnabled(context)}")
             appendLine("App Usage Access: ${AppShortcutProvider.hasUsageAccess(context)}")
             appendLine("Environment now: ${runCatching { EnvironmentDiagnostics.snapshot(context) }.getOrDefault("unavailable")}")

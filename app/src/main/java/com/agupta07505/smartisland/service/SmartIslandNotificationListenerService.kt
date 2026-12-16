@@ -1061,8 +1061,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     ): List<NotificationMedia> {
         return if (mode == IslandMode.Notification) {
             runCatchingLogged(TAG, "Notification picture could not be read") {
-                // Fast read only: the card must not wait for Shizuku's shell
-                mediaReader.read(sbn.key, notification, notifText, sbn.packageName, allowFallbacks = false)
+                mediaReader.read(sbn.key, notification, notifText)
             }.orEmpty()
         } else {
             emptyList()

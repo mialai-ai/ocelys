@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,7 +47,6 @@ import com.agupta07505.smartisland.ui.search.SettingsSearchResults
 import com.agupta07505.smartisland.ui.sections.AppThemeOptions
 import com.agupta07505.smartisland.ui.sections.IslandFontMixSection
 import com.agupta07505.smartisland.ui.sections.IslandFontPicker
-import com.agupta07505.smartisland.ui.sections.shizukuReadiness
 import com.agupta07505.smartisland.ui.sections.statusBarStateLabel
 import com.agupta07505.smartisland.util.StatusBarReapplier
 
@@ -280,7 +278,6 @@ private fun SystemGroup(
     onNavigateTo: (FeatureDetailSection) -> Unit
 ) {
     val semantic = MaterialTheme.semanticColors
-    val context = LocalContext.current
     val statusBarStatus = StatusBarReapplier.shared.collectAsStateWithLifecycle().value
 
     val (permTint, permBadgeText, permBadgeBg, permBadgeFg) = when {
@@ -326,9 +323,7 @@ private fun SystemGroup(
             value = if (settings.statusBarHidden) {
                 statusBarStateLabel(
                     hidden = true,
-                    readiness = shizukuReadiness(context),
-                    status = statusBarStatus,
-                    dynamic = settings.statusBarHideDynamic
+                    status = statusBarStatus
                 )
             } else null,
             onClick = { onNavigateTo(FeatureDetailSection.StatusBarHide) }

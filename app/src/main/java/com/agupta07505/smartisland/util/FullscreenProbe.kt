@@ -37,7 +37,7 @@ object FullscreenProbe {
 
 /**
  * Developer test for spotting a fullscreen app (video, game, immersive page, status bar hidden) with only what the
- * island can read, no root or Shizuku. A small text panel floats over every app while it runs, shows the signals live
+ * island can read, no root. A small text panel floats over every app while it runs, shows the signals live
  * and each change goes to the logs:
  *
  *  - A: the status bar's visibility as seen by a plain overlay window of our own (default flags)

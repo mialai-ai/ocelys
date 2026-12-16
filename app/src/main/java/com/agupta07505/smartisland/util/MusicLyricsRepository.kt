@@ -4,7 +4,7 @@
  * Licensed under the GNU GPL v3 License
  * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
  *
- * Modified for Orbit Touch refonte: network/Shizuku features removed.
+ * Modified for Orbit Touch refonte: network features removed.
  * Attention : Code généré par IA
  */
 

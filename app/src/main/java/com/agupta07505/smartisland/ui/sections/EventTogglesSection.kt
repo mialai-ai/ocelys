@@ -415,7 +415,7 @@ private fun EventNotesList(
     locationOn: Boolean,
     onRequestLocation: () -> Unit
 ) {
-    // Prompts that belong to a row (location for Wi-Fi, network checks for VPN, Shizuku for screen sharing) sit under
+    // Prompts that belong to a row (location for Wi-Fi, network checks for VPN) sit under
     // the grid with their button
     events.forEach { event ->
         val needsLocation = event == IslandEvent.WIFI && !locationGranted

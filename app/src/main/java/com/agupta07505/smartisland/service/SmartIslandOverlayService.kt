@@ -64,7 +64,6 @@ import com.agupta07505.smartisland.util.InAppStopwatch
 import com.agupta07505.smartisland.util.InAppTimer
 import com.agupta07505.smartisland.util.ShadeDetector
 import com.agupta07505.smartisland.util.SilentActionGuard
-import com.agupta07505.smartisland.util.StatusBarHider
 import com.agupta07505.smartisland.util.StatusBarReapplier
 import com.agupta07505.smartisland.util.SystemAnimScale
 import com.agupta07505.smartisland.util.TorchController
@@ -142,14 +141,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         viewModelHolder = viewModelHolder,
     )
 
-    private val statusBarReapplier by lazy {
-        StatusBarReapplier(
-            scope = serviceScope,
-            interactive = { (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false },
-            hideDynamic = { StatusBarHider.hideDynamic(this@SmartIslandOverlayService, it) },
-            restoreDynamic = { StatusBarHider.restoreDynamic(this@SmartIslandOverlayService) }
-        )
-    }
+    private val statusBarReapplier by lazy { StatusBarReapplier() }
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -313,7 +305,6 @@ class SmartIslandOverlayService : AccessibilityService() {
         OverlayAppLauncher(
             service = this,
             notificationRepository = notificationRepository,
-            serviceScope = serviceScope,
             windowHandler = windowHandler,
             viewModelHolder = viewModelHolder,
             isReady = { !destroyed && viewModelHolder.ready },
@@ -827,16 +818,6 @@ class SmartIslandOverlayService : AccessibilityService() {
         fullscreenHide?.stop()
         rotation.unregisterRotationListener()
         statusBarReapplier.stopWatcher()
-        if (viewModelHolder.ready) {
-            val snapshot = viewModel.settingsSnapshot()
-            if (snapshot.statusBarHidden && snapshot.statusBarHideDynamic) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    runSuspendCatchingLogged(TAG, "Dynamic status bar restore failed") {
-                        StatusBarHider.restoreDynamic(applicationContext)
-                    }
-                }
-            }
-        }
         StatusBarReapplier.clearShared()
         TorchController.stopPattern()
         serviceScope.cancel()

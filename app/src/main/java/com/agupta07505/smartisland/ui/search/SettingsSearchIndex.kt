@@ -622,26 +622,21 @@ private fun SearchIndexBuilder.addPermissionEntries() {
         "perm.battery", str(R.string.perm_battery_title), perms, permScreen, Icons.Rounded.Shield,
         "", listOf("optimisation", "optimization", "background", "restrict", "unrestricted", "doze")
     )
-    add(
-        "perm.shizuku", str(R.string.shizuku_card_title), perms, permScreen, Icons.Rounded.Shield,
-        str(R.string.shizuku_card_desc),
-            listOf("shizuku", "adb", "one tap", "auto setup", "necessary", "all permissions", "optional", "screen sharing", "cast")
-    )
 }
 
 private fun SearchIndexBuilder.addScreenEntries() {
     add(
         "faceid.screen", "Face ID settings", detail(FeatureDetailSection.FaceIdSettings), home, Icons.Rounded.Face,
-        "Animation style, fingerprint animation and App Face ID",
+        "Animation style and fingerprint animation",
         listOf("face id", "face unlock", "animation", "style", "expanded", "mix", "cutout", "app lock", "app face id", "scan", "fingerprint")
     )
 
     add(
         "statusbar.screen", "Status bar", detail(FeatureDetailSection.StatusBarHide), settingsTab,
             Icons.Rounded.VisibilityOff,
-        "Hide notification icons, the clock and system icons one by one, keep it after reboot, restore the default",
+        "Hiding status bar icons is not available in Orbit Touch",
         listOf("status bar", "hide", "immersive", "clock", "battery", "icons", "notification icons", "system icons",
-            "wifi", "bluetooth", "cleanbar", "shizuku", "restore", "reboot", "persistent",
+            "wifi", "bluetooth", "cleanbar", "restore", "reboot", "persistent",
             "dynamic", "beta", "temporary", "auto restore")
     )
 

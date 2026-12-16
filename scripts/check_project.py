@@ -26,6 +26,23 @@ for f in list((ROOT/"app/src/main/java").rglob("*.kt"))+[ROOT/"app/build.gradle.
     t=f.read_text(errors="ignore")
     for b in BANNED:
         if b.lower() in t.lower(): errors.append(f"{b} détecté dans {f.relative_to(ROOT)}")
+# Shizuku retiré complètement (1.0.0-refonte.3) : aucune référence, insensible à la
+# casse, dans le code source, le manifeste, les ressources, les dépendances ni le
+# baseline profile. Seules les mentions historiques qui expliquent l'exclusion sont
+# tolérées : README.md, THIRD_PARTY_NOTICES.md, docs/ et ce script.
+SHIZUKU_ALLOWED = {"README.md", "THIRD_PARTY_NOTICES.md", "scripts/check_project.py"}
+TEXT_SUFFIXES = {".kt", ".kts", ".xml", ".properties", ".pro", ".txt", ".md",
+                 ".yml", ".yaml", ".json", ".gradle"}
+for f in ROOT.rglob("*"):
+    if not f.is_file() or ".git" in f.parts:
+        continue
+    rel = f.relative_to(ROOT).as_posix()
+    if rel in SHIZUKU_ALLOWED or rel.startswith("docs/"):
+        continue
+    if "shizuku" in f.name.lower():
+        errors.append(f"shizuku détecté dans le nom de fichier {rel}")
+    if f.suffix.lower() in TEXT_SUFFIXES and "shizuku" in f.read_text(errors="ignore").lower():
+        errors.append(f"shizuku détecté dans {rel}")
 for doc in ["README.md","THIRD_PARTY_NOTICES.md"]:
     t=(ROOT/doc).read_text()
     if "Animesh Gupta" not in t or "Attention : Code généré par IA" not in t:

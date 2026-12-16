@@ -118,32 +118,6 @@ object MediaOutputRules {
         else -> RemoteDevice.Generic
     }
 
-    private val ROUTE_TYPE = Regex("""\btype=([A-Za-z_]+)""")
-
-    /** The type's word as `dumpsys media_router` prints a route (`REMOTE_TV`, `REMOTE_SPEAKER`...). */
-    fun remoteDeviceOfTypeName(typeName: String?): RemoteDevice {
-        val t = typeName?.uppercase() ?: return RemoteDevice.Generic
-        return when {
-            t.contains("TV") -> RemoteDevice.Tv
-            t.contains("SPEAKER") || t.contains("AUDIO_VIDEO_RECEIVER") -> RemoteDevice.Speaker
-            t.contains("COMPUTER") -> RemoteDevice.Computer
-            t.contains("SMARTPHONE") -> RemoteDevice.Phone
-            t.contains("TABLET") -> RemoteDevice.Tablet
-            t.contains("CAR") -> RemoteDevice.Car
-            else -> RemoteDevice.Generic
-        }
-    }
-
-    /** Type of the route called [name] in the dump, or Generic when the dump does not print one. */
-    fun remoteDeviceFromDump(dump: String, name: String?): RemoteDevice {
-        if (name.isNullOrBlank()) return RemoteDevice.Generic
-        for (line in dump.lineSequence()) {
-            if (!line.contains("name=$name")) continue
-            ROUTE_TYPE.find(line)?.groupValues?.get(1)?.let { return remoteDeviceOfTypeName(it) }
-        }
-        return RemoteDevice.Generic
-    }
-
     /** Chip text: the device name, or the kind's plain word when it has no name. [phoneLabel] is "This phone". */
     fun label(
         output: MediaOutput,
@@ -181,45 +155,6 @@ object MediaOutputRules {
         return cleanName(pick.second)
     }
 
-    private val ROUTE_ID = Regex("""\bid=([^,}\s]+)""")
-    private val ROUTE_NAME = Regex("""\bname=([^,}]+)""")
-    private val PIPE_ROW = Regex("""^\s*(\S+)\s+\|\s+(.+?)\s*$""")
-    private val SELECTED = Regex("""selectedRoutes=\{([^}]*)\}""")
-
-    /**
-     * Cast target's name out of `dumpsys media_router`, for apps whose remote session (Spotify Connect) is not a route
-     * this app's own MediaRouter2 can see. The system output switcher gets its chip name from the same data.
-     * [controlId] is tried first as a route id, then the routes selected by a session that belongs to [packageName].
-     * Null when the dump does not say, so the caller falls back to the plain word.
-     */
-    fun remoteNameFromDump(dump: String, packageName: String?, controlId: String?): String? {
-        if (dump.isBlank()) return null
-        val names = LinkedHashMap<String, String>()
-        for (line in dump.lineSequence()) {
-            // "id | name" rows, and MediaRoute2Info{ id=..., name=... } text
-            val row = PIPE_ROW.find(line)
-            if (row != null) {
-                cleanName(row.groupValues[2])?.let { names.putIfAbsent(row.groupValues[1], it) }
-                continue
-            }
-            if (!line.contains("name=")) continue
-            val id = ROUTE_ID.find(line)?.groupValues?.get(1)?.trim() ?: continue
-            val name = cleanName(ROUTE_NAME.find(line)?.groupValues?.get(1)) ?: continue
-            names.putIfAbsent(id, name)
-        }
-        if (names.isEmpty()) return null
-        remoteRouteName(controlId, names.map { it.key to it.value })?.let { return it }
-        val pkg = packageName?.takeIf { it.isNotEmpty() } ?: return null
-        for (line in dump.lineSequence()) {
-            if (!line.contains(pkg) || !line.contains("selectedRoutes")) continue
-            val ids = SELECTED.find(line)?.groupValues?.get(1)?.split(',')?.map { it.trim() }.orEmpty()
-            ids.firstNotNullOfOrNull { names[it] }?.let { return it }
-        }
-        // One route of the app's own provider, e.g. the single Spotify Connect device the router knows
-        val own = names.filter { it.key.startsWith("$pkg/") }
-        return own.values.singleOrNull()
-    }
-
     private fun cleanName(raw: String?): String? = raw?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", true) }
 }
 
@@ -234,9 +169,8 @@ object MediaOutputReader {
                     remote = true, remoteName = target.name, candidates = emptyList(), remoteType = target.type
                 )
             }
-            val system = castTargetFromSystem(controller?.packageName, info)
             return MediaOutputRules.resolve(
-                remote = true, remoteName = system?.first, candidates = emptyList(), remoteDevice = system?.second
+                remote = true, remoteName = null, candidates = emptyList()
             )
         }
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -247,25 +181,6 @@ object MediaOutputReader {
         val candidates = devices.map { OutputCandidate(it.type, it.productName?.toString()) }
         return MediaOutputRules.resolve(remote = false, remoteName = null, candidates = candidates)
     }
-
-    /** Shizuku only: the system's own routing sessions name the device when the app's router cannot see it. */
-    private suspend fun castTargetFromSystem(
-        packageName: String?,
-        info: MediaController.PlaybackInfo
-    ): Pair<String, RemoteDevice>? {
-        if (!ShizukuManager.hasPermission()) return null
-        val dump = ShizukuManager.runShellForOutput("dumpsys media_router").getOrNull() ?: return null
-        val controlId = volumeControlId(info)
-        val name = MediaOutputRules.remoteNameFromDump(dump, packageName, controlId)
-        if (name == null) {
-            AppLogRecorder.d(TAG, "media_router dump had no cast target for $packageName (control id $controlId)")
-            return null
-        }
-        return name to MediaOutputRules.remoteDeviceFromDump(dump, name)
-    }
-
-    private fun volumeControlId(info: MediaController.PlaybackInfo): String? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) info.volumeControlId else null
 
     private suspend fun castTarget(context: Context, info: MediaController.PlaybackInfo): RemoteTarget? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null

@@ -31,18 +31,14 @@ import kotlin.math.max
 class NotificationMediaReader(private val context: Context) {
     private val cache = LruCache<String, NotificationMedia>(24)
 
-    /**
-     * [allowFallbacks] false is the fast read for building the card: only the normal open of the picture link, no
-     * Shizuku shell or folder search (those take seconds)
-     */
+    /** Only the normal open of the picture link: pictures an app refuses to share stay unread. */
     fun read(
-        key: String, notification: Notification, shadeText: String, packageName: String = "",
-        allowFallbacks: Boolean = true
+        key: String, notification: Notification, shadeText: String
     ): List<NotificationMedia> {
         val extras = notification.extras ?: return emptyList()
-        val fromMessages = readMessages(key, extras, shadeText, packageName, notification.`when`, allowFallbacks)
+        val fromMessages = readMessages(key, extras, shadeText)
         if (fromMessages.isNotEmpty()) return fromMessages
-        return listOfNotNull(readBigPicture(key, extras, shadeText, packageName, notification.`when`, allowFallbacks))
+        return listOfNotNull(readBigPicture(key, extras, shadeText))
     }
 
     /** Notification carries a picture link, a big picture, or only a picture label as text (see PictureRetryPlan). */
@@ -62,7 +58,7 @@ class NotificationMediaReader(private val context: Context) {
     }
 
     private fun readMessages(
-        key: String, extras: Bundle, shadeText: String, packageName: String, postedAtMs: Long, allowFallbacks: Boolean
+        key: String, extras: Bundle, shadeText: String
     ): List<NotificationMedia> {
         val bundles = quietly { extras.getParcelableArray(Notification.EXTRA_MESSAGES) }
             ?.filterIsInstance<Bundle>()
@@ -76,7 +72,7 @@ class NotificationMediaReader(private val context: Context) {
             val cacheKey = "$key|$uri"
             val sticker = isStickerMessage(bundle, mime, shadeText)
             val media = cache.get(cacheKey)
-                ?: loadWithFallbacks(uri, mime, shadeText, packageName, postedAtMs, sticker, allowFallbacks)
+                ?: loadUri(uri, mime, shadeText, sticker)
                     ?.also { cache.put(cacheKey, it) }
             if (media != null) result.add(media.inMessage(bundle === newest))
         }
@@ -116,80 +112,6 @@ class NotificationMediaReader(private val context: Context) {
         }
     }
 
-    private fun loadWithFallbacks(
-        uri: Uri, mime: String?, shadeText: String, packageName: String, postedAtMs: Long, stickerHint: Boolean = false,
-        allowFallbacks: Boolean = true
-    ): NotificationMedia? {
-        loadUri(uri, mime, shadeText, stickerHint)?.let { return it }
-        // Fast read stops here, the late-picture job comes back with the fallbacks
-        if (!allowFallbacks) return null
-        if (!ShizukuManager.hasPermission()) {
-            AppLogRecorder.w(TAG, "Picture fallbacks skipped for $packageName: Shizuku is not available")
-            return null
-        }
-        loadViaShell(uri, mime, shadeText, stickerHint)?.let { return it }
-        return loadFromAppFolder(packageName, postedAtMs, shadeText, stickerHint)
-    }
-
-    private fun loadViaShell(uri: Uri, mime: String?, shadeText: String,
-            stickerHint: Boolean = false): NotificationMedia? {
-        val command = when (uri.scheme) {
-            "content" -> "content read --user ${android.os.Process.myUid() / 100000} --uri ${shellQuote(uri.toString())}"
-            "file" -> uri.path?.let { "cat ${shellQuote(it)}" }
-            else -> null
-        } ?: return null
-        val bytes = ShizukuManager.runShellForBytes(command, MAX_BYTES)
-        if (bytes == null || bytes.isEmpty()) {
-            AppLogRecorder.w(TAG, "Picture ${uri.scheme}://${uri.authority} not readable through the shell either")
-            return null
-        }
-        val sticker = stickerHint || StickerLabel.isLabel(shadeText) || mime == "image/webp"
-        return decode(bytes, sticker)
-    }
-
-    private fun loadFromAppFolder(packageName: String, postedAtMs: Long, shadeText: String,
-            stickerHint: Boolean = false): NotificationMedia? {
-        if (packageName.isBlank()) return null
-        val sticker = stickerHint || StickerLabel.isLabel(shadeText)
-        val roots = buildList {
-            add("/storage/emulated/0/Android/media/$packageName")
-            add("/storage/emulated/0/Android/data/$packageName/files")
-            add("/storage/emulated/0/Android/data/$packageName/cache")
-            if (packageName == "com.whatsapp") add("/storage/emulated/0/WhatsApp")
-            if (packageName == "com.whatsapp.w4b") add("/storage/emulated/0/WhatsApp Business")
-        }.joinToString(" ") { shellQuote(it) }
-        val ageMinutes = ((System.currentTimeMillis() - postedAtMs) / 60_000L).coerceIn(0L, 120L) + 3L
-        // Stickers: WhatsApp reuses the file when the same sticker arrives again, so it can be old
-        val listCommand = if (sticker) {
-            "for r in $roots; do [ -d \"\$r\" ] && find \"\$r\" -type f -ipath '*sticker*' -size +0 " +
-                "-exec stat -c '%Y|%X|%Z|%n' {} + 2>/dev/null; done"
-        } else {
-            "for r in $roots; do [ -d \"\$r\" ] && find \"\$r\" -type f " +
-                "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.gif' \\) " +
-                "-mmin -$ageMinutes -size +2k -exec stat -c '%Y|%X|%Z|%n' {} + 2>/dev/null; done"
-        }
-        val listing = ShizukuManager.runShellForBytes(listCommand, 256 * 1024)?.toString(Charsets.UTF_8).orEmpty()
-        val newest = PictureFolderPick.pick(listing, postedAtMs, sticker)
-        if (newest == null) {
-            val seen = PictureFolderPick.parse(listing, sticker).size
-            AppLogRecorder.w(TAG, "Picture folder fallback found no recent ${if (sticker) "sticker" else "picture"} for $packageName ($seen files listed)")
-            return null
-        }
-        val path = newest.path
-        val bytes = ShizukuManager.runShellForBytes("cat ${shellQuote(path)}", MAX_BYTES)
-        if (bytes == null || bytes.isEmpty()) {
-            AppLogRecorder.w(TAG, "Picture folder fallback could not read the file")
-            return null
-        }
-        return decode(bytes, sticker || path.contains("sticker", ignoreCase = true))
-            ?: run {
-                AppLogRecorder.w(TAG, "Picture folder fallback opened ${bytes.size} bytes but could not decode them")
-                null
-            }
-    }
-
-    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
-
     private fun readLimited(input: java.io.InputStream): ByteArray? {
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
@@ -203,7 +125,7 @@ class NotificationMediaReader(private val context: Context) {
     }
 
     private fun readBigPicture(
-        key: String, extras: Bundle, shadeText: String, packageName: String, postedAtMs: Long, allowFallbacks: Boolean
+        key: String, extras: Bundle, shadeText: String
     ): NotificationMedia? {
         val cacheKey = "$key|big"
         cache.get(cacheKey)?.let { return it }
@@ -227,12 +149,12 @@ class NotificationMediaReader(private val context: Context) {
             } else null
         }
         if (picture != null) return NotificationMedia(picture).also { cache.put(cacheKey, it) }
-        // The link is refused to the listener: same fallbacks as a chat picture
+        // The link may still open normally, as with a chat picture
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             for (icon in icons) {
                 val uri = quietly { if (icon.type == Icon.TYPE_URI
                     || icon.type == Icon.TYPE_URI_ADAPTIVE_BITMAP) icon.uri else null } ?: continue
-                loadWithFallbacks(uri, null, shadeText, packageName, postedAtMs, false, allowFallbacks)?.let {
+                loadUri(uri, null, shadeText)?.let {
                     cache.put(cacheKey, it)
                     return it
                 }

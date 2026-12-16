@@ -22,9 +22,6 @@ import com.agupta07505.smartisland.model.IslandMode
 import kotlinx.coroutines.delay
 
 object HotspotUtil {
-    /** Shell commands that start and stop Wi-Fi tethering on Android 11+. */
-    internal const val START_COMMAND = "service call tethering 4 null s16 random"
-    internal const val STOP_COMMAND = "service call tethering 5 s16 random"
     private const val TETHERING_WIFI = 0
     private const val DIRECT_STOP_CHECK_MS = 2_500L
 
@@ -44,21 +41,9 @@ object HotspotUtil {
         }
     }
 
-    /** Blocking: call it off the main thread. */
-    suspend fun toggleWithShizuku(context: Context) {
-        val command = if (isOn(context)) STOP_COMMAND else START_COMMAND
-        ShizukuManager.runShellForOutput(command)
-    }
-
     /** For the hotspot card the island posts itself, which has no button of its own. */
     fun turnOffFromCard(context: Context) {
-        val shell = ShizukuManager.isBinderAvailable() && ShizukuManager.hasPermission() &&
-            ShizukuMethodCheck.works(context, ShizukuMethodCheck.Method.Hotspot)
-        if (shell) {
-            UtilityActions.launch { ShizukuManager.runShellForOutput(STOP_COMMAND) }
-            return
-        }
-        // No shell: try stopping tethering directly (needs "Modify system settings"), no Settings page involved
+        // Try stopping tethering directly (needs "Modify system settings"), no Settings page involved
         if (quietly(false) { Settings.System.canWrite(context) } && stopTetheringDirect(context)) {
             UtilityActions.launch {
                 delay(DIRECT_STOP_CHECK_MS)
@@ -75,8 +60,8 @@ object HotspotUtil {
         openHotspotSettings(context, floating = true)
     }
 
-    /** The utility button without a shell: starts or stops the hotspot silently, Settings only if that did not work. */
-    fun toggleWithoutShell(context: Context) {
+    /** The utility button: starts or stops the hotspot silently, Settings only if that did not work. */
+    fun toggle(context: Context) {
         val turningOn = !isOn(context) && !HotspotSettingsAutomation.hotspotOn
         val canWrite = quietly(false) { Settings.System.canWrite(context) }
         val called = canWrite && if (turningOn) startTetheringDirect(context) else stopTetheringDirect(context)

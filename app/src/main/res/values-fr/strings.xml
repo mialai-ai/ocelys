@@ -45,7 +45,7 @@
     <string name="card_gestures_guide_title">Gestes</string>
     <string name="card_gestures_guide_desc">Actions de balayage, retour haptique et guide interactif</string>
     <string name="card_permissions_setup_title">Autorisations</string>
-    <string name="card_permissions_setup_desc">Accessibilité, notifications, batterie et Shizuku</string>
+    <string name="card_permissions_setup_desc">Accessibilité, notifications et batterie</string>
     <string name="card_support_requests_title">Assistance et communauté</string>
     <string name="card_support_requests_desc">GitHub, suivi des problèmes et groupe Telegram</string>
     <string name="detail_title_notifications_privacy">Notifications et confidentialité</string>
@@ -63,22 +63,16 @@
     <string name="changelogs_desc">Consultez les nouvelles fonctionnalités et les modifications de chaque version.</string>
     <string name="status_up_to_date">Smart Island est à jour</string>
     <string name="btn_download_apk">Télécharger l\'APK</string>
-    <string name="detail_title_permissions_center">Autorisations et configuration</string>
+    <string name="detail_title_permissions_center">Autorisations</string>
     <string name="detail_title_support_community">Assistance et retours</string>
-    <string name="shizuku_card_title">Configuration automatique via Shizuku</string>
-    <string name="shizuku_card_desc">Accorde les autorisations via Shizuku, pour éviter chaque page de paramètres.</string>
-    <string name="shizuku_btn_running">En cours…</string>
-    <string name="shizuku_not_running">Shizuku n\'est pas en cours d\'exécution ou l\'autorisation n\'est pas accordée</string>
-    <string name="shizuku_success">Autorisations accordées via Shizuku</string>
-    <string name="shizuku_failed">Échec de la configuration Shizuku : %1$s</string>
     <string name="perm_accessibility_title">Superposition d\'accessibilité</string>
-    <string name="perm_accessibility_desc">Permet à Smart Island de flotter au-dessus de la barre d\'état et de l\'encoche de la caméra</string>
+    <string name="perm_accessibility_desc">Dessine et anime l\'île au-dessus de la barre de statut et du poinçon caméra, et détecte l\'application au premier plan et le volet de notifications.</string>
     <string name="perm_notification_title">Accès aux notifications</string>
-    <string name="perm_notification_desc">Lit les messages, appels, infos médias et alertes en direct</string>
+    <string name="perm_notification_desc">Alimente l\'île en messages, appels, infos médias et alertes en direct, filtrés par vos règles de notification. Le contenu reste sur l\'appareil.</string>
     <string name="perm_bluetooth_title">Appareils à proximité</string>
-    <string name="perm_bluetooth_desc">Détecte les connexions Bluetooth pour afficher les événements des appareils</string>
+    <string name="perm_bluetooth_desc">Détecte les connexions Bluetooth et la batterie des écouteurs pour afficher les événements des appareils sur l\'île. Optionnel.</string>
     <string name="perm_battery_title">Utilisation illimitée de la batterie</string>
-    <string name="perm_battery_desc">Maintient Smart Island fonctionnel en arrière-plan</string>
+    <string name="perm_battery_desc">Évite qu\'Android ou MIUI arrête le service de l\'île en arrière-plan.</string>
     <string name="perm_status_granted">Accordée</string>
     <string name="perm_status_action_required">Action requise</string>
     <string name="btn_open">Ouvrir</string>
@@ -300,7 +294,7 @@
     <string name="report_bug_desc">Ouvrir un problème avec les détails de l\'appareil sur GitHub</string>
     <string name="license_title">Licence (GNU GPL v3)</string>
     <string name="license_desc">Logiciel libre et open source</string>
-    <string name="about_title">À propos de Smart Island</string>
+    <string name="about_title">À propos d\'Orbit Touch</string>
     <string name="repo_insights_title">Aperçu du dépôt</string>
     <string name="contributors_title">Principaux contributeurs</string>
     <string name="recent_commits_title">Modifications récentes</string>
@@ -344,7 +338,7 @@
     <string name="backup_export_card_desc">Enregistre vos paramètres dans un fichier .json que vous pouvez conserver.</string>
     <string name="btn_export_backup">Exporter la sauvegarde (JSON)</string>
     <string name="backup_restore_card_title">Restaurer depuis une sauvegarde</string>
-    <string name="backup_restore_card_desc">Choisissez un fichier de sauvegarde Smart Island pour restaurer vos paramètres.</string>
+    <string name="backup_restore_card_desc">Choisissez un fichier de sauvegarde : les sauvegardes Orbit Touch et les sauvegardes Smart Island d\'origine sont toutes deux reconnues. Import manuel uniquement, aucune sauvegarde automatique.</string>
     <string name="btn_restore_backup">Sélectionner le fichier de sauvegarde</string>
     <string name="backup_reset_card_title">Réinitialiser aux valeurs par défaut</string>
     <string name="backup_reset_card_desc">Rétablit les tailles, positions, couleurs et règles par défaut.</string>
@@ -357,7 +351,7 @@
     <string name="toast_backup_export_failed">Échec de l\'enregistrement de la sauvegarde : %1$s</string>
     <string name="toast_backup_restored_success">Paramètres restaurés avec succès !</string>
     <string name="toast_backup_restore_failed">Échec de la restauration de la sauvegarde : %1$s</string>
-    <string name="toast_backup_invalid_file">Le fichier sélectionné n\'est pas une sauvegarde Smart Island valide.</string>
+    <string name="toast_backup_invalid_file">Le fichier sélectionné n\'est pas une sauvegarde Orbit Touch ou Smart Island valide.</string>
     <string name="toast_reset_all_success">Tous les paramètres ont été réinitialisés</string>
     <string name="card_developer_options_title">Options de développement</string>
     <string name="card_developer_options_desc">Diagnostics, infos système et export des journaux</string>
@@ -417,26 +411,8 @@
     <string name="island_font_too_large">Ce fichier est trop volumineux pour une police (20 Mo maximum).</string>
     <string name="island_font_not_a_font">Ce fichier n\'est pas une police .ttf ou .otf.</string>
     <string name="island_font_import_failed">La police n\'a pas pu être ajoutée.</string>
-    <string name="shizuku_btn_sensitive">Afficher le texte masqué des notifications</string>
-    <string name="shizuku_sensitive_done">Terminé. Redémarrage de l\'application pour qu\'elle puisse lire le texte masqué des notifications</string>
     <string name="sensitive_status_allowed">Texte masqué des notifications : autorisé</string>
     <string name="sensitive_status_not_allowed">Texte masqué des notifications : non autorisé (l\'île peut afficher « Contenu sensible de notification masqué »)</string>
-    <string name="shizuku_check_button">Vérifier les méthodes Shizuku</string>
-    <string name="shizuku_check_running">Vérification…</string>
-    <string name="shizuku_check_desc">Teste quels raccourcis Shizuku (Wi-Fi, données mobiles, enregistreur, cache, point d\'accès) fonctionnent ici. Les autres utilisent la page système.</string>
-    <string name="shizuku_check_done">Vérification Shizuku terminée</string>
-    <string name="shizuku_check_dialog_title">Essayer les vérifications des méthodes Shizuku ?</string>
-    <string name="shizuku_check_dialog_body">Teste quels raccourcis Shizuku fonctionnent sur votre téléphone. Le test du point d\'accès l\'active pendant quelques secondes. Ignorez-le et le point d\'accès ouvrira sa page de paramètres.</string>
-    <string name="shizuku_check_dialog_all">Lancer toutes les vérifications</string>
-    <string name="shizuku_check_dialog_skip_hotspot">Ignorer le test du point d\'accès</string>
-    <string name="shizuku_check_line_works">%1$s : fonctionne</string>
-    <string name="shizuku_check_line_missing">%1$s : non disponible sur ce téléphone</string>
-    <string name="shizuku_check_line_not_tested">%1$s : non testé</string>
-    <string name="shizuku_method_shell">Accès Shell</string>
-    <string name="shizuku_method_wifi_data">Wi-Fi et données mobiles</string>
-    <string name="shizuku_method_screen_recorder">Enregistreur d\'écran</string>
-    <string name="shizuku_method_trim_cache">Nettoyage du cache</string>
-    <string name="shizuku_method_hotspot">Point d\'accès</string>
     <string name="utility_timer_minutes_short">%1$dm</string>
     <string name="camera_cutout_title">Encoche de la caméra</string>
     <string name="camera_cutout_summary">Définir manuellement l\'emplacement de la caméra s\'il n\'est pas détecté</string>
@@ -631,7 +607,7 @@
     <string name="utility_battery_saver">Économiseur de batterie</string>
     <string name="utility_auto_brightness">Luminosité automatique</string>
     <string name="utility_ringer">Mode sonnerie</string>
-    <string name="utility_ringer_needs_dnd">Silencieux nécessite l\'accès Ne pas déranger. Exécutez la configuration Shizuku ou autorisez-le dans les paramètres système.</string>
+    <string name="utility_ringer_needs_dnd">Silencieux nécessite l\'accès Ne pas déranger. Autorisez-le dans les paramètres système.</string>
     <string name="utilities_editor_tab_one">Onglet 1</string>
     <string name="utilities_editor_tab_two">Onglet 2</string>
     <string name="utilities_editor_tab_hint">Le deuxième onglet n\'apparaît qu\'une fois toutes les cases du premier onglet remplies.</string>
@@ -763,12 +739,6 @@
     <string name="idle_timers_shared_note">Les deux minuteries sont partagées par le portrait et le paysage.</string>
     <string name="idle_seconds_decimal">%1$.1f s</string>
 
-    <string name="shizuku_option_necessary_title">Autorisations nécessaires</string>
-    <string name="shizuku_option_necessary_desc">Ce dont l\'île a besoin pour fonctionner : accessibilité, accès aux notifications, Bluetooth et autorisations en arrière-plan.</string>
-    <string name="shizuku_option_necessary_btn">Accorder les nécessaires</string>
-    <string name="shizuku_option_all_title">Toutes les autorisations</string>
-    <string name="shizuku_option_all_desc">Les nécessaires plus les facultatives : Ne pas déranger, accès aux données d\'utilisation et localisation (météo, nom du Wi-Fi).</string>
-    <string name="shizuku_option_all_btn">Tout accorder</string>
     <string name="content_pill_same_title">Garder la même taille quand active</string>
     <string name="content_pill_same_desc">Garder la petite pilule à la même largeur lors des alertes au lieu de l\'étirer.</string>
     <string name="slider_content_pill_width">Largeur de la pilule active</string>
@@ -912,11 +882,6 @@
     <string name="led_tick_note">S\'applique à l\'horloge, la date, la météo, le vent, la batterie, l\'alarme et la vitesse réseau. Le compteur de notifications et les icônes de mode restent fluides.</string>
     <string name="status_bar_tile_label">Masquer la barre de statut</string>
     <string name="status_bar_tile_off">Désactivé</string>
-    <string name="status_bar_tile_hidden">Masquée</string>
-    <string name="status_bar_tile_applying">Application…</string>
-    <string name="status_bar_tile_failed">Échec</string>
-    <string name="status_bar_tile_needs_shizuku">Nécessite Shizuku</string>
-    <string name="status_bar_tile_shizuku_required">Shizuku n\'est pas prêt. Ouvrez Smart Island pour le configurer.</string>
     <string name="detail_title_apps">Applications</string>
     <string name="card_apps_title">Applications</string>
     <string name="card_apps_subtitle">Réglez les notifications, les sons et les options d\'affichage pour chaque application.</string>
@@ -999,7 +964,7 @@
     <string name="card_notifications_privacy_desc">Choisissez ce qui apparaît sur l\'écran verrouillé et définissez les règles de confidentialité.</string>
     <string name="card_island_font_summary">Polices personnalisées pour le texte dans l\'île</string>
     <string name="card_status_bar_title">Barre de statut</string>
-    <string name="card_status_bar_subtitle">Choisissez quelles icônes de la barre de statut masquer (nécessite Shizuku).</string>
+    <string name="card_status_bar_subtitle">Le masquage des icônes de la barre de statut n\'est pas disponible dans Orbit Touch.</string>
     <string name="theme_mode_system">Système</string>
     <string name="theme_mode_light">Clair</string>
     <string name="theme_mode_dark">Sombre</string>
@@ -1051,27 +1016,18 @@
     <string name="demo_face_id_cutout_no_face">Face ID mode poinçon (non reconnu)</string>
     <string name="demo_face_id_cutout_accepted">Face ID mode poinçon (accepté)</string>
 
-    <!-- Permissions, Shizuku, Status Bar & Dev -->
+    <!-- Permissions, Status Bar & Dev -->
     <string name="perm_overlay_warning_title">Masquer la bannière de superposition système</string>
     <string name="perm_overlay_warning_desc">Ouvre les réglages de canal Android pour masquer la notification \"affichage par-dessus les autres applications\".</string>
     <string name="perm_oem_autostart_title">Démarrage auto du téléphone et protection en arrière-plan</string>
-    <string name="perm_oem_autostart_desc">Sur les téléphones Xiaomi/HyperOS, Samsung, OPPO et Vivo, activez le démarrage automatique pour que Smart Island continue de fonctionner en arrière-plan.</string>
+    <string name="perm_oem_autostart_desc">Sur les téléphones Xiaomi/HyperOS, Samsung, OPPO et Vivo, activez le démarrage automatique pour qu\'Orbit Touch continue de fonctionner en arrière-plan.</string>
     <string name="perm_status_configured">Configuré</string>
     <string name="perm_btn_hide_alert">Masquer l\'alerte</string>
-    <string name="perm_btn_shizuku">Shizuku</string>
     <string name="perm_btn_fix_kills">Ouvrir les réglages</string>
     <string name="toast_cannot_open_notification_settings">Impossible d\'ouvrir les réglages de notification de l\'application sur cet appareil.</string>
-    <string name="toast_oem_autostart_granted">Démarrage auto constructeur accordé via Shizuku</string>
     <string name="toast_generic_error">Erreur : %1$s</string>
-    <string name="shizuku_status_not_installed">Non installé</string>
-    <string name="shizuku_status_not_running">Service non démarré</string>
-    <string name="shizuku_status_perm_needed">Autorisation requise</string>
-    <string name="shizuku_status_ready">Prêt</string>
     <string name="status_bar_hide_title">Masquer les icônes de la barre de statut</string>
-    <string name="status_bar_hide_desc">Masquer les icônes sélectionnées de la barre de statut avec Shizuku pour faire de la place à Smart Island en haut.</string>
-    <string name="status_bar_all_system_icons_note">Toutes les icônes système sont masquées. Désactivez ceci pour choisir les icônes une par une.</string>
-    <string name="status_bar_choose_icons_title">Icônes système individuelles</string>
-    <string name="status_bar_choose_icons_summary">%1$d sur %2$d masquées</string>
+    <string name="status_bar_hide_desc">Non disponible dans Orbit Touch.</string>
     <string name="dev_fullscreen_probe_title">Sonde de détection plein écran</string>
     <string name="dev_fullscreen_probe_desc">Montre si chaque fenêtre est en plein écran. Ce petit panneau de diagnostic se ferme au redémarrage.</string>
 
@@ -1137,10 +1093,6 @@
     <string name="toggle_music_lyrics_needs_network">Activez l\'accès à Internet ci-dessus pour charger les paroles synchronisées.</string>
 
     <!-- Dynamic status bar hiding (Beta) -->
-    <string name="status_bar_dynamic_title">Masquage dynamique des icônes</string>
-    <string name="status_bar_dynamic_beta_badge">BÊTA</string>
-    <string name="status_bar_dynamic_desc">Masquer les icônes uniquement pendant que Smart Island est large. Les icônes restent visibles quand les cartes s\'ouvrent en dessous.</string>
-    <string name="status_bar_dynamic_beta_warning">Bêta : masquer et afficher rapidement les icônes peut faire clignoter les icônes de la barre de statut ou les rendre instables, et peut causer des ralentissements sur certains téléphones.</string>
 
     <!-- Notification auto-clear and in-pill icon sizing -->
     <string name="timing_notif_auto_clear_label">Effacer les notifications après</string>
@@ -1149,9 +1101,70 @@
     <string name="pill_icon_size_card_desc">Ajustez la taille des icônes affichées dans la petite pilule.</string>
     <string name="slider_pill_icon_size">Taille des icônes dans la pilule</string>
     <string name="pill_icon_size_reset">Réinitialiser à 100 %</string>
-    <string name="status_bar_keep_after_reboot_title">Garder la barre de statut masquée après redémarrage</string>
-    <string name="status_bar_keep_after_reboot_desc">Activé : garder la barre de statut masquée après un redémarrage du téléphone ou une mise à jour de l\'application. Désactivé : la restaurer après un redémarrage.</string>
-    <string name="status_bar_restore_title">Restaurer les valeurs système par défaut</string>
-    <string name="status_bar_restore_progress">Restauration…</string>
-    <string name="status_bar_restore_desc">Restaurer la barre de statut dans son état par défaut. Cela efface les réglages de masquage et les choix d\'icônes système modifiés par Smart Island.</string>
+    <string name="feature_unavailable_orbit">Non disponible dans Orbit Touch</string>
+    <string name="status_bar_hide_unavailable_desc">Masquer les icônes de la barre de statut nécessite un accès système privilégié, qu\'Orbit Touch n\'utilise pas. Vos autres réglages de l\'île ne sont pas concernés.</string>
+    <string name="face_unlock_face_only_unavailable">Ce qui joue la coche après le scan. « Déverrouillage facial uniquement » nécessite le journal système, qu\'Orbit Touch ne lit pas : ce n\'est pas disponible dans Orbit Touch, la coche se joue à tout déverrouillage.</string>
+    <string name="app_face_id_unavailable">App Face ID nécessite le journal système, qu\'Orbit Touch ne lit pas. Ce n\'est pas disponible dans Orbit Touch.</string>
+    <!-- Indépendance Orbit Touch (1.0.0-refonte.3) -->
+    <string name="orbit_independent_title">Projet indépendant</string>
+    <string name="orbit_independent_body">Orbit Touch est un projet indépendant, développé par Miai avec l\'aide d\'une IA. Il n\'est ni affilié à Smart Island, Aura Island ou Side Dock, ni approuvé ou soutenu par ces projets ou leurs auteurs.</string>
+    <string name="orbit_credits_body">Le code dérivé de Smart Island (© Animesh Gupta, agupta07505) est utilisé sous licence GPL-3.0, en-têtes et crédits d\'origine conservés. Aura Island (pixelpulsegb, MIT) et Side Dock / Arc sont créditées comme inspirations. Aucune permission Internet dans Orbit Touch.</string>
+    <string name="orbit_ai_notice">Attention : Code généré par IA</string>
+    <string name="support_independent_note">Orbit Touch est indépendant : l\'assistance et les rapports de bug vont au dépôt Orbit Touch, pas à Smart Island, Aura Island ou Side Dock.</string>
+    <string name="about_orbit_repo">Dépôt Orbit Touch</string>
+    <string name="about_smart_island_credit">Source Smart Island (crédit GPL-3.0)</string>
+
+    <!-- Menu Autorisations fusionné (1.0.0-refonte.3) -->
+    <string name="perm_summary_count">%1$d sur %2$d autorisations vérifiables accordées</string>
+    <string name="perm_summary_desc">Les états sont revérifiés quand vous revenez sur cet écran. Rien n\'est demandé sans votre appui, et chaque autorisation ne sert qu\'à la fonction indiquée. Aucune permission Internet n\'est déclarée.</string>
+    <string name="perm_refresh">Actualiser les états</string>
+    <string name="perm_overlay_title">Affichage par-dessus les applications</string>
+    <string name="perm_overlay_desc">Permet à l\'île de flotter par-dessus les autres applications. Sans elle, l\'île ne peut pas être dessinée au-dessus de la zone de la barre de statut.</string>
+    <string name="perm_post_notifications_title">Publier des notifications</string>
+    <string name="perm_post_notifications_desc">Uniquement pour les notifications qu\'Orbit Touch publie lui-même (par exemple son avis de service au premier plan et les notifications de démo). Optionnel.</string>
+    <string name="perm_calendar_title">Calendrier (widget au repos)</string>
+    <string name="perm_calendar_desc">Optionnel : lecture locale des événements à venir pour le widget date/calendrier au repos, seulement si vous l\'utilisez.</string>
+    <string name="perm_write_settings_title">Modifier les réglages système</string>
+    <string name="perm_write_settings_desc">Pour le curseur de luminosité et les actions utilitaires du même type. Sans elle, ces actions ouvrent cet écran système à la place.</string>
+    <string name="perm_dnd_title">Accès Ne pas déranger</string>
+    <string name="perm_dnd_desc">Permet à l\'île de lire et changer le mode Ne pas déranger (widget modes au repos et utilitaire Ne pas déranger). Optionnel.</string>
+    <string name="perm_restricted_title">Paramètres restreints</string>
+    <string name="perm_restricted_desc">Sur Android 13 et plus, les applications installées hors Play Store voient l\'accessibilité et l\'accès aux notifications bloqués tant que les paramètres restreints ne sont pas autorisés. Android ne permet ni de lire cet état ni d\'ouvrir directement l\'option : suivez ces étapes.</string>
+    <string name="perm_restricted_steps">1. Touchez le bouton ci-dessous : la fiche « Infos sur l\'application » d\'Orbit Touch s\'ouvre.\n2. Touchez le menu ⋮ en haut à droite.\n3. Choisissez « Autoriser les paramètres restreints » et confirmez (code ou empreinte demandés).\n4. Revenez ici, puis activez l\'accessibilité et l\'accès aux notifications ci-dessus.</string>
+    <string name="perm_restricted_button">Ouvrir les infos d\'Orbit Touch</string>
+    <string name="perm_automatic_title">Autorisations automatiques</string>
+    <string name="perm_automatic_desc">Vibration (retours tactiles), état Wi-Fi/réseau et Bluetooth (animations d\'événements système de l\'île), démarrage terminé (redémarrage après reboot) et arrêt de processus en arrière-plan (utilitaire vider le cache) sont des permissions normales, accordées à l\'installation. Aucune permission Internet n\'est déclarée.</string>
+    <string name="perm_status_unknown">À vérifier</string>
+    <string name="perm_status_automatic">Automatique</string>
+    <string name="perm_open_failed">Écran système introuvable sur cet appareil. Ouvrez plutôt les infos de l\'application Orbit Touch.</string>
+    <string name="perm_autostart_unknown_desc">Sur MIUI et d\'autres surcouches, autorise Orbit Touch à redémarrer tout seul après un redémarrage du téléphone. Android ne permet pas de lire cet état : vérifiez-le dans l\'écran qui s\'ouvre.</string>
+
+    <!-- Migration sauvegarde Orbit Touch 0.9.0 (1.0.0-refonte.3) -->
+    <string name="migration_dialog_title">Importer les réglages Orbit Touch 0.9.0 ?</string>
+    <string name="migration_dialog_intro">Sauvegarde Orbit Touch 0.9.0 détectée (version %1$s). Ce qui a un équivalent dans la refonte sera fusionné dans vos réglages actuels ; le reste est ignoré, comme listé ci-dessous. Aucune sauvegarde automatique.</string>
+    <string name="migration_applied_title">Sera importé</string>
+    <string name="migration_ignored_title">Ignoré pour l\'instant</string>
+    <string name="migration_confirm">Importer</string>
+    <string name="migration_done">Réglages Orbit Touch 0.9.0 importés.</string>
+    <string name="migration_too_new">Cette sauvegarde vient d\'une version plus récente d\'Orbit Touch (schéma %1$d). Mettez Orbit Touch à jour avant de l\'importer.</string>
+    <string name="mig_applied_appearance">Couleur d\'accent et Material You</string>
+    <string name="mig_applied_island">Île activée ou non, taille, position, opacité</string>
+    <string name="mig_applied_colors">Couleurs de l\'île, noir OLED, dégradé, vitesse d\'animation</string>
+    <string name="mig_applied_idle">Widgets au repos (horloge, batterie, date, alarme, réseau, modes)</string>
+    <string name="mig_applied_modules">Modules de l\'île (batterie, torche, minuteur, média, notifications)</string>
+    <string name="mig_applied_events">Animations d\'événements système (mode avion, Wi-Fi, Bluetooth, silencieux, batterie, VPN, USB…)</string>
+    <string name="mig_applied_interactions">Balayages de l\'île, retours tactiles, sensibilité des gestes, arrondis</string>
+    <string name="mig_applied_landscape">Taille et position de l\'île en paysage</string>
+    <string name="mig_applied_lock">Règles d\'affichage sur l\'écran verrouillé</string>
+    <string name="mig_applied_excluded_apps">Applications où l\'île reste masquée</string>
+    <string name="mig_applied_history">Historique des notifications et délai anti-répétition</string>
+    <string name="mig_ignored_edge_gestures">Gestes de bord — à venir à l\'étape suivante, pas encore importés</string>
+    <string name="mig_ignored_floating">Boutons et barres flottants — pas encore réintégrés</string>
+    <string name="mig_ignored_arc_dock">Menu en arc et dock — pas encore réintégrés</string>
+    <string name="mig_ignored_phase6">Zones libres, widgets en superposition, macros et profils — pas encore réintégrés</string>
+    <string name="mig_ignored_aura">Extras Aura (pilule divisée, anneau de charge, anti-marquage, accent par application…) — pas encore d\'équivalent</string>
+    <string name="mig_ignored_notif_allowlist">Liste d\'applications autorisées pour les notifications — la refonte utilise la logique inverse, rechoisissez les applications dans les règles de notification</string>
+    <string name="mig_ignored_misc">Couleurs de texte/halo, action d\'appui long sur l\'île, durée du minuteur et arrondis de l\'interface 0.9.0 — pas d\'équivalent</string>
+    <string name="privacy_shield_title">100 % sur l\'appareil, aucune permission Internet</string>
+    <string name="privacy_shield_body">Orbit Touch ne déclare aucune permission Internet, ne collecte aucune donnée et n\'envoie rien nulle part. Réglages, sauvegardes et historique de notifications restent sur votre appareil ; les sauvegardes sont des fichiers manuels que vous choisissez vous-même.</string>
 </resources>

@@ -46,7 +46,7 @@
     <string name="card_gestures_guide_title">Gestures</string>
     <string name="card_gestures_guide_desc">Swipe actions, haptics, and interactive guide</string>
     <string name="card_permissions_setup_title">Permissions</string>
-    <string name="card_permissions_setup_desc">Accessibility, notifications, battery &amp; Shizuku</string>
+    <string name="card_permissions_setup_desc">Accessibility, notifications &amp; battery</string>
     <string name="card_support_requests_title">Support &amp; Community</string>
     <string name="card_support_requests_desc">GitHub, issue tracker &amp; Telegram group</string>
     <string name="detail_title_notifications_privacy">Notifications &amp; Privacy</string>
@@ -64,22 +64,16 @@
     <string name="changelogs_desc">See new features and changes in each version.</string>
     <string name="status_up_to_date">Smart Island is up to date</string>
     <string name="btn_download_apk">Download APK</string>
-    <string name="detail_title_permissions_center">Permissions &amp; Setup</string>
+    <string name="detail_title_permissions_center">Permissions</string>
     <string name="detail_title_support_community">Support &amp; Feedback</string>
-    <string name="shizuku_card_title">Shizuku Auto-Setup</string>
-    <string name="shizuku_card_desc">Grants permissions via Shizuku, so you skip each settings page.</string>
-    <string name="shizuku_btn_running">Running…</string>
-    <string name="shizuku_not_running">Shizuku is not running or permission not granted</string>
-    <string name="shizuku_success">Permissions granted via Shizuku</string>
-    <string name="shizuku_failed">Shizuku setup failed: %1$s</string>
     <string name="perm_accessibility_title">Accessibility Overlay</string>
-    <string name="perm_accessibility_desc">Lets Smart Island float above the status bar and camera hole</string>
+    <string name="perm_accessibility_desc">Draws and animates the island above the status bar and camera hole, and detects the foreground app and notification shade.</string>
     <string name="perm_notification_title">Notification Access</string>
-    <string name="perm_notification_desc">Reads messages, calls, media info and live alerts</string>
+    <string name="perm_notification_desc">Feeds the island with messages, calls, media info and live alerts, filtered by your notification rules. Content stays on the device.</string>
     <string name="perm_bluetooth_title">Nearby devices</string>
-    <string name="perm_bluetooth_desc">Detects Bluetooth connections to show device events</string>
+    <string name="perm_bluetooth_desc">Detects Bluetooth connections and headset battery to show device events on the island. Optional.</string>
     <string name="perm_battery_title">Unrestricted Battery Usage</string>
-    <string name="perm_battery_desc">Keeps Smart Island working reliably in the background</string>
+    <string name="perm_battery_desc">Stops Android or MIUI from killing the island service in the background.</string>
     <string name="perm_status_granted">Granted</string>
     <string name="perm_status_action_required">Action required</string>
     <string name="btn_open">Open</string>
@@ -301,7 +295,7 @@
     <string name="report_bug_desc">File an issue with device details on GitHub</string>
     <string name="license_title">License (GNU GPL v3)</string>
     <string name="license_desc">Free &amp; Open Source Software</string>
-    <string name="about_title">About Smart Island</string>
+    <string name="about_title">About Orbit Touch</string>
     <string name="repo_insights_title">Repository Insights</string>
     <string name="contributors_title">Top Contributors</string>
     <string name="recent_commits_title">Recent changes</string>
@@ -345,7 +339,7 @@
     <string name="backup_export_card_desc">Saves your settings to a .json file you can keep.</string>
     <string name="btn_export_backup">Export Backup (JSON)</string>
     <string name="backup_restore_card_title">Restore from Backup</string>
-    <string name="backup_restore_card_desc">Pick a Smart Island backup file to restore your settings.</string>
+    <string name="backup_restore_card_desc">Pick a backup file: Orbit Touch backups and original Smart Island backups are both recognised. Manual import only, nothing is backed up automatically.</string>
     <string name="btn_restore_backup">Select Backup File</string>
     <string name="backup_reset_card_title">Reset to Factory Defaults</string>
     <string name="backup_reset_card_desc">Sets sizes, positions, colors and rules back to their defaults.</string>
@@ -358,7 +352,7 @@
     <string name="toast_backup_export_failed">Failed to save backup: %1$s</string>
     <string name="toast_backup_restored_success">Settings successfully restored!</string>
     <string name="toast_backup_restore_failed">Failed to restore backup: %1$s</string>
-    <string name="toast_backup_invalid_file">Selected file is not a valid Smart Island backup.</string>
+    <string name="toast_backup_invalid_file">Selected file is not a valid Orbit Touch or Smart Island backup.</string>
     <string name="toast_reset_all_success">All settings reset to defaults</string>
     <string name="card_developer_options_title">Developer Options</string>
     <string name="card_developer_options_desc">Diagnostics, system info &amp; log export</string>
@@ -418,26 +412,8 @@
     <string name="island_font_too_large">That file is too large for a font (20 MB at most).</string>
     <string name="island_font_not_a_font">That file is not a .ttf or .otf font.</string>
     <string name="island_font_import_failed">The font could not be added.</string>
-    <string name="shizuku_btn_sensitive">Show hidden notification text</string>
-    <string name="shizuku_sensitive_done">Done. Restarting the app so it can read hidden notification text</string>
     <string name="sensitive_status_allowed">Hidden notification text: allowed</string>
     <string name="sensitive_status_not_allowed">Hidden notification text: not allowed (island may show \"Sensitive notification content hidden\")</string>
-    <string name="shizuku_check_button">Check Shizuku methods</string>
-    <string name="shizuku_check_running">Checking…</string>
-    <string name="shizuku_check_desc">Tests which Shizuku shortcuts (Wi-Fi, mobile data, recorder, cache, hotspot) work here. Others use the system page.</string>
-    <string name="shizuku_check_done">Shizuku check finished</string>
-    <string name="shizuku_check_dialog_title">Try the Shizuku method checks?</string>
-    <string name="shizuku_check_dialog_body">Tests which Shizuku shortcuts work on your phone. The hotspot test turns it on for a few seconds. Skip it and hotspot opens its settings page.</string>
-    <string name="shizuku_check_dialog_all">Run all checks</string>
-    <string name="shizuku_check_dialog_skip_hotspot">Skip hotspot test</string>
-    <string name="shizuku_check_line_works">%1$s: works</string>
-    <string name="shizuku_check_line_missing">%1$s: not available on this phone</string>
-    <string name="shizuku_check_line_not_tested">%1$s: not tested</string>
-    <string name="shizuku_method_shell">Shell access</string>
-    <string name="shizuku_method_wifi_data">Wi-Fi and mobile data</string>
-    <string name="shizuku_method_screen_recorder">Screen recorder</string>
-    <string name="shizuku_method_trim_cache">Cache trimming</string>
-    <string name="shizuku_method_hotspot">Hotspot</string>
     <string name="utility_timer_minutes_short">%1$dm</string>
     <string name="camera_cutout_title">Camera cutout</string>
     <string name="camera_cutout_summary">Set the camera hole by hand if it is not detected</string>
@@ -632,7 +608,7 @@
     <string name="utility_battery_saver">Battery saver</string>
     <string name="utility_auto_brightness">Auto brightness</string>
     <string name="utility_ringer">Ringer mode</string>
-    <string name="utility_ringer_needs_dnd">Silent needs Do Not Disturb access. Run Shizuku setup or allow it in system settings.</string>
+    <string name="utility_ringer_needs_dnd">Silent needs Do Not Disturb access. Allow it in system settings.</string>
     <string name="utilities_editor_tab_one">Tab 1</string>
     <string name="utilities_editor_tab_two">Tab 2</string>
     <string name="utilities_editor_tab_hint">The second tab shows only once every cell of the first tab is filled.</string>
@@ -764,12 +740,6 @@
     <string name="idle_timers_shared_note">Both timers are shared by portrait and landscape.</string>
     <string name="idle_seconds_decimal">%1$.1f s</string>
 
-    <string name="shizuku_option_necessary_title">Necessary permissions</string>
-    <string name="shizuku_option_necessary_desc">What the island needs to work: accessibility, notification access, Bluetooth and background permissions.</string>
-    <string name="shizuku_option_necessary_btn">Grant necessary</string>
-    <string name="shizuku_option_all_title">All permissions</string>
-    <string name="shizuku_option_all_desc">Necessary ones plus optional: Do Not Disturb, usage access and location (weather, Wi-Fi name).</string>
-    <string name="shizuku_option_all_btn">Grant all</string>
     <string name="content_pill_same_title">Keep same size when active</string>
     <string name="content_pill_same_desc">Keep the small pill the same width when showing alerts instead of stretching wider.</string>
     <string name="slider_content_pill_width">Active pill width</string>
@@ -913,11 +883,6 @@
     <string name="led_tick_note">Applies to clock, date, weather, wind, battery, alarm and net speed. Notification count and mode icons stay smooth.</string>
     <string name="status_bar_tile_label">Hide status bar</string>
     <string name="status_bar_tile_off">Off</string>
-    <string name="status_bar_tile_hidden">Hidden</string>
-    <string name="status_bar_tile_applying">Applying…</string>
-    <string name="status_bar_tile_failed">Failed</string>
-    <string name="status_bar_tile_needs_shizuku">Needs Shizuku</string>
-    <string name="status_bar_tile_shizuku_required">Shizuku is not ready. Open Smart Island to set it up.</string>
     <string name="detail_title_apps">Apps</string>
     <string name="card_apps_title">Apps</string>
     <string name="card_apps_subtitle">Set notifications, sounds, and display options for each app.</string>
@@ -1000,7 +965,7 @@
     <string name="card_notifications_privacy_desc">Choose what appears on the lock screen and set privacy rules.</string>
     <string name="card_island_font_summary">Custom fonts for text inside the island</string>
     <string name="card_status_bar_title">Status Bar</string>
-    <string name="card_status_bar_subtitle">Choose which status bar icons to hide (requires Shizuku).</string>
+    <string name="card_status_bar_subtitle">Hiding status bar icons is not available in Orbit Touch.</string>
     <string name="theme_mode_system">System</string>
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
@@ -1052,27 +1017,18 @@
     <string name="demo_face_id_cutout_no_face">Face ID cutout mode (not recognized)</string>
     <string name="demo_face_id_cutout_accepted">Face ID cutout mode (accepted)</string>
 
-    <!-- Permissions, Shizuku, Status Bar & Dev -->
+    <!-- Permissions, Status Bar & Dev -->
     <string name="perm_overlay_warning_title">Hide System Overlay Banner</string>
     <string name="perm_overlay_warning_desc">Opens Android channel settings so you can hide the \"displaying over other apps\" notification.</string>
     <string name="perm_oem_autostart_title">Phone Autostart &amp; Background Protection</string>
-    <string name="perm_oem_autostart_desc">On Xiaomi/HyperOS, Samsung, OPPO, and Vivo phones, turn on Autostart so Smart Island can keep running in the background.</string>
+    <string name="perm_oem_autostart_desc">On Xiaomi/HyperOS, Samsung, OPPO, and Vivo phones, turn on Autostart so Orbit Touch can keep running in the background.</string>
     <string name="perm_status_configured">Configured</string>
     <string name="perm_btn_hide_alert">Hide Alert</string>
-    <string name="perm_btn_shizuku">Shizuku</string>
     <string name="perm_btn_fix_kills">Open Settings</string>
     <string name="toast_cannot_open_notification_settings">Cannot open app notification settings on this device.</string>
-    <string name="toast_oem_autostart_granted">OEM autostart granted via Shizuku</string>
     <string name="toast_generic_error">Error: %1$s</string>
-    <string name="shizuku_status_not_installed">Not Installed</string>
-    <string name="shizuku_status_not_running">Service Not Running</string>
-    <string name="shizuku_status_perm_needed">Permission Required</string>
-    <string name="shizuku_status_ready">Ready</string>
     <string name="status_bar_hide_title">Hide Status Bar Icons</string>
-    <string name="status_bar_hide_desc">Hide selected status bar icons with Shizuku to make room for Smart Island at the top.</string>
-    <string name="status_bar_all_system_icons_note">All system icons are hidden. Turn this off to choose icons one by one.</string>
-    <string name="status_bar_choose_icons_title">Individual System Icons</string>
-    <string name="status_bar_choose_icons_summary">%1$d of %2$d hidden</string>
+    <string name="status_bar_hide_desc">Not available in Orbit Touch.</string>
     <string name="dev_fullscreen_probe_title">Fullscreen Detection Probe</string>
     <string name="dev_fullscreen_probe_desc">Shows whether each window is full screen. This small diagnostic panel closes when you restart.</string>
 
@@ -1138,10 +1094,6 @@
     <string name="toggle_music_lyrics_needs_network">Turn on Internet Access above to load synced lyrics.</string>
 
     <!-- Dynamic status bar hiding (Beta) -->
-    <string name="status_bar_dynamic_title">Dynamic icon hiding</string>
-    <string name="status_bar_dynamic_beta_badge">BETA</string>
-    <string name="status_bar_dynamic_desc">Hide icons only while Smart Island is wide. Icons stay visible when cards open below it.</string>
-    <string name="status_bar_dynamic_beta_warning">Beta: Quickly hiding and showing icons can cause status bar icons to flicker or become unstable, and may cause lag on some phones.</string>
 
     <!-- Notification auto-clear and in-pill icon sizing -->
     <string name="timing_notif_auto_clear_label">Clear notifications after</string>
@@ -1150,9 +1102,70 @@
     <string name="pill_icon_size_card_desc">Adjust the size of icons shown inside the small pill.</string>
     <string name="slider_pill_icon_size">In-Pill Icon Size</string>
     <string name="pill_icon_size_reset">Reset to 100%</string>
-    <string name="status_bar_keep_after_reboot_title">Keep the status bar hidden after reboot</string>
-    <string name="status_bar_keep_after_reboot_desc">On: Keep the status bar hidden after a phone restart or app update. Off: Restore it after a restart.</string>
-    <string name="status_bar_restore_title">Restore system defaults</string>
-    <string name="status_bar_restore_progress">Restoring…</string>
-    <string name="status_bar_restore_desc">Restore the status bar to its default state. This clears the hide settings and system icon choices changed by Smart Island.</string>
+    <string name="feature_unavailable_orbit">Not available in Orbit Touch</string>
+    <string name="status_bar_hide_unavailable_desc">Hiding status bar icons needs privileged system access, which Orbit Touch does not use. Your other island settings are unaffected.</string>
+    <string name="face_unlock_face_only_unavailable">What plays the tick after the scan. “Face unlock only” needs the system log, which Orbit Touch does not read, so it is not available in Orbit Touch: the tick plays on any unlock.</string>
+    <string name="app_face_id_unavailable">App Face ID needs the system log, which Orbit Touch does not read. It is not available in Orbit Touch.</string>
+    <!-- Orbit Touch independence (1.0.0-refonte.3) -->
+    <string name="orbit_independent_title">Independent project</string>
+    <string name="orbit_independent_body">Orbit Touch is an independent project, developed by Miai with the help of an AI. It is not affiliated with, endorsed by, or supported by Smart Island, Aura Island, Side Dock, or their authors.</string>
+    <string name="orbit_credits_body">Code derived from Smart Island (© Animesh Gupta, agupta07505) is used under the GPL-3.0 license, with original headers and credits kept. Aura Island (pixelpulsegb, MIT) and Side Dock / Arc are credited as inspiration. No Internet permission in Orbit Touch.</string>
+    <string name="orbit_ai_notice">Warning: AI-generated code</string>
+    <string name="support_independent_note">Orbit Touch is independent: support and bug reports go to the Orbit Touch repository, not to Smart Island, Aura Island, or Side Dock.</string>
+    <string name="about_orbit_repo">Orbit Touch repository</string>
+    <string name="about_smart_island_credit">Smart Island source (GPL-3.0 credit)</string>
+
+    <!-- Merged permissions centre (1.0.0-refonte.3) -->
+    <string name="perm_summary_count">%1$d of %2$d checkable permissions granted</string>
+    <string name="perm_summary_desc">States are re-checked when you come back to this screen. Nothing is requested without your tap, and each permission is only used for the feature shown. No Internet permission is declared.</string>
+    <string name="perm_refresh">Refresh states</string>
+    <string name="perm_overlay_title">Display over other apps</string>
+    <string name="perm_overlay_desc">Lets the island float above other apps. Without it, the island cannot be drawn over the status bar area.</string>
+    <string name="perm_post_notifications_title">Post notifications</string>
+    <string name="perm_post_notifications_desc">Only for notifications Orbit Touch itself posts (for example its foreground-service notice and demo notifications). Optional.</string>
+    <string name="perm_calendar_title">Calendar (idle widget)</string>
+    <string name="perm_calendar_desc">Optional: local read of upcoming events for the date/calendar idle widget, only if you use it.</string>
+    <string name="perm_write_settings_title">Modify system settings</string>
+    <string name="perm_write_settings_desc">For the brightness slider and similar utility actions. Without it, those actions open this system screen instead.</string>
+    <string name="perm_dnd_title">Do Not Disturb access</string>
+    <string name="perm_dnd_desc">Lets the island read and change the Do Not Disturb mode (mode idle widget and DND utility). Optional.</string>
+    <string name="perm_restricted_title">Restricted settings</string>
+    <string name="perm_restricted_desc">On Android 13+, apps installed outside the Play Store have accessibility and notification access blocked until restricted settings are allowed. Android does not let Orbit Touch read this state or open the option directly: follow these steps.</string>
+    <string name="perm_restricted_steps">1. Tap the button below: Orbit Touch app info opens.\n2. Tap the ⋮ menu at the top right.\n3. Choose “Allow restricted settings” and confirm (PIN or fingerprint may be asked).\n4. Come back here, then enable accessibility and notification access above.</string>
+    <string name="perm_restricted_button">Open Orbit Touch app info</string>
+    <string name="perm_automatic_title">Automatic permissions</string>
+    <string name="perm_automatic_desc">Vibration (haptics), Wi-Fi/network state and Bluetooth state (island system-event animations), boot completed (restart after reboot) and killing background processes (clear-cache utility) are normal permissions granted at install. No Internet permission is declared.</string>
+    <string name="perm_status_unknown">To check</string>
+    <string name="perm_status_automatic">Automatic</string>
+    <string name="perm_open_failed">That system screen was not found on this device. Open Orbit Touch app info instead.</string>
+    <string name="perm_autostart_unknown_desc">On MIUI and other skins, lets Orbit Touch restart by itself after a reboot. Android does not let Orbit Touch read this state: check it in the screen that opens.</string>
+
+    <!-- Orbit Touch 0.9.0 backup migration (1.0.0-refonte.3) -->
+    <string name="migration_dialog_title">Import Orbit Touch 0.9.0 settings?</string>
+    <string name="migration_dialog_intro">Orbit Touch 0.9.0 backup detected (version %1$s). What has an equivalent in the refonte will be merged into your current settings; the rest is ignored, as listed below. Nothing is backed up automatically.</string>
+    <string name="migration_applied_title">Will be imported</string>
+    <string name="migration_ignored_title">Ignored for now</string>
+    <string name="migration_confirm">Import</string>
+    <string name="migration_done">Orbit Touch 0.9.0 settings imported.</string>
+    <string name="migration_too_new">This backup comes from a newer Orbit Touch (schema %1$d). Update Orbit Touch before importing it.</string>
+    <string name="mig_applied_appearance">Accent colour and Material You</string>
+    <string name="mig_applied_island">Island on/off, size, position, opacity</string>
+    <string name="mig_applied_colors">Island colours, OLED black, gradient, animation speed</string>
+    <string name="mig_applied_idle">Idle widgets (clock, battery, date, alarm, network, modes)</string>
+    <string name="mig_applied_modules">Island modules (battery, torch, timer, media, notifications)</string>
+    <string name="mig_applied_events">System-event animations (airplane, Wi-Fi, Bluetooth, silent, battery, VPN, USB…)</string>
+    <string name="mig_applied_interactions">Island swipes, haptics, gesture sensitivity, corner radius</string>
+    <string name="mig_applied_landscape">Landscape island size and position</string>
+    <string name="mig_applied_lock">Lock-screen display rules</string>
+    <string name="mig_applied_excluded_apps">Apps where the island stays hidden</string>
+    <string name="mig_applied_history">Notification history and cooldown</string>
+    <string name="mig_ignored_edge_gestures">Edge gestures — coming in the next step, not imported yet</string>
+    <string name="mig_ignored_floating">Floating buttons and bars — not re-integrated yet</string>
+    <string name="mig_ignored_arc_dock">Arc menu and dock — not re-integrated yet</string>
+    <string name="mig_ignored_phase6">Free zones, overlay widgets, macros and profiles — not re-integrated yet</string>
+    <string name="mig_ignored_aura">Aura extras (split pill, charge ring, burn-in protection, per-app accent…) — no equivalent yet</string>
+    <string name="mig_ignored_notif_allowlist">Per-app notification allow-list — the refonte uses the opposite logic, pick apps again in notification rules</string>
+    <string name="mig_ignored_misc">Text/glow colours, island long-press action, timer duration and 0.9.0 app corner radius — no equivalent</string>
+    <string name="privacy_shield_title">100% on-device, no Internet permission</string>
+    <string name="privacy_shield_body">Orbit Touch declares no Internet permission, collects no data and sends nothing anywhere. Settings, backups and notification history stay on your device; backups are manual files you pick yourself.</string>
 </resources>

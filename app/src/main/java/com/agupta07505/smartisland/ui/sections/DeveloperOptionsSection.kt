@@ -76,7 +76,6 @@ import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.FoldDetector
 import com.agupta07505.smartisland.util.FullscreenProbe
 import com.agupta07505.smartisland.util.OemDeviceRules
-import com.agupta07505.smartisland.util.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -155,7 +154,7 @@ fun DeveloperOptionsSection(
             onCheckedChange = { FoldDetector.setEmulating(context, it) }
         )
 
-        // Which signals flip in a fullscreen video, game or immersive page, read by the island with no root or Shizuku
+        // Which signals flip in a fullscreen video, game or immersive page, read by the island with no root
         val fullscreenProbe by FullscreenProbe.enabled.collectAsStateWithLifecycle()
         DevToggleCard(
             title = stringResource(R.string.dev_fullscreen_probe_title),
@@ -491,11 +490,6 @@ private fun SystemSnapshotCard(settings: SmartIslandSettings) {
             DiagnosticItem(
                 label = "Overlay Permission",
                 value = if (Settings.canDrawOverlays(context)) "Granted" else "Denied"
-            )
-            DiagnosticItem(
-                label = "Shizuku Status",
-                value = if (ShizukuManager.isBinderAvailable()
-                    && ShizukuManager.hasPermission()) "Authorized" else "Not Connected"
             )
             DiagnosticItem(
                 label = "Island Geometry",

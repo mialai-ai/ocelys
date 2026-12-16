@@ -14,8 +14,6 @@ import android.widget.Toast
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
 import com.agupta07505.smartisland.util.AppLogRecorder
-import com.agupta07505.smartisland.util.ShizukuManager
-import com.agupta07505.smartisland.util.StatusBarReapplier
 import com.agupta07505.smartisland.util.StatusBarSwitch
 import com.agupta07505.smartisland.util.StatusBarTileLabel
 import com.agupta07505.smartisland.util.StatusBarTileModel
@@ -29,12 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -56,19 +50,10 @@ class StatusBarTileService : TileService() {
         syncJob?.cancel()
         syncJob = scope.launch {
             runSuspendCatchingLogged(TAG, "Tile sync failed") {
-                val shizuku = flow {
-                    while (true) {
-                        emit(ShizukuManager.hasPermission())
-                        delay(SHIZUKU_POLL_MS)
-                    }
-                }.distinctUntilChanged().flowOn(Dispatchers.Default)
-                combine(
-                    repository.settings.map { it.statusBarHidden }.distinctUntilChanged(),
-                    StatusBarReapplier.shared,
-                    shizuku
-                ) { hidden, status, ready -> statusBarTileModel(hidden, ready, status) }
+                repository.settings
+                    .map { it.statusBarHidden }
                     .distinctUntilChanged()
-                    .collect { render(it) }
+                    .collect { render(statusBarTileModel(it)) }
             }
         }
     }
@@ -93,16 +78,16 @@ class StatusBarTileService : TileService() {
         scope.launch {
             runSuspendCatchingLogged(TAG, "Tile toggle failed") {
                 val hidden = repository.settings.first().statusBarHidden
-                if (!hidden && !ShizukuManager.hasPermission()) {
-                    AppLogRecorder.w(TAG, "tile: Shizuku not ready, switching on ignored")
+                if (hidden) {
+                    // A restored backup can leave the setting on: the tile can still switch it off
+                    StatusBarSwitch.set(repository, false)
+                } else {
                     Toast.makeText(
                         this@StatusBarTileService,
-                        R.string.status_bar_tile_shizuku_required,
+                        R.string.feature_unavailable_orbit,
                         Toast.LENGTH_LONG
                     ).show()
-                    return@runSuspendCatchingLogged
                 }
-                StatusBarSwitch.set(repository, !hidden, "tile", this@StatusBarTileService)
             }
         }
     }
@@ -121,14 +106,10 @@ class StatusBarTileService : TileService() {
 
     private fun labelRes(label: StatusBarTileLabel): Int = when (label) {
         StatusBarTileLabel.Off -> R.string.status_bar_tile_off
-        StatusBarTileLabel.Hidden -> R.string.status_bar_tile_hidden
-        StatusBarTileLabel.Applying -> R.string.status_bar_tile_applying
-        StatusBarTileLabel.Failed -> R.string.status_bar_tile_failed
-        StatusBarTileLabel.NeedsShizuku -> R.string.status_bar_tile_needs_shizuku
+        StatusBarTileLabel.Unavailable -> R.string.feature_unavailable_orbit
     }
 
     private companion object {
         const val TAG = "StatusBarTile"
-        const val SHIZUKU_POLL_MS = 1_500L
     }
 }
