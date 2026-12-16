@@ -24,6 +24,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -466,7 +467,7 @@ private fun rememberOverlayMorph(
     }
     val morphRectState = rememberUpdatedState(morphRectNow)
     val targetReady = viewModel.rotationTargetReady.collectAsState()
-    val morphShownToken = remember { mutableStateOf(0) }
+    val morphShownToken = remember { mutableIntStateOf(0) }
     val morphProgress = remember { Animatable(1f) }
     val morphHandOver = remember { Animatable(1f) }
     LaunchedEffect(morphToken) {

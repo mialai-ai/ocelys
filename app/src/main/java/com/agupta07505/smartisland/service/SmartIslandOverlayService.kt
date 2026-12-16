@@ -754,7 +754,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     if (destroyed) return@collect
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     updateOverlaySession(settings.enabled)
-                    OcelysExtrasCards.onSettings(this, notificationRepository, settings)
+                    OcelysExtrasCards.onSettings(applicationContext, notificationRepository, settings)
                 }
             }
         }

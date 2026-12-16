@@ -1666,9 +1666,9 @@
     <string name="elements_autohide_fade">Semi-transparent after the delay</string>
     <string name="elements_slider_autohide_opacity">Opacity once hidden</string>
     <string name="emergency_title">Emergency stop</string>
-    <string name="emergency_desc">Séquence Volume haut, bas, haut, bas en 5 à 10 secondes, sans rapidité : tous les overlays Ocelys (île, boutons, menus, gestes de bord) se coupent immédiatement, avec vibration. Réactivation uniquement depuis l'application. Test et diagnostic des touches dans Démonstrations, onglet Urgence.</string>
+    <string name="emergency_desc">Séquence Volume haut, bas, haut, bas en 5 à 10 secondes, sans rapidité : tous les overlays Ocelys (île, boutons, menus, gestes de bord) se coupent immédiatement, avec vibration. Réactivation uniquement depuis l\'application. Test et diagnostic des touches dans Démonstrations, onglet Urgence.</string>
     <string name="emergency_reactivate">Reactivate overlays</string>
-    <string name="emergency_stopped">Les overlays sont actuellement coupés par la séquence d'urgence.</string>
+    <string name="emergency_stopped">Les overlays sont actuellement coupés par la séquence d\'urgence.</string>
     <string name="demos_cat_emergency">Urgence</string>
     <string name="elements_long_swipe_desc">Glissement long (distance) : glisser loin, environ 120 dp. Glissé long (temps) : glisser puis maintenir le doigt environ 0,6 s ; relâcher trop tôt laisse le glisser normal partir au relâchement.</string>
     <string name="elements_menu_trigger_auto">Automatique</string>
