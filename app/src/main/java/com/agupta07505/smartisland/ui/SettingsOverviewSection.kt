@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FontDownload
@@ -87,6 +88,16 @@ internal fun SettingsOverviewSection(
                 onPick = onSearchPick
             )
         } else {
+            // Même ordre que les grandes sections de l'accueil Ocelys :
+            // Île, Gestes et actions, Apparence, puis autorisations,
+            // sauvegarde et à propos.
+            IslandGroup(
+                settings = settings,
+                onNavigateTo = onNavigateTo
+            )
+            GesturesActionsGroup(
+                onNavigateTo = onNavigateTo
+            )
             AppearanceGroup(
                 settings = settings,
                 onThemeModeChange = onThemeModeChange,
@@ -96,14 +107,6 @@ internal fun SettingsOverviewSection(
                 onAccentChange = onAccentChange,
                 onIslandFontChange = onIslandFontChange,
                 onFontMixChange = onFontMixChange,
-                onNavigateTo = onNavigateTo
-            )
-            NotificationsAndAppsGroup(
-                settings = settings,
-                onNavigateTo = onNavigateTo
-            )
-            BehaviorGroup(
-                settings = settings,
                 onNavigateTo = onNavigateTo
             )
             SystemGroup(
@@ -117,7 +120,7 @@ internal fun SettingsOverviewSection(
 }
 
 @Composable
-private fun AppearanceGroup(
+internal fun AppearanceGroup(
     settings: SmartIslandSettings,
     onThemeModeChange: (String) -> Unit,
     onLiquidGlassChange: (Boolean) -> Unit,
@@ -187,11 +190,12 @@ private fun AppearanceGroup(
 }
 
 @Composable
-private fun NotificationsAndAppsGroup(
+private fun IslandGroup(
     settings: SmartIslandSettings,
     onNavigateTo: (FeatureDetailSection) -> Unit
 ) {
-    SettingsCategoryGroup(title = stringResource(R.string.category_notifications_apps)) {
+    val statusBarStatus = StatusBarReapplier.shared.collectAsStateWithLifecycle().value
+    SettingsCategoryGroup(title = stringResource(R.string.category_island)) {
         ClickableRowItem(
             label = stringResource(R.string.card_notifications_privacy_title),
             infoDescription = stringResource(R.string.card_notifications_privacy_desc),
@@ -221,15 +225,9 @@ private fun NotificationsAndAppsGroup(
             value = if (settings.enableNotificationHistory) stringResource(R.string.card_notification_history_status_active) else null,
             onClick = { onNavigateTo(FeatureDetailSection.NotificationHistory) }
         )
-    }
-}
 
-@Composable
-private fun BehaviorGroup(
-    settings: SmartIslandSettings,
-    onNavigateTo: (FeatureDetailSection) -> Unit
-) {
-    SettingsCategoryGroup(title = stringResource(R.string.category_behavior_island)) {
+        GroupRowDivider()
+
         ClickableRowItem(
             label = stringResource(R.string.card_gestures_guide_title),
             infoDescription = stringResource(R.string.card_gestures_guide_desc),
@@ -271,6 +269,48 @@ private fun BehaviorGroup(
             } else null,
             onClick = { onNavigateTo(FeatureDetailSection.AppShortcuts) }
         )
+
+        GroupRowDivider()
+
+        ClickableRowItem(
+            label = stringResource(R.string.card_status_bar_title),
+            infoDescription = stringResource(R.string.card_status_bar_subtitle),
+            icon = Icons.Rounded.VisibilityOff,
+            iconTint = MaterialTheme.colorScheme.secondary,
+            value = if (settings.statusBarHidden) {
+                statusBarStateLabel(
+                    hidden = true,
+                    status = statusBarStatus
+                )
+            } else null,
+            onClick = { onNavigateTo(FeatureDetailSection.StatusBarHide) }
+        )
+
+    }
+}
+
+@Composable
+private fun GesturesActionsGroup(
+    onNavigateTo: (FeatureDetailSection) -> Unit
+) {
+    SettingsCategoryGroup(title = stringResource(R.string.category_gestures_actions)) {
+        ClickableRowItem(
+            label = stringResource(R.string.home_gestures_title),
+            infoDescription = stringResource(R.string.card_edge_gestures_desc),
+            icon = Icons.Rounded.Gesture,
+            iconTint = MaterialTheme.colorScheme.primary,
+            onClick = { onNavigateTo(FeatureDetailSection.EdgeGestures) }
+        )
+
+        GroupRowDivider()
+
+        ClickableRowItem(
+            label = stringResource(R.string.home_actions_title),
+            infoDescription = stringResource(R.string.home_actions_desc),
+            icon = Icons.Rounded.Bolt,
+            iconTint = MaterialTheme.colorScheme.secondary,
+            onClick = { onNavigateTo(FeatureDetailSection.ActionsLibrary) }
+        )
     }
 }
 
@@ -282,7 +322,6 @@ private fun SystemGroup(
     onNavigateTo: (FeatureDetailSection) -> Unit
 ) {
     val semantic = MaterialTheme.semanticColors
-    val statusBarStatus = StatusBarReapplier.shared.collectAsStateWithLifecycle().value
 
     val (permTint, permBadgeText, permBadgeBg, permBadgeFg) = when {
         !canEnable -> QuadPerm(
@@ -305,7 +344,7 @@ private fun SystemGroup(
         )
     }
 
-    SettingsCategoryGroup(title = stringResource(R.string.category_system_core)) {
+    SettingsCategoryGroup(title = stringResource(R.string.category_system_about)) {
         ClickableRowItem(
             label = stringResource(R.string.card_permissions_setup_title),
             infoDescription = stringResource(R.string.card_permissions_setup_desc),
@@ -315,32 +354,6 @@ private fun SystemGroup(
             valueContainerColor = permBadgeBg,
             valueTextColor = permBadgeFg,
             onClick = { onNavigateTo(FeatureDetailSection.PermissionsCenter) }
-        )
-
-        GroupRowDivider()
-
-        ClickableRowItem(
-            label = stringResource(R.string.card_edge_gestures_title),
-            infoDescription = stringResource(R.string.card_edge_gestures_desc),
-            icon = Icons.Rounded.Gesture,
-            iconTint = MaterialTheme.colorScheme.primary,
-            onClick = { onNavigateTo(FeatureDetailSection.EdgeGestures) }
-        )
-
-        GroupRowDivider()
-
-        ClickableRowItem(
-            label = stringResource(R.string.card_status_bar_title),
-            infoDescription = stringResource(R.string.card_status_bar_subtitle),
-            icon = Icons.Rounded.VisibilityOff,
-            iconTint = MaterialTheme.colorScheme.secondary,
-            value = if (settings.statusBarHidden) {
-                statusBarStateLabel(
-                    hidden = true,
-                    status = statusBarStatus
-                )
-            } else null,
-            onClick = { onNavigateTo(FeatureDetailSection.StatusBarHide) }
         )
 
         GroupRowDivider()

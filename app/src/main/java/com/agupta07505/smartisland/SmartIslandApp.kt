@@ -21,7 +21,7 @@ class SmartIslandApp : Application() {
         AppLogRecorder.restore(this)
         DoNotDisturbState.init(this)
         installCrashLogger()
-        // Orbit Touch: no hidden-API bypass; touchable-region reflection falls back to physical bounds.
+        // Ocelys: no hidden-API bypass; touchable-region reflection falls back to physical bounds.
     }
 
     private fun installCrashLogger() {

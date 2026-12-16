@@ -1,4 +1,4 @@
-# Confidentialité — Orbit Touch refonte
+# Confidentialité — Ocelys (refonte)
 
 > **Attention : Code généré par IA**
 

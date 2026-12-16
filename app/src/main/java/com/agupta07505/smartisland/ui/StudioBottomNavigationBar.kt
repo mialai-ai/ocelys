@@ -37,7 +37,6 @@ internal fun StudioBottomNavigationBar(
     val isGlass = LocalLiquidGlass.current
     val navItems = buildList {
         add(Triple(StudioTab.Studio, Icons.Rounded.FlashOn, R.string.tab_studio))
-        add(Triple(StudioTab.Position, Icons.Rounded.Tune, R.string.tab_position))
         if (showDemoSection) add(Triple(StudioTab.Demo, Icons.Rounded.Science, R.string.tab_demo))
         add(Triple(StudioTab.Settings, Icons.Rounded.Settings, R.string.tab_settings))
     }

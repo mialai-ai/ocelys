@@ -9,6 +9,7 @@ package com.agupta07505.smartisland.ui.search
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
@@ -108,6 +109,7 @@ internal fun buildSettingsSearchIndex(
     index.addBackupEntries()
     index.addPermissionEntries()
     index.addScreenEntries()
+    index.addOcelysEntries()
     if (showDemoSection) index.addDemoEntry()
     return index.out
 }
@@ -215,7 +217,7 @@ private fun SearchIndexBuilder.addDemoEntry() {
 
 private fun SearchIndexBuilder.addThemeEntry() {
     add(
-        "settings.theme", "Theme", SearchTarget.Tab(StudioTab.Settings), settingsTab,
+        "settings.theme", "Theme", detail(FeatureDetailSection.Appearance), settingsTab,
         Icons.Rounded.Settings, str(R.string.theme_oled_options_desc),
         listOf("dark", "light", "system", "mode", "night", "appearance", "oled", "black", "noir")
     )
@@ -641,7 +643,7 @@ private fun SearchIndexBuilder.addScreenEntries() {
     add(
         "statusbar.screen", "Status bar", detail(FeatureDetailSection.StatusBarHide), settingsTab,
             Icons.Rounded.VisibilityOff,
-        "Hiding status bar icons is not available in Orbit Touch",
+        "Hiding status bar icons is not available in Ocelys",
         listOf("status bar", "hide", "immersive", "clock", "battery", "icons", "notification icons", "system icons",
             "wifi", "bluetooth", "cleanbar", "restore", "reboot", "persistent",
             "dynamic", "beta", "temporary", "auto restore")
@@ -681,4 +683,119 @@ private fun SearchIndexBuilder.addScreenEntries() {
         str(R.string.card_developer_options_desc),
         listOf("developer", "debug", "dev", "logs", "options", "mock", "test")
     )
+}
+
+/**
+ * Ocelys (1.0.0-refonte.6) : grandes sections de l'accueil, curseurs des
+ * gestes de bord (ancrés sur l'écran Gestes) et catalogue d'actions.
+ */
+private fun SearchIndexBuilder.addOcelysEntries() {
+    val gesturesScreen = str(R.string.home_gestures_title)
+    val actionsScreen = str(R.string.home_actions_title)
+    add(
+        "home.island", str(R.string.home_island_title),
+        detail(FeatureDetailSection.Island), home, Icons.Rounded.FlashOn,
+        str(R.string.home_island_desc),
+        listOf("ile", "island", "events", "layout", "position", "disposition")
+    )
+    add(
+        "home.gestures", gesturesScreen,
+        detail(FeatureDetailSection.EdgeGestures), gesturesScreen, Icons.Rounded.Gesture,
+        str(R.string.home_gestures_desc),
+        listOf("gestes", "bord", "edge", "zones", "declencheurs", "triggers", "curseurs", "sliders")
+    )
+    add(
+        "home.actions", actionsScreen,
+        detail(FeatureDetailSection.ActionsLibrary), actionsScreen, Icons.Rounded.Bolt,
+        str(R.string.home_actions_desc),
+        listOf("actions", "catalogue", "bibliotheque", "favoris", "favorites", "recents")
+    )
+    add(
+        "home.appearance", str(R.string.home_appearance_title),
+        detail(FeatureDetailSection.Appearance), settingsTab, Icons.Rounded.Palette,
+        str(R.string.home_appearance_desc),
+        listOf("apparence", "appearance", "theme", "couleurs", "colors", "oled", "police", "font")
+    )
+    add(
+        "home.permissions", str(R.string.home_permissions_title),
+        detail(FeatureDetailSection.PermissionsCenter), settingsTab, Icons.Rounded.Shield,
+        str(R.string.home_permissions_desc),
+        listOf("autorisations", "permissions", "accessibilite", "accessibility")
+    )
+    add(
+        "home.backup", str(R.string.home_backup_title),
+        detail(FeatureDetailSection.BackupRestore), settingsTab,
+        Icons.Rounded.SettingsBackupRestore, str(R.string.home_backup_desc),
+        listOf("sauvegarde", "backup", "export", "import", "json")
+    )
+    add(
+        "home.about", str(R.string.home_about_title),
+        detail(FeatureDetailSection.About), settingsTab, Icons.Rounded.Info,
+        str(R.string.home_about_desc),
+        listOf("a propos", "about", "version", "credits", "ocelys")
+    )
+
+    // Chaque curseur des gestes, retrouvable par son nom, ancré sur l'écran
+    val edge = detail(FeatureDetailSection.EdgeGestures)
+    val sliders = listOf(
+        Triple("edge.thickness", R.string.gesture_slider_thickness, "epaisseur thickness zones"),
+        Triple("edge.segment_length", R.string.gesture_slider_segment_length, "longueur segments length"),
+        Triple("edge.edge_inset", R.string.gesture_slider_edge_inset, "distance au bord inset"),
+        Triple("edge.offset_x", R.string.gesture_slider_offset_x, "decalage horizontal offset x"),
+        Triple("edge.offset_y", R.string.gesture_slider_offset_y, "decalage vertical offset y"),
+        Triple("edge.threshold", R.string.gesture_slider_threshold, "distance declenchement threshold"),
+        Triple(
+            "edge.long_threshold", R.string.gesture_slider_long_threshold,
+            "glissement long distance long swipe"
+        ),
+        Triple(
+            "edge.swipe_hold", R.string.gesture_slider_swipe_hold,
+            "glisse long temps duree hold duration"
+        ),
+        Triple(
+            "edge.long_press", R.string.gesture_slider_long_press,
+            "appui long duree long press duration"
+        )
+    )
+    sliders.forEach { (key, titleRes, keywords) ->
+        add(
+            key, str(titleRes), edge, gesturesScreen, Icons.Rounded.Gesture,
+            str(R.string.gestures_sensitivity_title),
+            listOf("gestes", "curseur", "slider", "sensibilite") + keywords.split(" "),
+            key
+        )
+    }
+    add(
+        "edge.vibration", str(R.string.gestures_vibration), edge, gesturesScreen,
+        Icons.Rounded.Gesture, str(R.string.gestures_feedback_title),
+        listOf("vibration", "haptique", "retour", "feedback")
+    )
+    add(
+        "edge.animation", str(R.string.gestures_animation_title), edge, gesturesScreen,
+        Icons.Rounded.Gesture, str(R.string.gestures_feedback_title),
+        listOf("animation", "activation", "halo", "rebond", "bounce")
+    )
+
+    // Actions du catalogue mutualisé, retrouvables par leur nom
+    val actionLabels = listOf(
+        R.string.gesture_action_back, R.string.gesture_action_home,
+        R.string.gesture_action_recents, R.string.gesture_action_notifications,
+        R.string.gesture_action_quick_settings, R.string.gesture_action_split_screen,
+        R.string.gesture_action_screenshot, R.string.gesture_action_lock_screen,
+        R.string.gesture_action_power_menu, R.string.gesture_action_flashlight,
+        R.string.gesture_action_volume_up, R.string.gesture_action_volume_down,
+        R.string.gesture_action_media_play_pause, R.string.gesture_action_media_next,
+        R.string.gesture_action_media_previous, R.string.gesture_action_open_app,
+        R.string.gesture_action_previous_app, R.string.gesture_action_open_file,
+        R.string.gesture_action_rotation_auto, R.string.gesture_action_do_not_disturb,
+        R.string.gesture_action_open_setting, R.string.gesture_action_input_method
+    )
+    actionLabels.forEachIndexed { index, labelRes ->
+        add(
+            "action.$index", str(labelRes),
+            detail(FeatureDetailSection.ActionsLibrary), actionsScreen, Icons.Rounded.Bolt,
+            str(R.string.home_actions_desc),
+            listOf("action", "geste", "gesture", "catalogue")
+        )
+    }
 }

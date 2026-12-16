@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Orbit Touch"
+rootProject.name = "Ocelys"
 include(":app")

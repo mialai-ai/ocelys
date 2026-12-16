@@ -4,7 +4,7 @@
  * Licensed under the GNU GPL v3 License
  * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
  *
- * Orbit Touch refonte (1.0.0-refonte.3) : menu Autorisations fusionné —
+ * Ocelys refonte (1.0.0-refonte.3) : menu Autorisations fusionné —
  * l'écran Autorisations d'Orbit Touch 0.9.0 (états en direct revérifiés à
  * la reprise, relance automatique MIUI, paramètres restreints Android 13,
  * explication de chaque autorisation) fusionné avec les cartes du clone,

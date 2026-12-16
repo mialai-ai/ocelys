@@ -19,7 +19,7 @@ internal enum class StatusBarTileLabel { Off, Unavailable }
 
 internal data class StatusBarTileModel(val active: Boolean, val label: StatusBarTileLabel)
 
-/** Hiding is unavailable in Orbit Touch: the tile only reports that, it never applies anything. */
+/** Hiding is unavailable in Ocelys: the tile only reports that, it never applies anything. */
 internal fun statusBarTileModel(hidden: Boolean): StatusBarTileModel =
     if (hidden) StatusBarTileModel(false, StatusBarTileLabel.Unavailable)
     else StatusBarTileModel(false, StatusBarTileLabel.Off)

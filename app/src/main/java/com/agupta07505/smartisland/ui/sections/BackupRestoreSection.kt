@@ -133,7 +133,7 @@ fun BackupRestoreSection(
     ) {
         BackupOverviewCard(settings = settings)
 
-        ExportBackupCard(onExport = { exportLauncher.launch("orbit_touch_backup_${fileTimestamp()}.json") })
+        ExportBackupCard(onExport = { exportLauncher.launch("ocelys_backup_${fileTimestamp()}.json") })
 
         RestoreBackupCard(
             onRestore = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }

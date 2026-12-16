@@ -42,8 +42,8 @@ android {
         applicationId = "dev.miai.orbittouch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.0.0-refonte.5"
+        versionCode = 22
+        versionName = "1.0.0-refonte.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -76,7 +76,7 @@ android {
     }
 
     signingConfigs {
-        // Orbit Touch refonte: reuse the pinned debug key restored by CI.
+        // Ocelys refonte: reuse the pinned debug key restored by CI.
         getByName("debug") {
             val orbitKeystore = providers.environmentVariable("ORBIT_DEBUG_KEYSTORE")
             if (orbitKeystore.isPresent) {

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Status bar icon hiding needs privileged system access, which Orbit Touch does not use:
+ * Status bar icon hiding needs privileged system access, which Ocelys does not use:
  * the feature is unavailable, so this only reports that state. It never polls, retries or
  * touches the status bar. The settings themselves are kept so a restored backup stays intact.
  */
@@ -38,7 +38,7 @@ class StatusBarReapplier {
         setStatus(if (hidden) Status.Unavailable else Status.Off)
     }
 
-    /** Nothing to reapply: hiding is unavailable in Orbit Touch. */
+    /** Nothing to reapply: hiding is unavailable in Ocelys. */
     fun trigger(reason: String) = Unit
 
     fun startWatcher() = Unit

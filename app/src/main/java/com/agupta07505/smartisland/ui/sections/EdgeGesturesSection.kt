@@ -1,12 +1,13 @@
 /*
- * Orbit Touch — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Écran Gestes de bord (1.0.0-refonte.4), adapté de l'écran 0.9.0 aux
- * composants du clone : aperçu téléphone avec zones sélectionnables,
- * déclencheurs surlignés quand configurés, curseurs avec reset, icônes
- * Material vectorielles.
+ * Écran Gestes (1.0.0-refonte.6, réorganisé) : interrupteur principal et
+ * aperçu téléphone en haut, zones 4×3, déclencheurs, tous les curseurs
+ * de sensibilité regroupés (ceux de la 0.9.0, chacun avec reset), retour
+ * (vibration, animation), autorisations en bas. Sélecteur d'actions
+ * mutualisé avec l'île et la bibliothèque Actions.
  */
 
 package com.agupta07505.smartisland.ui.sections
@@ -82,7 +83,12 @@ import com.agupta07505.smartisland.model.GestureEdge
 import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.GestureZone
 import com.agupta07505.smartisland.service.EdgeGestureFeedback
+import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.ui.PermissionCard
+import com.agupta07505.smartisland.ui.actions.SharedActionPickerDialog
+import com.agupta07505.smartisland.ui.actions.gestureActionLabel
+import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
+import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
@@ -154,51 +160,12 @@ fun EdgeGesturesSection() {
     ) {
         SettingsDescription(stringResource(R.string.gestures_desc))
 
+        // Interrupteur principal + aperçu téléphone, dès le haut de l'écran
         SettingsCard {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SettingsGroupTitle(stringResource(R.string.gestures_perm_title))
-                SettingsDescription(stringResource(R.string.gestures_perm_desc))
-                SettingsDescription(
-                    stringResource(
-                        if (accessibilityGranted) R.string.gestures_service_active
-                        else R.string.gestures_service_waiting
-                    )
-                )
-            }
-        }
-        PermissionCard(
-            title = stringResource(R.string.perm_overlay_title),
-            description = stringResource(R.string.perm_overlay_desc),
-            granted = overlayGranted,
-            buttonText = stringResource(R.string.btn_grant),
-            onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                    )
-                }
-            }
-        )
-        PermissionCard(
-            title = stringResource(R.string.perm_accessibility_title),
-            description = stringResource(R.string.perm_accessibility_desc),
-            granted = accessibilityGranted,
-            buttonText = stringResource(R.string.btn_grant),
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-            }
-        )
-
-        SettingsCard {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 AppSwitchRow(
                     title = stringResource(R.string.gestures_enable),
                     subtitle = stringResource(
@@ -211,16 +178,12 @@ fun EdgeGesturesSection() {
                     checked = settings.enabled,
                     onCheckedChange = { update(settings.copy(enabled = it)) }
                 )
-            }
-        }
-
-        SettingsCard {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SettingsGroupTitle(stringResource(R.string.gestures_zones_title))
-                SettingsDescription(stringResource(R.string.gestures_zones_hint))
+                SettingsDescription(
+                    stringResource(
+                        if (accessibilityGranted) R.string.gestures_service_active
+                        else R.string.gestures_service_waiting
+                    )
+                )
                 ZonePreview(
                     settings = settings,
                     selectedEdge = selectedEdge,
@@ -230,6 +193,17 @@ fun EdgeGesturesSection() {
                         selectedSegment = segment
                     }
                 )
+            }
+        }
+
+        // Zones (4 bords × 3 segments) et déclencheurs de la zone choisie
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.gestures_zones_title))
+                SettingsDescription(stringResource(R.string.gestures_zones_hint))
                 Text(
                     text = zoneTitle(selectedZone),
                     style = MaterialTheme.typography.titleSmall,
@@ -243,6 +217,7 @@ fun EdgeGesturesSection() {
                     }
                 )
                 SettingsDescription(stringResource(R.string.gestures_legend))
+                SettingsGroupTitle(stringResource(R.string.gestures_triggers_title))
                 TriggerChips(
                     zone = selectedZone,
                     triggers = listOf(
@@ -281,51 +256,65 @@ fun EdgeGesturesSection() {
             }
         }
 
+        // Sensibilité : tous les curseurs regroupés et visibles, comme en
+        // 0.9.0, chacun avec son reset individuel
         SettingsCard {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SettingsGroupTitle(stringResource(R.string.gestures_settings_title))
+                SettingsGroupTitle(stringResource(R.string.gestures_sensitivity_title))
+                SettingsDescription(stringResource(R.string.gestures_sensitivity_desc))
                 val defaults = EdgeGestureSettings.Default
                 GestureSlider(
                     label = stringResource(R.string.gesture_slider_thickness),
                     value = settings.thicknessDp, default = defaults.thicknessDp,
-                    range = 8f..40f, suffix = "dp"
+                    range = 8f..40f, suffix = "dp", anchorKey = "edge.thickness"
                 ) { update(settings.copy(thicknessDp = it)) }
                 GestureSlider(
                     label = stringResource(R.string.gesture_slider_segment_length),
                     value = settings.segmentLengthPercent,
                     default = defaults.segmentLengthPercent,
-                    range = 30f..100f, suffix = "%"
+                    range = 30f..100f, suffix = "%", anchorKey = "edge.segment_length"
                 ) { update(settings.copy(segmentLengthPercent = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_edge_inset),
+                    value = settings.edgeInsetDp, default = defaults.edgeInsetDp,
+                    range = -24f..48f, suffix = "dp", anchorKey = "edge.edge_inset"
+                ) { update(settings.copy(edgeInsetDp = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_offset_x),
+                    value = settings.offsetXDp, default = defaults.offsetXDp,
+                    range = -60f..60f, suffix = "dp", anchorKey = "edge.offset_x"
+                ) { update(settings.copy(offsetXDp = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_offset_y),
+                    value = settings.offsetYDp, default = defaults.offsetYDp,
+                    range = -60f..60f, suffix = "dp", anchorKey = "edge.offset_y"
+                ) { update(settings.copy(offsetYDp = it)) }
                 GestureSlider(
                     label = stringResource(R.string.gesture_slider_threshold),
                     value = settings.thresholdDp, default = defaults.thresholdDp,
-                    range = 24f..120f, suffix = "dp"
+                    range = 24f..120f, suffix = "dp", anchorKey = "edge.threshold"
                 ) { update(settings.copy(thresholdDp = it)) }
                 GestureSlider(
                     label = stringResource(R.string.gesture_slider_long_threshold),
                     value = settings.longSwipeThresholdDp,
                     default = defaults.longSwipeThresholdDp,
-                    range = 80f..260f, suffix = "dp"
+                    range = 80f..260f, suffix = "dp", anchorKey = "edge.long_threshold"
                 ) { update(settings.copy(longSwipeThresholdDp = it)) }
-                GestureSlider(
-                    label = stringResource(R.string.gesture_slider_long_press),
-                    value = settings.longPressMs, default = defaults.longPressMs,
-                    range = 250f..900f, suffix = "ms", step = 10f
-                ) { update(settings.copy(longPressMs = it)) }
                 GestureSlider(
                     label = stringResource(R.string.gesture_slider_swipe_hold),
                     value = settings.swipeHoldMs, default = defaults.swipeHoldMs,
-                    range = 300f..2000f, suffix = "ms", step = 10f
+                    range = 300f..2000f, suffix = "ms", step = 10f,
+                    anchorKey = "edge.swipe_hold"
                 ) { update(settings.copy(swipeHoldMs = it)) }
-                AppSwitchRow(
-                    title = stringResource(R.string.gestures_vibration),
-                    subtitle = stringResource(R.string.gestures_vibration_desc),
-                    checked = settings.vibration,
-                    onCheckedChange = { update(settings.copy(vibration = it)) }
-                )
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_long_press),
+                    value = settings.longPressMs, default = defaults.longPressMs,
+                    range = 250f..900f, suffix = "ms", step = 10f,
+                    anchorKey = "edge.long_press"
+                ) { update(settings.copy(longPressMs = it)) }
                 OutlinedButton(
                     onClick = { showResetConfirm = true },
                     modifier = Modifier.fillMaxWidth()
@@ -338,25 +327,26 @@ fun EdgeGesturesSection() {
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.gestures_reset_sliders))
                 }
+            }
+        }
+
+        // Retour : vibration, animation d'activation, actif aussi dans l'app
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.gestures_feedback_title))
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_vibration),
+                    subtitle = stringResource(R.string.gestures_vibration_desc),
+                    checked = settings.vibration,
+                    onCheckedChange = { update(settings.copy(vibration = it)) }
+                )
                 AnimationRow(
                     selected = settings.animation,
                     onSelect = { update(settings.copy(animation = it)) }
                 )
-                GestureSlider(
-                    label = stringResource(R.string.gesture_slider_edge_inset),
-                    value = settings.edgeInsetDp, default = defaults.edgeInsetDp,
-                    range = -24f..48f, suffix = "dp"
-                ) { update(settings.copy(edgeInsetDp = it)) }
-                GestureSlider(
-                    label = stringResource(R.string.gesture_slider_offset_x),
-                    value = settings.offsetXDp, default = defaults.offsetXDp,
-                    range = -60f..60f, suffix = "dp"
-                ) { update(settings.copy(offsetXDp = it)) }
-                GestureSlider(
-                    label = stringResource(R.string.gesture_slider_offset_y),
-                    value = settings.offsetYDp, default = defaults.offsetYDp,
-                    range = -60f..60f, suffix = "dp"
-                ) { update(settings.copy(offsetYDp = it)) }
                 AppSwitchRow(
                     title = stringResource(R.string.gestures_show_zones),
                     subtitle = stringResource(R.string.gestures_show_zones_desc),
@@ -371,6 +361,44 @@ fun EdgeGesturesSection() {
                 )
             }
         }
+
+        // Autorisations nécessaires, en bas (état aussi rappelé en haut)
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.gestures_perm_title))
+                SettingsDescription(stringResource(R.string.gestures_perm_desc))
+            }
+        }
+        PermissionCard(
+            title = stringResource(R.string.perm_overlay_title),
+            description = stringResource(R.string.perm_overlay_desc),
+            granted = overlayGranted,
+            buttonText = stringResource(R.string.btn_grant),
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    )
+                }
+            }
+        )
+        PermissionCard(
+            title = stringResource(R.string.perm_accessibility_title),
+            description = stringResource(R.string.perm_accessibility_desc),
+            granted = accessibilityGranted,
+            buttonText = stringResource(R.string.btn_grant),
+            onClick = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            }
+        )
 
         SettingsDescription(stringResource(R.string.gestures_miui_note))
     }
@@ -408,11 +436,17 @@ fun EdgeGesturesSection() {
     }
 
     if (showActionPicker) {
-        ActionPickerDialog(
-            current = selectedChoice.action,
+        val entries = ActionCatalog.entries.filter {
+            it.gestureAction?.supported == true
+        }
+        SharedActionPickerDialog(
+            title = stringResource(R.string.gesture_action_picker_title),
+            items = rememberCatalogItems(entries),
+            currentId = ActionCatalog.idOf(selectedChoice.action),
             onDismiss = { showActionPicker = false },
-            onSelect = { action ->
+            onSelect = { item ->
                 showActionPicker = false
+                val action = item.entry.gestureAction ?: GestureAction.NONE
                 when (action) {
                     GestureAction.OPEN_FILE -> filePicker.launch(arrayOf("*/*"))
                     GestureAction.OPEN_APP, GestureAction.OPEN_SETTING ->
@@ -472,10 +506,11 @@ private fun GestureSlider(
     range: ClosedFloatingPointRange<Float>,
     suffix: String,
     step: Float = 1f,
+    anchorKey: String? = null,
     onValueChange: (Float) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().searchAnchor(anchorKey),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.weight(1f)) {
@@ -717,50 +752,6 @@ private fun AnimationRow(
 }
 
 @Composable
-private fun ActionPickerDialog(
-    current: GestureAction,
-    onDismiss: () -> Unit,
-    onSelect: (GestureAction) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.gesture_action_picker_title)) },
-        text = {
-            LazyColumn(modifier = Modifier.height(420.dp)) {
-                items(GestureAction.entries.filter { it.supported }) { action ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(action) }
-                            .padding(vertical = 12.dp, horizontal = 4.dp)
-                    ) {
-                        if (action == current) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = stringResource(
-                                    R.string.gesture_action_chosen
-                                ),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Text(text = actionLabel(action))
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        }
-    )
-}
-
-@Composable
 private fun AppPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (LaunchableApp) -> Unit
@@ -938,43 +929,13 @@ private fun animationLabel(animation: GestureAnimation): String = stringResource
 )
 
 @Composable
-private fun actionLabel(action: GestureAction): String = stringResource(
-    when (action) {
-        GestureAction.NONE -> R.string.gesture_action_none
-        GestureAction.BACK -> R.string.gesture_action_back
-        GestureAction.HOME -> R.string.gesture_action_home
-        GestureAction.RECENTS -> R.string.gesture_action_recents
-        GestureAction.NOTIFICATIONS -> R.string.gesture_action_notifications
-        GestureAction.QUICK_SETTINGS -> R.string.gesture_action_quick_settings
-        GestureAction.SPLIT_SCREEN -> R.string.gesture_action_split_screen
-        GestureAction.SCREENSHOT -> R.string.gesture_action_screenshot
-        GestureAction.LOCK_SCREEN -> R.string.gesture_action_lock_screen
-        GestureAction.POWER_MENU -> R.string.gesture_action_power_menu
-        GestureAction.FLASHLIGHT -> R.string.gesture_action_flashlight
-        GestureAction.VOLUME_UP -> R.string.gesture_action_volume_up
-        GestureAction.VOLUME_DOWN -> R.string.gesture_action_volume_down
-        GestureAction.MEDIA_PLAY_PAUSE -> R.string.gesture_action_media_play_pause
-        GestureAction.MEDIA_NEXT -> R.string.gesture_action_media_next
-        GestureAction.MEDIA_PREVIOUS -> R.string.gesture_action_media_previous
-        GestureAction.OPEN_APP -> R.string.gesture_action_open_app
-        GestureAction.PREVIOUS_APP -> R.string.gesture_action_previous_app
-        GestureAction.OPEN_FILE -> R.string.gesture_action_open_file
-        GestureAction.ROTATION_AUTO -> R.string.gesture_action_rotation_auto
-        GestureAction.DO_NOT_DISTURB -> R.string.gesture_action_do_not_disturb
-        GestureAction.OPEN_SETTING -> R.string.gesture_action_open_setting
-        GestureAction.INPUT_METHOD -> R.string.gesture_action_input_method
-        else -> R.string.gesture_action_unavailable
-    }
-)
-
-@Composable
 private fun choiceLabel(choice: GestureActionChoice): String = when {
     choice.action == GestureAction.OPEN_FILE && choice.label.isNotBlank() ->
         stringResource(R.string.gesture_open_file_named, choice.label)
     choice.action == GestureAction.OPEN_APP && choice.label.isNotBlank() ->
         stringResource(R.string.gesture_open_app_named, choice.label)
-    choice.label.isNotBlank() -> "${actionLabel(choice.action)} : ${choice.label}"
-    else -> actionLabel(choice.action)
+    choice.label.isNotBlank() -> "${gestureActionLabel(choice.action)} : ${choice.label}"
+    else -> gestureActionLabel(choice.action)
 }
 
 private fun documentDisplayName(

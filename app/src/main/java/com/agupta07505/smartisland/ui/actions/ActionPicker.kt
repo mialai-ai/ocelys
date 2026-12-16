@@ -1,0 +1,424 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Sélecteur d'actions mutualisé (1.0.0-refonte.6) : le même sélecteur
+ * partout (gestes de bord, balayages de l'île, bibliothèque Actions,
+ * futurs éléments) avec recherche, catégories, favoris et récents.
+ */
+
+package com.agupta07505.smartisland.ui.actions
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DoNotDisturb
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.ActionCatalogStore
+import com.agupta07505.smartisland.model.ActionCatalog
+import com.agupta07505.smartisland.model.ActionCatalogEntry
+import com.agupta07505.smartisland.model.ActionCategory
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.ui.components.AppSearchField
+import com.agupta07505.smartisland.ui.sections.getSwipeActionDescription
+import com.agupta07505.smartisland.ui.sections.getSwipeActionIcon
+import com.agupta07505.smartisland.ui.sections.getSwipeActionTitle
+
+/** Une action affichable dans le sélecteur partagé. */
+internal data class ActionPickerItem(
+    val entry: ActionCatalogEntry,
+    val label: String,
+    val description: String,
+    val icon: ImageVector
+) {
+    val id: String get() = entry.id
+    val category: ActionCategory get() = entry.category
+}
+
+@Composable
+internal fun actionCategoryLabel(category: ActionCategory): String = stringResource(
+    when (category) {
+        ActionCategory.Navigation -> R.string.actions_category_navigation
+        ActionCategory.System -> R.string.actions_category_system
+        ActionCategory.Media -> R.string.actions_category_media
+        ActionCategory.Open -> R.string.actions_category_open
+        ActionCategory.Island -> R.string.actions_category_island
+    }
+)
+
+internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
+    GestureAction.NONE -> R.string.gesture_action_none
+    GestureAction.BACK -> R.string.gesture_action_back
+    GestureAction.HOME -> R.string.gesture_action_home
+    GestureAction.RECENTS -> R.string.gesture_action_recents
+    GestureAction.NOTIFICATIONS -> R.string.gesture_action_notifications
+    GestureAction.QUICK_SETTINGS -> R.string.gesture_action_quick_settings
+    GestureAction.SPLIT_SCREEN -> R.string.gesture_action_split_screen
+    GestureAction.SCREENSHOT -> R.string.gesture_action_screenshot
+    GestureAction.LOCK_SCREEN -> R.string.gesture_action_lock_screen
+    GestureAction.POWER_MENU -> R.string.gesture_action_power_menu
+    GestureAction.FLASHLIGHT -> R.string.gesture_action_flashlight
+    GestureAction.VOLUME_UP -> R.string.gesture_action_volume_up
+    GestureAction.VOLUME_DOWN -> R.string.gesture_action_volume_down
+    GestureAction.MEDIA_PLAY_PAUSE -> R.string.gesture_action_media_play_pause
+    GestureAction.MEDIA_NEXT -> R.string.gesture_action_media_next
+    GestureAction.MEDIA_PREVIOUS -> R.string.gesture_action_media_previous
+    GestureAction.OPEN_APP -> R.string.gesture_action_open_app
+    GestureAction.PREVIOUS_APP -> R.string.gesture_action_previous_app
+    GestureAction.OPEN_FILE -> R.string.gesture_action_open_file
+    GestureAction.ROTATION_AUTO -> R.string.gesture_action_rotation_auto
+    GestureAction.DO_NOT_DISTURB -> R.string.gesture_action_do_not_disturb
+    GestureAction.OPEN_SETTING -> R.string.gesture_action_open_setting
+    GestureAction.INPUT_METHOD -> R.string.gesture_action_input_method
+    else -> R.string.gesture_action_unavailable
+}
+
+internal fun gestureActionIcon(action: GestureAction): ImageVector = when (action) {
+    GestureAction.NONE -> Icons.Rounded.Block
+    GestureAction.BACK -> Icons.AutoMirrored.Rounded.ArrowBack
+    GestureAction.HOME -> Icons.Rounded.Home
+    GestureAction.RECENTS -> Icons.Rounded.Apps
+    GestureAction.NOTIFICATIONS -> Icons.Rounded.Notifications
+    GestureAction.QUICK_SETTINGS -> Icons.Rounded.Tune
+    GestureAction.SPLIT_SCREEN -> Icons.Rounded.Splitscreen
+    GestureAction.SCREENSHOT -> Icons.Rounded.CameraAlt
+    GestureAction.LOCK_SCREEN -> Icons.Rounded.Lock
+    GestureAction.POWER_MENU -> Icons.Rounded.PowerSettingsNew
+    GestureAction.FLASHLIGHT -> Icons.Rounded.FlashlightOn
+    GestureAction.VOLUME_UP -> Icons.Rounded.VolumeUp
+    GestureAction.VOLUME_DOWN -> Icons.Rounded.VolumeDown
+    GestureAction.MEDIA_PLAY_PAUSE -> Icons.Rounded.PlayCircle
+    GestureAction.MEDIA_NEXT -> Icons.Rounded.SkipNext
+    GestureAction.MEDIA_PREVIOUS -> Icons.Rounded.SkipPrevious
+    GestureAction.OPEN_APP -> Icons.AutoMirrored.Rounded.OpenInNew
+    GestureAction.PREVIOUS_APP -> Icons.Rounded.SwapHoriz
+    GestureAction.OPEN_FILE -> Icons.Rounded.FolderOpen
+    GestureAction.ROTATION_AUTO -> Icons.Rounded.ScreenRotation
+    GestureAction.DO_NOT_DISTURB -> Icons.Rounded.DoNotDisturb
+    GestureAction.OPEN_SETTING -> Icons.Rounded.Settings
+    GestureAction.INPUT_METHOD -> Icons.Rounded.Keyboard
+    else -> Icons.Rounded.Block
+}
+
+@Composable
+internal fun gestureActionLabel(action: GestureAction): String =
+    stringResource(gestureActionLabelRes(action))
+
+/** Construit les items affichables pour des entrées du catalogue. */
+@Composable
+internal fun rememberCatalogItems(
+    entries: List<ActionCatalogEntry> = ActionCatalog.entries
+): List<ActionPickerItem> = entries.map { entry ->
+    val gesture = entry.gestureAction
+    val swipe = entry.swipeAction
+    when {
+        gesture != null -> ActionPickerItem(
+            entry = entry,
+            label = gestureActionLabel(gesture),
+            description = actionCategoryLabel(entry.category),
+            icon = gestureActionIcon(gesture)
+        )
+        swipe != null -> ActionPickerItem(
+            entry = entry,
+            label = getSwipeActionTitle(swipe),
+            description = getSwipeActionDescription(swipe),
+            icon = getSwipeActionIcon(swipe)
+        )
+        else -> ActionPickerItem(entry, entry.id, "", Icons.Rounded.Block)
+    }
+}
+
+private enum class PickerFilter { All, Favorites, Category }
+
+/**
+ * Navigateur du catalogue : recherche, pastilles de catégories, favoris et
+ * récents. Utilisé tel quel dans le dialogue de choix et dans l'écran
+ * Actions.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ActionCatalogBrowser(
+    items: List<ActionPickerItem>,
+    currentId: String?,
+    onPick: (ActionPickerItem) -> Unit,
+    modifier: Modifier = Modifier,
+    listHeightDp: Int = 400
+) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { ActionCatalogStore.load(context) }
+    val catalog by ActionCatalogStore.catalogState.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(PickerFilter.All) }
+    var category by remember { mutableStateOf<ActionCategory?>(null) }
+
+    val categories = remember(items) { items.map { it.category }.distinct() }
+    val categoryLabels = categories.associateWith { actionCategoryLabel(it) }
+    val filtered = items.filter { item ->
+        val matchesQuery = query.isBlank() ||
+            item.label.contains(query, ignoreCase = true) ||
+            item.description.contains(query, ignoreCase = true) ||
+            (categoryLabels[item.category]?.contains(query, ignoreCase = true) == true)
+        val matchesFilter = when (filter) {
+            PickerFilter.All -> true
+            PickerFilter.Favorites -> item.id in catalog.favorites
+            PickerFilter.Category -> item.category == category
+        }
+        matchesQuery && matchesFilter
+    }
+    val byId = remember(items) { items.associateBy { it.id } }
+    val recentItems = catalog.recents.mapNotNull { byId[it] }
+        .filter { it in filtered }
+    val favoriteItems = filtered.filter { it.id in catalog.favorites }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AppSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = stringResource(R.string.actions_search_hint),
+            clearContentDescription = stringResource(R.string.cd_search_clear)
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = filter == PickerFilter.All,
+                onClick = { filter = PickerFilter.All },
+                label = { Text(stringResource(R.string.actions_all)) }
+            )
+            FilterChip(
+                selected = filter == PickerFilter.Favorites,
+                onClick = { filter = PickerFilter.Favorites },
+                label = { Text(stringResource(R.string.actions_favorites)) }
+            )
+            categories.forEach { cat ->
+                FilterChip(
+                    selected = filter == PickerFilter.Category && category == cat,
+                    onClick = {
+                        filter = PickerFilter.Category
+                        category = cat
+                    },
+                    label = { Text(categoryLabels[cat] ?: cat.name) }
+                )
+            }
+        }
+        if (filtered.isEmpty()) {
+            Text(
+                text = stringResource(R.string.actions_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp)
+            )
+        } else {
+            LazyColumn(modifier = Modifier.height(listHeightDp.dp)) {
+                if (query.isBlank() && filter == PickerFilter.All && recentItems.isNotEmpty()) {
+                    item { BrowserSectionTitle(stringResource(R.string.actions_recents)) }
+                    items(recentItems, key = { "recent:${it.id}" }) { item ->
+                        ActionRow(item, currentId, catalog.favorites, onPick)
+                    }
+                }
+                if (query.isBlank() && filter == PickerFilter.All && favoriteItems.isNotEmpty()) {
+                    item { BrowserSectionTitle(stringResource(R.string.actions_favorites)) }
+                    items(favoriteItems, key = { "favorite:${it.id}" }) { item ->
+                        ActionRow(item, currentId, catalog.favorites, onPick)
+                    }
+                }
+                categories.forEach { cat ->
+                    val inCategory = filtered.filter { it.category == cat }
+                    if (inCategory.isNotEmpty()) {
+                        item(key = "cat:$cat") {
+                            BrowserSectionTitle(categoryLabels[cat] ?: cat.name)
+                        }
+                        items(inCategory, key = { it.id }) { item ->
+                            ActionRow(item, currentId, catalog.favorites, onPick)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun ActionRow(
+    item: ActionPickerItem,
+    currentId: String?,
+    favorites: Set<String>,
+    onPick: (ActionPickerItem) -> Unit
+) {
+    val context = LocalContext.current
+    val isFavorite = item.id in favorites
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onPick(item) }
+            .padding(vertical = 8.dp, horizontal = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (item.id == currentId) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.description.isNotBlank()) {
+                Text(
+                    text = item.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (item.id == currentId) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = stringResource(R.string.gesture_action_chosen),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        IconButton(onClick = { ActionCatalogStore.toggleFavorite(context, item.id) }) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                contentDescription = stringResource(
+                    if (isFavorite) R.string.actions_favorite_remove
+                    else R.string.actions_favorite_add
+                ),
+                tint = if (isFavorite) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/** Dialogue de choix d'action, partagé par tous les écrans. */
+@Composable
+internal fun SharedActionPickerDialog(
+    title: String,
+    items: List<ActionPickerItem>,
+    currentId: String?,
+    onDismiss: () -> Unit,
+    onSelect: (ActionPickerItem) -> Unit
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            ActionCatalogBrowser(
+                items = items,
+                currentId = currentId,
+                onPick = { item ->
+                    ActionCatalogStore.recordRecent(context, item.id)
+                    onSelect(item)
+                },
+                listHeightDp = 380
+            )
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
+}

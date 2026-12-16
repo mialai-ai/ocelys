@@ -42,7 +42,7 @@ class AutostartReceiver : BroadcastReceiver() {
                         "Failed handling autostart broadcast"
                     ) {
                         val settings = settingsRepository.settings.first()
-                        // Status bar hiding is unavailable in Orbit Touch: a non-persistent
+                        // Status bar hiding is unavailable in Ocelys: a non-persistent
                         // setting left on by a restored backup is switched off at boot,
                         // as it was when the hide could not be kept after a reboot.
                         if (settings.statusBarHidden && !settings.statusBarHidePersistent &&

@@ -1,5 +1,5 @@
 /*
- * Orbit Touch — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  */
@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
  * Filtre anti-boucle (bug de clignotement 0.2.1, acquis critique) : nos
  * fenêtres overlay émettent des événements de fenêtre avec notre paquet ;
  * seuls les événements de nos activités (MainActivity, PickerActivity)
- * comptent comme « dans Orbit Touch », tout le reste de notre paquet est
- * ignoré. Les zones sont masquées dans Orbit Touch sauf activation de
+ * comptent comme « dans Ocelys », tout le reste de notre paquet est
+ * ignoré. Les zones sont masquées dans Ocelys sauf activation de
  * test ([EdgeGestureSettings.activeInApp]).
  */
 class EdgeGestureHost(

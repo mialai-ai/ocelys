@@ -266,7 +266,7 @@ class ConnectivityEventMonitor(
         quietly { AppLogRecorder.w(TAG, "Wi-Fi name not shown: $reason") }
     }
 
-    private fun hasLocationPermission(): Boolean = false // location permission removed in Orbit Touch
+    private fun hasLocationPermission(): Boolean = false // location permission removed in Ocelys
 
     private fun buildVpnCallback() = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {

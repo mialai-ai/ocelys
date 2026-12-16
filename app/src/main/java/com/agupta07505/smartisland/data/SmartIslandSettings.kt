@@ -142,7 +142,7 @@ data class SmartIslandSettings(
     /** App theme: "system" (follow the phone), "light" or "dark". */
     val themeMode: String = "system",
     val liquidGlassTheme: Boolean = false,
-    /** Orbit Touch: pure-black OLED background for the options screens, on top of [themeMode]. */
+    /** Ocelys: pure-black OLED background for the options screens, on top of [themeMode]. */
     val oledOptionsTheme: Boolean = false,
     val materialYou: Boolean = false,
     val accentColor: Long = DEFAULT_ACCENT_COLOR,

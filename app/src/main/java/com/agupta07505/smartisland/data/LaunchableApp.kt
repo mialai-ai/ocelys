@@ -47,7 +47,7 @@ object AppShortcutProvider {
             .toList()
     }
 
-    fun hasUsageAccess(context: Context): Boolean = false // usage-stats removed in Orbit Touch
+    fun hasUsageAccess(context: Context): Boolean = false // usage-stats removed in Ocelys
 
     fun shortcuts(
         context: Context,

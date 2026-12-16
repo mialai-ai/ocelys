@@ -49,6 +49,9 @@ import com.agupta07505.smartisland.service.SmartIslandNotificationListenerServic
 import com.agupta07505.smartisland.ui.glass.LocalLiquidGlass
 import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.ui.sections.AboutSection
+import com.agupta07505.smartisland.ui.sections.ActionsLibrarySection
+import com.agupta07505.smartisland.ui.sections.EditingProfile
+import com.agupta07505.smartisland.ui.sections.LayoutMode
 import com.agupta07505.smartisland.ui.sections.AppShortcutsSection
 import com.agupta07505.smartisland.ui.sections.AppsSection
 import com.agupta07505.smartisland.ui.sections.BackupRestoreSection
@@ -81,7 +84,16 @@ internal fun DetailScreenHost(
     onBack: () -> Unit,
     onBluetoothClick: () -> Unit,
     onRefreshPermissions: () -> Unit,
-    onNavigateTo: (FeatureDetailSection) -> Unit = {}
+    onNavigateTo: (FeatureDetailSection) -> Unit = {},
+    editing: EditingProfile? = null,
+    onLayoutModeChange: (LayoutMode) -> Unit = {},
+    onThemeModeChange: (String) -> Unit = {},
+    onLiquidGlassChange: (Boolean) -> Unit = {},
+    onOledOptionsChange: (Boolean) -> Unit = {},
+    onMaterialYouChange: (Boolean) -> Unit = {},
+    onAccentChange: (Long) -> Unit = {},
+    onIslandFontChange: (String) -> Unit = {},
+    onFontMixChange: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> }
 ) {
     val isScrollableParent = section != FeatureDetailSection.NotificationHistory &&
         section != FeatureDetailSection.Apps
@@ -108,7 +120,16 @@ internal fun DetailScreenHost(
             bluetoothGranted = bluetoothGranted,
             onBluetoothClick = onBluetoothClick,
             onRefreshPermissions = onRefreshPermissions,
-            onNavigateTo = onNavigateTo
+            onNavigateTo = onNavigateTo,
+            editing = editing,
+            onLayoutModeChange = onLayoutModeChange,
+            onThemeModeChange = onThemeModeChange,
+            onLiquidGlassChange = onLiquidGlassChange,
+            onOledOptionsChange = onOledOptionsChange,
+            onMaterialYouChange = onMaterialYouChange,
+            onAccentChange = onAccentChange,
+            onIslandFontChange = onIslandFontChange,
+            onFontMixChange = onFontMixChange
         )
 
         if (isScrollableParent) {
@@ -124,6 +145,9 @@ private fun DetailHeader(
 ) {
     val isGlass = LocalLiquidGlass.current
     val title = when (section) {
+        FeatureDetailSection.Island -> stringResource(R.string.detail_title_island)
+        FeatureDetailSection.ActionsLibrary -> stringResource(R.string.detail_title_actions)
+        FeatureDetailSection.Appearance -> stringResource(R.string.detail_title_appearance)
         FeatureDetailSection.NotificationRules -> stringResource(R.string.detail_title_notifications_privacy)
         FeatureDetailSection.AppShortcuts -> stringResource(R.string.detail_title_app_shortcuts)
         FeatureDetailSection.NotificationHistory -> stringResource(R.string.detail_title_notification_history)
@@ -197,9 +221,47 @@ private fun ColumnScope.DetailBody(
     bluetoothGranted: Boolean,
     onBluetoothClick: () -> Unit,
     onRefreshPermissions: () -> Unit,
-    onNavigateTo: (FeatureDetailSection) -> Unit
+    onNavigateTo: (FeatureDetailSection) -> Unit,
+    editing: EditingProfile?,
+    onLayoutModeChange: (LayoutMode) -> Unit,
+    onThemeModeChange: (String) -> Unit,
+    onLiquidGlassChange: (Boolean) -> Unit,
+    onOledOptionsChange: (Boolean) -> Unit,
+    onMaterialYouChange: (Boolean) -> Unit,
+    onAccentChange: (Long) -> Unit,
+    onIslandFontChange: (String) -> Unit,
+    onFontMixChange: (Boolean, String, String, String) -> Unit
 ) {
     when (section) {
+        FeatureDetailSection.Island -> {
+            if (editing != null) {
+                IslandSectionContent(
+                    settings = settings,
+                    editing = editing,
+                    resolvedRepository = repository,
+                    onLayoutModeChange = onLayoutModeChange,
+                    onNavigateTo = onNavigateTo
+                )
+            }
+        }
+        FeatureDetailSection.ActionsLibrary -> {
+            ActionsLibrarySection(
+                onOpenShortcuts = { onNavigateTo(FeatureDetailSection.AppShortcuts) }
+            )
+        }
+        FeatureDetailSection.Appearance -> {
+            AppearanceGroup(
+                settings = settings,
+                onThemeModeChange = onThemeModeChange,
+                onLiquidGlassChange = onLiquidGlassChange,
+                onOledOptionsChange = onOledOptionsChange,
+                onMaterialYouChange = onMaterialYouChange,
+                onAccentChange = onAccentChange,
+                onIslandFontChange = onIslandFontChange,
+                onFontMixChange = onFontMixChange,
+                onNavigateTo = onNavigateTo
+            )
+        }
         FeatureDetailSection.NotificationRules -> {
             NotificationsAndPrivacySection(
                 settings = settings,

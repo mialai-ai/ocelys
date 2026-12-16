@@ -5,19 +5,19 @@
 -->
 
 <resources>
-    <string name="app_name">Smart Island</string>
+    <string name="app_name">Ocelys</string>
     <string name="app_subtitle">Une île flottante pour les notifications et les mises à jour en direct.</string>
     <string name="app_description">Une superposition flottante qui affiche les notifications avec des contrôles interactifs et des animations.</string>
     <string name="info_button_content_description">Plus d\'informations sur %1$s</string>
     <string name="info_dialog_close">Fermer</string>
-    <string name="app_colors_info">Utilisez les couleurs du téléphone ou personnalisez les couleurs de Smart Island et l\'effet verre.</string>
-    <string name="island_font_info">Choisissez la police de Smart Island. Vous pouvez utiliser différentes polices pour différents types de texte.</string>
-    <string name="accessibility_service_label">Service Smart Island</string>
+    <string name="app_colors_info">Utilisez les couleurs du téléphone ou personnalisez les couleurs de Ocelys et l\'effet verre.</string>
+    <string name="island_font_info">Choisissez la police de Ocelys. Vous pouvez utiliser différentes polices pour différents types de texte.</string>
+    <string name="accessibility_service_label">Service Ocelys</string>
     <string name="accessibility_service_description">Permet à l\'île de se placer au-dessus de la barre d\'état pour que vous puissiez toucher la pilule autour de l\'encoche de la caméra.</string>
     <string name="tab_studio">Accueil</string>
     <string name="tab_position">Disposition</string>
     <string name="tab_settings">Paramètres</string>
-    <string name="master_switch_title">Smart Island</string>
+    <string name="master_switch_title">Île</string>
     <string name="master_switch_active_desc">Actif</string>
     <string name="master_switch_ready_desc">Désactivé, touchez pour démarrer</string>
     <string name="master_switch_missing_desc">Autorisations requises</string>
@@ -32,7 +32,7 @@
     <string name="card_notifications_privacy_title">Notifications et confidentialité</string>
     <string name="card_notifications_privacy_status_lock">Écran de verrouillage</string>
     <string name="card_app_shortcuts_title">Raccourcis d\'applications</string>
-    <string name="card_app_shortcuts_desc">Appuyez longuement sur Smart Island réduit pour ouvrir les applications épinglées.</string>
+    <string name="card_app_shortcuts_desc">Appuyez longuement sur l\'île Ocelys réduite pour ouvrir les applications épinglées.</string>
     <string name="card_app_shortcuts_status">%1$d/8 épinglées</string>
     <string name="card_notification_history_title">Historique des notifications</string>
     <string name="card_notification_history_desc">Parcourez, recherchez et supprimez automatiquement les notifications passées</string>
@@ -61,7 +61,7 @@
     <string name="btn_checking_for_updates">Vérification des mises à jour…</string>
     <string name="changelogs_title">Notes de version</string>
     <string name="changelogs_desc">Consultez les nouvelles fonctionnalités et les modifications de chaque version.</string>
-    <string name="status_up_to_date">Smart Island est à jour</string>
+    <string name="status_up_to_date">Ocelys est à jour</string>
     <string name="btn_download_apk">Télécharger l\'APK</string>
     <string name="detail_title_permissions_center">Autorisations</string>
     <string name="detail_title_support_community">Assistance et retours</string>
@@ -194,7 +194,7 @@
     <string name="lock_screen_title">Écran de verrouillage et protection de la confidentialité</string>
     <string name="lock_screen_desc">Comportement de l\'île en mode verrouillé et confidentialité des notifications</string>
     <string name="toggle_show_lock_screen_title">Afficher l\'île sur l\'écran de verrouillage</string>
-    <string name="toggle_show_lock_screen_desc">Garder Smart Island flottant lorsque l\'appareil est verrouillé</string>
+    <string name="toggle_show_lock_screen_desc">Garder l\'île Ocelys flottante lorsque l\'appareil est verrouillé</string>
     <string name="privacy_level_title">Niveau de confidentialité du contenu sur l\'écran de verrouillage</string>
     <string name="privacy_app_icon_only">Icône de l\'application uniquement (privé)</string>
     <string name="privacy_full_content">Aperçu complet du contenu</string>
@@ -223,7 +223,7 @@
     <string name="toggle_bluetooth_battery_title">Batterie Bluetooth et animation des écouteurs</string>
     <string name="toggle_bluetooth_battery_desc">Afficher le niveau de batterie de l\'appareil, en alternance avec l\'icône des écouteurs</string>
     <string name="notification_cooldown_title">Délai pour les notifications répétées</string>
-    <string name="notification_cooldown_desc">Si une application envoie beaucoup de notifications rapidement, Smart Island attend, puis affiche la dernière.</string>
+    <string name="notification_cooldown_desc">Si une application envoie beaucoup de notifications rapidement, Ocelys attend, puis affiche la dernière.</string>
     <string name="toggle_enable_cooldown_title">Retarder les notifications répétées</string>
     <string name="toggle_enable_cooldown_desc">Activez ceci pour retarder les notifications répétées de la même application.</string>
     <string name="cooldown_duration_title">Durée du délai : %1$d min</string>
@@ -242,13 +242,13 @@
     <string name="search_installed_apps">Rechercher des applications installées…</string>
     <string name="no_installed_apps_found">Aucune application installée trouvée</string>
     <string name="no_apps_matching_query">Aucune application correspondant à \"%1$s\"</string>
-    <string name="option_island_notifications">Notifications Smart Island</string>
+    <string name="option_island_notifications">Notifications Ocelys</string>
     <string name="option_island_notifications_desc">Afficher les notifications de cette application dans l\'île</string>
     <string name="option_island_sound">Son de notification de l\'île</string>
-    <string name="option_island_sound_desc">Jouer un effet sonore lorsque cette application alerte dans Smart Island</string>
+    <string name="option_island_sound_desc">Jouer un effet sonore lorsque cette application alerte dans Ocelys</string>
     <string name="option_cooldown_bypass">Afficher les notifications immédiatement</string>
     <string name="option_cooldown_bypass_desc">Toujours afficher immédiatement les notifications de cette application, même lorsque plusieurs arrivent en même temps.</string>
-    <string name="tag_excluded_from_island">Masquée de Smart Island</string>
+    <string name="tag_excluded_from_island">Masquée de Ocelys</string>
     <string name="tag_sound_muted">Son coupé</string>
     <string name="history_title">Historique des notifications</string>
     <string name="history_desc">Parcourez et recherchez les notifications passées par jour, avec suppression automatique</string>
@@ -280,9 +280,9 @@
     <string name="toggle_recent_apps_desc_granted">Ajoute une page Récents au lancement rapide. Balayez latéralement pour changer de page.</string>
     <string name="toggle_recent_apps_desc_needed">Autorisation d\'accès à l\'utilisation requise pour les applications récentes</string>
     <string name="pinned_apps_title">Applications épinglées</string>
-    <string name="pinned_apps_description">Pour ouvrir les applications épinglées, appuyez longuement sur Smart Island réduit. Si l\'encoche de la caméra est au centre, appuyez longuement sur une icône à la place. Vous pouvez épingler jusqu\'à 8 applications et faire glisser une application sur une autre pour créer un dossier de 4 applications maximum.</string>
+    <string name="pinned_apps_description">Pour ouvrir les applications épinglées, appuyez longuement sur Ocelys réduit. Si l\'encoche de la caméra est au centre, appuyez longuement sur une icône à la place. Vous pouvez épingler jusqu\'à 8 applications et faire glisser une application sur une autre pour créer un dossier de 4 applications maximum.</string>
     <string name="pinned_apps_empty_title">Aucune application épinglée</string>
-    <string name="pinned_apps_empty_desc">Touchez pour choisir des applications pour Smart Island.</string>
+    <string name="pinned_apps_empty_desc">Touchez pour choisir des applications pour Ocelys.</string>
     <string name="support_title">Assistance et communauté</string>
     <string name="star_on_github">Mettre une étoile sur GitHub</string>
     <string name="star_on_github_desc">Soutenir le développement open source</string>
@@ -294,12 +294,12 @@
     <string name="report_bug_desc">Ouvrir un problème avec les détails de l\'appareil sur GitHub</string>
     <string name="license_title">Licence (GNU GPL v3)</string>
     <string name="license_desc">Logiciel libre et open source</string>
-    <string name="about_title">À propos d\'Orbit Touch</string>
+    <string name="about_title">À propos d\'Ocelys</string>
     <string name="repo_insights_title">Aperçu du dépôt</string>
     <string name="contributors_title">Principaux contributeurs</string>
     <string name="recent_commits_title">Modifications récentes</string>
     <string name="recent_commits_description">Consultez les dernières modifications du projet.</string>
-    <string name="welcome_title">Bienvenue dans Smart Island Studio</string>
+    <string name="welcome_title">Bienvenue dans Ocelys</string>
     <string name="welcome_desc">Une superposition flottante privée et personnalisable. Sans publicité, sans suivi, open source.</string>
     <string name="btn_get_started">Commencer</string>
     <string name="expanded_battery_saver">Économiseur de batterie activé</string>
@@ -322,8 +322,8 @@
     <string name="reply_unavailable">Cette notification ne peut plus recevoir de réponse. Votre texte est conservé.</string>
     <string name="selection_cut">Couper</string>
     <string name="selection_paste">Coller</string>
-    <string name="quick_launch_open_settings">Ouvrir les paramètres de Smart Island</string>
-    <string name="quick_launch_apps_unavailable">Les applications sélectionnées ne sont pas disponibles. Mettez à jour les Raccourcis d\'applications dans Smart Island.</string>
+    <string name="quick_launch_open_settings">Ouvrir les paramètres de Ocelys</string>
+    <string name="quick_launch_apps_unavailable">Les applications sélectionnées ne sont pas disponibles. Mettez à jour les Raccourcis d\'applications dans Ocelys.</string>
     <string name="privacy_policy_title">Politique de confidentialité</string>
     <string name="privacy_policy_desc">100 % sur l\'appareil et aucun suivi</string>
     <string name="terms_of_use_title">Conditions d\'utilisation</string>
@@ -338,7 +338,7 @@
     <string name="backup_export_card_desc">Enregistre vos paramètres dans un fichier .json que vous pouvez conserver.</string>
     <string name="btn_export_backup">Exporter la sauvegarde (JSON)</string>
     <string name="backup_restore_card_title">Restaurer depuis une sauvegarde</string>
-    <string name="backup_restore_card_desc">Choisissez un fichier de sauvegarde : les sauvegardes Orbit Touch et les sauvegardes Smart Island d\'origine sont toutes deux reconnues. Import manuel uniquement, aucune sauvegarde automatique.</string>
+    <string name="backup_restore_card_desc">Choisissez un fichier de sauvegarde : les sauvegardes Ocelys (y compris Orbit Touch 0.9.0) et les sauvegardes Smart Island d\'origine sont toutes reconnues. Import manuel uniquement, aucune sauvegarde automatique.</string>
     <string name="btn_restore_backup">Sélectionner le fichier de sauvegarde</string>
     <string name="backup_reset_card_title">Réinitialiser aux valeurs par défaut</string>
     <string name="backup_reset_card_desc">Rétablit les tailles, positions, couleurs et règles par défaut.</string>
@@ -351,7 +351,7 @@
     <string name="toast_backup_export_failed">Échec de l\'enregistrement de la sauvegarde : %1$s</string>
     <string name="toast_backup_restored_success">Paramètres restaurés avec succès !</string>
     <string name="toast_backup_restore_failed">Échec de la restauration de la sauvegarde : %1$s</string>
-    <string name="toast_backup_invalid_file">Le fichier sélectionné n\'est pas une sauvegarde Orbit Touch ou Smart Island valide.</string>
+    <string name="toast_backup_invalid_file">Le fichier sélectionné n\'est pas une sauvegarde Ocelys, Orbit Touch ou Smart Island valide.</string>
     <string name="toast_reset_all_success">Tous les paramètres ont été réinitialisés</string>
     <string name="card_developer_options_title">Options de développement</string>
     <string name="card_developer_options_desc">Diagnostics, infos système et export des journaux</string>
@@ -368,7 +368,7 @@
     <string name="btn_share_logs">Partager les journaux</string>
     <string name="btn_copy_logs">Copier les journaux</string>
     <string name="btn_clear_logs">Effacer les journaux enregistrés</string>
-    <string name="share_logs_title">Partager le rapport de diagnostic Smart Island</string>
+    <string name="share_logs_title">Partager le rapport de diagnostic Ocelys</string>
     <string name="toast_logs_exported_success">Journaux de diagnostic exportés avec succès vers le stockage !</string>
     <string name="toast_logs_export_failed">Échec de l\'export des journaux : %1$s</string>
     <string name="toast_logs_copied">Journaux de diagnostic copiés dans le presse-papiers !</string>
@@ -501,7 +501,7 @@
     <string name="recent_apps_grant_access">Ouvrir les paramètres d\'accès à l\'utilisation</string>
     <string name="recent_apps_empty">Aucune application récente</string>
     <string name="pinned_folder_full_unpinned">Les 8 emplacements sont pris, %1$s a donc été désépinglée</string>
-    <string name="shortcut_floating_window_off">La fenêtre flottante est désactivée dans les paramètres de Smart Island.</string>
+    <string name="shortcut_floating_window_off">La fenêtre flottante est désactivée dans les paramètres de Ocelys.</string>
     <string name="shortcut_split_unavailable">L\'écran partagé n\'est pas disponible pour le moment.</string>
     <string name="pin_apps_add">Ajouter</string>
     <string name="sibling_picker_title">%1$s · %2$d cartes</string>
@@ -512,26 +512,26 @@
     <string name="about_fonts_title">Polices</string>
     <string name="about_fonts_body">Lora, Inter Display et Poppins sont incluses sous la SIL Open Font License 1.1. Les polices importées restent sur votre appareil sous leurs propres licences.</string>
     <string name="card_timing_title">Minutage</string>
-    <string name="card_timing_subtitle">Définissez la durée d\'affichage des notifications et ce que Smart Island affiche au repos.</string>
+    <string name="card_timing_subtitle">Définissez la durée d\'affichage des notifications et ce que Ocelys affiche au repos.</string>
     <string name="detail_title_timing">Minutage</string>
     <string name="timing_intro">Choisissez la durée d\'affichage des alertes. Les modifications s\'appliquent immédiatement.</string>
     <string name="timing_idle_label">Délai avant le repos</string>
     <string name="timing_never">Jamais</string>
-    <string name="timing_idle_hint">Durée pendant laquelle une carte reste ouverte avant que Smart Island ne revienne à sa vue de repos.</string>
+    <string name="timing_idle_hint">Durée pendant laquelle une carte reste ouverte avant que Ocelys ne revienne à sa vue de repos.</string>
     <string name="timing_seconds_format">%1$s s</string>
     <string name="timing_minutes_format">%1$d min</string>
     <string name="timing_minutes_seconds_format">%1$d min %2$s s</string>
     <string name="timing_battery_label">Durée de l\'alerte batterie</string>
     <string name="timing_battery_hint">Durée d\'affichage des alertes batterie faible, économiseur de batterie et charge complète.</string>
     <string name="timing_merge_label">Délai de fusion de la petite encoche</string>
-    <string name="timing_merge_hint">Durée d\'attente de la petite encoche avant de rejoindre Smart Island principale.</string>
+    <string name="timing_merge_hint">Durée d\'attente de la petite encoche avant de rejoindre Ocelys principale.</string>
     <string name="timing_transfer_label">Supprimer les transferts bloqués après</string>
     <string name="timing_transfer_hint">Supprime une carte de téléchargement ou d\'envoi si elle n\'a pas été mise à jour pendant cette durée. Réglez sur 0 pour la conserver jusqu\'à ce que l\'application la supprime.</string>
     <string name="timing_pulse_label">Durée de pulsation des alertes</string>
-    <string name="timing_pulse_hint">Durée pendant laquelle les alertes pulsent lorsque Smart Island est réduite. 1x est la valeur par défaut. Les appels entrants ne sont pas affectés.</string>
+    <string name="timing_pulse_hint">Durée pendant laquelle les alertes pulsent lorsque l\'île Ocelys est réduite. 1x est la valeur par défaut. Les appels entrants ne sont pas affectés.</string>
     <string name="timing_reset">Réinitialiser les durées</string>
-    <string name="timing_autohide_label">Masquer automatiquement Smart Island</string>
-    <string name="timing_autohide_hint">Masquer Smart Island après cette durée de repos.</string>
+    <string name="timing_autohide_label">Masquer automatiquement Ocelys</string>
+    <string name="timing_autohide_hint">Masquer Ocelys après cette durée de repos.</string>
     <string name="timing_saved">Enregistré</string>
     <string name="timing_reset_done">Durées réinitialisées</string>
     <string name="anim_speed_title_portrait">Vitesse d\'animation (portrait)</string>
@@ -621,7 +621,7 @@
     <string name="utility_widget_unavailable">Widget non disponible</string>
     <string name="utility_pick_calculator">Choisir une calculatrice</string>
     <string name="utility_pick_cancel">Annuler</string>
-    <string name="utility_brightness_permission">Autoriser Smart Island à modifier les paramètres système pour changer la luminosité</string>
+    <string name="utility_brightness_permission">Autoriser Ocelys à modifier les paramètres système pour changer la luminosité</string>
     <string name="utilities_editor_title">Page Utilitaires</string>
     <string name="utilities_editor_desc">Balayez vers le haut dans le lancement rapide pour y accéder. Touchez une case vide pour ajouter un utilitaire ou un widget ; appuyez longuement sur un élément pour le déplacer ou l\'échanger.</string>
     <string name="utilities_editor_add_title">Ajouter aux Utilitaires</string>
@@ -669,7 +669,7 @@
     <string name="idle_widget_notifications_desc">Messages et e-mails non lus sous forme de nombre. Touchez pour le nombre de chaque application. Ignoré s\'il n\'y en a aucun.</string>
     <string name="idle_widget_modes_title">Ne pas déranger / mode</string>
     <string name="idle_widget_modes_desc">Mode actif (Ne pas déranger, Coucher, Conduite, …) sous forme d\'icône ; touchez pour son nom. Distinguer les modes nécessite l\'accès Ne pas déranger (Android 15+).</string>
-    <string name="idle_modes_access_desc">Pour afficher les noms de modes comme Coucher ou Conduite (Android 15+), autorisez Smart Island dans l\'accès Ne pas déranger. Il ne lit que le mode.</string>
+    <string name="idle_modes_access_desc">Pour afficher les noms de modes comme Coucher ou Conduite (Android 15+), autorisez Ocelys dans l\'accès Ne pas déranger. Il ne lit que le mode.</string>
     <string name="idle_modes_access_button">Accorder l\'accès Ne pas déranger</string>
     <string name="idle_widgets_seconds">%1$d s</string>
     <string name="idle_widgets_island_close_title">Fermer l\'île du widget après</string>
@@ -939,9 +939,9 @@
     <string name="cutout_prompt_dismiss">Pas maintenant</string>
 
     <!-- Navigation & Accessibility -->
-    <string name="app_short_monogram">SI</string>
+    <string name="app_short_monogram">O</string>
     <string name="cd_back">Retour</string>
-    <string name="cd_app_logo">Logo Smart Island</string>
+    <string name="cd_app_logo">Logo Ocelys</string>
     <string name="cd_search_clear">Effacer la recherche</string>
     <string name="cd_decrease_value">Diminuer %1$s</string>
     <string name="cd_increase_value">Augmenter %1$s</string>
@@ -964,7 +964,7 @@
     <string name="card_notifications_privacy_desc">Choisissez ce qui apparaît sur l\'écran verrouillé et définissez les règles de confidentialité.</string>
     <string name="card_island_font_summary">Polices personnalisées pour le texte dans l\'île</string>
     <string name="card_status_bar_title">Barre de statut</string>
-    <string name="card_status_bar_subtitle">Le masquage des icônes de la barre de statut n\'est pas disponible dans Orbit Touch.</string>
+    <string name="card_status_bar_subtitle">Le masquage des icônes de la barre de statut n\'est pas disponible dans Ocelys.</string>
     <string name="theme_mode_system">Système</string>
     <string name="theme_mode_light">Clair</string>
     <string name="theme_mode_dark">Sombre</string>
@@ -1020,14 +1020,14 @@
     <string name="perm_overlay_warning_title">Masquer la bannière de superposition système</string>
     <string name="perm_overlay_warning_desc">Ouvre les réglages de canal Android pour masquer la notification \"affichage par-dessus les autres applications\".</string>
     <string name="perm_oem_autostart_title">Démarrage auto du téléphone et protection en arrière-plan</string>
-    <string name="perm_oem_autostart_desc">Sur les téléphones Xiaomi/HyperOS, Samsung, OPPO et Vivo, activez le démarrage automatique pour qu\'Orbit Touch continue de fonctionner en arrière-plan.</string>
+    <string name="perm_oem_autostart_desc">Sur les téléphones Xiaomi/HyperOS, Samsung, OPPO et Vivo, activez le démarrage automatique pour qu\'Ocelys continue de fonctionner en arrière-plan.</string>
     <string name="perm_status_configured">Configuré</string>
     <string name="perm_btn_hide_alert">Masquer l\'alerte</string>
     <string name="perm_btn_fix_kills">Ouvrir les réglages</string>
     <string name="toast_cannot_open_notification_settings">Impossible d\'ouvrir les réglages de notification de l\'application sur cet appareil.</string>
     <string name="toast_generic_error">Erreur : %1$s</string>
     <string name="status_bar_hide_title">Masquer les icônes de la barre de statut</string>
-    <string name="status_bar_hide_desc">Non disponible dans Orbit Touch.</string>
+    <string name="status_bar_hide_desc">Non disponible dans Ocelys.</string>
     <string name="dev_fullscreen_probe_title">Sonde de détection plein écran</string>
     <string name="dev_fullscreen_probe_desc">Montre si chaque fenêtre est en plein écran. Ce petit panneau de diagnostic se ferme au redémarrage.</string>
 
@@ -1096,22 +1096,22 @@
 
     <!-- Notification auto-clear and in-pill icon sizing -->
     <string name="timing_notif_auto_clear_label">Effacer les notifications après</string>
-    <string name="timing_notif_auto_clear_hint">Les notifications standard disparaissent de Smart Island après ce délai. Les appels, la musique, la navigation et les minuteurs ne sont pas concernés.</string>
+    <string name="timing_notif_auto_clear_hint">Les notifications standard disparaissent de Ocelys après ce délai. Les appels, la musique, la navigation et les minuteurs ne sont pas concernés.</string>
     <string name="pill_icon_size_card_title">Taille des icônes dans la pilule</string>
     <string name="pill_icon_size_card_desc">Ajustez la taille des icônes affichées dans la petite pilule.</string>
     <string name="slider_pill_icon_size">Taille des icônes dans la pilule</string>
     <string name="pill_icon_size_reset">Réinitialiser à 100 %</string>
-    <string name="feature_unavailable_orbit">Non disponible dans Orbit Touch</string>
-    <string name="status_bar_hide_unavailable_desc">Masquer les icônes de la barre de statut nécessite un accès système privilégié, qu\'Orbit Touch n\'utilise pas. Vos autres réglages de l\'île ne sont pas concernés.</string>
-    <string name="face_unlock_face_only_unavailable">Ce qui joue la coche après le scan. « Déverrouillage facial uniquement » nécessite le journal système, qu\'Orbit Touch ne lit pas : ce n\'est pas disponible dans Orbit Touch, la coche se joue à tout déverrouillage.</string>
-    <string name="app_face_id_unavailable">App Face ID nécessite le journal système, qu\'Orbit Touch ne lit pas. Ce n\'est pas disponible dans Orbit Touch.</string>
+    <string name="feature_unavailable_orbit">Non disponible dans Ocelys</string>
+    <string name="status_bar_hide_unavailable_desc">Masquer les icônes de la barre de statut nécessite un accès système privilégié, qu\'Ocelys n\'utilise pas. Vos autres réglages de l\'île ne sont pas concernés.</string>
+    <string name="face_unlock_face_only_unavailable">Ce qui joue la coche après le scan. « Déverrouillage facial uniquement » nécessite le journal système, qu\'Ocelys ne lit pas : ce n\'est pas disponible dans Ocelys, la coche se joue à tout déverrouillage.</string>
+    <string name="app_face_id_unavailable">App Face ID nécessite le journal système, qu\'Ocelys ne lit pas. Ce n\'est pas disponible dans Ocelys.</string>
     <!-- Indépendance Orbit Touch (1.0.0-refonte.3) -->
     <string name="orbit_independent_title">Projet indépendant</string>
-    <string name="orbit_independent_body">Orbit Touch est un projet indépendant, développé par Miai avec l\'aide d\'une IA. Il n\'est ni affilié à Smart Island, Aura Island ou Side Dock, ni approuvé ou soutenu par ces projets ou leurs auteurs.</string>
-    <string name="orbit_credits_body">Le code dérivé de Smart Island (© Animesh Gupta, agupta07505) est utilisé sous licence GPL-3.0, en-têtes et crédits d\'origine conservés. Aura Island (pixelpulsegb, MIT) et Side Dock / Arc sont créditées comme inspirations. Aucune permission Internet dans Orbit Touch.</string>
+    <string name="orbit_independent_body">Ocelys est un projet indépendant, développé par Miai avec l\'aide d\'une IA. Il n\'est ni affilié à Smart Island, Aura Island ou Side Dock, ni approuvé ou soutenu par ces projets ou leurs auteurs.</string>
+    <string name="orbit_credits_body">Le code dérivé de Smart Island (© Animesh Gupta, agupta07505) est utilisé sous licence GPL-3.0, en-têtes et crédits d\'origine conservés. Aura Island (pixelpulsegb, MIT) et Side Dock / Arc sont créditées comme inspirations. Aucune permission Internet dans Ocelys.</string>
     <string name="orbit_ai_notice">Attention : Code généré par IA</string>
-    <string name="support_independent_note">Orbit Touch est indépendant : l\'assistance et les rapports de bug vont au dépôt Orbit Touch, pas à Smart Island, Aura Island ou Side Dock.</string>
-    <string name="about_orbit_repo">Dépôt Orbit Touch</string>
+    <string name="support_independent_note">Ocelys est indépendant : l\'assistance et les rapports de bug vont au dépôt Ocelys, pas à Smart Island, Aura Island ou Side Dock.</string>
+    <string name="about_orbit_repo">Dépôt Ocelys</string>
     <string name="about_smart_island_credit">Source Smart Island (crédit GPL-3.0)</string>
 
     <!-- Menu Autorisations fusionné (1.0.0-refonte.3) -->
@@ -1121,7 +1121,7 @@
     <string name="perm_overlay_title">Affichage par-dessus les applications</string>
     <string name="perm_overlay_desc">Permet à l\'île de flotter par-dessus les autres applications et affiche les zones et le retour visuel des gestes de bord. Sans elle, l\'île ne peut pas être dessinée au-dessus de la zone de la barre de statut.</string>
     <string name="perm_post_notifications_title">Publier des notifications</string>
-    <string name="perm_post_notifications_desc">Uniquement pour les notifications qu\'Orbit Touch publie lui-même (par exemple son avis de service au premier plan et les notifications de démo). Optionnel.</string>
+    <string name="perm_post_notifications_desc">Uniquement pour les notifications qu\'Ocelys publie lui-même (par exemple son avis de service au premier plan et les notifications de démo). Optionnel.</string>
     <string name="perm_calendar_title">Calendrier (widget au repos)</string>
     <string name="perm_calendar_desc">Optionnel : lecture locale des événements à venir pour le widget date/calendrier au repos, seulement si vous l\'utilisez.</string>
     <string name="perm_write_settings_title">Modifier les réglages système</string>
@@ -1130,14 +1130,14 @@
     <string name="perm_dnd_desc">Permet à l\'île de lire et changer le mode Ne pas déranger (widget modes au repos et utilitaire Ne pas déranger). Optionnel.</string>
     <string name="perm_restricted_title">Paramètres restreints</string>
     <string name="perm_restricted_desc">Sur Android 13 et plus, les applications installées hors Play Store voient l\'accessibilité et l\'accès aux notifications bloqués tant que les paramètres restreints ne sont pas autorisés. Android ne permet ni de lire cet état ni d\'ouvrir directement l\'option : suivez ces étapes.</string>
-    <string name="perm_restricted_steps">1. Touchez le bouton ci-dessous : la fiche « Infos sur l\'application » d\'Orbit Touch s\'ouvre.\n2. Touchez le menu ⋮ en haut à droite.\n3. Choisissez « Autoriser les paramètres restreints » et confirmez (code ou empreinte demandés).\n4. Revenez ici, puis activez l\'accessibilité et l\'accès aux notifications ci-dessus.</string>
-    <string name="perm_restricted_button">Ouvrir les infos d\'Orbit Touch</string>
+    <string name="perm_restricted_steps">1. Touchez le bouton ci-dessous : la fiche « Infos sur l\'application » d\'Ocelys s\'ouvre.\n2. Touchez le menu ⋮ en haut à droite.\n3. Choisissez « Autoriser les paramètres restreints » et confirmez (code ou empreinte demandés).\n4. Revenez ici, puis activez l\'accessibilité et l\'accès aux notifications ci-dessus.</string>
+    <string name="perm_restricted_button">Ouvrir les infos d\'Ocelys</string>
     <string name="perm_automatic_title">Autorisations automatiques</string>
     <string name="perm_automatic_desc">Vibration (retours tactiles), état Wi-Fi/réseau et Bluetooth (animations d\'événements système de l\'île), démarrage terminé (redémarrage après reboot) et arrêt de processus en arrière-plan (utilitaire vider le cache) sont des permissions normales, accordées à l\'installation. Aucune permission Internet n\'est déclarée.</string>
     <string name="perm_status_unknown">À vérifier</string>
     <string name="perm_status_automatic">Automatique</string>
-    <string name="perm_open_failed">Écran système introuvable sur cet appareil. Ouvrez plutôt les infos de l\'application Orbit Touch.</string>
-    <string name="perm_autostart_unknown_desc">Sur MIUI et d\'autres surcouches, autorise Orbit Touch à redémarrer tout seul après un redémarrage du téléphone. Android ne permet pas de lire cet état : vérifiez-le dans l\'écran qui s\'ouvre.</string>
+    <string name="perm_open_failed">Écran système introuvable sur cet appareil. Ouvrez plutôt les infos de l\'application Ocelys.</string>
+    <string name="perm_autostart_unknown_desc">Sur MIUI et d\'autres surcouches, autorise Ocelys à redémarrer tout seul après un redémarrage du téléphone. Android ne permet pas de lire cet état : vérifiez-le dans l\'écran qui s\'ouvre.</string>
 
     <!-- Migration sauvegarde Orbit Touch 0.9.0 (1.0.0-refonte.3) -->
     <string name="migration_dialog_title">Importer les réglages Orbit Touch 0.9.0 ?</string>
@@ -1146,7 +1146,7 @@
     <string name="migration_ignored_title">Ignoré pour l\'instant</string>
     <string name="migration_confirm">Importer</string>
     <string name="migration_done">Réglages Orbit Touch 0.9.0 importés.</string>
-    <string name="migration_too_new">Cette sauvegarde vient d\'une version plus récente d\'Orbit Touch (schéma %1$d). Mettez Orbit Touch à jour avant de l\'importer.</string>
+    <string name="migration_too_new">Cette sauvegarde vient d\'une version plus récente d\'Ocelys (schéma %1$d). Mettez Ocelys à jour avant de l\'importer.</string>
     <string name="mig_applied_appearance">Couleur d\'accent et Material You</string>
     <string name="mig_applied_island">Île activée ou non, taille, position, opacité</string>
     <string name="mig_applied_colors">Couleurs de l\'île, noir OLED, dégradé, vitesse d\'animation</string>
@@ -1166,14 +1166,14 @@
     <string name="mig_ignored_notif_allowlist">Liste d\'applications autorisées pour les notifications — la refonte utilise la logique inverse, rechoisissez les applications dans les règles de notification</string>
     <string name="mig_ignored_misc">Couleurs de texte/halo, action d\'appui long sur l\'île, durée du minuteur et arrondis de l\'interface 0.9.0 — pas d\'équivalent</string>
     <string name="privacy_shield_title">100 % sur l\'appareil, aucune permission Internet</string>
-    <string name="privacy_shield_body">Orbit Touch ne déclare aucune permission Internet, ne collecte aucune donnée et n\'envoie rien nulle part. Réglages, sauvegardes et historique de notifications restent sur votre appareil ; les sauvegardes sont des fichiers manuels que vous choisissez vous-même.</string>
+    <string name="privacy_shield_body">Ocelys ne déclare aucune permission Internet, ne collecte aucune donnée et n\'envoie rien nulle part. Réglages, sauvegardes et historique de notifications restent sur votre appareil ; les sauvegardes sont des fichiers manuels que vous choisissez vous-même.</string>
     <!-- Gestes de bord (1.0.0-refonte.4) -->
     <string name="detail_title_edge_gestures">Gestes de bord</string>
     <string name="card_edge_gestures_title">Gestes de bord</string>
     <string name="card_edge_gestures_desc">Glissez depuis un bord de l\'écran pour déclencher une action. Optionnel, désactivé par défaut.</string>
     <string name="gestures_desc">Glissez depuis un bord (court, long ou dans une direction), touchez ou maintenez une zone pour déclencher une action.</string>
     <string name="gestures_enable">Activer les gestes de bord</string>
-    <string name="gestures_enable_desc">Les zones sont actives hors d\'Orbit Touch</string>
+    <string name="gestures_enable_desc">Les zones sont actives hors d\'Ocelys</string>
     <string name="gestures_enable_needs_perm">Autorisations ci-dessous requises</string>
     <string name="gestures_perm_title">Autorisations</string>
     <string name="gestures_perm_desc">Les gestes de bord ont besoin de l\'affichage par-dessus les applications (les zones) et de l\'accessibilité (pour exécuter les actions comme Retour ou Accueil). Le service ne lit jamais le contenu de l\'écran pour les gestes.</string>
@@ -1216,11 +1216,11 @@
     <string name="gestures_animation_preview">Aperçu de l\'animation</string>
     <string name="gestures_show_zones">Afficher les zones</string>
     <string name="gestures_show_zones_desc">Surbrillance pour les positionner</string>
-    <string name="gestures_active_in_app">Activer aussi dans Orbit Touch</string>
+    <string name="gestures_active_in_app">Activer aussi dans Ocelys</string>
     <string name="gestures_active_in_app_desc">Pour tester et régler les zones sans sortir de l\'app</string>
     <string name="gestures_reset_sliders">Réinitialiser les curseurs des gestes</string>
     <string name="gestures_reset_confirm">Les curseurs et options de cette section reviennent aux valeurs par défaut. Vos zones et actions sont conservées.</string>
-    <string name="gestures_miui_note">Sur MIUI (Redmi) : si les gestes s\'arrêtent, autorisez aussi le démarrage automatique d\'Orbit Touch, mettez sa batterie en « Aucune restriction » et autorisez les fenêtres contextuelles dans les réglages de l\'application. La navigation gestuelle système peut encore gagner sur les zones de bord : ajustez l\'épaisseur et la distance de déclenchement si besoin.</string>
+    <string name="gestures_miui_note">Sur MIUI (Redmi) : si les gestes s\'arrêtent, autorisez aussi le démarrage automatique d\'Ocelys, mettez sa batterie en « Aucune restriction » et autorisez les fenêtres contextuelles dans les réglages de l\'application. La navigation gestuelle système peut encore gagner sur les zones de bord : ajustez l\'épaisseur et la distance de déclenchement si besoin.</string>
     <string name="gesture_zone_left">Bord gauche</string>
     <string name="gesture_zone_right">Bord droit</string>
     <string name="gesture_zone_bottom">Bord bas</string>
@@ -1273,7 +1273,7 @@
     <string name="gesture_action_input_method">Changer de mode de saisie</string>
     <string name="gesture_open_app_named">Ouvrir %1$s</string>
     <string name="gesture_open_file_named">Fichier : %1$s</string>
-    <string name="gesture_action_unavailable">Cette action n\'est pas encore disponible dans Orbit Touch</string>
+    <string name="gesture_action_unavailable">Cette action n\'est pas encore disponible dans Ocelys</string>
     <string name="gesture_app_not_found">Application introuvable</string>
     <string name="gesture_no_previous_app">Aucune application précédente connue pour le moment</string>
     <string name="gesture_no_file">Aucun fichier associé à ce raccourci</string>
@@ -1282,11 +1282,53 @@
     <string name="gesture_rotation_off">Rotation automatique désactivée</string>
     <string name="gesture_dnd_on">Ne pas déranger activé</string>
     <string name="gesture_dnd_off">Ne pas déranger désactivé</string>
-    <string name="gesture_dnd_needs_access">Autorisez Orbit Touch à gérer le mode Ne pas déranger</string>
+    <string name="gesture_dnd_needs_access">Autorisez Ocelys à gérer le mode Ne pas déranger</string>
     <string name="gesture_input_picker_blocked">Sélecteur bloqué par le système : ouverture des réglages de saisie</string>
-    <string name="gesture_write_settings_needed">Autorisez Orbit Touch à modifier les réglages système</string>
+    <string name="gesture_write_settings_needed">Autorisez Ocelys à modifier les réglages système</string>
 
     <!-- Noir OLED des options (1.0.0-refonte.4) -->
     <string name="theme_oled_options_title">Noir OLED des options</string>
     <string name="theme_oled_options_desc">Fond noir pur (#000000) sans dégradé pour tous les écrans de réglages, en plus du thème choisi. Optionnel.</string>
+    <!-- Sections d\'accueil Ocelys et catalogue d\'actions mutualisé (1.0.0-refonte.6) -->
+    <string name="home_sections_title">Sections</string>
+    <string name="home_island_title">Île</string>
+    <string name="home_island_desc">Événements, disposition, position et widgets au repos</string>
+    <string name="home_gestures_title">Gestes</string>
+    <string name="home_gestures_desc">Zones de bord, déclencheurs et curseurs de sensibilité</string>
+    <string name="home_actions_title">Actions</string>
+    <string name="home_actions_desc">Bibliothèque commune : recherche, catégories, favoris</string>
+    <string name="home_appearance_title">Apparence</string>
+    <string name="home_appearance_desc">Thème, couleurs, polices et noir OLED</string>
+    <string name="home_permissions_title">Autorisations</string>
+    <string name="home_permissions_desc">Accessibilité, notifications, batterie et démarrage auto</string>
+    <string name="home_backup_title">Sauvegarde</string>
+    <string name="home_backup_desc">Export et import manuels, rien d\'automatique</string>
+    <string name="home_about_title">À propos</string>
+    <string name="home_about_desc">Version, indépendance et crédits open source</string>
+    <string name="detail_title_island">Île</string>
+    <string name="detail_title_actions">Actions</string>
+    <string name="detail_title_appearance">Apparence</string>
+    <string name="category_island">Île</string>
+    <string name="category_gestures_actions">Gestes et actions</string>
+    <string name="category_system_about">Autorisations, sauvegarde et à propos</string>
+    <string name="gestures_triggers_title">Déclencheurs</string>
+    <string name="gestures_sensitivity_title">Sensibilité</string>
+    <string name="gestures_sensitivity_desc">Tous les curseurs des zones regroupés, chacun avec son reset.</string>
+    <string name="gestures_feedback_title">Retour</string>
+    <string name="actions_library_desc">Un seul catalogue partagé par les gestes de bord, l\'île et les futurs éléments. Étoilez vos favoris ; les actions récentes reviennent en premier dans chaque sélecteur.</string>
+    <string name="actions_search_hint">Rechercher une action</string>
+    <string name="actions_favorites">Favoris</string>
+    <string name="actions_recents">Récentes</string>
+    <string name="actions_all">Toutes</string>
+    <string name="actions_empty">Aucune action ne correspond à cette recherche.</string>
+    <string name="actions_category_navigation">Navigation</string>
+    <string name="actions_category_system">Système</string>
+    <string name="actions_category_media">Média et volume</string>
+    <string name="actions_category_open">Ouvrir</string>
+    <string name="actions_category_island">Île</string>
+    <string name="actions_used_in_zones">Utilisée dans %1$d zone(s) de geste</string>
+    <string name="actions_not_used">Pas encore assignée à une zone de geste</string>
+    <string name="actions_favorite_add">Ajouter aux favoris</string>
+    <string name="actions_favorite_remove">Retirer des favoris</string>
+    <string name="actions_shortcuts_desc">Applications épinglées ouvertes depuis l\'île</string>
 </resources>

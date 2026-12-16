@@ -30,7 +30,10 @@ import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.SwipeAction
+import com.agupta07505.smartisland.ui.actions.SharedActionPickerDialog
+import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.SettingsCard
 import kotlinx.coroutines.launch
 
@@ -143,94 +146,22 @@ private fun GestureActionDialog(
     onSelect: (SwipeAction) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = gesture.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
-        },
-        title = {
-            Text(
-                text = stringResource(R.string.swipe_action_dialog_title, stringResource(gesture.titleRes)),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                gesture.allowedActions.forEach { action ->
-                    val isSelected = currentAction == action
-                    val isNone = action == SwipeAction.None
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .selectable(
-                                selected = isSelected,
-                                onClick = { onSelect(action) },
-                                role = Role.RadioButton
-                            )
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = if (isNone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                            )
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isNone)
-                                        MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
-                                    else
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = getSwipeActionIcon(action),
-                                contentDescription = null,
-                                tint = if (isNone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = getSwipeActionTitle(action),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isNone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = getSwipeActionDescription(action),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.btn_cancel))
-            }
+    // Sélecteur mutualisé Ocelys : même dialogue que les gestes de bord,
+    // filtré sur les actions autorisées pour ce balayage de l'île.
+    val entries = gesture.allowedActions.mapNotNull { action ->
+        ActionCatalog.byId(ActionCatalog.idOf(action))
+    }
+    val items = rememberCatalogItems(entries)
+    SharedActionPickerDialog(
+        title = stringResource(
+            R.string.swipe_action_dialog_title,
+            stringResource(gesture.titleRes)
+        ),
+        items = items,
+        currentId = ActionCatalog.idOf(currentAction),
+        onDismiss = onDismiss,
+        onSelect = { item ->
+            item.entry.swipeAction?.let(onSelect)
         }
     )
 }

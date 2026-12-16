@@ -1,0 +1,131 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Accueil en grandes sections (1.0.0-refonte.6) : Île, Gestes, Actions,
+ * Apparence, Autorisations, Sauvegarde et À propos au même niveau, dès
+ * l'écran d'accueil. « Éléments » (boutons/barres, arc, dock) a son
+ * emplacement d'architecture (model/Elements.kt) mais pas encore de
+ * contenu réel : aucun menu vide n'est affiché.
+ */
+
+package com.agupta07505.smartisland.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.ui.components.TonalIconBadge
+
+private data class HomeSection(
+    val section: FeatureDetailSection,
+    val titleRes: Int,
+    val descRes: Int,
+    val icon: ImageVector
+)
+
+private val HOME_SECTIONS = listOf(
+    HomeSection(
+        FeatureDetailSection.Island,
+        R.string.home_island_title, R.string.home_island_desc, Icons.Rounded.FlashOn
+    ),
+    HomeSection(
+        FeatureDetailSection.EdgeGestures,
+        R.string.home_gestures_title, R.string.home_gestures_desc, Icons.Rounded.Gesture
+    ),
+    HomeSection(
+        FeatureDetailSection.ActionsLibrary,
+        R.string.home_actions_title, R.string.home_actions_desc, Icons.Rounded.Bolt
+    ),
+    HomeSection(
+        FeatureDetailSection.Appearance,
+        R.string.home_appearance_title, R.string.home_appearance_desc, Icons.Rounded.Palette
+    ),
+    HomeSection(
+        FeatureDetailSection.PermissionsCenter,
+        R.string.home_permissions_title, R.string.home_permissions_desc, Icons.Rounded.Shield
+    ),
+    HomeSection(
+        FeatureDetailSection.BackupRestore,
+        R.string.home_backup_title, R.string.home_backup_desc,
+        Icons.Rounded.SettingsBackupRestore
+    ),
+    HomeSection(
+        FeatureDetailSection.About,
+        R.string.home_about_title, R.string.home_about_desc, Icons.Rounded.Info
+    )
+)
+
+@Composable
+internal fun HomeSectionsGrid(onNavigateTo: (FeatureDetailSection) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SettingsGroupTitle(stringResource(R.string.home_sections_title))
+        HOME_SECTIONS.chunked(2).forEach { rowSections ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowSections.forEach { homeSection ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        HomeSectionCard(homeSection) { onNavigateTo(homeSection.section) }
+                    }
+                }
+                if (rowSections.size == 1) Box(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionCard(section: HomeSection, onClick: () -> Unit) {
+    SettingsCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 118.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TonalIconBadge(
+                icon = section.icon,
+                tint = MaterialTheme.colorScheme.primary,
+                size = 40.dp,
+                iconSize = 21.dp
+            )
+            Text(
+                text = stringResource(section.titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(section.descRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

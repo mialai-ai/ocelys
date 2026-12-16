@@ -44,11 +44,11 @@ data class GitHubRepoStats(
 )
 
 object GitHubApiService {
-    // Orbit Touch: no network permission, update checks removed.
+    // Ocelys: no network permission, update checks removed.
     suspend fun getAllReleases(currentVersion: String = ""): Result<List<GitHubReleaseItem>> = Result.success(emptyList())
     suspend fun getContributors(): Result<List<GitHubContributor>> = Result.success(emptyList())
     suspend fun getRecentCommits(limit: Int = 5): Result<List<GitHubCommit>> = Result.success(emptyList())
     suspend fun getRepoStats(): Result<GitHubRepoStats> =
-        Result.failure(IllegalStateException("Network removed in Orbit Touch"))
+        Result.failure(IllegalStateException("Network removed in Ocelys"))
     fun isNewerVersion(remoteTag: String, localVersion: String): Boolean = false
 }

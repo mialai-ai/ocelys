@@ -115,7 +115,7 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     private var eventMonitors: OverlayEventMonitors? = null
 
-    // Orbit Touch edge gestures, hosted by this same accessibility service
+    // Ocelys edge gestures, hosted by this same accessibility service
     private val gestureAccent = MutableStateFlow(SmartIslandSettings.Default.accentColor)
     private var edgeGestures: EdgeGestureHost? = null
 
@@ -506,7 +506,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         startStateCollectors()
         startLayoutRefreshCollectors()
         startFullscreenHide(resolvedWindowManager)
-        // Orbit Touch edge gestures (optional, off by default)
+        // Ocelys edge gestures (optional, off by default)
         runCatchingLogged(TAG, "Edge gestures start failed") {
             edgeGestures = EdgeGestureHost(this, serviceScope, gestureAccent)
                 .also { it.start() }

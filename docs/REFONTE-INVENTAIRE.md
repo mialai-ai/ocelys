@@ -1,4 +1,4 @@
-# Refonte Orbit Touch — inventaire hors Smart Island / Aura Island
+# Refonte Ocelys (anciennement Orbit Touch) — inventaire hors Smart Island / Aura Island
 
 > **Attention : Code généré par IA**
 

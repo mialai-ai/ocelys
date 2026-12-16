@@ -111,6 +111,9 @@ internal fun StudioTab.visibleTab(showDemoSection: Boolean): StudioTab =
     if (this == StudioTab.Demo && !showDemoSection) StudioTab.Studio else this
 
 internal enum class FeatureDetailSection {
+    Island,
+    ActionsLibrary,
+    Appearance,
     NotificationRules,
     AppShortcuts,
     NotificationHistory,
@@ -239,9 +242,18 @@ fun SmartIslandHomeScreen(
     val onSearchPick: (SettingsSearchEntry) -> Unit = { entry ->
         when (val target = entry.target) {
             is SearchTarget.Tab -> {
-                if (target.tab != StudioTab.Demo || settings.showDemoSection) {
+                if (target.tab == StudioTab.Position) {
+                    // Disposition lives in the Island section since the
+                    // Ocelys home reorganisation (1.0.0-refonte.6)
+                    transitionDirection = 1
+                    target.landscape?.let {
+                        layoutMode = if (it) LayoutMode.Landscape else LayoutMode.Portrait
+                    }
+                    activeDetailSection = FeatureDetailSection.Island
+                } else if (target.tab != StudioTab.Demo || settings.showDemoSection) {
                     transitionDirection = if (target.tab.ordinal > visibleSelectedTab.ordinal) 1 else -1
                     selectedTab = target.tab
+                    activeDetailSection = null
                     target.landscape?.let {
                         layoutMode = if (it) LayoutMode.Landscape else LayoutMode.Portrait
                     }
@@ -375,7 +387,32 @@ fun SmartIslandHomeScreen(
                     },
                     onBluetoothClick = { permissions.onBluetoothClick(context) },
                     onRefreshPermissions = { permissions.refreshAll(context) },
-                    onNavigateTo = navigateTo
+                    onNavigateTo = navigateTo,
+                    editing = editing,
+                    onLayoutModeChange = { layoutMode = it },
+                    onThemeModeChange = { mode ->
+                        scope.launch { resolvedRepository.setThemeMode(mode) }
+                    },
+                    onLiquidGlassChange = { on ->
+                        scope.launch { resolvedRepository.setLiquidGlassTheme(on) }
+                    },
+                    onOledOptionsChange = { on ->
+                        scope.launch { resolvedRepository.setOledOptionsTheme(on) }
+                    },
+                    onMaterialYouChange = { on ->
+                        scope.launch { resolvedRepository.setMaterialYou(on) }
+                    },
+                    onAccentChange = { argb ->
+                        scope.launch { resolvedRepository.setAccentColor(argb) }
+                    },
+                    onIslandFontChange = { font ->
+                        scope.launch { resolvedRepository.setIslandFont(font) }
+                    },
+                    onFontMixChange = { enabled, light, regular, medium ->
+                        scope.launch {
+                            resolvedRepository.setFontMix(enabled, light, regular, medium)
+                        }
+                    }
                 )
             }
             }
@@ -429,10 +466,26 @@ private fun StudioPage(
         )
 
         when (selectedTab) {
-            StudioTab.Studio -> StudioMainTab(
-                settings, editing, canEnable, overlayGranted, notificationGranted, batteryIgnored,
-                resolvedRepository, onLayoutModeChange, onNavigateTo, scope, context
-            )
+            StudioTab.Studio -> {
+                // Recherche dans les réglages en haut de l'accueil Ocelys
+                com.agupta07505.smartisland.ui.search.SettingsSearchField(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange
+                )
+                if (searchQuery.isNotBlank()) {
+                    com.agupta07505.smartisland.ui.search.SettingsSearchResults(
+                        query = searchQuery,
+                        results = searchResults,
+                        onPick = onSearchPick
+                    )
+                } else {
+                    StudioMainTab(
+                        settings, editing, canEnable, overlayGranted, notificationGranted,
+                        batteryIgnored, resolvedRepository, onLayoutModeChange,
+                        onNavigateTo, scope, context
+                    )
+                }
+            }
 
             StudioTab.Position -> PositionTab(
                 settings, editing, resolvedRepository, onLayoutModeChange, onNavigateTo
@@ -487,6 +540,23 @@ private fun StudioMainTab(
         }
     )
 
+    // Grandes sections au même niveau, dès l'accueil (Ocelys)
+    HomeSectionsGrid(onNavigateTo = onNavigateTo)
+}
+
+/**
+ * Écran Île : événements, disposition/position, animations et widgets au
+ * repos, regroupés depuis les anciens onglets Studio et Disposition.
+ */
+@NonRestartableComposable
+@Composable
+internal fun IslandSectionContent(
+    settings: SmartIslandSettings,
+    editing: EditingProfile,
+    resolvedRepository: SmartIslandSettingsRepository,
+    onLayoutModeChange: (LayoutMode) -> Unit,
+    onNavigateTo: (FeatureDetailSection) -> Unit
+) {
     LayoutModeTabs(
         selected = editing.mode,
         foldableMode = editing.foldableMode,
@@ -500,6 +570,9 @@ private fun StudioMainTab(
             onNavigateTo(FeatureDetailSection.FaceIdSettings)
         }
     )
+    PositionTab(
+        settings, editing, resolvedRepository, onLayoutModeChange, onNavigateTo
+    )
 }
 
 @NonRestartableComposable
@@ -511,11 +584,6 @@ private fun PositionTab(
     onLayoutModeChange: (LayoutMode) -> Unit,
     onNavigateTo: (FeatureDetailSection) -> Unit
 ) {
-    LayoutModeTabs(
-        selected = editing.mode,
-        foldableMode = editing.foldableMode,
-        onSelected = onLayoutModeChange
-    )
     run {
         if (editing.mode.landscape) {
             LandscapeSection(

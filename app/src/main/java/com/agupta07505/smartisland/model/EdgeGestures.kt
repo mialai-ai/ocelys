@@ -1,5 +1,5 @@
 /*
- * Orbit Touch — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *

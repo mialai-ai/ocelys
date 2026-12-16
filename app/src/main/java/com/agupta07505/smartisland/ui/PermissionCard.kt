@@ -111,7 +111,7 @@ fun PermissionCard(
                     }
                 }
             }
-            // Orbit Touch refonte: what the permission is for, always visible
+            // Ocelys refonte: what the permission is for, always visible
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,

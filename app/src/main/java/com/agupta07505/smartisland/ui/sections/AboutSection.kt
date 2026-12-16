@@ -108,7 +108,7 @@ fun AboutSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Orbit Touch refonte: independence first, credits kept in full
+        // Ocelys refonte: independence first, credits kept in full
         SettingsCard {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsGroupTitle(stringResource(R.string.orbit_independent_title))
@@ -135,7 +135,7 @@ private fun AboutRepoCard(
     SettingsCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
-                SettingsGroupTitle("Orbit Touch")
+                SettingsGroupTitle("Ocelys")
                 SettingsDescription("Version $currentVersion")
             }
 
@@ -268,11 +268,11 @@ private fun AboutLinksCard(
                 subtitle = stringResource(R.string.star_on_github),
                 infoDescription = null,
                 icon = Icons.Rounded.Code,
-                onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch", "Failed to open Orbit Touch repository") }
+                onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch", "Failed to open Ocelys repository") }
             )
             SettingsDivider(alpha = 0.25f)
 
-            // Credit link only: Orbit Touch is not affiliated with Smart Island
+            // Credit link only: Ocelys is not affiliated with Smart Island
             ClickableRowItem(
                 label = stringResource(R.string.about_smart_island_credit),
                 subtitle = "© Animesh Gupta (agupta07505), GPL-3.0",
@@ -316,8 +316,8 @@ private fun DeveloperContactCard(context: Context) {
             ) {
                 ContactButton(
                     icon = { GithubIcon(tint = MaterialTheme.colorScheme.onSurface) },
-                    label = "Orbit Touch",
-                    onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch", "Failed to open Orbit Touch repository") },
+                    label = "Ocelys",
+                    onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch", "Failed to open Ocelys repository") },
                     modifier = Modifier.weight(1f)
                 )
                 ContactButton(

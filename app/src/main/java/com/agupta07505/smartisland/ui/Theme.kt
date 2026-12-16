@@ -136,7 +136,7 @@ internal fun ColorScheme.asGlass(dark: Boolean): ColorScheme = copy(
 
 
 /**
- * Orbit Touch OLED options: pure black (#000000) background and surfaces,
+ * Ocelys OLED options: pure black (#000000) background and surfaces,
  * no gradient. Cards stay readable through near-black containers and
  * outlines; accent/primary colours are kept.
  */
@@ -171,7 +171,7 @@ fun SmartIslandTheme(
     materialYou: Boolean = SmartIslandSettings.Default.materialYou,
     /** Accent colour (ARGB) the palette is built from when Material You is off. */
     accentColor: Long = SmartIslandSettings.Default.accentColor,
-    /** Orbit Touch: pure-black OLED options theme, on top of [themeMode]. */
+    /** Ocelys: pure-black OLED options theme, on top of [themeMode]. */
     oledOptions: Boolean = SmartIslandSettings.Default.oledOptionsTheme,
     content: @Composable () -> Unit
 ) {

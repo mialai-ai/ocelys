@@ -1,10 +1,17 @@
-# Orbit Touch
+# Ocelys
 
 > **Attention : Code généré par IA**
 
+Ocelys (anciennement Orbit Touch) est une île flottante Android
+personnalisable : notifications et activités en direct, gestes de bord,
+actions assignables, apparence réglable. Le dépôt GitHub garde son nom
+historique `orbit-touch` ; l'application s'installe par-dessus les
+versions précédentes (même `applicationId` `dev.miai.orbittouch`, même
+signature épinglée, réglages conservés).
+
 ## Projet indépendant
 
-**Orbit Touch est un projet indépendant, développé par Miai avec l'aide
+**Ocelys est un projet indépendant, développé par Miai avec l'aide
 d'une IA. Il n'est ni affilié à Smart Island, Aura Island ou Side Dock,
 ni approuvé ou soutenu par ces projets ou leurs auteurs.** Les noms de
 ces projets ne sont cités que pour les crédits et l'attribution des
@@ -20,26 +27,27 @@ inspirations. Voir `THIRD_PARTY_NOTICES.md` pour le détail des crédits.
 ## Branche `refonte`
 
 Nouvelle base sur un clone réel de Smart Island, purgé pour les règles
-Orbit Touch : aucune permission `INTERNET`, pas de météo/géolocalisation
+du projet : aucune permission `INTERNET`, pas de météo/géolocalisation
 réseau, pas de vérification de mise à jour, pas de paroles en ligne,
 Shizuku et HiddenApiBypass entièrement retirés (pas seulement désactivés
 ou en stub), pas de localisation, pas d'usage-stats (applications
 récentes abandonnées), pas de `WRITE_SECURE_SETTINGS`.
 
-Réintégration des fonctionnalités Orbit Touch par étapes testables (voir
+Réintégration des fonctionnalités par étapes testables (voir
 `docs/REFONTE-INVENTAIRE.md`) : menu Autorisations fusionné, importeur
 de migration des sauvegardes JSON Orbit Touch 0.9.0, gestes de bord
-(4 bords × 3 segments, désactivés par défaut) et option de thème noir
-OLED complet pour les écrans d'options. L'ancienne version 0.9.0 est
-archivée : tag
-`v0.9.0`, branche `archive/0.9.0`, `main` intacte pendant la refonte.
+(4 bords × 3 segments, désactivés par défaut), option de thème noir
+OLED complet pour les écrans d'options, accueil en grandes sections
+(Île, Gestes, Actions, Apparence, Autorisations, Sauvegarde,
+À propos), recherche dans les réglages et catalogue d'actions
+mutualisé (recherche, catégories, favoris, récents). L'ancienne
+version 0.9.0 est archivée : tag `v0.9.0`, branche `archive/0.9.0`,
+`main` intacte pendant la refonte.
 
-Même `applicationId` (`dev.miai.orbittouch`), versionCode croissant et
-signature debug épinglée : installation par-dessus les versions
-précédentes. Sauvegarde et restauration manuelles uniquement, via le
-sélecteur de fichiers du système : les sauvegardes Smart Island
-d'origine et les sauvegardes Orbit Touch 0.9.0 sont toutes deux
-reconnues à l'import.
+Sauvegarde et restauration manuelles uniquement, via le sélecteur de
+fichiers du système : les sauvegardes Ocelys, les sauvegardes
+Orbit Touch 0.9.0 et les sauvegardes Smart Island d'origine sont
+toutes reconnues à l'import.
 
 Licence : GPL-3.0 (voir `LICENSE`). En-têtes d'origine conservés,
 modifications marquées dans les fichiers touchés.

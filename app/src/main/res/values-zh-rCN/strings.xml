@@ -1,13 +1,13 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Orbit Touch</string>
+    <string name="app_name">Ocelys</string>
     <string name="app_subtitle">在悬浮岛上显示通知和实时动态。</string>
     <string name="app_description">智能岛重新定义安卓通知：优雅的悬浮体验、可交互的控制和流体动画，让重要内容一眼即见。</string>
     <string name="info_button_content_description">关于%1$s的更多信息</string>
     <string name="info_dialog_close">关闭</string>
-    <string name="app_colors_info">使用手机的颜色，或自定义 Smart Island 的颜色和玻璃效果。</string>
-    <string name="island_font_info">选择 Smart Island 使用的字体，也可以为不同类型的文字使用不同字体。</string>
-    <string name="accessibility_service_label">Orbit Touch Service</string>
+    <string name="app_colors_info">使用手机的颜色，或自定义 Ocelys 的颜色和玻璃效果。</string>
+    <string name="island_font_info">选择 Ocelys 使用的字体，也可以为不同类型的文字使用不同字体。</string>
+    <string name="accessibility_service_label">Ocelys Service</string>
     <string name="accessibility_service_description">允许智能岛悬浮在状态栏上方，你可以点按相机开孔周围的药丸胶囊，而不会产生触控干扰。</string>
     <string name="tab_studio">首页</string>
     <string name="tab_position">位置</string>
@@ -27,7 +27,7 @@
     <string name="card_notifications_privacy_title">通知与隐私</string>
     <string name="card_notifications_privacy_status_lock">锁屏</string>
     <string name="card_app_shortcuts_title">应用快捷方式</string>
-    <string name="card_app_shortcuts_desc">长按收起的 Smart Island，即可打开已固定的应用。</string>
+    <string name="card_app_shortcuts_desc">长按收起的 Ocelys，即可打开已固定的应用。</string>
     <string name="card_app_shortcuts_status">已固定%1$d/8</string>
     <string name="card_notification_history_title">通知历史</string>
     <string name="card_notification_history_desc">已存通知的分组与自动清理</string>
@@ -218,7 +218,7 @@
     <string name="toggle_bluetooth_battery_title">蓝牙电量与耳机动画</string>
     <string name="toggle_bluetooth_battery_desc">在岛上显示已连接设备的电量，并与耳机图标平滑轮换</string>
     <string name="notification_cooldown_title">重复通知延迟</string>
-    <string name="notification_cooldown_desc">如果某个应用短时间内发送多条通知，Smart Island 会稍等片刻，再显示最新的一条。</string>
+    <string name="notification_cooldown_desc">如果某个应用短时间内发送多条通知，Ocelys 会稍等片刻，再显示最新的一条。</string>
     <string name="toggle_enable_cooldown_title">延迟重复通知</string>
     <string name="toggle_enable_cooldown_desc">开启后，同一应用短时间内重复发送的通知会延迟显示。</string>
     <string name="cooldown_duration_title">延迟时长：%1$d 分钟</string>
@@ -275,9 +275,9 @@
     <string name="toggle_recent_apps_desc_granted">在快捷启动窗口中增加一页“最近使用”。左右滑动即可在常用应用与最近使用之间切换。关闭后：没有最近使用页，也不允许左右翻页。</string>
     <string name="toggle_recent_apps_desc_needed">显示最近使用的应用需要授予“使用情况访问”权限</string>
     <string name="pinned_apps_title">已固定的应用</string>
-    <string name="pinned_apps_description">要打开已固定的应用，请长按收起的 Smart Island。如果摄像头挖孔位于中间，请长按图标。最多可固定 8 个应用，也可将一个应用拖到另一个应用上，创建最多容纳 4 个应用的文件夹。</string>
+    <string name="pinned_apps_description">要打开已固定的应用，请长按收起的 Ocelys。如果摄像头挖孔位于中间，请长按图标。最多可固定 8 个应用，也可将一个应用拖到另一个应用上，创建最多容纳 4 个应用的文件夹。</string>
     <string name="pinned_apps_empty_title">尚未固定应用</string>
-    <string name="pinned_apps_empty_desc">点按此处选择要固定到 Smart Island 的应用。</string>
+    <string name="pinned_apps_empty_desc">点按此处选择要固定到 Ocelys 的应用。</string>
     <string name="support_title">社区支持</string>
     <string name="star_on_github">在GitHub给个Star</string>
     <string name="star_on_github_desc">支持开源开发</string>
@@ -505,26 +505,26 @@
     <string name="about_fonts_title">字体</string>
     <string name="about_fonts_body">Lora、Inter Display与Poppins 依据SIL开源字体许可1.1随附发布。你添加的字体保留在本机上，并受各自许可约束。</string>
     <string name="card_timing_title">时长</string>
-    <string name="card_timing_subtitle">设置通知的显示时长，以及 Smart Island 空闲时显示的内容。</string>
+    <string name="card_timing_subtitle">设置通知的显示时长，以及 Ocelys 空闲时显示的内容。</string>
     <string name="detail_title_timing">时长</string>
     <string name="timing_intro">设置提醒的显示时长。修改立即生效。</string>
     <string name="timing_idle_label">返回空闲状态前的等待时间</string>
     <string name="timing_never">永不</string>
-    <string name="timing_idle_hint">卡片保持打开的时间；到时后 Smart Island 会返回空闲视图。</string>
+    <string name="timing_idle_hint">卡片保持打开的时间；到时后 Ocelys 会返回空闲视图。</string>
     <string name="timing_seconds_format">%1$s秒</string>
     <string name="timing_minutes_format">%1$d分钟</string>
     <string name="timing_minutes_seconds_format">%1$d分钟%2$s秒</string>
     <string name="timing_battery_label">电量提醒时长</string>
     <string name="timing_battery_hint">设置低电量、省电模式和充电完成提醒的显示时长。</string>
     <string name="timing_merge_label">小开孔合并延迟</string>
-    <string name="timing_merge_hint">小开孔等待这段时间后，会并入主 Smart Island。</string>
+    <string name="timing_merge_hint">小开孔等待这段时间后，会并入主 Ocelys。</string>
     <string name="timing_transfer_label">移除停滞的传输</string>
     <string name="timing_transfer_hint">下载或上传卡片在这段时间内没有更新时会被移除。设为 0 则保留到应用移除。</string>
     <string name="timing_pulse_label">提醒脉冲时长</string>
-    <string name="timing_pulse_hint">设置 Smart Island 收起时提醒的脉冲时长。1x 为默认值。来电响铃不受影响。</string>
+    <string name="timing_pulse_hint">设置 Ocelys 收起时提醒的脉冲时长。1x 为默认值。来电响铃不受影响。</string>
     <string name="timing_reset">重置时长</string>
-    <string name="timing_autohide_label">自动隐藏 Smart Island</string>
-    <string name="timing_autohide_hint">Smart Island 空闲这段时间后会自动隐藏。</string>
+    <string name="timing_autohide_label">自动隐藏 Ocelys</string>
+    <string name="timing_autohide_hint">Ocelys 空闲这段时间后会自动隐藏。</string>
     <string name="timing_saved">已保存</string>
     <string name="timing_reset_done">时长已重置</string>
     <string name="anim_speed_title_portrait">动画速度（竖屏）</string>
@@ -878,7 +878,7 @@
     <string name="card_apps_title">应用</string>
     <string name="card_apps_subtitle">设置各应用的通知、声音和显示选项。</string>
     <string name="category_behavior_island">行为</string>
-    <string name="card_status_bar_subtitle">Orbit Touch 不提供隐藏状态栏图标的功能。</string>
+    <string name="card_status_bar_subtitle">Ocelys 不提供隐藏状态栏图标的功能。</string>
     <string name="apps_search_hint">搜索 %1$d 个应用</string>
     <string name="apps_select">选择</string>
     <string name="apps_cancel_select">取消</string>
@@ -932,7 +932,7 @@
     <string name="cutout_prompt_action">设置相机位置</string>
     <string name="cutout_prompt_dismiss">暂不设置</string>
     <string name="timing_notif_auto_clear_label">清除通知的等待时间</string>
-    <string name="timing_notif_auto_clear_hint">普通通知会在此时间后从 Smart Island 消失。通话、音乐、导航和计时器不受影响。</string>
+    <string name="timing_notif_auto_clear_hint">普通通知会在此时间后从 Ocelys 消失。通话、音乐、导航和计时器不受影响。</string>
     <string name="card_notifications_privacy_desc">设置锁屏显示内容和隐私规则。</string>
     <string name="dev_fullscreen_probe_desc">显示每个窗口是否处于全屏状态。重启后会关闭此诊断面板。</string>
     <string name="land_bubble_top">上方</string>
@@ -947,8 +947,8 @@
     <string name="land_pos_top_middle">顶部居中</string>
     <string name="land_position_note">选择角落时，卡片会在屏幕边缘附近打开；选择居中时，卡片会在横条下方打开。</string>
     <string name="landscape_off_hint">开启后可使用横屏布局、动画和空闲小组件。</string>
-    <string name="perm_oem_autostart_desc">在小米/HyperOS、三星、OPPO 和 vivo 手机上开启自启动，让 Smart Island 在后台继续运行。</string>
-    <string name="status_bar_hide_desc">Orbit Touch 中不可用。</string>
+    <string name="perm_oem_autostart_desc">在小米/HyperOS、三星、OPPO 和 vivo 手机上开启自启动，让 Ocelys 在后台继续运行。</string>
+    <string name="status_bar_hide_desc">Ocelys 中不可用。</string>
     <string name="toggle_music_lyrics_desc">在展开的音乐卡片中，于艺人名称下方显示歌词。</string>
     <string name="toggle_music_lyrics_needs_network">开启上方的网络访问后，才能获取同步歌词。</string>
 </resources>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Attention : Code généré par IA.
 
-Contrôles refonte Orbit Touch (CI) : permissions en liste blanche,
+Contrôles refonte Ocelys (CI) : permissions en liste blanche,
 aucune permission INTERNET, aucun code réseau/Shizuku/HiddenApiBypass,
 crédits présents.
 """
@@ -47,6 +47,10 @@ for doc in ["README.md","THIRD_PARTY_NOTICES.md"]:
     t=(ROOT/doc).read_text()
     if "Animesh Gupta" not in t or "Attention : Code généré par IA" not in t:
         errors.append(f"Crédits/mention manquants dans {doc}")
+for loc in ["values", "values-fr"]:
+    s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
+    if '<string name="app_name">Ocelys</string>' not in s:
+        errors.append(f"Nom affiché Ocelys manquant dans {loc}/strings.xml")
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

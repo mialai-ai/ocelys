@@ -1,0 +1,96 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Catalogue d'actions mutualisé (1.0.0-refonte.6) : un seul catalogue
+ * partagé par les gestes de bord, les balayages de l'île et les futurs
+ * éléments (boutons/barres, arc, dock). Les noms d'actions gestes restent
+ * ceux de la 0.9.0 pour la compatibilité des sauvegardes.
+ */
+
+package com.agupta07505.smartisland.model
+
+/** Catégories du catalogue, dans l'ordre d'affichage du sélecteur. */
+enum class ActionCategory {
+    Navigation,
+    System,
+    Media,
+    Open,
+    Island
+}
+
+/**
+ * Origine d'une action du catalogue. [Macro] et [Clipboard] sont des
+ * emplacements d'architecture prévus (macros et presse-papiers pas encore
+ * réintégrés) : aucune entrée ne les utilise pour l'instant, donc aucune
+ * UI vide n'en découle.
+ */
+enum class ActionKind {
+    Gesture,
+    IslandSwipe,
+    Macro,
+    Clipboard,
+    Element
+}
+
+/** Une entrée du catalogue : soit une action de geste, soit un balayage d'île. */
+data class ActionCatalogEntry(
+    val id: String,
+    val kind: ActionKind,
+    val category: ActionCategory,
+    val gestureAction: GestureAction? = null,
+    val swipeAction: SwipeAction? = null
+)
+
+object ActionCatalog {
+
+    private fun gesture(action: GestureAction, category: ActionCategory) =
+        ActionCatalogEntry(
+            id = "gesture:${action.name}",
+            kind = ActionKind.Gesture,
+            category = category,
+            gestureAction = action
+        )
+
+    private fun swipe(action: SwipeAction) =
+        ActionCatalogEntry(
+            id = "swipe:${action.name}",
+            kind = ActionKind.IslandSwipe,
+            category = ActionCategory.Island,
+            swipeAction = action
+        )
+
+    /** Toutes les actions réellement exécutables aujourd'hui. */
+    val entries: List<ActionCatalogEntry> = listOf(
+        gesture(GestureAction.NONE, ActionCategory.Navigation),
+        gesture(GestureAction.BACK, ActionCategory.Navigation),
+        gesture(GestureAction.HOME, ActionCategory.Navigation),
+        gesture(GestureAction.RECENTS, ActionCategory.Navigation),
+        gesture(GestureAction.PREVIOUS_APP, ActionCategory.Navigation),
+        gesture(GestureAction.SPLIT_SCREEN, ActionCategory.Navigation),
+        gesture(GestureAction.NOTIFICATIONS, ActionCategory.System),
+        gesture(GestureAction.QUICK_SETTINGS, ActionCategory.System),
+        gesture(GestureAction.SCREENSHOT, ActionCategory.System),
+        gesture(GestureAction.LOCK_SCREEN, ActionCategory.System),
+        gesture(GestureAction.POWER_MENU, ActionCategory.System),
+        gesture(GestureAction.FLASHLIGHT, ActionCategory.System),
+        gesture(GestureAction.ROTATION_AUTO, ActionCategory.System),
+        gesture(GestureAction.DO_NOT_DISTURB, ActionCategory.System),
+        gesture(GestureAction.INPUT_METHOD, ActionCategory.System),
+        gesture(GestureAction.VOLUME_UP, ActionCategory.Media),
+        gesture(GestureAction.VOLUME_DOWN, ActionCategory.Media),
+        gesture(GestureAction.MEDIA_PLAY_PAUSE, ActionCategory.Media),
+        gesture(GestureAction.MEDIA_NEXT, ActionCategory.Media),
+        gesture(GestureAction.MEDIA_PREVIOUS, ActionCategory.Media),
+        gesture(GestureAction.OPEN_APP, ActionCategory.Open),
+        gesture(GestureAction.OPEN_FILE, ActionCategory.Open),
+        gesture(GestureAction.OPEN_SETTING, ActionCategory.Open)
+    ) + SwipeAction.entries.map(::swipe)
+
+    fun byId(id: String): ActionCatalogEntry? = entries.firstOrNull { it.id == id }
+
+    fun idOf(action: GestureAction): String = "gesture:${action.name}"
+
+    fun idOf(action: SwipeAction): String = "swipe:${action.name}"
+}
