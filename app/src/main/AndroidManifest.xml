@@ -17,6 +17,9 @@
          d'événements système de l'île. Permission normale, aucun accès
          réseau : INTERNET reste absent. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Exemption d'optimisation batterie, demandée uniquement depuis le
+         menu Autorisations pour éviter l'arrêt du service par MIUI. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Visibilité limitée aux applications lançables, pour le sélecteur
          « Ouvrir une application ». Pas de QUERY_ALL_PACKAGES. -->

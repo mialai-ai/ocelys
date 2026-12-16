@@ -81,6 +81,7 @@ import dev.miai.orbittouch.ui.IslandScreen
 import dev.miai.orbittouch.ui.GesturesScreen
 import dev.miai.orbittouch.ui.ArcDockScreen
 import dev.miai.orbittouch.ui.Phase6Screen
+import dev.miai.orbittouch.ui.PermissionsScreen
 
 private data class Feature(
     @DrawableRes val icon: Int,
@@ -133,6 +134,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
     var showIsland by remember { mutableStateOf(false) }
     var showPhase6 by remember { mutableStateOf(false) }
     var showArcDock by remember { mutableStateOf(false) }
+    var showPermissions by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<SettingsImportResult?>(null) }
     var backupError by remember { mutableStateOf<String?>(null) }
     val darkTheme = isSystemInDarkTheme()
@@ -183,7 +185,7 @@ private fun OrbitTouchApp(resumeTick: Int) {
         if (uri != null) {
             val appVersion = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "0.7.0"
+            }.getOrNull() ?: "0.7.1"
             val json = SettingsBackup.export(
                 SettingsBackupData(
                     gestures = gestureSettings,
@@ -323,6 +325,15 @@ private fun OrbitTouchApp(resumeTick: Int) {
                 )
                 return@Surface
             }
+            if (showPermissions) {
+                BackHandler { showPermissions = false }
+                PermissionsScreen(
+                    cornerRadius = cornerRadius,
+                    resumeTick = resumeTick,
+                    onBack = { showPermissions = false },
+                )
+                return@Surface
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -398,6 +409,11 @@ private fun OrbitTouchApp(resumeTick: Int) {
                         },
                     )
                 }
+
+                PermissionsCard(
+                    cornerRadius = cornerRadius,
+                    onClick = { showPermissions = true },
+                )
 
                 AppearanceCard(
                     accent = accent,
@@ -618,6 +634,78 @@ private fun FeatureCard(
                     text = "Phase 4",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun PermissionsCard(cornerRadius: Float, onClick: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(cornerRadius.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                role = Role.Button
+                contentDescription = "Ouvrir le menu des autorisations"
+            }
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_permissions),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Autorisations",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Superposition, accessibilité, notifications, " +
+                        "relance automatique, paramètres restreints…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Toucher pour ouvrir le menu",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }

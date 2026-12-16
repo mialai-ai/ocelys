@@ -14,7 +14,11 @@ Chaque élément vise une personnalisation poussée : taille, position, forme, c
 
 ## État du projet
 
-Version 0.7.0 — menu en arc et dock latéral escamotable inspirés de Side Dock / Arc, toujours optionnels.
+Version 0.7.1 — menu de configuration des autorisations.
+
+**Menu Autorisations** (depuis l'écran d'accueil) : chaque autorisation réellement utilisée est listée avec son état lu en direct à l'ouverture et au retour dans l'app, une explication courte et un bouton vers le bon écran système — superposition, accessibilité, accès aux notifications, calendrier (opt-in), modifier les réglages système, ne pas déranger, exemption d'optimisation batterie, **relance automatique** (écrans constructeurs, MIUI en premier ; état non lisible par Android, affiché « À vérifier ») et **paramètres restreints** (bouton vers la fiche « Infos sur l'application » d'Orbit Touch, là où se trouve le menu ⋮ « Autoriser les paramètres restreints », avec les étapes numérotées dans l'app ; requis sur Android 13 pour les apps installées hors Play Store). Aucune demande n'est lancée sans appui explicite. Les permissions normales (vibration, état Wi-Fi/connexion) sont rappelées comme automatiques.
+
+Base 0.7.0 — menu en arc et dock latéral escamotable inspirés de Side Dock / Arc, toujours optionnels.
 
 **Menu en arc** : poignée au bord gauche ou droit (position, longueur, épaisseur, couleur, opacité réglables) ; glisser vers l'intérieur ouvre jusqu'à 8 actions ou applications en arc sous le pouce (rayon, taille des icônes, angle d'ouverture et animation réglables), glisser jusqu'à une action la surligne avec vibration optionnelle, relâcher déclenche, relâcher au centre ou hors de l'arc annule.
 
