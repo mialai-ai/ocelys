@@ -10,7 +10,7 @@ enum class Edge { LEFT, RIGHT, BOTTOM, TOP }
 /** Déclencheur tactile d'une zone ou d'un élément flottant. */
 enum class Trigger(val label: String) {
     SWIPE("Glisser"),
-    SWIPE_LONG("Glisser long"),
+    SWIPE_LONG("Glissement long (distance)"),
     SWIPE_HOLD("Glissé long (temps)"),
     SWIPE_LEFT("Vers la gauche"),
     SWIPE_RIGHT("Vers la droite"),

@@ -27,6 +27,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import dev.miai.orbittouch.icons.drawOrbitIcon
+import dev.miai.orbittouch.icons.widgetIconName
 import dev.miai.orbittouch.island.IslandRuntime
 import dev.miai.orbittouch.model.Phase6Settings
 import dev.miai.orbittouch.model.WidgetKind
@@ -224,8 +226,12 @@ class WidgetOverlayController(
             titlePaint.color = Color.WHITE
             titlePaint.textSize = 18f * density
             titlePaint.isFakeBoldText = true
+            drawOrbitIcon(
+                canvas, widgetIconName(kind), rect.left + pad + 11f * density,
+                rect.top + 27f * density, 22f * density, accentColor,
+            )
             canvas.drawText(
-                "${kind.glyph}  ${kind.label}", rect.left + pad,
+                kind.label, rect.left + pad + 30f * density,
                 rect.top + 34f * density, titlePaint,
             )
             // Bouton fermer.
@@ -236,16 +242,10 @@ class WidgetOverlayController(
             fillPaint.color = Color.WHITE
             fillPaint.alpha = 28
             canvas.drawCircle(closeRect.centerX(), closeRect.centerY(), 16f * density, fillPaint)
-            bodyPaint.color = Color.WHITE
-            bodyPaint.alpha = 255
-            bodyPaint.textSize = 16f * density
-            bodyPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText(
-                "✕", closeRect.centerX(),
-                closeRect.centerY() - (bodyPaint.descent() + bodyPaint.ascent()) / 2f,
-                bodyPaint,
+            drawOrbitIcon(
+                canvas, "close", closeRect.centerX(), closeRect.centerY(),
+                18f * density, Color.WHITE,
             )
-            bodyPaint.textAlign = Paint.Align.LEFT
 
             val contentTop = rect.top + 58f * density
             val contentRect = RectF(rect.left + pad, contentTop, rect.right - pad, rect.bottom - 14f * density)
@@ -377,9 +377,10 @@ class WidgetOverlayController(
                 fillPaint.alpha = 18
                 canvas.drawRoundRect(rowRect, 14f * density, 14f * density, fillPaint)
                 bodyPaintSetup(16f, if (done) 140 else 255)
-                canvas.drawText(
-                    if (done) "☑" else "☐", rect.left + 10f * density,
-                    y + 26f * density, bodyPaint,
+                drawOrbitIcon(
+                    canvas, if (done) "check" else "none",
+                    rect.left + 20f * density, y + 19f * density,
+                    20f * density, Color.WHITE, if (done) 255 else 150,
                 )
                 bodyPaintSetup(15f, if (done) 140 else 255)
                 line(
@@ -489,11 +490,11 @@ class WidgetOverlayController(
                 rect, rect.top + 56f * density, bodyPaint,
             )
             val controls = listOf(
-                "⏮" to { IslandRuntime.mediaPrevious() },
-                (if (media?.isPlaying == true) "⏸" else "▶") to {
+                "previous" to { IslandRuntime.mediaPrevious() },
+                (if (media?.isPlaying == true) "pause" else "play") to {
                     IslandRuntime.mediaPlayPause()
                 },
-                "⏭" to { IslandRuntime.mediaNext() },
+                "next" to { IslandRuntime.mediaNext() },
             )
             val diameter = 48f * density
             val total = controls.size * diameter + (controls.size - 1) * 18f * density
@@ -504,14 +505,10 @@ class WidgetOverlayController(
                 fillPaint.color = Color.WHITE
                 fillPaint.alpha = 26
                 canvas.drawCircle(controlRect.centerX(), controlRect.centerY(), diameter / 2f, fillPaint)
-                bodyPaintSetup(20f)
-                bodyPaint.textAlign = Paint.Align.CENTER
-                canvas.drawText(
-                    glyph, controlRect.centerX(),
-                    controlRect.centerY() - (bodyPaint.descent() + bodyPaint.ascent()) / 2f,
-                    bodyPaint,
+                drawOrbitIcon(
+                    canvas, glyph, controlRect.centerX(), controlRect.centerY(),
+                    24f * density, Color.WHITE,
                 )
-                bodyPaint.textAlign = Paint.Align.LEFT
                 rows = rows + (controlRect to {
                     action()
                     scheduleAutoHide()

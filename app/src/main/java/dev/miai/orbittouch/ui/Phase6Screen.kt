@@ -257,10 +257,7 @@ fun Phase6Screen(
                             .clickable { selectedZoneId = item.id },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            "◎", color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+                        OrbitIcon("orbit", MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             }
@@ -407,7 +404,7 @@ fun Phase6Screen(
                 val panel = settings.widget(kind)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SwitchRow(
-                        "${kind.glyph}  ${kind.label}", null, panel.enabled,
+                        kind.label, null, panel.enabled,
                     ) {
                         onSettingsChange(
                             settings.withWidget(panel.copy(enabled = it)),
@@ -618,7 +615,7 @@ fun Phase6Screen(
                                     }
                                 },
                                 enabled = index > 0,
-                            ) { Text("↑") }
+                            ) { OrbitIcon("up", MaterialTheme.colorScheme.primary, size = 18.dp) }
                             TextButton(
                                 onClick = {
                                     if (index < macro.steps.lastIndex) {
@@ -629,7 +626,7 @@ fun Phase6Screen(
                                     }
                                 },
                                 enabled = index < macro.steps.lastIndex,
-                            ) { Text("↓") }
+                            ) { OrbitIcon("down", MaterialTheme.colorScheme.primary, size = 18.dp) }
                             TextButton(onClick = {
                                 updateMacro(macro.copy(
                                     steps = macro.steps.filterIndexed { i, _ ->
@@ -1033,7 +1030,7 @@ internal fun ActionTargetDialog(
             SimpleChoiceDialog(
                 title = "Afficher / masquer quel widget ?",
                 options = WidgetKind.entries.map {
-                    "${it.glyph}  ${it.label}" to ActionChoice(
+                    it.label to ActionChoice(
                         action, it.name, it.label,
                     )
                 },

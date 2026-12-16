@@ -480,7 +480,7 @@ private fun RestrictedSettingsEntry(
 private fun StatePill(state: PermissionState) {
     val (label, container, content) = when (state) {
         PermissionState.GRANTED -> Triple(
-            "✓ Accordée",
+            "Accordée",
             Color(0xFF1B5E20).copy(alpha = 0.85f),
             Color.White,
         )
@@ -495,7 +495,7 @@ private fun StatePill(state: PermissionState) {
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
         PermissionState.AUTOMATIC -> Triple(
-            "✓ Automatique",
+            "Automatique",
             Color(0xFF1B5E20).copy(alpha = 0.85f),
             Color.White,
         )

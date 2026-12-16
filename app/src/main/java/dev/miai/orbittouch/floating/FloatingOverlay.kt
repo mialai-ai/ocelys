@@ -16,8 +16,12 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import dev.miai.orbittouch.icons.actionIconName
+import dev.miai.orbittouch.icons.drawOrbitIcon
+import dev.miai.orbittouch.icons.floatingIconName
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.FloatingItem
+import dev.miai.orbittouch.model.FloatingItemType
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.FloatingShape
 import dev.miai.orbittouch.model.GestureAction
@@ -69,7 +73,10 @@ class FloatingOverlayController(
         val (screenWidth, screenHeight) = screenSize()
         val density = metrics.density
 
-        settings.items.filter { it.enabled }.forEach { item ->
+        settings.items.filter {
+            it.enabled && (it.type == FloatingItemType.BUTTON ||
+                it.type == FloatingItemType.BAR)
+        }.forEach { item ->
             val widthPx = (item.widthDp * density).toInt().coerceAtLeast(24)
             val heightPx = (item.heightDp * density).toInt().coerceAtLeast(24)
             val params = overlayParams(widthPx, heightPx).apply {
@@ -364,10 +371,11 @@ private class FloatingItemView(
                 -90f, 360f * holdProgress, false, ringPaint,
             )
         }
-        glyphPaint.alpha = (alphaFactor * 255).toInt().coerceIn(0, 255)
-        glyphPaint.textSize = min(width, height) * 0.48f
-        val baseline = height / 2f - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-        canvas.drawText(item.icon.glyph, width / 2f, baseline, glyphPaint)
+        drawOrbitIcon(
+            canvas, floatingIconName(item.icon), width / 2f, height / 2f,
+            min(width, height) * 0.52f, glyphPaint.color,
+            (alphaFactor * 255).toInt().coerceIn(0, 255),
+        )
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -689,16 +697,15 @@ private class FloatingMenuView(
                 glyphPaint.textSize = 18f * density
                 glyphPaint.textAlign = Paint.Align.LEFT
                 val baseline = rect.centerY() - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-                canvas.drawText(actionGlyph(choice.action), rect.left + 18f * density, baseline, glyphPaint)
+                drawOrbitIcon(canvas, actionIconName(choice.action), rect.left + 18f * density, rect.centerY(), 20f * density, glyphPaint.color)
                 labelPaint.textSize = 14f * density
                 labelPaint.textAlign = Paint.Align.LEFT
                 canvas.drawText(label, rect.left + 52f * density, baseline, labelPaint)
             } else {
-                glyphPaint.textSize = 22f * density
-                glyphPaint.textAlign = Paint.Align.CENTER
-                val glyphBaseline = rect.centerY() - 2f * density -
-                    (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-                canvas.drawText(actionGlyph(choice.action), rect.centerX(), glyphBaseline, glyphPaint)
+                drawOrbitIcon(
+                    canvas, actionIconName(choice.action), rect.centerX(),
+                    rect.centerY() - 8f * density, 24f * density, glyphPaint.color,
+                )
                 labelPaint.textSize = 9.5f * density
                 labelPaint.textAlign = Paint.Align.CENTER
                 canvas.drawText(label, rect.centerX(), rect.bottom - 8f * density, labelPaint)
@@ -783,38 +790,4 @@ private class FloatingMenuView(
         }
     }
 
-    private fun actionGlyph(action: GestureAction): String = when (action) {
-        GestureAction.NONE -> "∅"
-        GestureAction.BACK -> "←"
-        GestureAction.HOME -> "⌂"
-        GestureAction.RECENTS -> "▦"
-        GestureAction.NOTIFICATIONS -> "♪"
-        GestureAction.QUICK_SETTINGS -> "⚙"
-        GestureAction.SPLIT_SCREEN -> "◫"
-        GestureAction.SCREENSHOT -> "▣"
-        GestureAction.LOCK_SCREEN -> "⚿"
-        GestureAction.POWER_MENU -> "⏻"
-        GestureAction.FLASHLIGHT -> "⚡"
-        GestureAction.VOLUME_UP -> "＋"
-        GestureAction.VOLUME_DOWN -> "－"
-        GestureAction.MEDIA_PLAY_PAUSE -> "▶"
-        GestureAction.MEDIA_NEXT -> "⏭"
-        GestureAction.MEDIA_PREVIOUS -> "⏮"
-        GestureAction.OPEN_APP -> "▦"
-        GestureAction.PREVIOUS_APP -> "⇄"
-        GestureAction.OPEN_FILE -> "▤"
-        GestureAction.TOGGLE_WIDGET -> "▩"
-        GestureAction.VOLUME_PANEL -> "🔊"
-        GestureAction.BRIGHTNESS_PANEL -> "☀"
-        GestureAction.RUN_MACRO -> "▶▶"
-        GestureAction.PASTE_TEXT -> "⧉"
-        GestureAction.CLIPBOARD_PANEL -> "⧉"
-        GestureAction.ROTATION_AUTO -> "⟳"
-        GestureAction.DO_NOT_DISTURB -> "🔕"
-        GestureAction.TIMER_EXPRESS -> "◷"
-        GestureAction.OPEN_SETTING -> "⚙"
-        GestureAction.SWITCH_PROFILE -> "◎"
-        GestureAction.SUBMENU -> "›"
-        GestureAction.INPUT_METHOD -> "⌨"
-    }
 }

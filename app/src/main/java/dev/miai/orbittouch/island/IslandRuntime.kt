@@ -36,6 +36,8 @@ data class IslandNotification(
     val actions: List<IslandNotificationAction> = emptyList(),
 ) {
     val isCall: Boolean get() = category == "call"
+    val isNavigation: Boolean get() = category == "navigation"
+    val isDownload: Boolean get() = progress != null || category == "progress"
     val replyAction: IslandNotificationAction?
         get() = actions.firstOrNull { it.isReply }
 }
@@ -71,6 +73,11 @@ object IslandRuntime {
     var media: IslandMedia? = null
         private set
 
+    /** Historique opt-in, mémoire seulement, jamais persisté. */
+    @Volatile
+    var history: List<IslandNotification> = emptyList()
+        private set
+
     private val listeners = mutableSetOf<() -> Unit>()
     private var cancelNotification: ((String) -> Unit)? = null
 
@@ -100,8 +107,16 @@ object IslandRuntime {
         notifyListeners()
     }
 
-    fun updateNotifications(list: List<IslandNotification>) {
+    fun updateNotifications(list: List<IslandNotification>, keepHistory: Boolean = false) {
         notifications = list
+        if (keepHistory) {
+            history = (list + history).distinctBy { it.key }.take(50)
+        }
+        notifyListeners()
+    }
+
+    fun clearHistory() {
+        history = emptyList()
         notifyListeners()
     }
 

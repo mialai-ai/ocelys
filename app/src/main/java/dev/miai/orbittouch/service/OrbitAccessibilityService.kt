@@ -268,19 +268,13 @@ class OrbitAccessibilityService : AccessibilityService() {
             )
         }
         if (::arcDockOverlay.isInitialized) {
-            val arcDock = store.loadArcDock()
-            // Arc et dock visibles hors de l'app ; dans l'app seulement si
-            // l'option « aussi dans Orbit Touch » est active (test/réglage).
-            val arcVisible = arcDock.arc.activeInApp || !inApp
-            val dockVisible = arcDock.dock.activeInApp || !inApp
-            arcDockOverlay.update(
-                arcDock.copy(
-                    arc = if (arcVisible) arcDock.arc
-                    else arcDock.arc.copy(enabled = false),
-                    dock = if (dockVisible) arcDock.dock
-                    else arcDock.dock.copy(enabled = false),
-                ),
-                accent, true,
+            // 0.8.0 : arc et dock sont des types de boutons flottants ;
+            // les profils les couvrent donc via floatingEnabled.
+            val floating = store.loadFloating()
+            val arcDockVisible = floating.enabled &&
+                profile?.floatingEnabled != false
+            arcDockOverlay.updateItems(
+                floating.items, accent, arcDockVisible, inApp,
             )
             activeArcDockCount = arcDockOverlay.activeCount
         }

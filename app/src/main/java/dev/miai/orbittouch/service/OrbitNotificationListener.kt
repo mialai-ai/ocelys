@@ -30,6 +30,8 @@ import dev.miai.orbittouch.island.IslandRuntime
  */
 class OrbitNotificationListener : NotificationListenerService() {
 
+    private val lastShownByPackage = mutableMapOf<String, Long>()
+
     private var mediaCallback: MediaController.Callback? = null
     private var registeredController: MediaController? = null
 
@@ -62,18 +64,42 @@ class OrbitNotificationListener : NotificationListenerService() {
         }
         IslandRuntime.updateNotifications(
             if (settings.notificationsModule) {
+                val now = System.currentTimeMillis()
+                val cooldownMs =
+                    (settings.notificationCooldownSeconds * 1000f).toLong()
                 activeNotifications.orEmpty()
                     .filter { sbn ->
                         sbn.packageName in settings.notificationPackages &&
+                            sbn.packageName !in settings.excludedPackages &&
                             sbn.packageName != packageName &&
                             (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
                     }
                     .mapNotNull { sbn -> sbn.toIslandNotification() }
-                    .sortedByDescending { it.postTime }
-                    .take(5)
+                    .filter { notification ->
+                        // Cooldown anti-rafale par application (clone Smart Island).
+                        if (cooldownMs <= 0L || notification.isCall) {
+                            true
+                        } else {
+                            val last = lastShownByPackage[notification.packageName] ?: 0L
+                            val allowed = now - last >= cooldownMs ||
+                                IslandRuntime.notifications.any {
+                                    it.key == notification.key
+                                }
+                            if (allowed) {
+                                lastShownByPackage[notification.packageName] = now
+                            }
+                            allowed
+                        }
+                    }
+                    .sortedWith(
+                        compareByDescending<IslandNotification> { it.isCall }
+                            .thenByDescending { it.postTime },
+                    )
+                    .take(12)
             } else {
                 emptyList()
             },
+            keepHistory = settings.historyEnabled,
         )
         IslandRuntime.updateMedia(
             if (settings.mediaModule) currentMedia(settings.notificationPackages) else null,
@@ -83,7 +109,11 @@ class OrbitNotificationListener : NotificationListenerService() {
     private fun StatusBarNotification.toIslandNotification(): IslandNotification? {
         val extras = notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val text = listOf(
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
+        ).firstOrNull { it.isNotBlank() }.orEmpty()
         if (title.isBlank() && text.isBlank()) return null
         val appLabel = runCatching {
             val info = packageManager.getApplicationInfo(packageName, 0)

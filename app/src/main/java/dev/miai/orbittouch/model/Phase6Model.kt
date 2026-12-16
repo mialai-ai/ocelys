@@ -62,14 +62,14 @@ data class FreeZone(
 }
 
 enum class WidgetKind(val label: String, val glyph: String) {
-    AGENDA("Agenda", "▦"),
-    TASKS("Tâches", "✓"),
-    NOTES("Notes", "✎"),
-    LAUNCHER("Lanceur", "▩"),
-    MEDIA("Média", "♪"),
-    BATTERY("Batterie", "▰"),
-    CONTROLS("Volume et luminosité", "☰"),
-    CLIPBOARD("Presse-papiers", "⧉"),
+    AGENDA("Agenda", ""),
+    TASKS("Tâches", ""),
+    NOTES("Notes", ""),
+    LAUNCHER("Lanceur", ""),
+    MEDIA("Média", ""),
+    BATTERY("Batterie", ""),
+    CONTROLS("Volume et luminosité", ""),
+    CLIPBOARD("Presse-papiers", ""),
 }
 
 enum class WidgetSize(val label: String, val widthDp: Float) {
@@ -253,7 +253,7 @@ data class Phase6Settings(
             if (json == null) return ActionChoice()
             return ActionChoice(
                 action = runCatching {
-                    GestureAction.valueOf(json.optString("action", "NONE"))
+                    GestureAction.valueOf(json.optString("action", ""))
                 }.getOrDefault(GestureAction.NONE),
                 packageName = json.optString("target", "").take(4096),
                 label = json.optString("label", "").take(500),
@@ -284,8 +284,8 @@ data class Phase6Settings(
                 for (index in 0 until minOf(zonesJson.length(), 24)) {
                     val item = zonesJson.optJSONObject(index) ?: continue
                     var zone = FreeZone(
-                        id = item.optString("id", "zone-$index").take(80),
-                        name = item.optString("name", "Zone libre").take(80),
+                        id = item.optString("id", "").take(80),
+                        name = item.optString("name", "").take(80),
                         enabled = item.bool("enabled", true),
                         shape = runCatching {
                             FreeZoneShape.valueOf(item.optString("shape", ""))
@@ -345,8 +345,8 @@ data class Phase6Settings(
                     }
                     macros.add(
                         Macro(
-                            id = item.optString("id", "macro-$index").take(80),
-                            name = item.optString("name", "Macro").take(80),
+                            id = item.optString("id", "").take(80),
+                            name = item.optString("name", "").take(80),
                             steps = steps,
                         ),
                     )
@@ -359,8 +359,8 @@ data class Phase6Settings(
                     val item = profilesJson.optJSONObject(index) ?: continue
                     profiles.add(
                         OrbitProfile(
-                            id = item.optString("id", "profil-$index").take(80),
-                            name = item.optString("name", "Profil").take(80),
+                            id = item.optString("id", "").take(80),
+                            name = item.optString("name", "").take(80),
                             condition = runCatching {
                                 ProfileCondition.valueOf(item.optString("condition", ""))
                             }.getOrDefault(ProfileCondition.MANUAL),

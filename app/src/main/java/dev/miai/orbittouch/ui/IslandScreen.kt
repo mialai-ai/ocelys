@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dev.miai.orbittouch.island.IslandRuntime
 import dev.miai.orbittouch.model.IslandBackgroundStyle
+import dev.miai.orbittouch.model.IslandBubbleSide
+import dev.miai.orbittouch.model.IslandLockPreset
+import dev.miai.orbittouch.model.IslandSwipeAction
 import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandPreset
@@ -100,11 +103,11 @@ fun IslandScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Une île dynamique en haut de l'écran : elle se transforme " +
-                "selon l'activité, se déploie au toucher, glisse vers le haut " +
-                "pour masquer et latéralement pour changer d'activité. " +
-                "Priorité : minuteur, notification, média, charge, lampe, " +
-                "puis horloge et batterie.",
+            text = "Clone Smart Island intégré à Orbit Touch : pilule " +
+                "autour du poinçon, bannière et carte déployée, bulle " +
+                "secondaire, regroupement des notifications, widgets de " +
+                "repos en rotation, gestes remappables et lanceur rapide. " +
+                "Crédits Smart Island (Animesh Gupta, GPL-3.0) dans À propos.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -508,6 +511,34 @@ fun IslandScreen(
                         onSettingsChange(settings.copy(systemEventRotation = it))
                     },
                 )
+                SwitchRow(
+                    title = "Événement : VPN", subtitle = null,
+                    checked = settings.systemEventVpn,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventVpn = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : USB", subtitle = null,
+                    checked = settings.systemEventUsb,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventUsb = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : point d'accès", subtitle = null,
+                    checked = settings.systemEventHotspot,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventHotspot = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Événement : économiseur de batterie", subtitle = null,
+                    checked = settings.systemEventBatterySaver,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(systemEventBatterySaver = it))
+                    },
+                )
             }
             SwitchRow(
                 title = "Notifications",
@@ -517,6 +548,237 @@ fun IslandScreen(
                     onSettingsChange(settings.copy(notificationsModule = it))
                 },
             )
+        }
+
+
+        SettingsCard(cornerRadius) {
+            ResetSectionButton("Réinitialiser disposition et gestes de l'île") {
+                val d = IslandSettings()
+                onSettingsChange(
+                    settings.copy(
+                        cornerRadiusDp = d.cornerRadiusDp,
+                        bubbleSide = d.bubbleSide,
+                        notchDocked = d.notchDocked,
+                        gestureSensitivityDp = d.gestureSensitivityDp,
+                        hapticStrength = d.hapticStrength,
+                        swipeLeftAction = d.swipeLeftAction,
+                        swipeRightAction = d.swipeRightAction,
+                        swipeUpAction = d.swipeUpAction,
+                        swipeDownAction = d.swipeDownAction,
+                        idleRotateSeconds = d.idleRotateSeconds,
+                        networkThresholdKbps = d.networkThresholdKbps,
+                        notificationCooldownSeconds = d.notificationCooldownSeconds,
+                    ),
+                )
+            }
+            Text(
+                text = "Clone Smart Island : disposition et gestes",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            SliderRow(
+                title = "Arrondi de l'île",
+                valueText = if (settings.cornerRadiusDp >= 999f) {
+                    "Pilule"
+                } else {
+                    "${settings.cornerRadiusDp.toInt()} dp"
+                },
+                value = settings.cornerRadiusDp.coerceAtMost(60f),
+                range = 8f..60f,
+                onValueChange = {
+                    onSettingsChange(
+                        settings.copy(
+                            cornerRadiusDp = if (it >= 59f) 999f else it,
+                        ),
+                    )
+                },
+            )
+            Text(text = "Bulle secondaire", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IslandBubbleSide.entries.forEach { side ->
+                    ChoiceChip(side.label, settings.bubbleSide == side, Modifier.weight(1f)) {
+                        onSettingsChange(settings.copy(bubbleSide = side))
+                    }
+                }
+            }
+            SwitchRow(
+                title = "Mode encoche collée en haut",
+                subtitle = "Pilule plaquée contre le bord supérieur",
+                checked = settings.notchDocked,
+                onCheckedChange = { onSettingsChange(settings.copy(notchDocked = it)) },
+            )
+            SliderRow(
+                title = "Sensibilité des gestes",
+                valueText = "${settings.gestureSensitivityDp.toInt()} dp",
+                value = settings.gestureSensitivityDp,
+                range = 12f..80f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(gestureSensitivityDp = it))
+                },
+            )
+            SliderRow(
+                title = "Force du retour haptique",
+                valueText = "${settings.hapticStrength.toInt()} %",
+                value = settings.hapticStrength,
+                range = 0f..100f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(hapticStrength = it))
+                },
+            )
+            Text(text = "Glisser à gauche", style = MaterialTheme.typography.labelLarge)
+            IslandSwipeAction.entries.chunked(3).forEach { rowActions ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowActions.forEach { action ->
+                        ChoiceChip(
+                            action.label, settings.swipeLeftAction == action,
+                            Modifier.weight(1f),
+                        ) { onSettingsChange(settings.copy(swipeLeftAction = action)) }
+                    }
+                }
+            }
+            Text(text = "Glisser à droite", style = MaterialTheme.typography.labelLarge)
+            IslandSwipeAction.entries.chunked(3).forEach { rowActions ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowActions.forEach { action ->
+                        ChoiceChip(
+                            action.label, settings.swipeRightAction == action,
+                            Modifier.weight(1f),
+                        ) { onSettingsChange(settings.copy(swipeRightAction = action)) }
+                    }
+                }
+            }
+            Text(text = "Glisser vers le haut", style = MaterialTheme.typography.labelLarge)
+            IslandSwipeAction.entries.chunked(3).forEach { rowActions ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowActions.forEach { action ->
+                        ChoiceChip(
+                            action.label, settings.swipeUpAction == action,
+                            Modifier.weight(1f),
+                        ) { onSettingsChange(settings.copy(swipeUpAction = action)) }
+                    }
+                }
+            }
+            Text(text = "Glisser vers le bas", style = MaterialTheme.typography.labelLarge)
+            IslandSwipeAction.entries.chunked(3).forEach { rowActions ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowActions.forEach { action ->
+                        ChoiceChip(
+                            action.label, settings.swipeDownAction == action,
+                            Modifier.weight(1f),
+                        ) { onSettingsChange(settings.copy(swipeDownAction = action)) }
+                    }
+                }
+            }
+        }
+
+        SettingsCard(cornerRadius) {
+            Text(
+                text = "Clone Smart Island : repos et notifications",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            SliderRow(
+                title = "Rotation des widgets de repos",
+                valueText = "${settings.idleRotateSeconds.toInt()} s",
+                value = settings.idleRotateSeconds,
+                range = 3f..120f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(idleRotateSeconds = it))
+                },
+            )
+            Text(
+                text = "Widget épinglé en premier",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Aucun", settings.idlePinnedWidget == null, Modifier.weight(1f)) {
+                    onSettingsChange(settings.copy(idlePinnedWidget = null))
+                }
+                ChoiceChip(
+                    "Horloge", settings.idlePinnedWidget == IslandIdleWidget.CLOCK,
+                    Modifier.weight(1f),
+                ) {
+                    onSettingsChange(
+                        settings.copy(idlePinnedWidget = IslandIdleWidget.CLOCK),
+                    )
+                }
+                ChoiceChip(
+                    "Batterie", settings.idlePinnedWidget == IslandIdleWidget.BATTERY,
+                    Modifier.weight(1f),
+                ) {
+                    onSettingsChange(
+                        settings.copy(idlePinnedWidget = IslandIdleWidget.BATTERY),
+                    )
+                }
+            }
+            SliderRow(
+                title = "Seuil vitesse réseau",
+                valueText = "${settings.networkThresholdKbps.toInt()} Ko/s",
+                value = settings.networkThresholdKbps,
+                range = 0f..2000f,
+                onValueChange = {
+                    onSettingsChange(settings.copy(networkThresholdKbps = it))
+                },
+            )
+            SwitchRow(
+                title = "Regrouper les notifications par application",
+                subtitle = "Compteur de groupe, bulle pour basculer",
+                checked = settings.groupNotifications,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(groupNotifications = it))
+                },
+            )
+            SliderRow(
+                title = "Cooldown anti-rafale par application",
+                valueText = "${settings.notificationCooldownSeconds.toInt()} s",
+                value = settings.notificationCooldownSeconds,
+                range = 0f..300f,
+                onValueChange = {
+                    onSettingsChange(
+                        settings.copy(notificationCooldownSeconds = it),
+                    )
+                },
+            )
+            Text(
+                text = "Écran verrouillé",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            IslandLockPreset.entries.chunked(2).forEach { rowPresets ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowPresets.forEach { preset ->
+                        ChoiceChip(
+                            preset.label, settings.lockPreset == preset,
+                            Modifier.weight(1f),
+                        ) { onSettingsChange(settings.copy(lockPreset = preset)) }
+                    }
+                }
+            }
+            SwitchRow(
+                title = "Points de confidentialité caméra/micro",
+                subtitle = "Point vert caméra, point orange micro en usage",
+                checked = settings.privacyDots,
+                onCheckedChange = { onSettingsChange(settings.copy(privacyDots = it)) },
+            )
+            SwitchRow(
+                title = "Historique des notifications (mémoire seulement)",
+                subtitle = "Opt-in, jamais persisté, effacé avec le processus",
+                checked = settings.historyEnabled,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(historyEnabled = it))
+                    if (!it) IslandRuntime.clearHistory()
+                },
+            )
+            if (settings.historyEnabled) {
+                Text(
+                    text = "Historique en mémoire : " +
+                        "${IslandRuntime.history.size} notification(s)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { IslandRuntime.clearHistory() }) {
+                    Text("Effacer l'historique")
+                }
+            }
         }
 
         if (settings.timerModule) {
@@ -835,11 +1097,11 @@ private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
     var expandedDemo by remember { mutableStateOf(false) }
     val demos = listOf("Média", "Notification", "Charge", "Torche", "Minuteur")
     val (glyph, title, subtitle, right) = when (demo) {
-        "Notification" -> listOf("✉", "Message reçu", "WhatsApp — À tout de suite", "WhatsApp")
-        "Charge" -> listOf("⚡", "Charge 82 %", "Batterie en charge", "82 %")
-        "Torche" -> listOf("⚡", "Lampe allumée", "Touchez le bouton pour éteindre", "ON")
-        "Minuteur" -> listOf("◷", "04:37", "Minuteur en cours", "04:37")
-        else -> listOf("♪", "Titre en cours", "Artiste", "♪")
+        "Notification" -> listOf("mail", "Message reçu", "WhatsApp — À tout de suite", "WhatsApp")
+        "Charge" -> listOf("flash", "Charge 82 %", "Batterie en charge", "82 %")
+        "Torche" -> listOf("flash", "Lampe allumée", "Touchez le bouton pour éteindre", "ON")
+        "Minuteur" -> listOf("timer", "04:37", "Minuteur en cours", "04:37")
+        else -> listOf("music", "Titre en cours", "Artiste", "")
     }
     val bg = if (settings.backgroundArgb != 0L) {
         Color(settings.backgroundArgb.toInt())
@@ -909,7 +1171,7 @@ private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
                                 .background(Color.White.copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(text = glyph, color = accent, fontWeight = FontWeight.Bold)
+                            OrbitIcon(glyph, accent)
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -943,7 +1205,7 @@ private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            listOf("⏮", "⏯", "⏭", "⚙").forEach { control ->
+                            listOf("previous", "pause", "next", "settings").forEach { control ->
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
@@ -951,7 +1213,7 @@ private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
                                         .background(Color.White.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(text = control, color = fg)
+                                    OrbitIcon(control, fg, size = 20.dp)
                                 }
                             }
                         }
@@ -965,7 +1227,7 @@ private fun IslandDemoCard(settings: IslandSettings, cornerRadius: Float) {
                             .background(bg),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = "⚡", color = accent, fontWeight = FontWeight.Bold)
+                        OrbitIcon("flash", accent)
                     }
                 }
             }

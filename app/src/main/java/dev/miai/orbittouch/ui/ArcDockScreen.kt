@@ -61,6 +61,9 @@ fun ArcDockScreen(
     onSettingsChange: (ArcDockSettings) -> Unit,
     cornerRadius: Float,
     onBack: () -> Unit,
+    embedded: Boolean = false,
+    showArc: Boolean = true,
+    showDock: Boolean = true,
 ) {
     val context = LocalContext.current
     // Cible du sélecteur d'action : ("arc"|"dock", index ou -1 = ajout).
@@ -112,13 +115,17 @@ fun ArcDockScreen(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier = if (embedded) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        },
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!embedded) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "Menu en arc et dock",
@@ -135,10 +142,10 @@ fun ArcDockScreen(
             OutlinedButton(onClick = onBack) { Text("Retour") }
         }
 
-        ArcDockPreview(settings)
+        if (!embedded) ArcDockPreview(settings)
 
         // --- Menu en arc -------------------------------------------------
-        SettingsCard(cornerRadius) {
+        if (showArc) SettingsCard(cornerRadius) {
             Text("Menu en arc", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Glissez depuis la poignée vers l'intérieur, visez une " +
@@ -263,7 +270,7 @@ fun ArcDockScreen(
         }
 
         // --- Dock ---------------------------------------------------------
-        SettingsCard(cornerRadius) {
+        if (showDock) SettingsCard(cornerRadius) {
             Text("Dock latéral escamotable", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Une languette discrète au bord : touchez-la ou glissez-la " +
@@ -531,9 +538,9 @@ private fun EntryList(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            SmallButton("↑", index > 0) { onMove(index, -1) }
-            SmallButton("↓", index < actions.lastIndex) { onMove(index, 1) }
-            SmallButton("✕", true) { onRemove(index) }
+            SmallButton("up", index > 0) { onMove(index, -1) }
+            SmallButton("down", index < actions.lastIndex) { onMove(index, 1) }
+            SmallButton("close", true) { onRemove(index) }
         }
     }
     if (actions.size < maxActions) {
@@ -557,13 +564,12 @@ private fun SmallButton(label: String, enabled: Boolean, onClick: () -> Unit) {
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary.copy(
+        OrbitIcon(
+            label,
+            MaterialTheme.colorScheme.primary.copy(
                 alpha = if (enabled) 1f else 0.35f,
             ),
+            size = 18.dp,
         )
     }
 }

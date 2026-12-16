@@ -16,6 +16,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import dev.miai.orbittouch.icons.drawOrbitIcon
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.FreeZone
 import dev.miai.orbittouch.model.FreeZoneShape
@@ -194,11 +195,10 @@ private class FreeZoneView(
             canvas.drawRoundRect(rect, radius, radius, strokePaint)
         }
         if (settings.freeZonesShow) {
-            textPaint.color = Color.WHITE
-            textPaint.alpha = 220
-            textPaint.textSize = 15f * density
-            val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText("◎", rect.centerX(), baseline, textPaint)
+            drawOrbitIcon(
+                canvas, "orbit", rect.centerX(), rect.centerY(),
+                20f * density, Color.WHITE, 220,
+            )
         }
         if (holdProgress > 0f) {
             strokePaint.color = Color.WHITE

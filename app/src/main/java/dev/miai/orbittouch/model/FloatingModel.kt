@@ -3,6 +3,15 @@ package dev.miai.orbittouch.model
 
 import java.net.URLDecoder
 import java.net.URLEncoder
+import org.json.JSONObject
+
+/** Type d'élément flottant (0.8.0) : l'arc et le dock sont des types de boutons. */
+enum class FloatingItemType(val label: String) {
+    BUTTON("Bouton"),
+    BAR("Barre"),
+    ARC("Menu en arc"),
+    DOCK("Dock escamotable"),
+}
 
 /** Forme d'un élément flottant. */
 enum class FloatingShape(val label: String) {
@@ -14,16 +23,16 @@ enum class FloatingShape(val label: String) {
 
 /** Icône intégrée d'un élément flottant (glyphe dessiné en Canvas). */
 enum class FloatingIcon(val label: String, val glyph: String) {
-    ORBIT("Orbite", "◎"),
-    HOME("Accueil", "⌂"),
-    BACK("Retour", "←"),
-    GRID("Applications", "▦"),
-    BELL("Notifications", "♪"),
-    FLASHLIGHT("Lampe", "⚡"),
-    PLAY("Lecture", "▶"),
-    PLUS("Plus", "＋"),
-    STAR("Étoile", "★"),
-    LOCK("Verrouiller", "⚿"),
+    ORBIT("Orbite", ""),
+    HOME("Accueil", ""),
+    BACK("Retour", ""),
+    GRID("Applications", ""),
+    BELL("Notifications", ""),
+    FLASHLIGHT("Lampe", ""),
+    PLAY("Lecture", ""),
+    PLUS("Plus", ""),
+    STAR("Étoile", ""),
+    LOCK("Verrouiller", ""),
 }
 
 /**
@@ -50,7 +59,7 @@ enum class MenuTrigger(val label: String) {
     NONE("Aucun menu"),
     TAP("Au tap"),
     LONG_PRESS("À l'appui long"),
-    SWIPE_LONG("Au glisser long"),
+    SWIPE_LONG("Au glissement long (distance)"),
     SWIPE_HOLD("Au glissé long (temps)"),
     SWIPE_LEFT("Vers la gauche"),
     SWIPE_RIGHT("Vers la droite"),
@@ -100,6 +109,10 @@ data class FloatingItem(
     val menuActions: List<ActionChoice> = emptyList(),
     /** Second niveau du menu, ouvert par une entrée « Sous-menu ». */
     val submenuActions: List<ActionChoice> = emptyList(),
+    /** Type d'élément ; arc et dock portent leurs réglages propres. */
+    val type: FloatingItemType = FloatingItemType.BUTTON,
+    val arc: ArcMenuSettings = ArcMenuSettings(),
+    val dock: DockSettings = DockSettings(),
 ) {
     val widthDp: Float
         get() = if (customWidthDp > 0f) customWidthDp else when (shape) {
@@ -188,10 +201,34 @@ data class FloatingItem(
         encodeChoice(swipeHold),
         // v5 (0.6.0) : sous-menu, ajouté en fin de ligne.
         submenuActions.take(MAX_MENU_ACTIONS).joinToString(",") { encodeChoice(it) },
+        // v6 (0.8.0) : type bouton/barre/arc/dock + réglages arc/dock.
+        type.name,
+        encodeText(
+            ArcDockSettings(arc = arc.copy(enabled = enabled), dock = dock)
+                .toJson().optJSONObject("arc")?.toString().orEmpty(),
+        ),
+        encodeText(
+            ArcDockSettings(arc = arc, dock = dock.copy(enabled = enabled))
+                .toJson().optJSONObject("dock")?.toString().orEmpty(),
+        ),
     ).joinToString(";")
 
     companion object {
         const val MAX_MENU_ACTIONS = 6
+
+        fun arcItem(id: String, arc: ArcMenuSettings): FloatingItem = FloatingItem(
+            id = id, name = "Menu en arc", enabled = arc.enabled,
+            type = FloatingItemType.ARC, arc = arc,
+            colorArgb = arc.colorArgb, opacityPercent = arc.opacityPercent,
+            positionYPercent = arc.positionYPercent,
+        )
+
+        fun dockItem(id: String, dock: DockSettings): FloatingItem = FloatingItem(
+            id = id, name = "Dock escamotable", enabled = dock.enabled,
+            type = FloatingItemType.DOCK, dock = dock,
+            colorArgb = dock.colorArgb, opacityPercent = dock.opacityPercent,
+            positionYPercent = dock.positionYPercent,
+        )
 
         private fun encodeText(text: String): String =
             URLEncoder.encode(text, "UTF-8")
@@ -214,11 +251,34 @@ data class FloatingItem(
             if (fields.size < 2 || fields[1].isBlank()) return null
             val defaults = FloatingItem(id = fields[1])
             fun field(index: Int): String = fields.getOrElse(index) { "" }
+            val decodedShape = runCatching { FloatingShape.valueOf(field(4)) }
+                .getOrDefault(defaults.shape)
+            val decodedType = runCatching { FloatingItemType.valueOf(field(31)) }
+                .getOrDefault(
+                    if (decodedShape == FloatingShape.BAR_VERTICAL ||
+                        decodedShape == FloatingShape.PILL_HORIZONTAL
+                    ) {
+                        FloatingItemType.BAR
+                    } else {
+                        FloatingItemType.BUTTON
+                    },
+                )
+            val arcJson = runCatching {
+                JSONObject(decodeText(field(32)))
+            }.getOrNull()
+            val dockJson = runCatching {
+                JSONObject(decodeText(field(33)))
+            }.getOrNull()
+            val decodedArcDock = ArcDockSettings.fromJson(
+                JSONObject().apply {
+                    if (arcJson != null) put("arc", arcJson)
+                    if (dockJson != null) put("dock", dockJson)
+                },
+            )
             return defaults.copy(
                 name = decodeText(field(2)).ifBlank { defaults.name },
                 enabled = field(3).toBooleanStrictOrNull() ?: defaults.enabled,
-                shape = runCatching { FloatingShape.valueOf(field(4)) }
-                    .getOrDefault(defaults.shape),
+                shape = decodedShape,
                 icon = runCatching { FloatingIcon.valueOf(field(5)) }
                     .getOrDefault(defaults.icon),
                 sizeDp = field(6).toFloatOrNull()?.coerceIn(32f, 120f) ?: defaults.sizeDp,
@@ -265,6 +325,9 @@ data class FloatingItem(
                     .filter { it.isNotBlank() }
                     .take(MAX_MENU_ACTIONS)
                     .map { decodeChoice(it) },
+                type = decodedType,
+                arc = decodedArcDock.arc,
+                dock = decodedArcDock.dock,
             )
         }
     }

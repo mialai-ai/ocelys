@@ -22,11 +22,15 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import dev.miai.orbittouch.icons.actionIconName
+import dev.miai.orbittouch.icons.drawOrbitIcon
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.ArcDockSettings
 import dev.miai.orbittouch.model.ArcMenuSettings
 import dev.miai.orbittouch.model.DockSettings
 import dev.miai.orbittouch.model.EdgeSide
+import dev.miai.orbittouch.model.FloatingItem
+import dev.miai.orbittouch.model.FloatingItemType
 import dev.miai.orbittouch.model.GestureAction
 import kotlin.math.PI
 import kotlin.math.abs
@@ -64,47 +68,76 @@ class ArcDockOverlayController(
         private set
 
     fun update(settings: ArcDockSettings, accentColor: Int, visible: Boolean) {
+        updateItems(
+            listOf(
+                FloatingItem.arcItem("arc", settings.arc),
+                FloatingItem.dockItem("dock", settings.dock),
+            ),
+            accentColor, visible, inApp = false,
+        )
+    }
+
+    /**
+     * 0.8.0 : l'arc et le dock sont des types d'éléments flottants.
+     * Chaque élément activé de type arc/dock affiche sa poignée.
+     */
+    fun updateItems(
+        items: List<FloatingItem>,
+        accentColor: Int,
+        visible: Boolean,
+        inApp: Boolean,
+    ) {
         val metrics = context.resources.displayMetrics
-        val state = "$settings|$accentColor|$visible|" +
+        val state = "$items|$accentColor|$visible|$inApp|" +
             "${metrics.widthPixels}x${metrics.heightPixels}"
         if (state == lastState) return
         lastState = state
-        lastSettings = settings
         lastAccent = accentColor
         removeAll()
         if (!visible) return
         val (screenWidth, screenHeight) = screenSize()
-        if (settings.arc.enabled && settings.arc.actions.isNotEmpty()) {
-            addHandle(
-                side = settings.arc.side,
-                positionYPercent = settings.arc.positionYPercent,
-                lengthDp = settings.arc.handleLengthDp,
-                thicknessDp = settings.arc.handleThicknessDp,
-                colorArgb = settings.arc.colorArgb,
-                opacityPercent = settings.arc.opacityPercent,
-                screenWidth = screenWidth,
-                screenHeight = screenHeight,
-                glyph = "◐",
-                onTouch = { view, event ->
-                    handleArcTouch(view, event, settings.arc, screenWidth, screenHeight)
-                },
-            )
-        }
-        if (settings.dock.enabled) {
-            addHandle(
-                side = settings.dock.side,
-                positionYPercent = settings.dock.positionYPercent,
-                lengthDp = settings.dock.tabLengthDp,
-                thicknessDp = settings.dock.tabThicknessDp,
-                colorArgb = settings.dock.colorArgb,
-                opacityPercent = settings.dock.opacityPercent,
-                screenWidth = screenWidth,
-                screenHeight = screenHeight,
-                glyph = "☰",
-                onTouch = { view, event ->
-                    handleDockTouch(view, event, settings.dock, screenWidth, screenHeight)
-                },
-            )
+        items.filter { it.enabled }.forEach { item ->
+            when (item.type) {
+                FloatingItemType.ARC -> {
+                    val arc = item.arc
+                    if ((!inApp || arc.activeInApp) && arc.actions.isNotEmpty()) {
+                        addHandle(
+                            side = arc.side,
+                            positionYPercent = arc.positionYPercent,
+                            lengthDp = arc.handleLengthDp,
+                            thicknessDp = arc.handleThicknessDp,
+                            colorArgb = arc.colorArgb,
+                            opacityPercent = arc.opacityPercent,
+                            screenWidth = screenWidth,
+                            screenHeight = screenHeight,
+                            glyph = "arc",
+                            onTouch = { view, event ->
+                                handleArcTouch(view, event, arc, screenWidth, screenHeight)
+                            },
+                        )
+                    }
+                }
+                FloatingItemType.DOCK -> {
+                    val dock = item.dock
+                    if (!inApp || dock.activeInApp) {
+                        addHandle(
+                            side = dock.side,
+                            positionYPercent = dock.positionYPercent,
+                            lengthDp = dock.tabLengthDp,
+                            thicknessDp = dock.tabThicknessDp,
+                            colorArgb = dock.colorArgb,
+                            opacityPercent = dock.opacityPercent,
+                            screenWidth = screenWidth,
+                            screenHeight = screenHeight,
+                            glyph = "menu",
+                            onTouch = { view, event ->
+                                handleDockTouch(view, event, dock, screenWidth, screenHeight)
+                            },
+                        )
+                    }
+                }
+                else -> Unit
+            }
         }
         activeCount = views.size
     }
@@ -337,40 +370,6 @@ private fun resolveColor(colorArgb: Long, accent: Int, opacityPercent: Float): I
     return Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base))
 }
 
-private fun actionGlyph(action: GestureAction): String = when (action) {
-    GestureAction.NONE -> "∅"
-    GestureAction.BACK -> "←"
-    GestureAction.HOME -> "⌂"
-    GestureAction.RECENTS -> "▦"
-    GestureAction.NOTIFICATIONS -> "♪"
-    GestureAction.QUICK_SETTINGS -> "⚙"
-    GestureAction.SPLIT_SCREEN -> "◫"
-    GestureAction.SCREENSHOT -> "▣"
-    GestureAction.LOCK_SCREEN -> "⚿"
-    GestureAction.POWER_MENU -> "⏻"
-    GestureAction.FLASHLIGHT -> "⚡"
-    GestureAction.VOLUME_UP -> "＋"
-    GestureAction.VOLUME_DOWN -> "－"
-    GestureAction.MEDIA_PLAY_PAUSE -> "▶"
-    GestureAction.MEDIA_NEXT -> "⏭"
-    GestureAction.MEDIA_PREVIOUS -> "⏮"
-    GestureAction.OPEN_APP -> "▦"
-    GestureAction.PREVIOUS_APP -> "⇄"
-    GestureAction.OPEN_FILE -> "▤"
-    GestureAction.TOGGLE_WIDGET -> "▩"
-    GestureAction.VOLUME_PANEL -> "🔊"
-    GestureAction.BRIGHTNESS_PANEL -> "☀"
-    GestureAction.RUN_MACRO -> "▶▶"
-    GestureAction.PASTE_TEXT -> "⧉"
-    GestureAction.CLIPBOARD_PANEL -> "⧉"
-    GestureAction.ROTATION_AUTO -> "⟳"
-    GestureAction.DO_NOT_DISTURB -> "🔕"
-    GestureAction.TIMER_EXPRESS -> "◷"
-    GestureAction.OPEN_SETTING -> "⚙"
-    GestureAction.SWITCH_PROFILE -> "◎"
-    GestureAction.SUBMENU -> "›"
-    GestureAction.INPUT_METHOD -> "⌨"
-}
 
 private fun choiceLabel(choice: ActionChoice): String =
     choice.label.ifBlank { choice.action.label }
@@ -430,10 +429,11 @@ private class HandleView(
             addRoundRect(rect, radii, android.graphics.Path.Direction.CW)
         }
         canvas.drawPath(path, paint)
-        glyphPaint.textSize = min(width * 0.72f, 22f * resources.displayMetrics.density)
-        val baseline = height / 2f -
-            (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-        canvas.drawText(glyph, width / 2f, baseline, glyphPaint)
+        drawOrbitIcon(
+            canvas, glyph, width / 2f, height / 2f,
+            min(width * 0.8f, 20f * resources.displayMetrics.density),
+            Color.WHITE,
+        )
     }
 }
 
@@ -582,14 +582,15 @@ private class ArcMenuView(
                     RectF(x - half, y - half, x + half, y + half), null,
                 )
             } else {
-                glyphPaint.textSize = r * 0.95f
-                val baseline = y - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-                canvas.drawText(actionGlyph(choice.action), x, baseline, glyphPaint)
+                drawOrbitIcon(
+                    canvas, actionIconName(choice.action), x, y,
+                    r * 1.05f, Color.WHITE,
+                )
             }
             if (arc.showLabels) {
                 labelPaint.textSize = 11f * density
                 labelPaint.alpha = if (selected) 255 else 190
-                val label = choiceLabel(choice).take(16)
+                val label = shortDockLabel(choice)
                 canvas.drawText(label, x, y + r + 15f * density, labelPaint)
             }
         }
@@ -603,10 +604,10 @@ private class ArcMenuView(
             screenWidth - centerRadius * 0.55f
         }
         canvas.drawCircle(centerDrawX, centerYClamped, centerRadius, fillPaint)
-        glyphPaint.textSize = 16f * density
-        val cancelBaseline = centerYClamped -
-            (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-        canvas.drawText("✕", centerDrawX, cancelBaseline, glyphPaint)
+        drawOrbitIcon(
+            canvas, "close", centerDrawX, centerYClamped,
+            18f * density, Color.WHITE,
+        )
         selectedChoice()?.let { choice ->
             labelPaint.textSize = 15f * density
             labelPaint.alpha = 255
@@ -620,6 +621,51 @@ private class ArcMenuView(
                 centerYClamped - radius - iconRadius - 14f * density, labelPaint,
             )
         }
+    }
+}
+
+/** Libellés courts du dock : jamais coupés au milieu d'un mot. */
+private fun shortDockLabel(choice: ActionChoice): String =
+    choice.label.ifBlank {
+        when (choice.action) {
+            GestureAction.RECENTS -> "Applications"
+            GestureAction.NOTIFICATIONS -> "Notifications"
+            GestureAction.QUICK_SETTINGS -> "Réglages"
+            GestureAction.SCREENSHOT -> "Capture"
+            GestureAction.LOCK_SCREEN -> "Verrouiller"
+            GestureAction.MEDIA_PLAY_PAUSE -> "Lecture"
+            GestureAction.FLASHLIGHT -> "Torche"
+            else -> choice.action.label
+        }
+    }
+
+/** Libellé sur 2 lignes maximum, coupé aux espaces seulement. */
+private fun DockPanelView.drawDockLabel(
+    canvas: Canvas, label: String, centerX: Float, top: Float, cellWidth: Float,
+) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.WHITE
+        alpha = 220
+        textSize = 10.5f * density
+    }
+    val maxWidth = cellWidth - 8f * density
+    val words = label.split(" ").filter { it.isNotBlank() }
+    val lines = mutableListOf<String>()
+    var current = ""
+    for (word in words) {
+        val candidate = if (current.isEmpty()) word else "$current $word"
+        if (paint.measureText(candidate) <= maxWidth || current.isEmpty()) {
+            current = candidate
+        } else {
+            lines.add(current)
+            current = word
+        }
+        if (lines.size == 2) break
+    }
+    if (current.isNotEmpty() && lines.size < 2) lines.add(current)
+    lines.take(2).forEachIndexed { index, line ->
+        canvas.drawText(line, centerX, top + (14f + index * 12f) * density, paint)
     }
 }
 
@@ -643,7 +689,7 @@ private class DockPanelView(
     private val openedAt = System.currentTimeMillis()
     private val columns = dock.columns.toInt().coerceIn(2, 4)
     private val rows = max(1, (dock.actions.size + columns - 1) / columns)
-    private val cellDp = dock.iconSizeDp + 26f
+    private val cellDp = dock.iconSizeDp + 40f
     private val panelWidth = dock.panelWidthDp * density
     private val slidersHeightDp =
         (if (dock.volumeSlider) 52f else 0f) +
@@ -760,20 +806,18 @@ private class DockPanelView(
                     icon, null, RectF(x - half, y - half, x + half, y + half), null,
                 )
             } else {
-                glyphPaint.textSize = iconRadius * 0.95f
-                val baseline = y - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-                canvas.drawText(actionGlyph(choice.action), x, baseline, glyphPaint)
+                drawOrbitIcon(
+                    canvas, actionIconName(choice.action), x, y,
+                    iconRadius * 1.05f, Color.WHITE,
+                )
             }
             labelPaint.textSize = 10.5f * density
-            labelPaint.alpha = 210
-            canvas.drawText(
-                choiceLabel(choice).take(14), x,
-                y + iconRadius + 14f * density, labelPaint,
-            )
+            labelPaint.alpha = 220
+            drawDockLabel(canvas, shortDockLabel(choice), x, y + iconRadius, panelWidth / columns)
         }
 
-        drawSlider(canvas, left, "volume", "🔊", volumeFraction)
-        drawSlider(canvas, left, "brightness", "☀", brightnessFraction)
+        drawSlider(canvas, left, "volume", "volume", volumeFraction)
+        drawSlider(canvas, left, "brightness", "brightness", brightnessFraction)
     }
 
     private fun drawSlider(
@@ -784,10 +828,10 @@ private class DockPanelView(
         fraction: Float,
     ) {
         val rect = sliderRect(kind, left) ?: return
-        glyphPaint.textSize = 16f * density
-        val baseline = rect.centerY() -
-            (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-        canvas.drawText(glyph, left + 24f * density, baseline, glyphPaint)
+        drawOrbitIcon(
+            canvas, glyph, left + 24f * density, rect.centerY(),
+            20f * density, Color.WHITE,
+        )
         val track = RectF(rect.left, rect.centerY() - 3f * density, rect.right,
             rect.centerY() + 3f * density)
         fillPaint.color = Color.argb(90, 255, 255, 255)

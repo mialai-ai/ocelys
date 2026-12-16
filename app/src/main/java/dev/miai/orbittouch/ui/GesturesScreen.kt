@@ -66,6 +66,7 @@ import dev.miai.orbittouch.model.Trigger
 import dev.miai.orbittouch.model.ZoneSettings
 import dev.miai.orbittouch.service.OrbitAccessibilityService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal data class LaunchableApp(val label: String, val packageName: String)
@@ -195,14 +196,14 @@ fun GesturesScreen(
                 },
             )
             Text(
-                text = "Surbrillance forte : en cours d'édition · teinte et ✓ : " +
+                text = Surbrillance forte : en cours d'édition · teinte et coche : " +
                     "déjà configuré · neutre : aucune action.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             listOf(
                 Trigger.SWIPE to "Glisser",
-                Trigger.SWIPE_LONG to "Glisser long",
+                Trigger.SWIPE_LONG to "Glissement long (distance)",
                 Trigger.SWIPE_HOLD to "Glissé long (temps)",
                 Trigger.TAP to "Tap",
                 Trigger.LONG_PRESS to "Appui long",
@@ -232,10 +233,10 @@ fun GesturesScreen(
                 style = MaterialTheme.typography.labelLarge,
             )
             listOf(
-                Trigger.SWIPE_LEFT to "← Gauche",
-                Trigger.SWIPE_RIGHT to "→ Droite",
-                Trigger.SWIPE_UP to "↑ Haut",
-                Trigger.SWIPE_DOWN to "↓ Bas",
+                Trigger.SWIPE_LEFT to "Gauche",
+                Trigger.SWIPE_RIGHT to "Droite",
+                Trigger.SWIPE_UP to "Haut",
+                Trigger.SWIPE_DOWN to "Bas",
             ).chunked(2).forEach { rowTriggers ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowTriggers.forEach { (trigger, label) ->
@@ -257,7 +258,7 @@ fun GesturesScreen(
                 }
             }
             Text(
-                text = "Glisser long = distance longue. Glissé long (temps) = " +
+                text = "Glissement long (distance) = distance longue. Glissé long (temps) = " +
                     "glisser puis maintenir le doigt pendant la durée réglée ; " +
                     "relâcher trop tôt annule et laisse l'action normale. " +
                     "Une direction précise remplace le glisser normal dans " +
@@ -303,7 +304,7 @@ fun GesturesScreen(
                 onValueChange = { onSettingsChange(settings.copy(thresholdDp = it)) },
             )
             SliderRow(
-                title = "Distance du glisser long",
+                title = "Distance du glissement long (distance)",
                 valueText = "${settings.longSwipeThresholdDp.toInt()} dp",
                 value = settings.longSwipeThresholdDp,
                 range = 80f..260f,
@@ -331,6 +332,22 @@ fun GesturesScreen(
                 checked = settings.vibration,
                 onCheckedChange = { onSettingsChange(settings.copy(vibration = it)) },
             )
+            ResetSectionButton("Réinitialiser les curseurs des gestes") {
+                val d = GestureSettings()
+                onSettingsChange(
+                    settings.copy(
+                        thicknessDp = d.thicknessDp,
+                        segmentLengthPercent = d.segmentLengthPercent,
+                        thresholdDp = d.thresholdDp,
+                        longSwipeThresholdDp = d.longSwipeThresholdDp,
+                        longPressMs = d.longPressMs,
+                        swipeHoldMs = d.swipeHoldMs,
+                        edgeInsetDp = d.edgeInsetDp,
+                        offsetXDp = d.offsetXDp,
+                        offsetYDp = d.offsetYDp,
+                    ),
+                )
+            }
             ActivationAnimationRow(
                 selected = settings.activationAnimation,
                 onSelect = { animation ->
@@ -515,7 +532,7 @@ private fun PermissionRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = if (granted) "✓" else "•",
+            text = if (granted) "OK" else "•",
             color = if (granted) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Bold,
@@ -634,7 +651,7 @@ internal fun ChoiceChip(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = if (configured && !selected) "● $label" else label,
+                text = label,
                 color = foreground,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected || configured) {
@@ -648,7 +665,7 @@ internal fun ChoiceChip(
             )
             if (configured && !configuredLabel.isNullOrBlank()) {
                 Text(
-                    text = "✓ $configuredLabel",
+                    text = configuredLabel,
                     color = foreground.copy(alpha = 0.9f),
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
@@ -686,7 +703,10 @@ internal fun ActivationAnimationRow(
                         animation.label,
                         selected == animation,
                         Modifier.weight(1f),
-                    ) { onSelect(animation) }
+                    ) {
+                        onSelect(animation)
+                        ActivationFeedback.showPreview(context, animation, accent)
+                    }
                 }
             }
         }
@@ -724,6 +744,13 @@ internal fun SwitchRow(
     }
 }
 
+/**
+ * Curseur avec reset et annulation (0.8.0, demande de Miai) : bouton
+ * reset (icône) actif quand la valeur diffère de [defaultValue] — ou,
+ * à défaut, de la valeur à l'ouverture de l'écran — et bandeau
+ * « Annuler » quelques secondes après un changement, restaurant la
+ * valeur précédente.
+ */
 @Composable
 internal fun SliderRow(
     title: String,
@@ -731,16 +758,118 @@ internal fun SliderRow(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
+    defaultValue: Float? = null,
 ) {
+    val entryValue = remember(title) { value }
+    val resetTarget = defaultValue ?: entryValue
+    var beforeChange by remember(title) { mutableStateOf<Float?>(null) }
+    var undoValue by remember(title) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(undoValue) {
+        if (undoValue != null) {
+            delay(6000)
+            undoValue = null
+        }
+    }
     Column {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(text = title, modifier = Modifier.weight(1f))
             Text(
                 text = valueText,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(
+                            alpha = if (value != resetTarget) 0.16f else 0.04f,
+                        ),
+                    )
+                    .clickable(enabled = value != resetTarget) {
+                        undoValue = value
+                        onValueChange(resetTarget)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                OrbitIcon(
+                    "reset",
+                    MaterialTheme.colorScheme.primary.copy(
+                        alpha = if (value != resetTarget) 1f else 0.3f,
+                    ),
+                    size = 18.dp,
+                )
+            }
         }
-        Slider(value = value, onValueChange = onValueChange, valueRange = range)
+        Slider(
+            value = value,
+            onValueChange = { newValue ->
+                if (beforeChange == null) beforeChange = value
+                onValueChange(newValue)
+            },
+            onValueChangeFinished = {
+                val previous = beforeChange
+                beforeChange = null
+                if (previous != null && previous != value) {
+                    undoValue = previous
+                }
+            },
+            valueRange = range,
+        )
+        if (undoValue != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Valeur modifiée",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    undoValue?.let { onValueChange(it) }
+                    undoValue = null
+                }) { Text("Annuler") }
+            }
+        }
+    }
+}
+
+/** Réinitialisation d'une section, avec confirmation (0.8.0). */
+@Composable
+internal fun ResetSectionButton(label: String, onReset: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+        OrbitIcon("reset", MaterialTheme.colorScheme.primary, size = 18.dp)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(label)
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(label) },
+            text = {
+                Text(
+                    "Les curseurs et options de cette section reviennent " +
+                        "aux valeurs par défaut. Vos éléments, actions et " +
+                        "applications configurés sont conservés.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onReset()
+                }) { Text("Réinitialiser") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text("Annuler") }
+            },
+        )
     }
 }
 
@@ -764,7 +893,7 @@ internal fun ActionPickerDialog(
                             .padding(vertical = 12.dp, horizontal = 4.dp),
                     ) {
                         Text(
-                            text = if (action == current) "✓  " else "     ",
+                            text = if (action == current) "Choisi · " else "",
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
                         )

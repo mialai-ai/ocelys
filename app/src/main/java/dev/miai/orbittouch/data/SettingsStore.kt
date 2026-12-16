@@ -14,6 +14,7 @@ import dev.miai.orbittouch.model.ArcDockSettings
 import dev.miai.orbittouch.model.Phase6Settings
 import org.json.JSONObject
 import dev.miai.orbittouch.model.FloatingItem
+import dev.miai.orbittouch.model.FloatingItemType
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.GestureSettings
 import dev.miai.orbittouch.model.ZoneSettings
@@ -115,7 +116,7 @@ class SettingsStore(context: Context) {
         } else {
             rawItems.lines().mapNotNull { FloatingItem.decode(it) }
         }
-        return defaults.copy(
+        val loaded = defaults.copy(
             enabled = prefs.getBoolean(KEY_FLOATING_ENABLED, defaults.enabled),
             activeInApp = prefs.getBoolean(KEY_FLOATING_ACTIVE_IN_APP, defaults.activeInApp),
             longPressMs = prefs.getFloat(KEY_FLOATING_LONG_PRESS_MS, defaults.longPressMs),
@@ -132,6 +133,32 @@ class SettingsStore(context: Context) {
             ),
             items = items,
         )
+        // Migration 0.8.0 : l'arc et le dock, autrefois section séparée,
+        // deviennent des éléments de la liste des boutons, sans perte.
+        if (!prefs.getBoolean(KEY_ARC_DOCK_MIGRATED, false)) {
+            val legacyRaw = prefs.getString(KEY_ARC_DOCK, null)
+            if (legacyRaw != null) {
+                val legacy = loadArcDock()
+                var migratedItems = loaded.items
+                if (migratedItems.none { it.type == FloatingItemType.ARC }) {
+                    migratedItems = migratedItems +
+                        FloatingItem.arcItem("arc_migre", legacy.arc)
+                }
+                if (migratedItems.none { it.type == FloatingItemType.DOCK }) {
+                    migratedItems = migratedItems +
+                        FloatingItem.dockItem("dock_migre", legacy.dock)
+                }
+                val migrated = loaded.copy(
+                    enabled = loaded.enabled || legacy.arc.enabled || legacy.dock.enabled,
+                    items = migratedItems,
+                )
+                saveFloating(migrated)
+                prefs.edit().putBoolean(KEY_ARC_DOCK_MIGRATED, true).apply()
+                return migrated
+            }
+            prefs.edit().putBoolean(KEY_ARC_DOCK_MIGRATED, true).apply()
+        }
+        return loaded
     }
 
     fun saveFloating(settings: FloatingSettings) {
@@ -262,6 +289,10 @@ class SettingsStore(context: Context) {
             timerRemainingMs = prefs.getLong(
                 KEY_ISLAND_TIMER_REMAINING, defaults.timerRemainingMs,
             ),
+        ).withCloneJson(
+            prefs.getString("island_clone_json", null)?.let {
+                runCatching { org.json.JSONObject(it) }.getOrNull()
+            },
         )
     }
 
@@ -313,6 +344,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_ISLAND_TIMER_RUNNING, settings.timerRunning)
             putLong(KEY_ISLAND_TIMER_END, settings.timerEndEpochMs)
             putLong(KEY_ISLAND_TIMER_REMAINING, settings.timerRemainingMs)
+            putString("island_clone_json", settings.cloneJson().toString())
             apply()
         }
     }
@@ -389,6 +421,7 @@ class SettingsStore(context: Context) {
         private const val KEY_FLOATING_ENABLED = "floating_enabled"
         private const val KEY_FLOATING_ACTIVE_IN_APP = "floating_active_in_app"
         private const val KEY_FLOATING_ITEMS = "floating_items_v1"
+        private const val KEY_ARC_DOCK_MIGRATED = "arc_dock_migrated_to_buttons_v1"
         private const val KEY_FLOATING_LONG_PRESS_MS = "floating_long_press_ms"
         private const val KEY_FLOATING_LONG_SWIPE_THRESHOLD = "floating_long_swipe_threshold_dp"
         private const val KEY_FLOATING_SWIPE_HOLD_MS = "floating_swipe_hold_ms"

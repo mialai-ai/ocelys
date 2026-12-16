@@ -5,6 +5,7 @@ import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.ActivationAnimation
 import dev.miai.orbittouch.model.Edge
 import dev.miai.orbittouch.model.FloatingItem
+import dev.miai.orbittouch.model.FloatingItemType
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.GestureAction
 import dev.miai.orbittouch.model.GestureSettings
@@ -81,7 +82,17 @@ object SettingsBackup {
         root.put("floating", exportFloating(data.floating))
         root.put("island", exportIsland(data.island))
         root.put("phase6", data.phase6.toJson())
-        root.put("arcDock", data.arcDock.toJson())
+        root.put(
+            "arcDock",
+            ArcDockSettings(
+                arc = data.floating.items.firstOrNull {
+                    it.type == FloatingItemType.ARC
+                }?.let { it.arc.copy(enabled = it.enabled) } ?: data.arcDock.arc,
+                dock = data.floating.items.firstOrNull {
+                    it.type == FloatingItemType.DOCK
+                }?.let { it.dock.copy(enabled = it.enabled) } ?: data.arcDock.dock,
+            ).toJson(),
+        )
         return root.toString(2)
     }
 
@@ -116,16 +127,37 @@ object SettingsBackup {
             )
         }
         val appearance = root.optJSONObject("appearance")
+        val legacyArcDock = ArcDockSettings.fromJson(root.optJSONObject("arcDock"))
+        val parsedFloating = parseFloating(root.optJSONObject("floating"))
+        // Ancienne sauvegarde : arc/dock en section séparée -> éléments boutons.
+        var migratedItems = parsedFloating.items
+        if (root.has("arcDock") &&
+            migratedItems.none { it.type == FloatingItemType.ARC }
+        ) {
+            migratedItems = migratedItems +
+                FloatingItem.arcItem("arc_importe", legacyArcDock.arc)
+        }
+        if (root.has("arcDock") &&
+            migratedItems.none { it.type == FloatingItemType.DOCK }
+        ) {
+            migratedItems = migratedItems +
+                FloatingItem.dockItem("dock_importe", legacyArcDock.dock)
+        }
+        val migratedFloating = parsedFloating.copy(
+            enabled = parsedFloating.enabled || legacyArcDock.arc.enabled ||
+                legacyArcDock.dock.enabled,
+            items = migratedItems,
+        )
         val data = SettingsBackupData(
             gestures = parseGestures(root.optJSONObject("gestures")),
-            floating = parseFloating(root.optJSONObject("floating")),
+            floating = migratedFloating,
             island = parseIsland(root.optJSONObject("island")),
             accentArgb = appearance?.optLong("accentArgb", DEFAULT_ACCENT)
                 ?: DEFAULT_ACCENT,
             cornerRadius = appearance.floatOr("cornerRadius", 28f, 12f, 40f),
             useMaterialYou = appearance.boolOr("useMaterialYou", false),
             phase6 = Phase6Settings.fromJson(root.optJSONObject("phase6")),
-            arcDock = ArcDockSettings.fromJson(root.optJSONObject("arcDock")),
+            arcDock = legacyArcDock,
         )
         return SettingsImportResult(
             data = data,
@@ -216,6 +248,17 @@ object SettingsBackup {
                     put("id", item.id)
                     put("name", item.name)
                     put("enabled", item.enabled)
+                    put("type", item.type.name)
+                    put(
+                        "arc",
+                        ArcDockSettings(arc = item.arc.copy(enabled = item.enabled))
+                            .toJson().optJSONObject("arc"),
+                    )
+                    put(
+                        "dock",
+                        ArcDockSettings(dock = item.dock.copy(enabled = item.enabled))
+                            .toJson().optJSONObject("dock"),
+                    )
                     put("shape", item.shape.name)
                     put("icon", item.icon.name)
                     put("sizeDp", item.sizeDp.toDouble())
@@ -292,6 +335,7 @@ object SettingsBackup {
         put("systemEventRotation", settings.systemEventRotation)
         put("notificationPackages", JSONArray(settings.notificationPackages.sorted()))
         put("timerDurationMinutes", settings.timerDurationMinutes.toDouble())
+        put("clone", settings.cloneJson())
         // Le compte à rebours en cours n'est pas exporté : seul le réglage
         // de durée l'est, l'import repart sans minuteur engagé.
     }
@@ -395,7 +439,7 @@ object SettingsBackup {
         val items = mutableListOf<FloatingItem>()
         val seenIds = mutableSetOf<String>()
         if (itemsJson != null) {
-            for (index in 0 until minOf(itemsJson.length(), 12)) {
+            for (index in 0 until minOf(itemsJson.length(), 16)) {
                 val itemJson = itemsJson.optJSONObject(index) ?: continue
                 var id = itemJson.optString("id", "").take(80)
                 if (id.isBlank() || id in seenIds) id = "element_importe_${index + 1}"
@@ -419,6 +463,12 @@ object SettingsBackup {
                         submenuActions.add(parseChoice(submenuJson.optJSONObject(menuIndex)))
                     }
                 }
+                val itemArcDock = ArcDockSettings.fromJson(
+                    JSONObject().apply {
+                        itemJson.optJSONObject("arc")?.let { put("arc", it) }
+                        itemJson.optJSONObject("dock")?.let { put("dock", it) }
+                    },
+                )
                 items.add(
                     base.copy(
                         name = itemJson.optString("name", base.name)
@@ -465,6 +515,9 @@ object SettingsBackup {
                         menuLayout = itemJson.enumOr("menuLayout", base.menuLayout),
                         menuActions = menuActions,
                         submenuActions = submenuActions,
+                        type = itemJson.enumOr("type", base.type),
+                        arc = itemArcDock.arc,
+                        dock = itemArcDock.dock,
                     ),
                 )
             }
@@ -561,6 +614,6 @@ object SettingsBackup {
             timerRunning = false,
             timerEndEpochMs = 0L,
             timerRemainingMs = 0L,
-        )
+        ).withCloneJson(json.optJSONObject("clone"))
     }
 }

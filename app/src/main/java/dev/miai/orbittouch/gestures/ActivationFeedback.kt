@@ -9,6 +9,7 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -87,6 +88,14 @@ object ActivationFeedback {
     ) {
         if (style == ActivationAnimation.NONE) return
         show(context) { canvas, progress, _, _, density ->
+            drawRing(canvas, centerX, centerY, startRadiusPx, color, style, progress, density)
+        }
+    }
+
+    private fun drawRing(
+        canvas: Canvas, centerX: Float, centerY: Float, startRadiusPx: Float,
+        color: Int, style: ActivationAnimation, progress: Float, density: Float,
+    ) {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
             if (style == ActivationAnimation.CLASSIC) {
                 val halfWidth = startRadiusPx + 34f * density * progress
@@ -117,25 +126,62 @@ object ActivationFeedback {
                     1f
                 }
                 canvas.drawCircle(centerX, centerY, startRadiusPx * innerScale, paint)
+                if (style == ActivationAnimation.HALO) {
+                    // Halo : second anneau diffus, bien distinct du rebond.
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = max(2f, 9f * density * (1f - progress))
+                    paint.alpha = ((1f - progress) * 120).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(
+                        centerX, centerY,
+                        startRadiusPx + 30f * density * eased, paint,
+                    )
+                } else {
+                    // Rebond : points élastiques autour du centre.
+                    paint.style = Paint.Style.FILL
+                    paint.alpha = ((1f - progress) * 230).toInt().coerceIn(0, 255)
+                    for (i in 0 until 6) {
+                        val angle = i * Math.PI / 3
+                        val dist = startRadiusPx +
+                            38f * density * eased
+                        canvas.drawCircle(
+                            centerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                            centerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                            5f * density * (1f - progress * 0.5f), paint,
+                        )
+                    }
+                }
             }
-        }
     }
 
-    /** Aperçu depuis les réglages, au centre de l'écran. */
+    /**
+     * Aperçu depuis les réglages, au centre de l'écran. Bug corrigé en
+     * 0.8.0 : l'aperçu passait par une fenêtre TYPE_ACCESSIBILITY_OVERLAY
+     * créée depuis l'activité, refusée silencieusement quand le service
+     * d'accessibilité n'est pas l'émetteur — le changement d'animation
+     * semblait donc sans effet. On utilise TYPE_APPLICATION_OVERLAY si
+     * la superposition est accordée, sinon la fenêtre d'accessibilité.
+     */
     fun showPreview(context: Context, style: ActivationAnimation, color: Int) {
         if (style == ActivationAnimation.NONE) return
         val metrics = context.resources.displayMetrics
-        showRing(
-            context,
-            metrics.widthPixels / 2f,
-            metrics.heightPixels / 3f,
-            34f * metrics.density,
-            color,
-            style,
-        )
+        val type = if (Settings.canDrawOverlays(context)) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        }
+        show(context, type) { canvas, progress, _, _, density ->
+            drawRing(
+                canvas, metrics.widthPixels / 2f, metrics.heightPixels / 3f,
+                34f * density, color, style, progress, density,
+            )
+        }
     }
 
-    private fun show(context: Context, draw: (Canvas, Float, Int, Int, Float) -> Unit) {
+    private fun show(
+        context: Context,
+        windowType: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        draw: (Canvas, Float, Int, Int, Float) -> Unit,
+    ) {
         val appContext = context.applicationContext
         val windowManager =
             appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -150,7 +196,7 @@ object ActivationFeedback {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -175,5 +221,5 @@ object ActivationFeedback {
         currentView = null
     }
 
-    private const val DURATION_MS = 450L
+    private const val DURATION_MS = 650L
 }

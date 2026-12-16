@@ -45,9 +45,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.miai.orbittouch.icons.floatingIconName
 import dev.miai.orbittouch.model.ActionChoice
 import dev.miai.orbittouch.model.ActivationAnimation
+import dev.miai.orbittouch.model.ArcDockSettings
 import dev.miai.orbittouch.model.FloatingIcon
+import dev.miai.orbittouch.model.FloatingItemType
 import dev.miai.orbittouch.model.FloatingItem
 import dev.miai.orbittouch.model.FloatingSettings
 import dev.miai.orbittouch.model.FloatingShape
@@ -148,14 +151,13 @@ fun FloatingScreen(
     ) {
         TextButton(onClick = onBack) { Text("‹ Retour") }
         Text(
-            text = "Boutons flottants",
+            text = "Boutons, barres, arc et dock",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Des boutons et barres déplaçables par-dessus les applications : " +
-                "tap, appui long, glissement rapide ou menu d'actions. Un " +
-                "déplacement lent repositionne l'élément.",
+            text = "Boutons, barres, menus en arc et docks escamotables, " +
+                "tous comme types d'éléments flottants par-dessus les applications.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -189,7 +191,7 @@ fun FloatingScreen(
 
         SettingsCard(cornerRadius) {
             SwitchRow(
-                title = "Activer les boutons flottants",
+                title = "Activer les éléments flottants",
                 subtitle = "Affichés hors d'Orbit Touch",
                 checked = settings.enabled,
                 onCheckedChange = { onSettingsChange(settings.copy(enabled = it)) },
@@ -208,7 +210,7 @@ fun FloatingScreen(
                 onValueChange = { onSettingsChange(settings.copy(longPressMs = it)) },
             )
             SliderRow(
-                title = "Distance du glisser long",
+                title = "Distance du glissement long (distance)",
                 valueText = "${settings.longSwipeThresholdDp.toInt()} dp",
                 value = settings.longSwipeThresholdDp,
                 range = 80f..260f,
@@ -223,6 +225,15 @@ fun FloatingScreen(
                 range = 300f..2000f,
                 onValueChange = { onSettingsChange(settings.copy(swipeHoldMs = it)) },
             )
+            ResetSectionButton("Réinitialiser les curseurs des boutons") {
+                onSettingsChange(
+                    settings.copy(
+                        longPressMs = 450f,
+                        longSwipeThresholdDp = 120f,
+                        swipeHoldMs = 650f,
+                    ),
+                )
+            }
             ActivationAnimationRow(
                 selected = settings.activationAnimation,
                 onSelect = { animation ->
@@ -274,11 +285,11 @@ fun FloatingScreen(
                         .clickable { selectedId = entry.id }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    Text(text = entry.icon.glyph, style = MaterialTheme.typography.titleMedium)
+                    OrbitIcon(floatingIconName(entry.icon), MaterialTheme.colorScheme.primary)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = entry.name, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = entry.shape.label,
+                            text = entry.type.label + " · " + entry.shape.label,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -301,7 +312,7 @@ fun FloatingScreen(
                         selectedId = newItem.id
                         onSettingsChange(settings.copy(items = settings.items + newItem))
                     },
-                    enabled = settings.items.size < 12,
+                    enabled = settings.items.size < 16,
                     modifier = Modifier.weight(1f),
                 ) { Text("Ajouter") }
                 if (item != null) {
@@ -314,6 +325,36 @@ fun FloatingScreen(
                         modifier = Modifier.weight(1f),
                     ) { Text("Supprimer") }
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val newItem = FloatingItem.arcItem(
+                            "arc_${System.currentTimeMillis()}",
+                            dev.miai.orbittouch.model.ArcMenuSettings(enabled = true),
+                        )
+                        selectedId = newItem.id
+                        onSettingsChange(
+                            settings.copy(enabled = true, items = settings.items + newItem),
+                        )
+                    },
+                    enabled = settings.items.size < 16,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Ajouter un arc") }
+                OutlinedButton(
+                    onClick = {
+                        val newItem = FloatingItem.dockItem(
+                            "dock_${System.currentTimeMillis()}",
+                            dev.miai.orbittouch.model.DockSettings(enabled = true),
+                        )
+                        selectedId = newItem.id
+                        onSettingsChange(
+                            settings.copy(enabled = true, items = settings.items + newItem),
+                        )
+                    },
+                    enabled = settings.items.size < 16,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Ajouter un dock") }
             }
         }
 
@@ -337,6 +378,38 @@ fun FloatingScreen(
                     checked = item.enabled,
                     onCheckedChange = { updateItem(item.copy(enabled = it)) },
                 )
+                Text(text = "Type d'élément", style = MaterialTheme.typography.labelLarge)
+                FloatingItemType.entries.chunked(2).forEach { rowTypes ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowTypes.forEach { type ->
+                            ChoiceChip(type.label, item.type == type, Modifier.weight(1f)) {
+                                updateItem(
+                                    item.copy(
+                                        type = type,
+                                        shape = when (type) {
+                                            FloatingItemType.BAR ->
+                                                FloatingShape.BAR_VERTICAL
+                                            FloatingItemType.BUTTON ->
+                                                FloatingShape.CIRCLE
+                                            else -> item.shape
+                                        },
+                                        arc = item.arc.copy(enabled = item.enabled),
+                                        dock = item.dock.copy(enabled = item.enabled),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (item.type == FloatingItemType.ARC ||
+                    item.type == FloatingItemType.DOCK
+                ) {
+                    Text(
+                        text = "Réglages propres ci-dessous, dans la carte suivante.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 Text(text = "Forme", style = MaterialTheme.typography.labelLarge)
                 FloatingShape.entries.chunked(2).forEach { rowShapes ->
@@ -359,7 +432,7 @@ fun FloatingScreen(
                 FloatingIcon.entries.chunked(5).forEach { rowIcons ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowIcons.forEach { icon ->
-                            ChoiceChip(icon.glyph, item.icon == icon, Modifier.weight(1f)) {
+                            ChoiceChip(icon.label, item.icon == icon, Modifier.weight(1f)) {
                                 updateItem(item.copy(icon = icon))
                             }
                         }
@@ -469,14 +542,46 @@ fun FloatingScreen(
                 }
             }
 
-            SettingsCard(cornerRadius) {
+            if (item.type == FloatingItemType.ARC ||
+                item.type == FloatingItemType.DOCK
+            ) {
+                ArcDockScreen(
+                    settings = ArcDockSettings(
+                        arc = item.arc.copy(enabled = item.enabled),
+                        dock = item.dock.copy(enabled = item.enabled),
+                    ),
+                    phase6 = phase6,
+                    onSettingsChange = { updated ->
+                        updateItem(
+                            item.copy(
+                                enabled = if (item.type == FloatingItemType.ARC) {
+                                    updated.arc.enabled
+                                } else {
+                                    updated.dock.enabled
+                                },
+                                arc = updated.arc,
+                                dock = updated.dock,
+                            ),
+                        )
+                    },
+                    cornerRadius = cornerRadius,
+                    onBack = {},
+                    embedded = true,
+                    showArc = item.type == FloatingItemType.ARC,
+                    showDock = item.type == FloatingItemType.DOCK,
+                )
+            }
+
+            if (item.type == FloatingItemType.BUTTON ||
+                item.type == FloatingItemType.BAR
+            ) SettingsCard(cornerRadius) {
                 Text(
                     text = "Actions et menu",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Teinte et ✓ : action déjà configurée · neutre : aucune.",
+                    text = "Teinte et coche : action déjà configurée · neutre : aucune.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -491,7 +596,7 @@ fun FloatingScreen(
                     choiceLabel = choiceLabel(context, item.longPress),
                 ) { pickerTarget = ActionTarget.LONG_PRESS }
                 ActionConfigButton(
-                    label = "Glisser long (distance)",
+                    label = "Glissement long (distance)",
                     choice = item.swipeLong,
                     choiceLabel = choiceLabel(context, item.swipeLong),
                 ) { pickerTarget = ActionTarget.SWIPE_LONG }
@@ -505,22 +610,22 @@ fun FloatingScreen(
                     style = MaterialTheme.typography.labelLarge,
                 )
                 ActionConfigButton(
-                    label = "← Vers la gauche",
+                    label = "Vers la gauche",
                     choice = item.swipeLeft,
                     choiceLabel = choiceLabel(context, item.swipeLeft),
                 ) { pickerTarget = ActionTarget.SWIPE_LEFT }
                 ActionConfigButton(
-                    label = "→ Vers la droite",
+                    label = "Vers la droite",
                     choice = item.swipeRight,
                     choiceLabel = choiceLabel(context, item.swipeRight),
                 ) { pickerTarget = ActionTarget.SWIPE_RIGHT }
                 ActionConfigButton(
-                    label = "↑ Vers le haut",
+                    label = "Vers le haut",
                     choice = item.swipeUp,
                     choiceLabel = choiceLabel(context, item.swipeUp),
                 ) { pickerTarget = ActionTarget.SWIPE_UP }
                 ActionConfigButton(
-                    label = "↓ Vers le bas",
+                    label = "Vers le bas",
                     choice = item.swipeDown,
                     choiceLabel = choiceLabel(context, item.swipeDown),
                 ) { pickerTarget = ActionTarget.SWIPE_DOWN }
@@ -633,7 +738,7 @@ fun FloatingScreen(
                             ) {
                                 Text(
                                     text = if (choice.action != GestureAction.NONE) {
-                                        "✓ ${choiceLabel(context, choice)}"
+                                        choiceLabel(context, choice)
                                     } else {
                                         choiceLabel(context, choice)
                                     },
@@ -648,14 +753,14 @@ fun FloatingScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            MenuRowButton("↑", enabled = index > 0) {
+                            MenuRowButton("up", enabled = index > 0) {
                                 val actions = item.menuActions.toMutableList()
                                 val moved = actions.removeAt(index)
                                 actions.add(index - 1, moved)
                                 updateItem(item.copy(menuActions = actions))
                             }
                             MenuRowButton(
-                                "↓",
+                                "down",
                                 enabled = index < item.menuActions.lastIndex,
                             ) {
                                 val actions = item.menuActions.toMutableList()
@@ -663,7 +768,7 @@ fun FloatingScreen(
                                 actions.add(index + 1, moved)
                                 updateItem(item.copy(menuActions = actions))
                             }
-                            MenuRowButton("✕", enabled = true) {
+                            MenuRowButton("close", enabled = true) {
                                 updateItem(
                                     item.copy(
                                         menuActions = item.menuActions
@@ -675,7 +780,7 @@ fun FloatingScreen(
                     }
                     if (item.menuActions.size > 1) {
                         Text(
-                            text = "Utilisez ↑ et ↓ pour réordonner les entrées du menu.",
+                            text = "Utilisez les flèches pour réordonner les entrées du menu.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -712,7 +817,7 @@ fun FloatingScreen(
                                 .padding(horizontal = 6.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                text = "✓ ${choiceLabel(context, choice)}",
+                                text = choiceLabel(context, choice),
                                 style = MaterialTheme.typography.bodyLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -723,14 +828,14 @@ fun FloatingScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        MenuRowButton("↑", enabled = index > 0) {
+                        MenuRowButton("up", enabled = index > 0) {
                             val actions = item.submenuActions.toMutableList()
                             val moved = actions.removeAt(index)
                             actions.add(index - 1, moved)
                             updateItem(item.copy(submenuActions = actions))
                         }
                         MenuRowButton(
-                            "↓",
+                            "down",
                             enabled = index < item.submenuActions.lastIndex,
                         ) {
                             val actions = item.submenuActions.toMutableList()
@@ -738,7 +843,7 @@ fun FloatingScreen(
                             actions.add(index + 1, moved)
                             updateItem(item.copy(submenuActions = actions))
                         }
-                        MenuRowButton("✕", enabled = true) {
+                        MenuRowButton("close", enabled = true) {
                             updateItem(
                                 item.copy(
                                     submenuActions = item.submenuActions
@@ -824,7 +929,7 @@ private fun ActionConfigButton(
     ) {
         Text(
             text = if (configured) {
-                "● $label : ✓ $choiceLabel"
+                "$label : $choiceLabel"
             } else {
                 "$label : $choiceLabel"
             },
@@ -844,12 +949,12 @@ private fun menuTriggerShortLabel(trigger: MenuTrigger): String = when (trigger)
     MenuTrigger.NONE -> "Aucun menu"
     MenuTrigger.TAP -> "Au tap"
     MenuTrigger.LONG_PRESS -> "Appui long"
-    MenuTrigger.SWIPE_LONG -> "Glisser long"
+    MenuTrigger.SWIPE_LONG -> "Glissement long (distance)"
     MenuTrigger.SWIPE_HOLD -> "Glissé long (temps)"
-    MenuTrigger.SWIPE_LEFT -> "← Gauche"
-    MenuTrigger.SWIPE_RIGHT -> "→ Droite"
-    MenuTrigger.SWIPE_UP -> "↑ Haut"
-    MenuTrigger.SWIPE_DOWN -> "↓ Bas"
+    MenuTrigger.SWIPE_LEFT -> "Gauche"
+    MenuTrigger.SWIPE_RIGHT -> "Droite"
+    MenuTrigger.SWIPE_UP -> "Haut"
+    MenuTrigger.SWIPE_DOWN -> "Bas"
 }
 
 @Composable
@@ -866,13 +971,12 @@ private fun MenuRowButton(label: String, enabled: Boolean, onClick: () -> Unit) 
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary.copy(
+        OrbitIcon(
+            label,
+            MaterialTheme.colorScheme.primary.copy(
                 alpha = if (enabled) 1f else 0.35f,
             ),
+            size = 20.dp,
         )
     }
 }
@@ -933,10 +1037,13 @@ private fun FloatingPreview(
                         .clickable { onSelect(entry.id) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = entry.icon.glyph,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
+                    OrbitIcon(
+                        when (entry.type) {
+                            FloatingItemType.ARC -> "arc"
+                            FloatingItemType.DOCK -> "menu"
+                            else -> floatingIconName(entry.icon)
+                        },
+                        Color.White,
                     )
                 }
             }
