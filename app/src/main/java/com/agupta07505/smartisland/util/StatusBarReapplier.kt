@@ -255,6 +255,5 @@ class StatusBarReapplier(
             pollMs: Long = 500L,
             hasShizuku: () -> Boolean = { ShizukuManager.hasPermission() }
         ): Boolean = hasShizuku() // Shizuku removed: never poll at boot
-        }
     }
 }
