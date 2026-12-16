@@ -685,7 +685,7 @@ private class DockPanelView(
     private val onInteract: () -> Unit,
 ) : View(context) {
 
-    private val density = resources.displayMetrics.density
+    internal val density = resources.displayMetrics.density
     private val openedAt = System.currentTimeMillis()
     private val columns = dock.columns.toInt().coerceIn(2, 4)
     private val rows = max(1, (dock.actions.size + columns - 1) / columns)

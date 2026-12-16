@@ -757,8 +757,8 @@ internal fun SliderRow(
     valueText: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit,
     defaultValue: Float? = null,
+    onValueChange: (Float) -> Unit,
 ) {
     val entryValue = remember(title) { value }
     val resetTarget = defaultValue ?: entryValue

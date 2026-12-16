@@ -15,7 +15,7 @@
     <string name="appearance">Apparence</string>
     <string name="accent_color">Couleur d\'accent</string>
     <string name="corner_radius">Arrondi des cartes</string>
-    <string name="phase_note">Version 0.7.1 : menu Autorisations (superposition, accessibilité, notifications, calendrier, réglages système, ne pas déranger, batterie, relance automatique et paramètres restreints), en plus du menu en arc, du dock, de la Smart Island, des zones libres, widgets, macros et profils. Touchez une carte pour ouvrir ses réglages ; l\'interrupteur active ou désactive la fonction.</string>
+    <string name="phase_note">Version 0.8.0 : arc et dock comme types de boutons, clone Smart Island, icônes vectorielles, reset des curseurs, menu Autorisations, zones libres, widgets, macros et profils. Touchez une carte pour ouvrir ses réglages ; l\'interrupteur active ou désactive la fonction.</string>
     <string name="notification_listener_label">Orbit Touch — Smart Island (média et notifications)</string>
     <string name="accessibility_label">Orbit Touch — gestes, boutons et Smart Island</string>
     <string name="accessibility_description">Permet à Orbit Touch d\'exécuter les actions de vos gestes (retour, accueil, applications récentes…) et de savoir quelle application est au premier plan. Le contenu de l\'écran n\'est jamais lu.</string>
