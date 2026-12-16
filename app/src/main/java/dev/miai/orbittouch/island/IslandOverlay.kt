@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
@@ -44,12 +45,15 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import dev.miai.orbittouch.model.IslandBackgroundStyle
 import dev.miai.orbittouch.model.IslandIdleWidget
 import dev.miai.orbittouch.model.IslandLongPressAction
 import dev.miai.orbittouch.model.IslandBubbleSide
+import dev.miai.orbittouch.model.IslandDndMode
+import dev.miai.orbittouch.model.IslandSplitOrder
 import dev.miai.orbittouch.model.IslandLockPreset
 import dev.miai.orbittouch.model.IslandPreset
 import dev.miai.orbittouch.icons.drawOrbitIcon
@@ -64,7 +68,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-private enum class IslandKind { TIMER, CALL, NOTIFICATION, MEDIA, NETWORK, SYSTEM, CHARGING, TORCH, IDLE }
+private enum class IslandKind { TIMER, CALL, NOTIFICATION, MEDIA, NETWORK, SYSTEM, CHARGING, TORCH, BLUETOOTH, IDLE }
 
 private enum class IslandControl(val glyph: String, val label: String) {
     TIMER_PAUSE_RESUME("pause", "Pause"),
@@ -79,6 +83,9 @@ private enum class IslandControl(val glyph: String, val label: String) {
     MEDIA_PLAY_PAUSE("pause", "Lecture"),
     MEDIA_NEXT("next", "Suivant"),
     TORCH_TOGGLE("flash", "Torche"),
+    TORCH_LEVEL_DOWN("flash", "Intensité −"),
+    TORCH_LEVEL_UP("flash", "Intensité +"),
+    AUDIO_OUTPUT("headphones", "Sortie audio"),
     OPEN_SETTINGS("settings", "Réglages"),
 }
 
@@ -94,6 +101,7 @@ private data class IslandContent(
     val bitmap: Bitmap? = null,
     val progress: Float? = null,
     val notificationKey: String? = null,
+    val packageName: String? = null,
 )
 
 /**
@@ -154,6 +162,9 @@ class IslandOverlayController(
     private var micInUse = false
     private var lastVpnAvailable: Boolean? = null
     private var downloadRateBps = 0L
+    private var bluetoothBatteryPercent: Int? = null
+    private var bluetoothReceiver: BroadcastReceiver? = null
+    private var lastContentPackage: String? = null
     private var uploadRateBps = 0L
 
     var activeCount: Int = 0
@@ -314,6 +325,36 @@ class IslandOverlayController(
                 audioCallback = audioCb
                 audioManager?.registerAudioRecordingCallback(audioCb, handler)
             }
+        }
+        if (settings.bluetoothBatteryModule && bluetoothReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        // Broadcast système (non public) : niveau 0..100
+                        // quand l'appareil l'expose, sans BLUETOOTH_CONNECT.
+                        "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED" -> {
+                            val level = intent.getIntExtra(
+                                "android.bluetooth.device.extra.BATTERY_LEVEL", -1,
+                            )
+                            if (level in 0..100) {
+                                bluetoothBatteryPercent = level
+                                relayout(animate = true)
+                            }
+                        }
+                        BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                            bluetoothBatteryPercent = null
+                            relayout(animate = true)
+                        }
+                    }
+                }
+            }
+            runCatching {
+                context.registerReceiver(receiver, IntentFilter().apply {
+                    addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
+                    addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                    addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                })
+            }.onSuccess { bluetoothReceiver = receiver }
         }
         handler.removeCallbacks(tickRunnable)
         handler.postDelayed(tickRunnable, 300L)
@@ -677,6 +718,10 @@ class IslandOverlayController(
             }
         }
         audioCallback = null
+        bluetoothReceiver?.let { receiver ->
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+        bluetoothReceiver = null
         cameraInUse = false
         micInUse = false
     }
@@ -788,9 +833,88 @@ class IslandOverlayController(
         }
     }
 
+    private fun dndActive(): Boolean = runCatching {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager != null && manager.currentInterruptionFilter !=
+            NotificationManager.INTERRUPTION_FILTER_ALL
+    }.getOrDefault(false)
+
     private fun isBanner(): Boolean =
         !expanded && System.currentTimeMillis() < bannerUntilMs &&
-            currentContent().kind != IslandKind.IDLE
+            currentContent().kind != IslandKind.IDLE &&
+            !(settings.dndMode == IslandDndMode.HIDE_BANNERS && dndActive())
+
+    /** Règles contextuelles Aura Island : masquage selon le contexte. */
+    private fun contextHidden(): Boolean {
+        if (settings.hideLandscape && isLandscape()) return true
+        if (settings.hideInGames && foregroundPackage in settings.gamePackages) {
+            return true
+        }
+        if (settings.hideLocked) {
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            if (keyguard?.isKeyguardLocked == true) return true
+        }
+        if (settings.hideFullscreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Plein écran immersif : la barre de statut est masquée.
+            // Heuristique sans permission ; certains jeux la gardent,
+            // d'où la liste d'applications « jeux » en complément fiable.
+            val insets = view?.rootWindowInsets
+            if (insets != null &&
+                !insets.isVisible(WindowInsets.Type.statusBars())
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Atténuation DND et variation d'opacité anti-marquage, combinées. */
+    private fun dimFactor(): Float {
+        var factor = 1f
+        if (settings.dndMode == IslandDndMode.DIM && dndActive()) factor *= 0.45f
+        if (settings.burnInEnabled && settings.burnInOpacityVariation) {
+            val intervalMs = (settings.burnInIntervalMinutes * 60_000f)
+                .toLong().coerceAtLeast(60_000L)
+            val phase = (System.currentTimeMillis() / intervalMs) % 2L
+            if (phase == 1L) factor *= 0.92f
+        }
+        return factor
+    }
+
+    /** Micro-déplacement anti-marquage, discret, autour de l'alignement. */
+    private fun burnInOffsetPx(density: Float): Pair<Int, Int> {
+        if (!settings.burnInEnabled) return 0 to 0
+        val amp = (settings.burnInAmplitudeDp * density).toInt()
+        if (amp <= 0) return 0 to 0
+        val intervalMs = (settings.burnInIntervalMinutes * 60_000f)
+            .toLong().coerceAtLeast(60_000L)
+        val phase = ((System.currentTimeMillis() / intervalMs) % 8L).toInt()
+        val offsets = listOf(
+            0 to 0, amp to 0, amp to amp, 0 to amp,
+            -amp to amp, -amp to 0, -amp to -amp, 0 to -amp,
+        )
+        return offsets[phase]
+    }
+
+    /** Deux activités côte à côte (pilule divisée), ou null. */
+    private fun splitPair(): Pair<IslandContent, IslandContent>? {
+        if (!settings.splitPill || expanded || isBanner()) return null
+        var all = activities().filter { it.kind != IslandKind.IDLE }
+        if (all.size < 2) return null
+        all = when (settings.splitOrder) {
+            IslandSplitOrder.PRIORITY -> all
+            IslandSplitOrder.MEDIA_FIRST -> all.sortedBy {
+                if (it.kind == IslandKind.MEDIA) 0 else 1
+            }
+            IslandSplitOrder.TIMER_FIRST -> all.sortedBy {
+                if (it.kind == IslandKind.TIMER) 0 else 1
+            }
+        }
+        val selected = all.firstOrNull { it.id == selectedActivityId }
+        val first = selected ?: all.first()
+        val second = all.firstOrNull { it.id != first.id } ?: return null
+        return first to second
+    }
 
     private fun applyGeometry(
         layoutParams: WindowManager.LayoutParams,
@@ -800,7 +924,7 @@ class IslandOverlayController(
         val density = context.resources.displayMetrics.density
         val (screenWidth, _) = screenSize()
         val scale = effectiveScale()
-        if (System.currentTimeMillis() < hiddenUntilMs) {
+        if (System.currentTimeMillis() < hiddenUntilMs || contextHidden()) {
             layoutParams.width = 1
             layoutParams.height = 1
             layoutParams.x = screenWidth / 2
@@ -810,7 +934,9 @@ class IslandOverlayController(
         }
         val content = currentContent()
         val banner = isBanner()
-        val hasBubble = !expanded && !banner && secondaryContent() != null
+        val split = splitPair()
+        val hasBubble = split == null && !expanded && !banner &&
+            secondaryContent() != null
         val bubbleDp = if (hasBubble) 46f else 0f
         val cutout = if (settings.alignCamera) measureCutout() else null
         val cutoutWidthDp = if (cutout != null) cutout.width() / density else 0f
@@ -818,6 +944,9 @@ class IslandOverlayController(
             expanded -> min(372f, screenWidth / density - 16f)
             banner -> min(344f, screenWidth / density - 24f)
             else -> content.compactWidthDp
+        }
+        if (split != null) {
+            mainWidthDp = min(332f, screenWidth / density - 20f)
         }
         mainWidthDp = when (settings.preset) {
             IslandPreset.COMPACT -> min(mainWidthDp, if (expanded) 344f else 188f)
@@ -848,6 +977,7 @@ class IslandOverlayController(
                 else -> 160f
             }
             banner -> 78f
+            split != null -> 42f
             content.kind == IslandKind.IDLE -> 34f
             else -> 38f
         } * scale
@@ -880,6 +1010,9 @@ class IslandOverlayController(
         }
         x = x.coerceIn(0, (screenWidth - widthPx).coerceAtLeast(0))
         y = y.coerceAtLeast(0)
+        val (burnDx, burnDy) = burnInOffsetPx(density)
+        x += burnDx
+        y = (y + burnDy).coerceAtLeast(0)
         if (settings.notchDocked && !expanded && !banner) y = 0
         if (!animate || layoutParams.width <= 10) {
             geometryAnimator?.cancel()
@@ -1060,6 +1193,7 @@ class IslandOverlayController(
                             bitmap = notification.icon,
                             progress = notification.progress,
                             notificationKey = notification.key,
+                            packageName = notification.packageName,
                         ),
                     )
                 }
@@ -1080,14 +1214,18 @@ class IslandOverlayController(
                         title = media.title,
                         subtitle = media.artist.ifBlank { "Média" },
                         compactRight = if (media.isPlaying) "music" else "pause",
-                        controls = listOf(
-                            IslandControl.MEDIA_PREVIOUS,
-                            IslandControl.MEDIA_PLAY_PAUSE,
-                            IslandControl.MEDIA_NEXT,
-                        ),
+                        controls = buildList {
+                            add(IslandControl.MEDIA_PREVIOUS)
+                            add(IslandControl.MEDIA_PLAY_PAUSE)
+                            add(IslandControl.MEDIA_NEXT)
+                            if (settings.audioOutputModule) {
+                                add(IslandControl.AUDIO_OUTPUT)
+                            }
+                        },
                         compactWidthDp = 210f,
                         bitmap = media.artwork,
                         progress = progress,
+                        packageName = media.packageName,
                     ),
                 )
             }
@@ -1106,6 +1244,18 @@ class IslandOverlayController(
                 ),
             )
         }
+        if (settings.bluetoothBatteryModule) {
+            bluetoothBatteryPercent?.let { level ->
+                result.add(
+                    IslandContent(
+                        "bluetooth-battery", IslandKind.BLUETOOTH, "headphones",
+                        "Écouteurs $level %", "Batterie Bluetooth",
+                        "$level %", emptyList(), 178f,
+                        progress = level / 100f,
+                    ),
+                )
+            }
+        }
         if (settings.batteryModule && settings.idleShowBattery && batteryCharging) {
             result.add(
                 IslandContent(
@@ -1123,7 +1273,13 @@ class IslandOverlayController(
                 IslandContent(
                     "torch", IslandKind.TORCH, "flash", "Lampe allumée",
                     "Touchez le bouton pour éteindre", "ON",
-                    listOf(IslandControl.TORCH_TOGGLE), 172f,
+                    buildList {
+                        add(IslandControl.TORCH_TOGGLE)
+                        if (settings.torchStrengthEnabled) {
+                            add(IslandControl.TORCH_LEVEL_DOWN)
+                            add(IslandControl.TORCH_LEVEL_UP)
+                        }
+                    }, 172f,
                 ),
             )
         }
@@ -1222,7 +1378,9 @@ class IslandOverlayController(
 
     private fun currentContent(): IslandContent {
         val all = activities()
-        return all.firstOrNull { it.id == selectedActivityId } ?: all.first()
+        val current = all.firstOrNull { it.id == selectedActivityId } ?: all.first()
+        lastContentPackage = current.packageName
+        return current
     }
 
     private fun secondaryContent(): IslandContent? {
@@ -1257,11 +1415,12 @@ class IslandOverlayController(
 
     private fun expandedControls(content: IslandContent): List<IslandControl> {
         if (quickLauncher) {
-            return listOf(
-                IslandControl.TORCH_TOGGLE,
-                IslandControl.TIMER_START,
-                IslandControl.OPEN_SETTINGS,
-            )
+            return buildList {
+                add(IslandControl.TORCH_TOGGLE)
+                add(IslandControl.TIMER_START)
+                if (settings.audioOutputModule) add(IslandControl.AUDIO_OUTPUT)
+                add(IslandControl.OPEN_SETTINGS)
+            }
         }
         // Boutons strictement contextuels : une carte notification ne
         // montre que ses propres actions, jamais la torche ni les réglages.
@@ -1272,6 +1431,16 @@ class IslandOverlayController(
         content: IslandContent,
         control: IslandControl,
     ): String {
+        if (control == IslandControl.AUDIO_OUTPUT) {
+            return "Sortie : ${audioRouteLabel()}"
+        }
+        if (control == IslandControl.TORCH_LEVEL_DOWN ||
+            control == IslandControl.TORCH_LEVEL_UP
+        ) {
+            val percent = TorchController.strengthPercent
+                ?: settings.torchStrengthPercent.toInt()
+            return "${control.label} $percent %"
+        }
         if (control != IslandControl.NOTIFICATION_ACTION_1 &&
             control != IslandControl.NOTIFICATION_ACTION_2
         ) {
@@ -1386,7 +1555,29 @@ class IslandOverlayController(
             IslandControl.MEDIA_PREVIOUS -> IslandRuntime.mediaPrevious()
             IslandControl.MEDIA_PLAY_PAUSE -> IslandRuntime.mediaPlayPause()
             IslandControl.MEDIA_NEXT -> IslandRuntime.mediaNext()
-            IslandControl.TORCH_TOGGLE -> TorchController.toggle(context)
+            IslandControl.TORCH_TOGGLE -> TorchController.toggle(
+                context,
+                if (settings.torchStrengthEnabled) {
+                    settings.torchStrengthPercent
+                } else {
+                    null
+                },
+            )
+            IslandControl.TORCH_LEVEL_DOWN, IslandControl.TORCH_LEVEL_UP -> {
+                val delta = if (control == IslandControl.TORCH_LEVEL_UP) 10f else -10f
+                val updated = settings.copy(
+                    torchStrengthPercent = (settings.torchStrengthPercent + delta)
+                        .coerceIn(1f, 100f),
+                )
+                settings = updated
+                onSettingsChanged(updated)
+                if (TorchController.isOn) {
+                    TorchController.setStrength(
+                        context, updated.torchStrengthPercent,
+                    )
+                }
+            }
+            IslandControl.AUDIO_OUTPUT -> openAudioOutputSelector()
             IslandControl.OPEN_SETTINGS -> {
                 expanded = false
                 quickLauncher = false
@@ -1396,7 +1587,56 @@ class IslandOverlayController(
         relayout(animate = true)
     }
 
+    /** Sortie audio courante, lue localement sans permission. */
+    private fun audioRouteLabel(): String {
+        val manager = context.getSystemService(AudioManager::class.java)
+            ?: return "Haut-parleur"
+        val types = runCatching {
+            manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+        }.getOrDefault(emptyList())
+        return when {
+            types.any {
+                it == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    it == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    it == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    it == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER
+            } -> "Bluetooth"
+            types.any {
+                it == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    it == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+            } -> "Casque"
+            else -> "Haut-parleur"
+        }
+    }
+
+    /**
+     * Sélecteur de sortie audio : panneau système de sortie média quand
+     * il existe, sinon réglages du son. Android ne laisse pas une app
+     * tierce rerouter le média des autres apps sans permission système.
+     */
+    private fun openAudioOutputSelector() {
+        val panel = Intent("android.settings.panel.action.MEDIA_OUTPUT")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { context.startActivity(panel) }.isSuccess
+        if (!opened) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_SOUND_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+        expanded = false
+        quickLauncher = false
+    }
+
     private fun resolveAccent(): Int {
+        if (settings.accentByAppEnabled) {
+            val byApp = settings.accentByApp[foregroundPackage]
+                ?: settings.accentByApp[lastContentPackage]
+            if (byApp != null && byApp != 0L) return byApp.toInt()
+        }
         if (settings.accentArgb != 0L) return settings.accentArgb.toInt()
         if (settings.useMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             return runCatching {
@@ -1455,7 +1695,12 @@ class IslandOverlayController(
             super.onDraw(canvas)
             if (width <= 2 || height <= 2) return
             val content = currentContent()
-            val secondary = if (!expanded && !isBanner()) secondaryContent() else null
+            val split = splitPair()
+            val secondary = if (split == null && !expanded && !isBanner()) {
+                secondaryContent()
+            } else {
+                null
+            }
             val scale = effectiveScale()
             val bubbleWidth = if (secondary != null) 52f * density * scale else 0f
             val bubbleLeft = settings.bubbleSide == IslandBubbleSide.LEFT &&
@@ -1472,15 +1717,18 @@ class IslandOverlayController(
                 )
             }
             drawIslandBackground(canvas, mainRect, expanded || isBanner())
-            val alpha = (contentAlpha * 255).toInt().coerceIn(0, 255)
+            val alpha = (contentAlpha * dimFactor() * 255).toInt()
+                .coerceIn(0, 255)
             canvas.save()
             canvas.translate(0f, contentSlideDp * density)
             when {
                 expanded -> drawExpanded(canvas, mainRect, content, scale, alpha)
                 isBanner() -> drawBanner(canvas, mainRect, content, scale, alpha)
+                split != null -> drawSplit(canvas, mainRect, split, scale, alpha)
                 else -> drawCompact(canvas, mainRect, content, scale, alpha)
             }
             canvas.restore()
+            drawChargeRing(canvas, mainRect, scale)
             if (secondary != null) {
                 val bubbleRect = if (bubbleLeft) {
                     RectF(
@@ -1540,7 +1788,8 @@ class IslandOverlayController(
                 resolveAccent()
             }
             val opacityAlpha =
-                (settings.opacityPercent / 100f * 255).toInt().coerceIn(0, 255)
+                (settings.opacityPercent / 100f * dimFactor() * 255).toInt()
+                    .coerceIn(0, 255)
             when (settings.backgroundStyle) {
                 IslandBackgroundStyle.OLED_BLACK -> {
                     // Noir complet uni : aucun dégradé, aucune bordure sauf
@@ -1687,6 +1936,117 @@ class IslandOverlayController(
                 (screenRect.bottom - layoutParams.y).toFloat(),
             )
             return if (local.right > 0f && local.left < width) local else null
+        }
+
+        /** Pilule divisée : deux activités côte à côte, séparateur fin. */
+        private fun drawSplit(
+            canvas: Canvas,
+            rect: RectF,
+            pair: Pair<IslandContent, IslandContent>,
+            scale: Float,
+            alpha: Int,
+        ) {
+            controlRects = emptyList()
+            val midX = rect.centerX()
+            strokePaint.color = Color.WHITE
+            strokePaint.alpha = (alpha * 0.18f).toInt()
+            strokePaint.strokeWidth = 1f * density
+            canvas.drawLine(
+                midX, rect.top + 8f * density * scale,
+                midX, rect.bottom - 8f * density * scale, strokePaint,
+            )
+            drawSplitHalf(
+                canvas, RectF(rect.left, rect.top, midX, rect.bottom),
+                pair.first, scale, alpha,
+            )
+            drawSplitHalf(
+                canvas, RectF(midX, rect.top, rect.right, rect.bottom),
+                pair.second, scale, alpha,
+            )
+        }
+
+        private fun drawSplitHalf(
+            canvas: Canvas,
+            half: RectF,
+            content: IslandContent,
+            scale: Float,
+            alpha: Int,
+        ) {
+            val iconRadius = 10f * density * scale
+            val iconX = half.left + 10f * density * scale + iconRadius
+            drawActivityIcon(canvas, content, iconX, half.centerY(), iconRadius, alpha)
+            val textLeft = iconX + iconRadius + 7f * density * scale
+            titlePaint.color = textColor()
+            titlePaint.alpha = alpha
+            titlePaint.textSize = 13f * density * scale
+            titlePaint.isFakeBoldText = true
+            val label = when {
+                content.kind == IslandKind.MEDIA -> content.title
+                content.compactRight.isNotBlank() &&
+                    content.kind != IslandKind.NOTIFICATION -> content.compactRight
+                else -> content.title
+            }
+            drawEllipsized(
+                canvas, label, textLeft,
+                half.centerY() -
+                    (titlePaint.descent() + titlePaint.ascent()) / 2f,
+                half.right - textLeft - 8f * density * scale, titlePaint,
+            )
+            titlePaint.isFakeBoldText = false
+        }
+
+        /**
+         * Anneau périmétrique de charge : suit le contour de la pilule,
+         * s'estompe à partir du seuil réglé et reste plein mais discret
+         * à 100 %. Uniquement en charge, hors carte déployée.
+         */
+        private fun drawChargeRing(canvas: Canvas, rect: RectF, scale: Float) {
+            if (!settings.chargeRingEnabled || expanded || !batteryCharging) return
+            val percent = batteryPercent ?: return
+            val thickness = settings.chargeRingThicknessDp * density * scale
+            val inset = thickness / 2f + 1f * density
+            val ringRect = RectF(
+                rect.left + inset, rect.top + inset,
+                rect.right - inset, rect.bottom - inset,
+            )
+            val radius = min(
+                settings.cornerRadiusDp * density * scale, ringRect.height() / 2f,
+            ).coerceAtLeast(6f * density)
+            val path = Path().apply {
+                addRoundRect(ringRect, radius, radius, Path.Direction.CW)
+            }
+            val measure = PathMeasure(path, false)
+            val length = measure.length
+            if (length <= 0f) return
+            val fadeStart = settings.chargeRingFadePercent.coerceIn(10f, 100f)
+            val fade = when {
+                percent <= fadeStart -> 1f
+                percent >= 100 -> 0.25f
+                else -> 1f - 0.75f * (percent - fadeStart) / (100f - fadeStart)
+            }
+            strokePaint.color = if (settings.chargeRingColorArgb != 0L) {
+                settings.chargeRingColorArgb.toInt()
+            } else {
+                resolveAccent()
+            }
+            strokePaint.alpha = (255 * fade * dimFactor()).toInt().coerceIn(0, 255)
+            strokePaint.strokeWidth = thickness
+            strokePaint.strokeCap = Paint.Cap.ROUND
+            val segment = Path()
+            // Départ en haut au centre, sens horaire.
+            measure.getSegment(
+                length * 0.25f,
+                min(length, length * 0.25f + length * percent / 100f),
+                segment, true,
+            )
+            canvas.drawPath(segment, strokePaint)
+            if (percent > 75) {
+                val rest = Path()
+                measure.getSegment(
+                    0f, length * (percent - 75) / 100f, rest, true,
+                )
+                canvas.drawPath(rest, strokePaint)
+            }
         }
 
         private fun drawCompact(
@@ -2115,6 +2475,18 @@ class IslandOverlayController(
                         handleSwipe(dx, dy)
                         return true
                     }
+                    val split = splitPair()
+                    if (!expanded && split != null) {
+                        selectedActivityId = if (event.x < width / 2f) {
+                            split.first.id
+                        } else {
+                            split.second.id
+                        }
+                        bannerUntilMs = 0L
+                        expanded = true
+                        relayout(animate = true)
+                        return true
+                    }
                     if (expanded) {
                         val hit = controlRects.firstOrNull { (rect, _) ->
                             rect.contains(event.x, event.y)
@@ -2142,6 +2514,12 @@ class IslandOverlayController(
 
         private fun handleSwipe(dx: Float, dy: Float) {
             val content = currentContent()
+            if (settings.splitPill && settings.splitSwipe && !expanded &&
+                abs(dx) > abs(dy)
+            ) {
+                cycleActivity(if (dx < 0) +1 else -1)
+                return
+            }
             val action = when {
                 dy < 0 && abs(dy) >= abs(dx) -> settings.swipeUpAction
                 dy > 0 && abs(dy) >= abs(dx) -> settings.swipeDownAction

@@ -293,6 +293,10 @@ class SettingsStore(context: Context) {
             prefs.getString("island_clone_json", null)?.let {
                 runCatching { org.json.JSONObject(it) }.getOrNull()
             },
+        ).withAuraJson(
+            prefs.getString("island_aura_json", null)?.let {
+                runCatching { org.json.JSONObject(it) }.getOrNull()
+            },
         )
     }
 
@@ -345,6 +349,7 @@ class SettingsStore(context: Context) {
             putLong(KEY_ISLAND_TIMER_END, settings.timerEndEpochMs)
             putLong(KEY_ISLAND_TIMER_REMAINING, settings.timerRemainingMs)
             putString("island_clone_json", settings.cloneJson().toString())
+            putString("island_aura_json", settings.auraJson().toString())
             apply()
         }
     }

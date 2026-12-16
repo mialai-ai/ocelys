@@ -336,6 +336,7 @@ object SettingsBackup {
         put("notificationPackages", JSONArray(settings.notificationPackages.sorted()))
         put("timerDurationMinutes", settings.timerDurationMinutes.toDouble())
         put("clone", settings.cloneJson())
+        put("aura", settings.auraJson())
         // Le compte à rebours en cours n'est pas exporté : seul le réglage
         // de durée l'est, l'import repart sans minuteur engagé.
     }
@@ -615,5 +616,6 @@ object SettingsBackup {
             timerEndEpochMs = 0L,
             timerRemainingMs = 0L,
         ).withCloneJson(json.optJSONObject("clone"))
+            .withAuraJson(json.optJSONObject("aura"))
     }
 }

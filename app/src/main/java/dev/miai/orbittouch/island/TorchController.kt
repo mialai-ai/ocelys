@@ -4,6 +4,7 @@ package dev.miai.orbittouch.island
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 
@@ -17,6 +18,16 @@ object TorchController {
 
     @Volatile
     var isOn: Boolean = false
+        private set
+
+    /** Niveau d'intensité courant en pourcentage, si le matériel le dit. */
+    @Volatile
+    var strengthPercent: Int? = null
+        private set
+
+    /** Intensité réglable supportée (Android 13+ et matériel compatible). */
+    @Volatile
+    var strengthSupported: Boolean = false
         private set
 
     private var cameraId: String? = null
@@ -50,6 +61,15 @@ object TorchController {
                             notifyListeners()
                         }
                     }
+
+                    // Android 13+ ; méthode absente des anciennes versions,
+                    // simplement jamais appelée par le système dans ce cas.
+                    override fun onTorchStrengthLevelChanged(id: String, newLevel: Int) {
+                        if (cameraId == null || id == cameraId) {
+                            strengthPercent = levelToPercent(context, id, newLevel)
+                            notifyListeners()
+                        }
+                    }
                 },
                 Handler(Looper.getMainLooper()),
             )
@@ -74,10 +94,13 @@ object TorchController {
         return found
     }
 
-    fun toggle(context: Context) {
+    fun toggle(context: Context, strengthPercentWanted: Float? = null) {
         ensureRegistered(context)
         val id = findCameraId(context) ?: return
         val target = !isOn
+        if (target && strengthPercentWanted != null) {
+            if (applyStrength(context, id, strengthPercentWanted)) return
+        }
         runCatching { manager(context).setTorchMode(id, target) }
             .onSuccess {
                 isOn = target
@@ -85,9 +108,58 @@ object TorchController {
             }
     }
 
+    /**
+     * Allume ou ajuste la torche au niveau demandé (Android 13+,
+     * turnOnTorchWithStrengthLevel). Repli propre : false si le matériel
+     * ou la version ne le permet pas, l'appelant bascule en mode simple.
+     */
+    fun setStrength(context: Context, percent: Float): Boolean {
+        ensureRegistered(context)
+        val id = findCameraId(context) ?: return false
+        return applyStrength(context, id, percent)
+    }
+
+    private fun maxLevel(context: Context, id: String): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return 1
+        return runCatching {
+            manager(context).getCameraCharacteristics(id)
+                .get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+        }.getOrDefault(1)
+    }
+
+    private fun levelToPercent(context: Context, id: String, level: Int): Int? {
+        val max = maxLevel(context, id)
+        if (max <= 1) return null
+        return ((level - 1) * 100f / (max - 1)).toInt().coerceIn(0, 100)
+    }
+
+    private fun applyStrength(context: Context, id: String, percent: Float): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val max = maxLevel(context, id)
+        strengthSupported = max > 1
+        if (max <= 1) return false
+        val level = (1 + (percent.coerceIn(0f, 100f) / 100f) * (max - 1))
+            .toInt().coerceIn(1, max)
+        return runCatching {
+            manager(context).turnOnTorchWithStrengthLevel(id, level)
+        }.onSuccess {
+            isOn = true
+            strengthPercent = percent.toInt().coerceIn(0, 100)
+            notifyListeners()
+        }.isSuccess
+    }
+
     /** À appeler quand l'île s'affiche pour suivre l'état système. */
     fun observe(context: Context) {
         ensureRegistered(context)
-        findCameraId(context)
+        val id = findCameraId(context) ?: return
+        strengthSupported = maxLevel(context, id) > 1
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                strengthPercent = levelToPercent(
+                    context, id, manager(context).getTorchStrengthLevel(id),
+                )
+            }
+        }
     }
 }

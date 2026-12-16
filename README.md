@@ -14,7 +14,11 @@ Chaque élément vise une personnalisation poussée : taille, position, forme, c
 
 ## État du projet
 
-Version 0.8.0 — arc/dock comme types de boutons, clone Smart Island, icônes vectorielles, reset des curseurs.
+Version 0.9.0 — idées Aura Island dans la Smart Island, toutes optionnelles.
+
+**Aura Island** : pilule divisée (deux activités côte à côte, balayage horizontal, ordre réglable), règles contextuelles (masquage plein écran/paysage/écran verrouillé/jeux choisis, respect de Ne pas déranger en mode pas de bannières ou atténuation, couleur d'accent par application), batterie des écouteurs Bluetooth si l'appareil l'expose à Android, sélecteur de sortie audio (panneau système, repli réglages du son), intensité de torche réglable (Android 13+, repli automatique), anneau périmétrique de charge qui s'estompe à partir du seuil réglé (80 % par défaut), protection anti-marquage (micro-déplacements et variation d'opacité réglables). Tout est désactivé par défaut, désactivable séparément, inclus dans la sauvegarde JSON (section `aura`, anciennes sauvegardes toujours importables). Inspiré d'[Aura Island](https://github.com/pixelpulsegb/aura-island) (pixelpulsegb, MIT), réécriture sans code copié ; compagnon animal et API de cartes personnalisées non repris. Limites : la batterie Bluetooth dépend de ce que l'appareil expose (broadcast système, aucune permission ajoutée) ; le plein écran est détecté via la barre de statut masquée, la liste de jeux choisis est le repli fiable ; Android ne laisse pas rerouter le média des autres apps, le sélecteur ouvre donc le panneau système.
+
+Base 0.8.0 — arc/dock comme types de boutons, clone Smart Island, icônes vectorielles, reset des curseurs.
 
 **Arc et dock dans les boutons** : la section séparée « Menu en arc et dock » disparaît de l'accueil. Dans « Boutons, barres, arc et dock », le type d'élément inclut Bouton, Barre, Menu en arc et Dock escamotable ; chaque arc/dock se crée, s'active/désactive, se configure et se supprime comme un bouton, plusieurs arcs/docks possibles. Migration automatique des anciens réglages arc/dock en éléments de la liste, anciennes sauvegardes JSON importables, profils couvrant arc/dock via les éléments flottants.
 
@@ -70,6 +74,8 @@ Les APK de débogage sont aussi produits par GitHub Actions à chaque poussée s
 ## Crédits
 
 Le clone Smart Island d'Orbit Touch (0.8.0) reprend fidèlement les comportements de **[Smart Island](https://github.com/agupta07505/SmartIsland)**, application open source d'**Animesh Gupta** (agupta07505), distribuée sous licence **GPL-3.0** (comme Orbit Touch) : pilule autour du poinçon caméra, bannière qui s'ouvre en carte, bulle secondaire, regroupement des notifications, widgets de repos en rotation, gestes remappables, événements système, points de confidentialité, préréglages et aperçu de démonstration. C'est une **réécriture fidèle** dans l'architecture d'Orbit Touch (overlays Canvas, aucune dépendance ajoutée, aucune permission réseau) : **aucun fichier source de Smart Island n'a été copié tel quel**, le code récupéré ayant échoué à un contrôle de sécurité d'exécution. Exclus : Internet/météo, Shizuku, HiddenApiBypass, localisation, usage-stats, polices copiées. Merci à son auteur. Ces crédits sont aussi visibles dans l'application (écran d'accueil, carte « À propos et crédits open source », et écran de l'île).
+
+Les idées Aura Island de la 0.9.0 (pilule divisée, règles contextuelles, batterie Bluetooth, sortie audio, intensité de torche, anneau de charge, anti-marquage) sont inspirées d'**[Aura Island](https://github.com/pixelpulsegb/aura-island)** de **pixelpulsegb**, licence **MIT** : réécriture dans l'architecture d'Orbit Touch, aucun code copié, tout optionnel et désactivé par défaut. Compagnon animal et API de cartes personnalisées non repris. Merci à son auteur ; crédits aussi dans l'application.
 
 ## Licence
 

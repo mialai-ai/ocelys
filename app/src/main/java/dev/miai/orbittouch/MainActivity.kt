@@ -853,6 +853,37 @@ private fun AboutCard(cornerRadius: Float) {
                 )
             }
             Text(
+                text = "Aura Island (0.9.0) : pilule divisée, règles " +
+                    "contextuelles, batterie Bluetooth, sortie audio, " +
+                    "intensité de torche, anneau de charge et anti-marquage " +
+                    "sont inspirés d'Aura Island (pixelpulsegb), licence " +
+                    "MIT. Réécriture dans l'architecture d'Orbit Touch, " +
+                    "aucun code copié ; compagnon animal et API de cartes " +
+                    "personnalisées non repris. Merci à son auteur.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(
+                                    "https://github.com/pixelpulsegb/aura-island",
+                                ),
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Aura Island sur GitHub (MIT)",
+                    maxLines = 1, softWrap = false,
+                )
+            }
+            Text(
                 text = "Icônes dérivées de Material Symbols (Apache-2.0). " +
                     "Dépendances open source listées dans le dépôt " +
                     "(docs/DEPENDENCIES.md).",

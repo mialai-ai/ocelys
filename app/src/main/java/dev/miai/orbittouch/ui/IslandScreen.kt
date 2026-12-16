@@ -52,6 +52,8 @@ import androidx.compose.ui.window.Dialog
 import dev.miai.orbittouch.island.IslandRuntime
 import dev.miai.orbittouch.model.IslandBackgroundStyle
 import dev.miai.orbittouch.model.IslandBubbleSide
+import dev.miai.orbittouch.model.IslandDndMode
+import dev.miai.orbittouch.model.IslandSplitOrder
 import dev.miai.orbittouch.model.IslandLockPreset
 import dev.miai.orbittouch.model.IslandSwipeAction
 import dev.miai.orbittouch.model.IslandIdleWidget
@@ -75,6 +77,9 @@ fun IslandScreen(
 ) {
     val context = LocalContext.current
     var showAppFilter by remember { mutableStateOf(false) }
+    var showGameFilter by remember { mutableStateOf(false) }
+    var showAccentAppPicker by remember { mutableStateOf(false) }
+    var accentPickColor by remember { mutableStateOf(0L) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(settings.timerRunning, settings.timerEndEpochMs) {
         while (settings.timerRunning) {
@@ -939,7 +944,322 @@ fun IslandScreen(
                 )
             }
         }
+
+        SettingsCard(cornerRadius) {
+            Text(
+                text = "Aura Island : pilule divisée et contexte",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Idées adaptées d'Aura Island (pixelpulsegb, MIT), " +
+                    "toutes optionnelles et désactivées par défaut.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow(
+                title = "Pilule divisée",
+                subtitle = "Deux activités côte à côte (ex. média + minuteur)",
+                checked = settings.splitPill,
+                onCheckedChange = { onSettingsChange(settings.copy(splitPill = it)) },
+            )
+            if (settings.splitPill) {
+                SwitchRow(
+                    title = "Balayage horizontal",
+                    subtitle = "Faire défiler les activités empilées au doigt",
+                    checked = settings.splitSwipe,
+                    onCheckedChange = {
+                        onSettingsChange(settings.copy(splitSwipe = it))
+                    },
+                )
+                Text(
+                    text = "Ordre des deux activités",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IslandSplitOrder.entries.forEach { order ->
+                        ChoiceChip(
+                            order.label, settings.splitOrder == order,
+                            Modifier.weight(1f),
+                        ) { onSettingsChange(settings.copy(splitOrder = order)) }
+                    }
+                }
+            }
+            SwitchRow(
+                title = "Masquer en plein écran",
+                subtitle = "Quand la barre de statut est masquée (vidéo, jeu immersif)",
+                checked = settings.hideFullscreen,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(hideFullscreen = it))
+                },
+            )
+            SwitchRow(
+                title = "Masquer en paysage",
+                subtitle = "Pilule masquée dès que l'écran pivote",
+                checked = settings.hideLandscape,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(hideLandscape = it))
+                },
+            )
+            SwitchRow(
+                title = "Masquer écran verrouillé",
+                subtitle = "Aucune pilule sur l'écran de verrouillage",
+                checked = settings.hideLocked,
+                onCheckedChange = { onSettingsChange(settings.copy(hideLocked = it)) },
+            )
+            SwitchRow(
+                title = "Masquer dans les jeux choisis",
+                subtitle = "Liste d'applications fiable, en plus du plein écran",
+                checked = settings.hideInGames,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(hideInGames = it))
+                },
+            )
+            if (settings.hideInGames) {
+                OutlinedButton(
+                    onClick = { showGameFilter = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Jeux choisis : " +
+                            if (settings.gamePackages.isEmpty()) {
+                                "aucun"
+                            } else {
+                                "${settings.gamePackages.size} choisi(s)"
+                            },
+                    )
+                }
+            }
+            Text(
+                text = "Pendant Ne pas déranger",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IslandDndMode.entries.forEach { mode ->
+                    ChoiceChip(
+                        mode.label, settings.dndMode == mode, Modifier.weight(1f),
+                    ) { onSettingsChange(settings.copy(dndMode = mode)) }
+                }
+            }
+            SwitchRow(
+                title = "Couleur d'accent par application",
+                subtitle = "Accent de l'île selon l'app au premier plan ou émettrice",
+                checked = settings.accentByAppEnabled,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(accentByAppEnabled = it))
+                },
+            )
+            if (settings.accentByAppEnabled) {
+                ColorChoiceRow(
+                    title = "Couleur à associer",
+                    selectedArgb = accentPickColor,
+                    defaultLabel = "Choisir",
+                    onSelect = { accentPickColor = it },
+                )
+                OutlinedButton(
+                    onClick = { showAccentAppPicker = true },
+                    enabled = accentPickColor != 0L,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Associer cette couleur à une application") }
+                settings.accentByApp.entries.sortedBy { it.key }.forEach { (pkg, color) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(Color(color)),
+                        )
+                        Text(
+                            text = pkg,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = {
+                            onSettingsChange(
+                                settings.copy(
+                                    accentByApp = settings.accentByApp - pkg,
+                                ),
+                            )
+                        }) { Text("Retirer") }
+                    }
+                }
+            }
+        }
+
+        SettingsCard(cornerRadius) {
+            Text(
+                text = "Aura Island : audio, torche, charge, écran",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            SwitchRow(
+                title = "Batterie des écouteurs Bluetooth",
+                subtitle = "Niveau affiché si l'appareil l'expose à Android",
+                checked = settings.bluetoothBatteryModule,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(bluetoothBatteryModule = it))
+                },
+            )
+            SwitchRow(
+                title = "Sélecteur de sortie audio",
+                subtitle = "Bouton dans la carte média et le lanceur rapide",
+                checked = settings.audioOutputModule,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(audioOutputModule = it))
+                },
+            )
+            SwitchRow(
+                title = "Intensité de la torche réglable",
+                subtitle = "Android 13+ si le matériel le permet, repli automatique",
+                checked = settings.torchStrengthEnabled,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(torchStrengthEnabled = it))
+                },
+            )
+            if (settings.torchStrengthEnabled) {
+                SliderRow(
+                    title = "Intensité par défaut",
+                    valueText = "${settings.torchStrengthPercent.toInt()} %",
+                    value = settings.torchStrengthPercent,
+                    range = 1f..100f,
+                    onValueChange = {
+                        onSettingsChange(settings.copy(torchStrengthPercent = it))
+                    },
+                )
+                Text(
+                    text = "Ajustable aussi par pas de 10 % dans la carte " +
+                        "torche déployée.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            SwitchRow(
+                title = "Anneau périmétrique de charge",
+                subtitle = "Contour de la pilule qui suit la charge",
+                checked = settings.chargeRingEnabled,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(chargeRingEnabled = it))
+                },
+            )
+            if (settings.chargeRingEnabled) {
+                SliderRow(
+                    title = "S'estompe à partir de",
+                    valueText = "${settings.chargeRingFadePercent.toInt()} %",
+                    value = settings.chargeRingFadePercent,
+                    range = 10f..100f,
+                    onValueChange = {
+                        onSettingsChange(settings.copy(chargeRingFadePercent = it))
+                    },
+                )
+                SliderRow(
+                    title = "Épaisseur de l'anneau",
+                    valueText = String.format(
+                        Locale.FRANCE, "%.1f dp", settings.chargeRingThicknessDp,
+                    ),
+                    value = settings.chargeRingThicknessDp,
+                    range = 1f..6f,
+                    onValueChange = {
+                        onSettingsChange(settings.copy(chargeRingThicknessDp = it))
+                    },
+                )
+                ColorChoiceRow(
+                    title = "Couleur de l'anneau",
+                    selectedArgb = settings.chargeRingColorArgb,
+                    defaultLabel = "Accent",
+                    onSelect = {
+                        onSettingsChange(settings.copy(chargeRingColorArgb = it))
+                    },
+                )
+            }
+            SwitchRow(
+                title = "Protection anti-marquage (burn-in)",
+                subtitle = "Micro-déplacements discrets de la pilule",
+                checked = settings.burnInEnabled,
+                onCheckedChange = {
+                    onSettingsChange(settings.copy(burnInEnabled = it))
+                },
+            )
+            if (settings.burnInEnabled) {
+                SliderRow(
+                    title = "Amplitude du déplacement",
+                    valueText = String.format(
+                        Locale.FRANCE, "%.0f dp", settings.burnInAmplitudeDp,
+                    ),
+                    value = settings.burnInAmplitudeDp,
+                    range = 0f..6f,
+                    onValueChange = {
+                        onSettingsChange(settings.copy(burnInAmplitudeDp = it))
+                    },
+                )
+                SliderRow(
+                    title = "Intervalle",
+                    valueText = "${settings.burnInIntervalMinutes.toInt()} min",
+                    value = settings.burnInIntervalMinutes,
+                    range = 1f..60f,
+                    onValueChange = {
+                        onSettingsChange(settings.copy(burnInIntervalMinutes = it))
+                    },
+                )
+                SwitchRow(
+                    title = "Variation d'opacité",
+                    subtitle = "Légère alternance en plus du déplacement",
+                    checked = settings.burnInOpacityVariation,
+                    onCheckedChange = {
+                        onSettingsChange(
+                            settings.copy(burnInOpacityVariation = it),
+                        )
+                    },
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    if (showGameFilter) {
+        NotificationAppFilterDialog(
+            selected = settings.gamePackages,
+            onDismiss = { showGameFilter = false },
+            onToggle = { packageName, checked ->
+                val updated = if (checked) {
+                    settings.gamePackages + packageName
+                } else {
+                    settings.gamePackages - packageName
+                }
+                onSettingsChange(settings.copy(gamePackages = updated))
+            },
+            onSetAll = { packages ->
+                onSettingsChange(settings.copy(gamePackages = packages))
+            },
+        )
+    }
+
+    if (showAccentAppPicker) {
+        NotificationAppFilterDialog(
+            selected = settings.accentByApp.keys,
+            onDismiss = { showAccentAppPicker = false },
+            onToggle = { packageName, checked ->
+                if (checked && accentPickColor != 0L) {
+                    onSettingsChange(
+                        settings.copy(
+                            accentByApp = settings.accentByApp +
+                                (packageName to accentPickColor),
+                        ),
+                    )
+                } else if (!checked) {
+                    onSettingsChange(
+                        settings.copy(
+                            accentByApp = settings.accentByApp - packageName,
+                        ),
+                    )
+                }
+            },
+            onSetAll = { },
+        )
     }
 
     if (showAppFilter) {

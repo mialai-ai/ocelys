@@ -49,6 +49,17 @@ enum class IslandLockPreset(val label: String) {
 }
 
 /** Action de l'appui long sur l'île. */
+/** Ordre des deux activités de la pilule divisée (Aura Island, 0.9.0). */
+enum class IslandSplitOrder(val label: String) {
+    PRIORITY("Priorité"), MEDIA_FIRST("Média d'abord"),
+    TIMER_FIRST("Minuteur d'abord"),
+}
+
+/** Comportement de l'île pendant Ne pas déranger (Aura Island, 0.9.0). */
+enum class IslandDndMode(val label: String) {
+    OFF("Ignorer"), HIDE_BANNERS("Pas de bannières"), DIM("Atténuer"),
+}
+
 enum class IslandLongPressAction(val label: String) {
     SETTINGS("Réglages de l'île"),
     QUICK_LAUNCHER("Lanceur rapide"),
@@ -157,6 +168,33 @@ data class IslandSettings(
     val systemEventHotspot: Boolean = true,
     val systemEventRecording: Boolean = true,
     val systemEventBatterySaver: Boolean = true,
+    // --- Aura Island (0.9.0), inspiration pixelpulsegb (MIT) ---
+    // Tout est optionnel et désactivé par défaut. Voir crédits.
+    val splitPill: Boolean = false,
+    val splitSwipe: Boolean = true,
+    val splitOrder: IslandSplitOrder = IslandSplitOrder.PRIORITY,
+    val hideFullscreen: Boolean = false,
+    val hideLandscape: Boolean = false,
+    val hideLocked: Boolean = false,
+    val hideInGames: Boolean = false,
+    /** Applications considérées comme jeux (masquage contextuel). */
+    val gamePackages: Set<String> = emptySet(),
+    val dndMode: IslandDndMode = IslandDndMode.OFF,
+    val accentByAppEnabled: Boolean = false,
+    /** Couleur d'accent par application (paquet -> ARGB). */
+    val accentByApp: Map<String, Long> = emptyMap(),
+    val bluetoothBatteryModule: Boolean = false,
+    val audioOutputModule: Boolean = false,
+    val torchStrengthEnabled: Boolean = false,
+    val torchStrengthPercent: Float = 50f,
+    val chargeRingEnabled: Boolean = false,
+    val chargeRingFadePercent: Float = 80f,
+    val chargeRingThicknessDp: Float = 2.5f,
+    val chargeRingColorArgb: Long = 0L,
+    val burnInEnabled: Boolean = false,
+    val burnInAmplitudeDp: Float = 2f,
+    val burnInIntervalMinutes: Float = 5f,
+    val burnInOpacityVariation: Boolean = false,
     // Minuteur : durée réglée, puis état courant. L'échéance est persistée
     // pour que le compte à rebours survive à un redémarrage du service.
     val timerDurationMinutes: Float = 5f,
@@ -272,6 +310,107 @@ data class IslandSettings(
             ),
             systemEventBatterySaver = json.optBoolean(
                 "systemEventBatterySaver", systemEventBatterySaver,
+            ),
+        )
+    }
+
+    /** Réglages Aura Island en JSON tolérant (préférences + sauvegarde). */
+    fun auraJson(): JSONObject = JSONObject().apply {
+        put("splitPill", splitPill)
+        put("splitSwipe", splitSwipe)
+        put("splitOrder", splitOrder.name)
+        put("hideFullscreen", hideFullscreen)
+        put("hideLandscape", hideLandscape)
+        put("hideLocked", hideLocked)
+        put("hideInGames", hideInGames)
+        put("gamePackages", JSONArray().apply {
+            gamePackages.sorted().forEach { put(it) }
+        })
+        put("dndMode", dndMode.name)
+        put("accentByAppEnabled", accentByAppEnabled)
+        put("accentByApp", JSONObject().apply {
+            accentByApp.forEach { (pkg, color) -> put(pkg, color) }
+        })
+        put("bluetoothBatteryModule", bluetoothBatteryModule)
+        put("audioOutputModule", audioOutputModule)
+        put("torchStrengthEnabled", torchStrengthEnabled)
+        put("torchStrengthPercent", torchStrengthPercent.toDouble())
+        put("chargeRingEnabled", chargeRingEnabled)
+        put("chargeRingFadePercent", chargeRingFadePercent.toDouble())
+        put("chargeRingThicknessDp", chargeRingThicknessDp.toDouble())
+        put("chargeRingColorArgb", chargeRingColorArgb)
+        put("burnInEnabled", burnInEnabled)
+        put("burnInAmplitudeDp", burnInAmplitudeDp.toDouble())
+        put("burnInIntervalMinutes", burnInIntervalMinutes.toDouble())
+        put("burnInOpacityVariation", burnInOpacityVariation)
+    }
+
+    fun withAuraJson(json: JSONObject?): IslandSettings {
+        if (json == null) return this
+        fun <T : Enum<T>> enumOr(key: String, values: Array<T>, default: T): T =
+            values.firstOrNull { it.name == json.optString(key, "") } ?: default
+        val games = json.optJSONArray("gamePackages")?.let { array ->
+            (0 until array.length()).map { array.optString(it, "") }
+                .filter { it.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) }
+                .toSet()
+        }.orEmpty()
+        val accents = mutableMapOf<String, Long>()
+        json.optJSONObject("accentByApp")?.let { obj ->
+            obj.keys().forEach { pkg ->
+                if (pkg.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+                    accents[pkg] = obj.optLong(pkg, 0L)
+                }
+            }
+        }
+        return copy(
+            splitPill = json.optBoolean("splitPill", splitPill),
+            splitSwipe = json.optBoolean("splitSwipe", splitSwipe),
+            splitOrder = enumOr(
+                "splitOrder", IslandSplitOrder.entries.toTypedArray(), splitOrder,
+            ),
+            hideFullscreen = json.optBoolean("hideFullscreen", hideFullscreen),
+            hideLandscape = json.optBoolean("hideLandscape", hideLandscape),
+            hideLocked = json.optBoolean("hideLocked", hideLocked),
+            hideInGames = json.optBoolean("hideInGames", hideInGames),
+            gamePackages = games,
+            dndMode = enumOr("dndMode", IslandDndMode.entries.toTypedArray(), dndMode),
+            accentByAppEnabled = json.optBoolean(
+                "accentByAppEnabled", accentByAppEnabled,
+            ),
+            accentByApp = accents,
+            bluetoothBatteryModule = json.optBoolean(
+                "bluetoothBatteryModule", bluetoothBatteryModule,
+            ),
+            audioOutputModule = json.optBoolean(
+                "audioOutputModule", audioOutputModule,
+            ),
+            torchStrengthEnabled = json.optBoolean(
+                "torchStrengthEnabled", torchStrengthEnabled,
+            ),
+            torchStrengthPercent = json.optDouble(
+                "torchStrengthPercent", torchStrengthPercent.toDouble(),
+            ).toFloat().coerceIn(1f, 100f),
+            chargeRingEnabled = json.optBoolean(
+                "chargeRingEnabled", chargeRingEnabled,
+            ),
+            chargeRingFadePercent = json.optDouble(
+                "chargeRingFadePercent", chargeRingFadePercent.toDouble(),
+            ).toFloat().coerceIn(10f, 100f),
+            chargeRingThicknessDp = json.optDouble(
+                "chargeRingThicknessDp", chargeRingThicknessDp.toDouble(),
+            ).toFloat().coerceIn(1f, 6f),
+            chargeRingColorArgb = json.optLong(
+                "chargeRingColorArgb", chargeRingColorArgb,
+            ),
+            burnInEnabled = json.optBoolean("burnInEnabled", burnInEnabled),
+            burnInAmplitudeDp = json.optDouble(
+                "burnInAmplitudeDp", burnInAmplitudeDp.toDouble(),
+            ).toFloat().coerceIn(0f, 6f),
+            burnInIntervalMinutes = json.optDouble(
+                "burnInIntervalMinutes", burnInIntervalMinutes.toDouble(),
+            ).toFloat().coerceIn(1f, 60f),
+            burnInOpacityVariation = json.optBoolean(
+                "burnInOpacityVariation", burnInOpacityVariation,
             ),
         )
     }
