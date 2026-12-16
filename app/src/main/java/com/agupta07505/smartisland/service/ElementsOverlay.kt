@@ -58,6 +58,8 @@ class ElementsOverlayController(
     private var menuView: ElementMenuView? = null
     private var lastState: String? = null
     private var vibration: Boolean = true
+    private var magneticSnap: Boolean = false
+    private var doubleTapDelayMs: Float = 320f
 
     fun update(settings: ElementsSettings, visible: Boolean) {
         val metrics = context.resources.displayMetrics
@@ -65,6 +67,8 @@ class ElementsOverlayController(
         if (state == lastState) return
         lastState = state
         vibration = settings.vibration
+        magneticSnap = settings.magneticSnap
+        doubleTapDelayMs = settings.doubleTapDelayMs
         closeMenu()
         removeElementViews()
         if (!settings.enabled || !visible) return
@@ -98,6 +102,8 @@ class ElementsOverlayController(
                 params = params,
                 windowManager = windowManager,
                 vibration = { vibration },
+                magneticSnap = { magneticSnap },
+                doubleTapDelayMs = { doubleTapDelayMs },
                 onAction = { choice ->
                     if (vibration) {
                         // Retour haptique déjà joué par la vue touchée.
@@ -196,6 +202,8 @@ private class ElementView(
     private val params: WindowManager.LayoutParams,
     private val windowManager: WindowManager,
     private val vibration: () -> Boolean,
+    private val magneticSnap: () -> Boolean = { false },
+    private val doubleTapDelayMs: () -> Float = { 320f },
     private val onAction: (GestureActionChoice) -> Unit,
     private val onOpenMenu: (Float, Float, Boolean) -> Unit,
     private val onArcDrag: (Float, Float) -> Unit,
@@ -233,6 +241,12 @@ private class ElementView(
     private var longFired = false
     private var swipeFired = false
     private var arcOpened = false
+    private var snapped = false
+    private var pendingTapAtMs = 0L
+    private val pendingTapRunnable = Runnable {
+        pendingTapAtMs = 0L
+        performTap()
+    }
 
     private val longPressRunnable = Runnable {
         if (dragging || swipeFired) return@Runnable
@@ -263,6 +277,7 @@ private class ElementView(
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(autoHideRunnable)
+        handler.removeCallbacks(pendingTapRunnable)
         super.onDetachedFromWindow()
     }
 
@@ -290,6 +305,16 @@ private class ElementView(
         )
     }
 
+    private fun performTap() {
+        when {
+            element.isHandle -> openMenu(arcDrag = false)
+            element.tap.action != GestureAction.NONE -> onAction(element.tap)
+            element.menuEntries.isNotEmpty() &&
+                element.menuStyle != ElementMenuStyle.None -> openMenu(arcDrag = false)
+            else -> Unit
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val opacity = (element.opacityPercent / 100f).coerceIn(0.15f, 1f)
@@ -309,7 +334,16 @@ private class ElementView(
             ElementShape.Square -> 6f * density
         }
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
-        canvas.drawRoundRect(rect, radius, radius, strokePaint)
+        if (snapped) {
+            val snapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.4f * density
+                color = Color.rgb(64, 224, 255)
+            }
+            canvas.drawRoundRect(rect, radius, radius, snapPaint)
+        } else {
+            canvas.drawRoundRect(rect, radius, radius, strokePaint)
+        }
         glyphPaint.alpha = (255 * opacity).toInt()
         textPaint.alpha = (255 * opacity).toInt()
 
@@ -373,11 +407,36 @@ private class ElementView(
                     return true
                 }
                 if (dragging) {
-                    params.x = (startParamsX + dx.toInt())
+                    var nextX = (startParamsX + dx.toInt())
                         .coerceIn(0, max(0, screenWidth - width))
-                    params.y = (startParamsY + dy.toInt())
+                    var nextY = (startParamsY + dy.toInt())
                         .coerceIn(0, max(0, screenHeight - height))
+                    snapped = false
+                    if (magneticSnap()) {
+                        val threshold = (14f * density).toInt()
+                        val grid = max(8, (24f * density).toInt())
+                        fun snapAxis(value: Int, size: Int, screen: Int): Int {
+                            val targets = mutableListOf(0, screen - size, (screen - size) / 2)
+                            var gridTarget = 0
+                            while (gridTarget <= screen - size) {
+                                targets += gridTarget
+                                gridTarget += grid
+                            }
+                            val best = targets.minByOrNull { abs(it - value) }
+                            return if (best != null && abs(best - value) <= threshold) {
+                                snapped = true
+                                best
+                            } else {
+                                value
+                            }
+                        }
+                        nextX = snapAxis(nextX, width, screenWidth)
+                        nextY = snapAxis(nextY, height, screenHeight)
+                    }
+                    params.x = nextX
+                    params.y = nextY
                     runCatching { windowManager.updateViewLayout(this, params) }
+                    invalidate()
                     return true
                 }
                 if (!swipeFired && distance > 48f * density &&
@@ -408,6 +467,7 @@ private class ElementView(
                 }
                 if (dragging) {
                     dragging = false
+                    snapped = false
                     val xPercent = (params.x + width / 2f) / screenWidth * 100f
                     val yPercent = (params.y + height / 2f) / screenHeight * 100f
                     onPositionChanged(element, xPercent, yPercent)
@@ -430,12 +490,23 @@ private class ElementView(
                 }
                 if (distance <= 24f * density) {
                     haptic()
-                    when {
-                        element.isHandle -> openMenu(arcDrag = false)
-                        element.tap.action != GestureAction.NONE -> onAction(element.tap)
-                        element.menuEntries.isNotEmpty() &&
-                            element.menuStyle != ElementMenuStyle.None -> openMenu(arcDrag = false)
-                        else -> Unit
+                    val delayMs = doubleTapDelayMs().toLong().coerceIn(180L, 600L)
+                    if (!element.isHandle &&
+                        element.doubleTap.action != GestureAction.NONE &&
+                        pendingTapAtMs > 0L &&
+                        event.eventTime - pendingTapAtMs <= delayMs
+                    ) {
+                        handler.removeCallbacks(pendingTapRunnable)
+                        pendingTapAtMs = 0L
+                        onAction(element.doubleTap)
+                    } else if (!element.isHandle &&
+                        element.doubleTap.action != GestureAction.NONE
+                    ) {
+                        pendingTapAtMs = event.eventTime
+                        handler.removeCallbacks(pendingTapRunnable)
+                        handler.postDelayed(pendingTapRunnable, delayMs)
+                    } else {
+                        performTap()
                     }
                 }
                 return true

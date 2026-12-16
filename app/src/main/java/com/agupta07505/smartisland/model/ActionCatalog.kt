@@ -17,6 +17,7 @@ enum class ActionCategory {
     System,
     Media,
     Open,
+    Tools,
     Island
 }
 
@@ -85,7 +86,18 @@ object ActionCatalog {
         gesture(GestureAction.MEDIA_PREVIOUS, ActionCategory.Media),
         gesture(GestureAction.OPEN_APP, ActionCategory.Open),
         gesture(GestureAction.OPEN_FILE, ActionCategory.Open),
-        gesture(GestureAction.OPEN_SETTING, ActionCategory.Open)
+        gesture(GestureAction.OPEN_SETTING, ActionCategory.Open),
+        gesture(GestureAction.RUN_MACRO, ActionCategory.Tools),
+        gesture(GestureAction.STOP_MACRO, ActionCategory.Tools),
+        gesture(GestureAction.CLIPBOARD_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.PASTE_TEXT, ActionCategory.Tools),
+        gesture(GestureAction.TASKS_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.NOTES_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.VOLUME_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.BRIGHTNESS_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.AGENDA_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.SWITCH_PROFILE, ActionCategory.Tools),
+        gesture(GestureAction.CAFFEINE, ActionCategory.Tools)
     ) + SwipeAction.entries.map(::swipe)
 
     fun byId(id: String): ActionCatalogEntry? = entries.firstOrNull { it.id == id }

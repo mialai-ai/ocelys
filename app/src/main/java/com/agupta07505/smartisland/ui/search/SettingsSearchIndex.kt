@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
@@ -718,6 +719,42 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.Elements), str(R.string.home_elements_title),
         Icons.Rounded.Layers, str(R.string.elements_enable_desc),
         listOf("elements", "afficher", "show", "flottants", "floating"), "elements.enable"
+    )
+    add(
+        "home.tools", str(R.string.home_tools_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.home_tools_desc),
+        listOf("macros", "presse-papiers", "clipboard", "profils", "profiles", "panneaux", "panels", "cafeine", "caffeine", "taches", "tasks", "notes", "agenda")
+    )
+    add(
+        "tools.macros", str(R.string.tools_macros_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.tools_macros_desc),
+        listOf("macro", "sequence", "delai", "delay", "etapes", "steps"), "tools.macros"
+    )
+    add(
+        "tools.clipboard", str(R.string.tools_clipboard_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.tools_clipboard_desc),
+        listOf("presse-papiers", "clipboard", "historique", "history", "coller", "paste"), "tools.clipboard"
+    )
+    add(
+        "tools.profiles", str(R.string.tools_profiles_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.tools_profiles_desc),
+        listOf("profil", "profile", "priorite", "priority", "horaire", "schedule"), "tools.profiles"
+    )
+    add(
+        "tools.panels", str(R.string.tools_panels_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.tools_panels_desc),
+        listOf("panneau", "panel", "taches", "tasks", "notes", "volume", "luminosite", "brightness", "agenda"), "tools.panels"
+    )
+    add(
+        "tools.caffeine", str(R.string.tools_caffeine_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.tools_caffeine_desc),
+        listOf("cafeine", "caffeine", "ecran allume", "keep screen on"), "tools.caffeine"
     )
     add(
         "home.appearance", str(R.string.home_appearance_title),

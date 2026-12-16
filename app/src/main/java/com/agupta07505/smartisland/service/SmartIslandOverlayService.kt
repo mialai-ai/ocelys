@@ -508,7 +508,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         startFullscreenHide(resolvedWindowManager)
         // Ocelys edge gestures (optional, off by default)
         runCatchingLogged(TAG, "Edge gestures start failed") {
-            edgeGestures = EdgeGestureHost(this, serviceScope, gestureAccent)
+            edgeGestures = EdgeGestureHost(this, serviceScope, gestureAccent, notificationRepository)
                 .also { it.start() }
         }
     }
@@ -748,12 +748,22 @@ class SmartIslandOverlayService : AccessibilityService() {
                     .collectLatest { open ->
                         if (!islandActive()) return@collectLatest
                         applyWindowLayout()
-                        if (open) islandView?.post { islandView?.requestFocus() }
+                        if (open && (viewModel.isInputActive.value ||
+                                viewModel.expandedModalSurfaceOpen())
+                        ) {
+                            islandView?.post { islandView?.requestFocus() }
+                        }
                     }
             }
         }
 
         launchRelayoutOn("Input-active collector failed", viewModel.isInputActive)
+        // BUG-001 : la hauteur de fenêtre suit la surface développée visible
+        launchRelayoutOn(
+            "Expanded-surface collector failed",
+            viewModel.expandedSurfaceBounds.map { it?.bottom ?: 0 }
+                .distinctUntilChanged()
+        )
     }
 
     /** Re-applies the window layout each time [trigger] changes, while the island is on. */
@@ -1098,7 +1108,34 @@ class SmartIslandOverlayService : AccessibilityService() {
         val faceIdState = FaceIdController.state.value
         val fullWindow = expanded || widgetWindowOpen || viewModel.rotationMorphActive.value ||
             (faceIdState.active && faceIdState.style != FaceIdController.Style.Cutout)
-        val h = if (fullWindow || preGrown) {
+        // BUG-001 rouvert : sans le contournement d’API cachée retiré à la refonte, la
+        // région tactile par réflexion peut échouer sur cet appareil et la
+        // fenêtre plein écran intercepte alors tout, clavier compris. En
+        // état développé ordinaire, la fenêtre est donc bornée en hauteur
+        // à la surface visible de l'île : géométriquement, elle ne couvre
+        // plus le clavier. Cadre complet réservé aux sous-surfaces modales.
+        val modalSurface = expanded && viewModel.expandedModalSurfaceOpen()
+        val surfaceBottom = viewModel.expandedSurfaceBounds.value?.bottom ?: 0
+        val screenHeightPx = resources.displayMetrics.heightPixels
+        val boundedExpandedHeight = if (expanded && !modalSurface &&
+            !widgetWindowOpen && !viewModel.rotationMorphActive.value
+        ) {
+            val fallback = (320f * density).toInt()
+            val wanted = if (surfaceBottom > 0) {
+                surfaceBottom + (24f * density).toInt()
+            } else {
+                fallback
+            }
+            wanted.coerceIn(
+                ((settings.height + 16f + topShiftDp) * density).toInt(),
+                (screenHeightPx * 0.62f).toInt().coerceAtLeast(1)
+            )
+        } else {
+            null
+        }
+        val h = if (boundedExpandedHeight != null) {
+            boundedExpandedHeight
+        } else if (fullWindow || preGrown) {
             WindowManager.LayoutParams.MATCH_PARENT
         } else {
             maxOf(
@@ -1113,14 +1150,16 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         val isInput = viewModel.isInputActive.value && expanded
         val passiveOpen = viewModel.autoExpanded.value
-        // An untouched auto-opened card leaves keyboard focus with the app underneath.
+        // BUG-001 rouvert : un état développé ordinaire ne prend jamais le
+        // focus (le vol de focus rend le clavier inerte sur cet appareil,
+        // même quand les touches passent). Focus réservé à la saisie de
+        // réponse et aux sous-surfaces modales explicites.
         val focusFlags = when {
-            !BackStepRules.windowFocusable(isInput, expanded, passiveOpen) -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            BackStepRules.windowTakesKeyboard(isInput) -> 0
-            // Focused for Back alone: the keyboard of the app below stays where it is
-            else -> WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+            isInput -> 0
+            modalSurface -> WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+            else -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         }
-        val watchOutside = if (expanded && !passiveOpen && !isInput && isTouchableRegionSupported.value) {
+        val watchOutside = if (expanded && !passiveOpen && !isInput) {
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         } else 0
         val decorativeDot = settings.idleCutout && !settings.enableAppShortcuts && !fullWindow &&

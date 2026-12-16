@@ -223,7 +223,7 @@ fun EdgeGesturesSection() {
                     triggers = listOf(
                         GestureTrigger.SWIPE, GestureTrigger.SWIPE_LONG,
                         GestureTrigger.SWIPE_HOLD, GestureTrigger.TAP,
-                        GestureTrigger.LONG_PRESS
+                        GestureTrigger.DOUBLE_TAP, GestureTrigger.LONG_PRESS
                     ),
                     selectedTrigger = selectedTrigger,
                     onSelect = { selectedTrigger = it }
@@ -315,6 +315,13 @@ fun EdgeGesturesSection() {
                     range = 250f..900f, suffix = "ms", step = 10f,
                     anchorKey = "edge.long_press"
                 ) { update(settings.copy(longPressMs = it)) }
+                GestureSlider(
+                    label = stringResource(R.string.gesture_slider_double_tap_delay),
+                    value = settings.doubleTapDelayMs,
+                    default = defaults.doubleTapDelayMs,
+                    range = 180f..600f, suffix = "ms", step = 10f,
+                    anchorKey = "edge.double_tap_delay"
+                ) { update(settings.copy(doubleTapDelayMs = it)) }
                 OutlinedButton(
                     onClick = { showResetConfirm = true },
                     modifier = Modifier.fillMaxWidth()
@@ -420,6 +427,7 @@ fun EdgeGesturesSection() {
                             longSwipeThresholdDp = d.longSwipeThresholdDp,
                             longPressMs = d.longPressMs,
                             swipeHoldMs = d.swipeHoldMs,
+                            doubleTapDelayMs = d.doubleTapDelayMs,
                             edgeInsetDp = d.edgeInsetDp,
                             offsetXDp = d.offsetXDp,
                             offsetYDp = d.offsetYDp
@@ -449,7 +457,9 @@ fun EdgeGesturesSection() {
                 val action = item.entry.gestureAction ?: GestureAction.NONE
                 when (action) {
                     GestureAction.OPEN_FILE -> filePicker.launch(arrayOf("*/*"))
-                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING ->
+                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
+                    GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
+                    GestureAction.PASTE_TEXT ->
                         pendingAction = action
                     else -> update(
                         settings.withZone(
@@ -464,7 +474,16 @@ fun EdgeGesturesSection() {
     }
 
     pendingAction?.let { action ->
-        if (action == GestureAction.OPEN_APP) {
+        if (actionNeedsToolTarget(action)) {
+            ToolTargetPickerDialog(
+                action = action,
+                onDismiss = { pendingAction = null },
+                onSelect = { choice ->
+                    pendingAction = null
+                    update(settings.withZone(selectedZone.withChoice(selectedTrigger, choice)))
+                }
+            )
+        } else if (action == GestureAction.OPEN_APP) {
             AppPickerDialog(
                 onDismiss = { pendingAction = null },
                 onSelect = { app ->
@@ -915,6 +934,7 @@ private fun triggerLabel(trigger: GestureTrigger): String = stringResource(
         GestureTrigger.SWIPE_DOWN -> R.string.gesture_dir_down
         GestureTrigger.TAP -> R.string.gesture_trigger_tap
         GestureTrigger.LONG_PRESS -> R.string.gesture_trigger_long_press
+        GestureTrigger.DOUBLE_TAP -> R.string.gesture_trigger_double_tap
     }
 )
 

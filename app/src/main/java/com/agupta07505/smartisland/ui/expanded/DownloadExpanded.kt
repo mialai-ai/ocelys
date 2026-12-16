@@ -50,10 +50,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.ActionRole
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.IslandNotificationAction
+import com.agupta07505.smartisland.model.TransferKind
 import com.agupta07505.smartisland.model.TransferState
 import com.agupta07505.smartisland.model.classifyAction
 import com.agupta07505.smartisland.ui.bounceClick
@@ -78,7 +81,22 @@ fun DownloadExpanded(
         TransferState.WAITING -> LocalIslandPalette.current.warning
         else -> baseAccent
     }
-    val badgeLabel = state.badge ?: kind.badge
+    val badgeLabel = stringResource(
+        when (state) {
+            TransferState.PAUSED -> R.string.transfer_paused
+            TransferState.WAITING -> R.string.transfer_waiting
+            TransferState.FAILED -> R.string.transfer_failed
+            TransferState.COMPLETE -> R.string.transfer_done
+            TransferState.ACTIVE -> when (kind) {
+                TransferKind.DOWNLOAD -> R.string.transfer_downloading
+                TransferKind.UPLOAD -> R.string.transfer_uploading
+                TransferKind.BACKUP -> R.string.transfer_backing_up
+                TransferKind.COPY_MOVE -> R.string.transfer_copying
+                TransferKind.DELETE -> R.string.transfer_deleting
+                TransferKind.INSTALL -> R.string.transfer_installing
+            }
+        }
+    )
 
     val progressFraction = remember(notification.progress, notification.progressMax) {
         if (notification.progressMax > 0) {
@@ -103,11 +121,15 @@ fun DownloadExpanded(
     ) palette.text else accentColor
     val pctNumber = if (notification.progressMax > 0) "${(progressFraction * 100).toInt()}" else "--"
     val fileName = notification.title.takeIf { it.isNotBlank() && !it.equals(kind.fallbackTitle, ignoreCase = true) }
+    val estimatedLabel = stringResource(R.string.transfer_estimated)
     val detailLine = listOfNotNull(
         cleanSubtitle.takeIf { it.isNotBlank() && !it.equals("${kind.badge}...", ignoreCase = true) },
         notification.transferDetail.takeIf { it.isNotBlank() },
-        "Estimated from network speed".takeIf { notification.isEstimatedTransfer }
-    ).joinToString(" \u00B7 ")
+        estimatedLabel.takeIf { notification.isEstimatedTransfer }
+    ).flatMap { part -> part.split('•', '·').map { it.trim() } }
+        .filter { it.isNotBlank() }
+        .distinctBy { it.lowercase() }
+        .joinToString(" \u00B7 ")
     // Up to 2 of the app's own buttons
     val buttons = notification.actionIntents.filter { it.pendingIntent != null }.take(2)
 
@@ -218,27 +240,19 @@ private fun RowScope.DownloadReadout(
             Text(text = badgeLabel, color = palette.textTertiary, fontSize = 13.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        Row(verticalAlignment = Alignment.Bottom) {
+        // BUG-004 : pourcentage mesuré, % aligné sur les chiffres,
+        // largeur stable de 9 à 100 % (chiffres tabulaires, bloc fixe).
+        Box(modifier = Modifier.width(104.dp)) {
             Text(
-                text = pctNumber,
+                text = if (notification.progressMax > 0) "$pctNumber %" else pctNumber,
                 color = numberColor,
-                fontSize = 48.sp,
-                lineHeight = 52.sp,
-                letterSpacing = (-1.5).sp,
+                fontSize = 32.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false
             )
-            if (notification.progressMax > 0) {
-                Text(
-                    text = "%",
-                    color = numberColor,
-                    fontSize = 24.sp,
-                    lineHeight = 24.sp,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+        }
         }
         if (fileName != null) {
             Text(text = fileName, color = palette.text, fontSize = 14.sp, maxLines = 1,

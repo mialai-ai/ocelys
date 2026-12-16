@@ -30,6 +30,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.ListAlt
+import androidx.compose.material.icons.rounded.NoteAlt
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
@@ -106,6 +116,7 @@ internal fun actionCategoryLabel(category: ActionCategory): String = stringResou
         ActionCategory.System -> R.string.actions_category_system
         ActionCategory.Media -> R.string.actions_category_media
         ActionCategory.Open -> R.string.actions_category_open
+        ActionCategory.Tools -> R.string.actions_category_tools
         ActionCategory.Island -> R.string.actions_category_island
     }
 )
@@ -134,6 +145,17 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.DO_NOT_DISTURB -> R.string.gesture_action_do_not_disturb
     GestureAction.OPEN_SETTING -> R.string.gesture_action_open_setting
     GestureAction.INPUT_METHOD -> R.string.gesture_action_input_method
+    GestureAction.RUN_MACRO -> R.string.gesture_action_run_macro
+    GestureAction.STOP_MACRO -> R.string.gesture_action_stop_macro
+    GestureAction.CLIPBOARD_PANEL -> R.string.gesture_action_clipboard_panel
+    GestureAction.PASTE_TEXT -> R.string.gesture_action_paste_text
+    GestureAction.TASKS_PANEL -> R.string.gesture_action_tasks_panel
+    GestureAction.NOTES_PANEL -> R.string.gesture_action_notes_panel
+    GestureAction.VOLUME_PANEL -> R.string.gesture_action_volume_panel
+    GestureAction.BRIGHTNESS_PANEL -> R.string.gesture_action_brightness_panel
+    GestureAction.AGENDA_PANEL -> R.string.gesture_action_agenda_panel
+    GestureAction.SWITCH_PROFILE -> R.string.gesture_action_switch_profile
+    GestureAction.CAFFEINE -> R.string.gesture_action_caffeine
     else -> R.string.gesture_action_unavailable
 }
 
@@ -161,6 +183,17 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.DO_NOT_DISTURB -> Icons.Rounded.DoNotDisturb
     GestureAction.OPEN_SETTING -> Icons.Rounded.Settings
     GestureAction.INPUT_METHOD -> Icons.Rounded.Keyboard
+    GestureAction.RUN_MACRO -> Icons.Rounded.PlayArrow
+    GestureAction.STOP_MACRO -> Icons.Rounded.Stop
+    GestureAction.CLIPBOARD_PANEL -> Icons.Rounded.ContentPaste
+    GestureAction.PASTE_TEXT -> Icons.Rounded.ContentPaste
+    GestureAction.TASKS_PANEL -> Icons.Rounded.Checklist
+    GestureAction.NOTES_PANEL -> Icons.Rounded.NoteAlt
+    GestureAction.VOLUME_PANEL -> Icons.Rounded.VolumeUp
+    GestureAction.BRIGHTNESS_PANEL -> Icons.Rounded.Brightness6
+    GestureAction.AGENDA_PANEL -> Icons.Rounded.CalendarMonth
+    GestureAction.SWITCH_PROFILE -> Icons.Rounded.Person
+    GestureAction.CAFFEINE -> Icons.Rounded.Coffee
     else -> Icons.Rounded.Block
 }
 
@@ -174,6 +207,7 @@ internal fun actionCategoryLabelRes(category: ActionCategory): Int = when (categ
     ActionCategory.System -> R.string.actions_category_system
     ActionCategory.Media -> R.string.actions_category_media
     ActionCategory.Open -> R.string.actions_category_open
+    ActionCategory.Tools -> R.string.actions_category_tools
     ActionCategory.Island -> R.string.actions_category_island
 }
 

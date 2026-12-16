@@ -19,7 +19,7 @@ enum class GestureEdge { LEFT, RIGHT, BOTTOM, TOP }
 enum class GestureTrigger {
     SWIPE, SWIPE_LONG, SWIPE_HOLD,
     SWIPE_LEFT, SWIPE_RIGHT, SWIPE_UP, SWIPE_DOWN,
-    TAP, LONG_PRESS
+    TAP, LONG_PRESS, DOUBLE_TAP
 }
 
 enum class GestureAnimation { NONE, CLASSIC, HALO, BOUNCE }
@@ -51,18 +51,23 @@ enum class GestureAction(val supported: Boolean = true) {
     OPEN_APP,
     PREVIOUS_APP,
     OPEN_FILE,
-    TOGGLE_WIDGET(supported = false),
-    VOLUME_PANEL(supported = false),
-    BRIGHTNESS_PANEL(supported = false),
-    RUN_MACRO(supported = false),
-    PASTE_TEXT(supported = false),
-    CLIPBOARD_PANEL(supported = false),
+    TOGGLE_WIDGET,
+    VOLUME_PANEL,
+    BRIGHTNESS_PANEL,
+    RUN_MACRO,
+    PASTE_TEXT,
+    CLIPBOARD_PANEL,
     ROTATION_AUTO,
     DO_NOT_DISTURB,
     TIMER_EXPRESS(supported = false),
     OPEN_SETTING,
-    SWITCH_PROFILE(supported = false),
+    SWITCH_PROFILE,
     SUBMENU(supported = false),
+    STOP_MACRO,
+    TASKS_PANEL,
+    NOTES_PANEL,
+    AGENDA_PANEL,
+    CAFFEINE,
     INPUT_METHOD;
 
     companion object {
@@ -107,7 +112,8 @@ data class GestureZone(
     val swipeUp: GestureActionChoice = GestureActionChoice(),
     val swipeDown: GestureActionChoice = GestureActionChoice(),
     val tap: GestureActionChoice = GestureActionChoice(),
-    val longPress: GestureActionChoice = GestureActionChoice()
+    val longPress: GestureActionChoice = GestureActionChoice(),
+    val doubleTap: GestureActionChoice = GestureActionChoice()
 ) {
     val key: String get() = "${edge.name}_$segment"
 
@@ -121,6 +127,7 @@ data class GestureZone(
         GestureTrigger.SWIPE_DOWN -> swipeDown
         GestureTrigger.TAP -> tap
         GestureTrigger.LONG_PRESS -> longPress
+        GestureTrigger.DOUBLE_TAP -> doubleTap
     }
 
     fun withChoice(trigger: GestureTrigger, choice: GestureActionChoice): GestureZone =
@@ -134,6 +141,7 @@ data class GestureZone(
             GestureTrigger.SWIPE_DOWN -> copy(swipeDown = choice)
             GestureTrigger.TAP -> copy(tap = choice)
             GestureTrigger.LONG_PRESS -> copy(longPress = choice)
+            GestureTrigger.DOUBLE_TAP -> copy(doubleTap = choice)
         }
 
     fun hasAnyAction(): Boolean =
@@ -170,6 +178,7 @@ data class GestureZone(
         put("swipeDown", swipeDown.toJson())
         put("tap", tap.toJson())
         put("longPress", longPress.toJson())
+        put("doubleTap", doubleTap.toJson())
     }
 }
 
@@ -188,6 +197,7 @@ data class EdgeGestureSettings(
     val offsetXDp: Float = 0f,
     val offsetYDp: Float = 0f,
     val activeInApp: Boolean = false,
+    val doubleTapDelayMs: Float = 320f,
     val zones: List<GestureZone> = defaultZones()
 ) {
     fun zone(edge: GestureEdge, segment: Int): GestureZone =
@@ -213,6 +223,7 @@ data class EdgeGestureSettings(
         put("offsetXDp", offsetXDp.toDouble())
         put("offsetYDp", offsetYDp.toDouble())
         put("activeInApp", activeInApp)
+        put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
         put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
     }
 
@@ -268,7 +279,8 @@ data class EdgeGestureSettings(
                         swipeUp = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeUp")),
                         swipeDown = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeDown")),
                         tap = GestureActionChoice.fromJson(zoneJson.optJSONObject("tap")),
-                        longPress = GestureActionChoice.fromJson(zoneJson.optJSONObject("longPress"))
+                        longPress = GestureActionChoice.fromJson(zoneJson.optJSONObject("longPress")),
+                        doubleTap = GestureActionChoice.fromJson(zoneJson.optJSONObject("doubleTap"))
                     )
                 }
             }
@@ -293,6 +305,7 @@ data class EdgeGestureSettings(
                 offsetXDp = json.floatOr("offsetXDp", defaults.offsetXDp, -60f, 60f),
                 offsetYDp = json.floatOr("offsetYDp", defaults.offsetYDp, -60f, 60f),
                 activeInApp = json.boolOr("activeInApp", defaults.activeInApp),
+                doubleTapDelayMs = json.floatOr("doubleTapDelayMs", defaults.doubleTapDelayMs, 180f, 600f),
                 zones = defaults.zones.map { zonesByKey[it.key] ?: it }
             )
         }

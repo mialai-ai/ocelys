@@ -85,6 +85,7 @@ data class FloatingElement(
     val edge: ElementEdge = ElementEdge.Right,
     val arcRadiusDp: Float = 118f,
     val tap: GestureActionChoice = GestureActionChoice(),
+    val doubleTap: GestureActionChoice = GestureActionChoice(),
     val longPress: GestureActionChoice = GestureActionChoice(),
     val swipeUp: GestureActionChoice = GestureActionChoice(),
     val swipeDown: GestureActionChoice = GestureActionChoice(),
@@ -114,6 +115,7 @@ data class FloatingElement(
         put("edge", edge.name)
         put("arcRadiusDp", arcRadiusDp.toDouble())
         put("tap", tap.toJson())
+        put("doubleTap", doubleTap.toJson())
         put("longPress", longPress.toJson())
         put("swipeUp", swipeUp.toJson())
         put("swipeDown", swipeDown.toJson())
@@ -179,6 +181,7 @@ data class FloatingElement(
                 } ?: base.edge,
                 arcRadiusDp = json.floatOr("arcRadiusDp", base.arcRadiusDp, 72f, 220f),
                 tap = choice("tap"),
+                doubleTap = choice("doubleTap"),
                 longPress = choice("longPress"),
                 swipeUp = choice("swipeUp"),
                 swipeDown = choice("swipeDown"),
@@ -197,6 +200,8 @@ data class ElementsSettings(
     val enabled: Boolean = false,
     val activeInApp: Boolean = false,
     val vibration: Boolean = true,
+    val magneticSnap: Boolean = false,
+    val doubleTapDelayMs: Float = 320f,
     val elements: List<FloatingElement> = emptyList()
 ) {
     fun withElement(updated: FloatingElement): ElementsSettings =
@@ -206,6 +211,8 @@ data class ElementsSettings(
         put("enabled", enabled)
         put("activeInApp", activeInApp)
         put("vibration", vibration)
+        put("magneticSnap", magneticSnap)
+        put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
         put("elements", JSONArray().apply { elements.forEach { put(it.toJson()) } })
     }
 
@@ -224,6 +231,8 @@ data class ElementsSettings(
                 enabled = json.boolOr("enabled", false),
                 activeInApp = json.boolOr("activeInApp", false),
                 vibration = json.boolOr("vibration", true),
+                magneticSnap = json.boolOr("magneticSnap", false),
+                doubleTapDelayMs = json.floatOr("doubleTapDelayMs", 320f, 180f, 600f),
                 elements = elements
             )
         }

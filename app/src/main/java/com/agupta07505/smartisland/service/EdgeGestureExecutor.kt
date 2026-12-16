@@ -15,7 +15,20 @@ import android.net.Uri
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
+import android.os.Bundle
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
+import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.IslandMode
+import com.agupta07505.smartisland.model.IslandNotification
+import com.agupta07505.smartisland.model.PanelKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
@@ -29,8 +42,46 @@ import com.agupta07505.smartisland.util.TorchController
  */
 class EdgeGestureExecutor(
     private val service: AccessibilityService,
-    private val previousPackageProvider: () -> String? = { null }
+    private val previousPackageProvider: () -> String? = { null },
+    private val notificationRepository: INotificationRepository? = null
 ) {
+    private val macroScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var macroJob: Job? = null
+
+    private val panels = ToolsPanelController(service) { text -> pasteText(text) }
+
+    private val caffeine = CaffeineController(service) { active, minutesLeft ->
+        val settings = ToolsStore.load(service)
+        if (active && settings.caffeineIndicator) {
+            notificationRepository?.postNotification(
+                IslandNotification(
+                    key = CAFFEINE_KEY,
+                    packageName = service.packageName,
+                    appName = "Ocelys",
+                    title = service.getString(R.string.tools_caffeine_card_title),
+                    text = service.getString(
+                        R.string.tools_caffeine_card_text, minutesLeft
+                    ),
+                    category = "caffeine",
+                    mode = IslandMode.LiveActivity,
+                    timeMillis = System.currentTimeMillis()
+                ),
+                autoExpand = false
+            )
+        } else {
+            notificationRepository?.removeNotification(CAFFEINE_KEY)
+        }
+        if (!active) toast(service.getString(R.string.tools_caffeine_off))
+    }
+
+    fun shutdown() {
+        macroJob?.cancel()
+        macroJob = null
+        panels.close()
+        caffeine.stop(notify = false)
+        notificationRepository?.removeNotification(CAFFEINE_KEY)
+    }
+
 
     fun execute(choice: GestureActionChoice) {
         when (choice.action) {
@@ -66,11 +117,132 @@ class EdgeGestureExecutor(
             GestureAction.DO_NOT_DISTURB -> toggleDoNotDisturb()
             GestureAction.OPEN_SETTING -> openSetting(choice.target)
             GestureAction.INPUT_METHOD -> showInputMethodPicker()
-            // Non encore réintégrés (widgets, macros, presse-papiers,
-            // profils, sous-menus, minuteur express) : l'import les a
-            // déjà remplacés par « Aucune », ceci est un filet de sécurité.
+            GestureAction.RUN_MACRO -> runMacro(choice.target)
+            GestureAction.STOP_MACRO -> stopMacro()
+            GestureAction.CLIPBOARD_PANEL -> panels.toggle(PanelKind.Clipboard)
+            GestureAction.TASKS_PANEL -> panels.toggle(PanelKind.Tasks)
+            GestureAction.NOTES_PANEL -> panels.toggle(PanelKind.Notes)
+            GestureAction.VOLUME_PANEL -> panels.toggle(PanelKind.Volume)
+            GestureAction.BRIGHTNESS_PANEL -> panels.toggle(PanelKind.Brightness)
+            GestureAction.AGENDA_PANEL -> panels.toggle(PanelKind.Agenda)
+            GestureAction.PASTE_TEXT -> pasteSavedText(choice.target)
+            GestureAction.SWITCH_PROFILE -> switchProfile(choice.target)
+            GestureAction.CAFFEINE -> toggleCaffeine()
+            // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }
+    }
+
+
+    private fun runMacro(macroId: String) {
+        val settings = ToolsStore.load(service)
+        val macro = settings.macros.firstOrNull { it.id == macroId }
+        if (!settings.macrosEnabled || macro == null || !macro.enabled ||
+            macro.steps.isEmpty()
+        ) {
+            toast(service.getString(R.string.tools_macro_not_found))
+            return
+        }
+        macroJob?.cancel()
+        toast(service.getString(R.string.tools_macro_running))
+        macroJob = macroScope.launch {
+            try {
+                for (step in macro.steps.take(24)) {
+                    // Garde-fou : jamais de macro récursive.
+                    if (step.choice.action != GestureAction.RUN_MACRO) {
+                        execute(step.choice)
+                    }
+                    val delayMs = step.delayAfterMs.toLong().coerceIn(0L, 10_000L)
+                    if (delayMs > 0L) delay(delayMs)
+                }
+                toast(service.getString(R.string.tools_macro_done))
+            } finally {
+                macroJob = null
+            }
+        }
+    }
+
+    private fun stopMacro() {
+        if (macroJob?.isActive == true) {
+            macroJob?.cancel()
+            macroJob = null
+            toast(service.getString(R.string.tools_macro_stopped))
+        }
+    }
+
+    private fun pasteSavedText(textId: String) {
+        val settings = ToolsStore.load(service)
+        val entry = settings.savedTexts.firstOrNull { it.id == textId }
+            ?: settings.clipboardHistory.firstOrNull { it.id == textId }
+        if (entry == null) {
+            toast(service.getString(R.string.tools_target_empty))
+            return
+        }
+        val manager = service.getSystemService(
+            android.content.ClipboardManager::class.java
+        )
+        manager?.setPrimaryClip(
+            android.content.ClipData.newPlainText("Ocelys", entry.text)
+        )
+        if (!pasteText(entry.text)) {
+            toast(service.getString(R.string.tools_paste_failed))
+        }
+    }
+
+    /** Colle dans le champ ciblé, sans lire le contenu de l'écran. */
+    private fun pasteText(text: String): Boolean {
+        val focused = runCatching {
+            service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        }.getOrNull() ?: return false
+        val pasted = runCatching {
+            focused.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        }.getOrDefault(false)
+        if (pasted) return true
+        // Repli : insertion directe si le champ l'accepte.
+        val arguments = Bundle().apply {
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text
+            )
+        }
+        return runCatching {
+            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        }.getOrDefault(false)
+    }
+
+    private fun switchProfile(profileId: String) {
+        val settings = ToolsStore.load(service)
+        val profile = settings.profiles.firstOrNull { it.id == profileId }
+        if (!settings.profilesEnabled || profile == null) {
+            toast(service.getString(R.string.tools_target_empty))
+            return
+        }
+        val next = if (settings.manualProfileId == profileId) "" else profileId
+        ToolsStore.save(service, settings.copy(manualProfileId = next))
+        toast(
+            if (next.isBlank()) {
+                service.getString(R.string.tools_profile_none_active)
+            } else {
+                service.getString(R.string.tools_profile_active, profile.name)
+            }
+        )
+    }
+
+    private fun toggleCaffeine() {
+        val settings = ToolsStore.load(service)
+        if (!settings.caffeineEnabled) {
+            toast(service.getString(R.string.tools_caffeine_disabled))
+            return
+        }
+        val minutes = settings.caffeineMinutes.toInt().coerceIn(1, 240)
+        val wasActive = caffeine.active
+        caffeine.toggle(minutes)
+        if (!wasActive && caffeine.active) {
+            toast(service.getString(R.string.tools_caffeine_on, minutes))
+        }
+    }
+
+    private companion object {
+        const val CAFFEINE_KEY = "ocelys_caffeine"
     }
 
     private fun openApp(packageName: String) {

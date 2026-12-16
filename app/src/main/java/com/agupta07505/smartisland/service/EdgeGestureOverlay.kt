@@ -189,6 +189,11 @@ private class GestureZoneView(
     private var holdAnchorY = 0f
     private var holdStartTime = 0L
     private var holdArmed = false
+    private var pendingTapAtMs = 0L
+    private val pendingTapRunnable = Runnable {
+        pendingTapAtMs = 0L
+        if (zone.tap.action != GestureAction.NONE) fire(GestureTrigger.TAP)
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -200,6 +205,7 @@ private class GestureZoneView(
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(holdRunnable)
+        handler.removeCallbacks(pendingTapRunnable)
         super.onDetachedFromWindow()
     }
 
@@ -319,12 +325,29 @@ private class GestureZoneView(
                 val duration = event.eventTime - downTime
                 if (!triggered) evaluateSwipe(dx, dy, released = true)
                 if (!triggered &&
-                    zone.tap.action != GestureAction.NONE &&
                     duration < TAP_MAX_MS &&
-                    hypot(dx, dy) < TOUCH_SLOP_DP * density
+                    hypot(dx, dy) < TOUCH_SLOP_DP * density &&
+                    (zone.tap.action != GestureAction.NONE ||
+                        zone.doubleTap.action != GestureAction.NONE)
                 ) {
                     triggered = true
-                    fire(GestureTrigger.TAP)
+                    val delayMs = settings.doubleTapDelayMs.toLong()
+                        .coerceIn(180L, 600L)
+                    if (zone.doubleTap.action != GestureAction.NONE &&
+                        pendingTapAtMs > 0L &&
+                        event.eventTime - pendingTapAtMs <= delayMs
+                    ) {
+                        handler.removeCallbacks(pendingTapRunnable)
+                        pendingTapAtMs = 0L
+                        fire(GestureTrigger.DOUBLE_TAP)
+                    } else if (zone.doubleTap.action != GestureAction.NONE) {
+                        // Attendre un éventuel second tap avant le tap simple.
+                        pendingTapAtMs = event.eventTime
+                        handler.removeCallbacks(pendingTapRunnable)
+                        handler.postDelayed(pendingTapRunnable, delayMs)
+                    } else {
+                        fire(GestureTrigger.TAP)
+                    }
                 }
                 progress = 0f
                 progressLong = false
@@ -426,6 +449,10 @@ private class GestureZoneView(
     }
 
     private fun fire(trigger: GestureTrigger) {
+        if (trigger != GestureTrigger.TAP && trigger != GestureTrigger.DOUBLE_TAP) {
+            handler.removeCallbacks(pendingTapRunnable)
+            pendingTapAtMs = 0L
+        }
         if (settings.vibration) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }

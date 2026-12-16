@@ -188,6 +188,20 @@ fun ElementsSection() {
                     checked = settings.vibration,
                     onCheckedChange = { update(settings.copy(vibration = it)) }
                 )
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_magnetic),
+                    subtitle = stringResource(R.string.elements_magnetic_desc),
+                    checked = settings.magneticSnap,
+                    onCheckedChange = { update(settings.copy(magneticSnap = it)) }
+                )
+                SliderSettingItem(
+                    label = stringResource(R.string.elements_double_tap_delay),
+                    value = settings.doubleTapDelayMs,
+                    range = 180f..600f,
+                    onValueChange = { update(settings.copy(doubleTapDelayMs = it)) },
+                    suffix = "ms",
+                    step = 10f
+                )
             }
         }
 
@@ -267,7 +281,9 @@ fun ElementsSection() {
                         pendingCallback = callback
                         filePicker.launch(arrayOf("*/*"))
                     }
-                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING -> {
+                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
+                    GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
+                    GestureAction.PASTE_TEXT -> {
                         pendingCallback = callback
                         pendingAction = action
                     }
@@ -278,7 +294,17 @@ fun ElementsSection() {
     }
 
     pendingAction?.let { action ->
-        if (action == GestureAction.OPEN_APP) {
+        if (actionNeedsToolTarget(action)) {
+            ToolTargetPickerDialog(
+                action = action,
+                onDismiss = { pendingAction = null; pendingCallback = null },
+                onSelect = { choice ->
+                    pendingAction = null
+                    pendingCallback?.invoke(choice)
+                    pendingCallback = null
+                }
+            )
+        } else if (action == GestureAction.OPEN_APP) {
             AppPickerDialog(
                 onDismiss = { pendingAction = null; pendingCallback = null },
                 onSelect = { app ->
@@ -509,6 +535,9 @@ private fun ElementCard(
                     SettingsGroupTitle(stringResource(R.string.elements_triggers_title))
                     TriggerRow(R.string.elements_trigger_tap, element.tap, onPickAction) {
                         onUpdate(element.copy(tap = it))
+                    }
+                    TriggerRow(R.string.elements_trigger_double_tap, element.doubleTap, onPickAction) {
+                        onUpdate(element.copy(doubleTap = it))
                     }
                     TriggerRow(R.string.elements_trigger_long, element.longPress, onPickAction) {
                         onUpdate(element.copy(longPress = it))

@@ -9,7 +9,21 @@ package com.agupta07505.smartisland.service
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import com.agupta07505.smartisland.data.EdgeGestureStore
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.os.Build
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.data.ElementsStore
+import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.ProfileCondition
+import com.agupta07505.smartisland.model.ToolsSettings
+import java.util.Calendar
+import kotlinx.coroutines.delay
 import com.agupta07505.smartisland.model.EdgeGestureSettings
 import com.agupta07505.smartisland.model.ElementsSettings
 import kotlinx.coroutines.CoroutineScope
@@ -31,15 +45,36 @@ import kotlinx.coroutines.launch
 class EdgeGestureHost(
     private val service: AccessibilityService,
     private val scope: CoroutineScope,
-    private val accentColor: StateFlow<Long>
+    private val accentColor: StateFlow<Long>,
+    notificationRepository: INotificationRepository? = null
 ) {
-    private val executor = EdgeGestureExecutor(service) { previousPackage }
+    private val executor = EdgeGestureExecutor(
+        service, { previousPackage }, notificationRepository
+    )
     private val overlay = EdgeGestureOverlayController(service) { zone, trigger ->
         executor.execute(zone.choiceFor(trigger))
     }
 
     private var settings: EdgeGestureSettings = EdgeGestureSettings.Default
     private var elementsSettings: ElementsSettings = ElementsSettings.Default
+    private var toolsSettings: ToolsSettings = ToolsSettings.Default
+    private var profileTimerJob: Job? = null
+
+    /** Exécution réelle depuis l'onglet Actions des démonstrations. */
+    private val demoActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_DEMO_EXECUTE) return
+            val action = GestureAction.fromName(intent.getStringExtra(EXTRA_ACTION))
+            if (!action.supported || action == GestureAction.NONE) return
+            executor.execute(
+                GestureActionChoice(
+                    action = action,
+                    target = intent.getStringExtra(EXTRA_TARGET).orEmpty().take(2048),
+                    label = intent.getStringExtra(EXTRA_LABEL).orEmpty().take(200)
+                )
+            )
+        }
+    }
     private val elements = ElementsOverlayController(
         context = service,
         onAction = { choice -> executor.execute(choice) },
@@ -60,8 +95,20 @@ class EdgeGestureHost(
     val activeZoneCount: Int get() = overlay.activeZoneCount
 
     fun start() {
+        runCatching {
+            val filter = IntentFilter(ACTION_DEMO_EXECUTE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                service.registerReceiver(
+                    demoActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED
+                )
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                service.registerReceiver(demoActionReceiver, filter)
+            }
+        }
         settings = EdgeGestureStore.load(service)
         elementsSettings = ElementsStore.load(service)
+        toolsSettings = ToolsStore.load(service)
         refresh()
         jobs = listOf(
             scope.launch {
@@ -78,11 +125,22 @@ class EdgeGestureHost(
                     elementsSettings = updated
                     refresh()
                 }
+            },
+            scope.launch {
+                ToolsStore.settings.collect { updated ->
+                    toolsSettings = updated
+                    restartProfileTimer()
+                    refresh()
+                }
             }
         )
     }
 
     fun stop() {
+        runCatching { service.unregisterReceiver(demoActionReceiver) }
+        profileTimerJob?.cancel()
+        profileTimerJob = null
+        executor.shutdown()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
         overlay.removeAll()
@@ -120,13 +178,63 @@ class EdgeGestureHost(
             }
             foregroundPackage = eventPackage
         }
-        if (wasInApp) refresh()
+        refresh()
+    }
+
+    /** Bascule horaire réelle : réveil à la minute suivante, seulement si un profil horaire est actif. */
+    private fun restartProfileTimer() {
+        profileTimerJob?.cancel()
+        profileTimerJob = null
+        val needsTimer = toolsSettings.profilesEnabled &&
+            toolsSettings.profiles.any {
+                it.enabled && it.condition == ProfileCondition.Time
+            }
+        if (!needsTimer) return
+        profileTimerJob = scope.launch {
+            while (true) {
+                val calendar = Calendar.getInstance()
+                val delayMs = 60_000L -
+                    (calendar.get(Calendar.SECOND) * 1_000L +
+                        calendar.get(Calendar.MILLISECOND)) + 250L
+                delay(delayMs)
+                refresh()
+            }
+        }
     }
 
     private fun refresh() {
+        val calendar = Calendar.getInstance()
+        val minuteOfDay = calendar.get(Calendar.HOUR_OF_DAY) * 60 +
+            calendar.get(Calendar.MINUTE)
+        val landscape = service.resources.configuration.orientation ==
+            Configuration.ORIENTATION_LANDSCAPE
+        val profile = toolsSettings.activeProfile(
+            minuteOfDay, foregroundPackage, landscape
+        )
+        val effectiveGestures = profile?.gesturesOverride
+            ?.let { settings.copy(enabled = it) } ?: settings
+        val effectiveElements = profile?.elementsOverride
+            ?.let { elementsSettings.copy(enabled = it) } ?: elementsSettings
         val visible = settings.activeInApp || !inApp
-        overlay.update(settings, accentColor.value.toInt(), visible)
+        overlay.update(effectiveGestures, accentColor.value.toInt(), visible)
         val elementsVisible = elementsSettings.activeInApp || !inApp
-        elements.update(elementsSettings, elementsVisible)
+        elements.update(effectiveElements, elementsVisible)
     }
+}
+
+
+const val ACTION_DEMO_EXECUTE = "dev.miai.orbittouch.DEMO_EXECUTE"
+const val EXTRA_ACTION = "action"
+const val EXTRA_TARGET = "target"
+const val EXTRA_LABEL = "label"
+
+/** Envoie une action à exécuter réellement par le service d'accessibilité. */
+fun sendDemoAction(context: Context, choice: GestureActionChoice) {
+    context.sendBroadcast(
+        Intent(ACTION_DEMO_EXECUTE)
+            .setPackage(context.packageName)
+            .putExtra(EXTRA_ACTION, choice.action.name)
+            .putExtra(EXTRA_TARGET, choice.target)
+            .putExtra(EXTRA_LABEL, choice.label)
+    )
 }

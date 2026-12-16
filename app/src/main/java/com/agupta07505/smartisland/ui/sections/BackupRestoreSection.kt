@@ -157,6 +157,15 @@ fun BackupRestoreSection(
                                         .ElementsSettings.fromJson(elements)
                                 )
                             }
+                            val tools = org.json.JSONObject(json)
+                                .optJSONObject("ocelysTools")
+                            if (tools != null) {
+                                com.agupta07505.smartisland.data.ToolsStore.save(
+                                    context,
+                                    com.agupta07505.smartisland.model
+                                        .ToolsSettings.fromJson(tools)
+                                )
+                            }
                         }
                     }
                     context.showToast(context.getString(R.string.toast_backup_restored_success), long = true)
@@ -208,6 +217,10 @@ private fun launchBackupExport(
             root.put(
                 "ocelysElements",
                 ElementsStore.load(context).toJson()
+            )
+            root.put(
+                "ocelysTools",
+                com.agupta07505.smartisland.data.ToolsStore.load(context).toJson()
             )
             val jsonString = root.toString(2)
             context.contentResolver.openOutputStream(uri)?.use { out ->

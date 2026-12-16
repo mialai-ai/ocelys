@@ -1,0 +1,894 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Écran Macros et panneaux (1.0.0-refonte.11, idées 3 à 7 et 59) :
+ * macros éditables, presse-papiers opt-in, profils à priorité explicite,
+ * panneaux flottants et caféine. Tout optionnel, désactivé par défaut.
+ */
+
+package com.agupta07505.smartisland.ui.sections
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.ActionCatalog
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.model.MacroStep
+import com.agupta07505.smartisland.model.OcelysMacro
+import com.agupta07505.smartisland.model.OcelysProfile
+import com.agupta07505.smartisland.model.ProfileCondition
+import com.agupta07505.smartisland.model.ProfileOrientation
+import com.agupta07505.smartisland.model.SavedText
+import com.agupta07505.smartisland.model.ToolsSettings
+import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.SettingsDescription
+import com.agupta07505.smartisland.ui.SettingsGroupTitle
+import com.agupta07505.smartisland.ui.SliderSettingItem
+import com.agupta07505.smartisland.ui.actions.SharedActionPickerDialog
+import com.agupta07505.smartisland.ui.actions.gestureActionLabel
+import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
+import com.agupta07505.smartisland.ui.components.AppSwitchRow
+import com.agupta07505.smartisland.ui.search.searchAnchor
+import java.util.Calendar
+
+/** Actions qui demandent de choisir une cible (macro, profil, texte). */
+internal fun actionNeedsToolTarget(action: GestureAction): Boolean =
+    action == GestureAction.RUN_MACRO ||
+        action == GestureAction.SWITCH_PROFILE ||
+        action == GestureAction.PASTE_TEXT
+
+/** Dialogue de choix de cible, partagé par Gestes, Éléments et Macros. */
+@Composable
+internal fun ToolTargetPickerDialog(
+    action: GestureAction,
+    onDismiss: () -> Unit,
+    onSelect: (GestureActionChoice) -> Unit
+) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { ToolsStore.load(context) }
+    val tools by ToolsStore.settings.collectAsStateWithLifecycle()
+    val options: List<Pair<String, String>> = when (action) {
+        GestureAction.RUN_MACRO -> tools.macros.mapIndexed { index, macro ->
+            macro.id to macro.name.ifBlank {
+                context.getString(R.string.tools_macro_unnamed, index + 1)
+            }
+        }
+        GestureAction.SWITCH_PROFILE -> tools.profiles.mapIndexed { index, profile ->
+            profile.id to profile.name.ifBlank {
+                context.getString(R.string.tools_profile_unnamed, index + 1)
+            }
+        }
+        GestureAction.PASTE_TEXT -> tools.savedTexts.map { entry ->
+            entry.id to entry.title.ifBlank { entry.text.take(60) }
+        }
+        else -> emptyList()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(gestureActionLabel(action)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (options.isEmpty()) {
+                    Text(stringResource(R.string.tools_target_empty))
+                }
+                options.forEach { (id, label) ->
+                    OutlinedButton(
+                        onClick = { onSelect(GestureActionChoice(action, id, label)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(label, maxLines = 1)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ToolsSection() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { ToolsStore.load(context) }
+    val tools by ToolsStore.settings.collectAsStateWithLifecycle()
+    fun update(updated: ToolsSettings) = ToolsStore.save(context, updated)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SettingsDescription(stringResource(R.string.tools_desc))
+        MacrosCard(tools, ::update)
+        ClipboardCard(tools, ::update)
+        ProfilesCard(tools, ::update)
+        PanelsCard(tools, ::update)
+        CaffeineCard(tools, ::update)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MacrosCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    var stepPickerFor by remember { mutableStateOf<String?>(null) }
+    var pendingTarget by remember {
+        mutableStateOf<Pair<String, GestureAction>?>(null)
+    }
+
+    fun updateMacro(macro: OcelysMacro) {
+        update(tools.copy(macros = tools.macros.map {
+            if (it.id == macro.id) macro else it
+        }))
+    }
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.tools_macros_title))
+            AppSwitchRow(
+                title = stringResource(R.string.tools_macros_enable),
+                subtitle = stringResource(R.string.tools_macros_desc),
+                checked = tools.macrosEnabled,
+                onCheckedChange = { update(tools.copy(macrosEnabled = it)) },
+                searchKey = "tools.macros"
+            )
+            SettingsDescription(stringResource(R.string.tools_macro_guard))
+            if (tools.macros.isEmpty()) {
+                SettingsDescription(stringResource(R.string.tools_macro_empty))
+            }
+            tools.macros.forEachIndexed { index, macro ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = macro.name,
+                            onValueChange = { updateMacro(macro.copy(name = it.take(80))) },
+                            label = {
+                                Text(
+                                    macro.name.ifBlank {
+                                        stringResource(
+                                            R.string.tools_macro_unnamed, index + 1
+                                        )
+                                    }
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = {
+                            update(tools.copy(
+                                macros = tools.macros.filterNot { it.id == macro.id }
+                            ))
+                        }) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = stringResource(
+                                    R.string.tools_macro_delete
+                                ),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    AppSwitchRow(
+                        title = stringResource(R.string.tools_macro_run),
+                        subtitle = stringResource(R.string.tools_macro_steps) +
+                            " : ${macro.steps.size}",
+                        checked = macro.enabled,
+                        onCheckedChange = { updateMacro(macro.copy(enabled = it)) }
+                    )
+                    macro.steps.forEachIndexed { stepIndex, step ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${stepIndex + 1}. " +
+                                    step.choice.label.ifBlank {
+                                        gestureActionLabel(step.choice.action)
+                                    },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = {
+                                    if (stepIndex > 0) {
+                                        val steps = macro.steps.toMutableList()
+                                        val moved = steps.removeAt(stepIndex)
+                                        steps.add(stepIndex - 1, moved)
+                                        updateMacro(macro.copy(steps = steps))
+                                    }
+                                },
+                                enabled = stepIndex > 0
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = stringResource(
+                                        R.string.tools_macro_move_up
+                                    ),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (stepIndex < macro.steps.lastIndex) {
+                                        val steps = macro.steps.toMutableList()
+                                        val moved = steps.removeAt(stepIndex)
+                                        steps.add(stepIndex + 1, moved)
+                                        updateMacro(macro.copy(steps = steps))
+                                    }
+                                },
+                                enabled = stepIndex < macro.steps.lastIndex
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = stringResource(
+                                        R.string.tools_macro_move_down
+                                    ),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(onClick = {
+                                updateMacro(macro.copy(
+                                    steps = macro.steps.filterNot { it.id == step.id }
+                                ))
+                            }) {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = stringResource(R.string.tools_delete),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        SliderSettingItem(
+                            label = stringResource(R.string.tools_macro_step_delay),
+                            value = step.delayAfterMs,
+                            range = 0f..5_000f,
+                            onValueChange = { value ->
+                                updateMacro(macro.copy(
+                                    steps = macro.steps.map {
+                                        if (it.id == step.id) {
+                                            it.copy(delayAfterMs = value)
+                                        } else {
+                                            it
+                                        }
+                                    }
+                                ))
+                            },
+                            suffix = "ms",
+                            step = 50f
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { stepPickerFor = macro.id },
+                        enabled = macro.steps.size < OcelysMacro.MAX_STEPS,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(stringResource(R.string.tools_macro_add_step))
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    if (tools.macros.size < ToolsSettings.MAX_MACROS) {
+                        update(tools.copy(macros = tools.macros + OcelysMacro()))
+                    }
+                },
+                enabled = tools.macros.size < ToolsSettings.MAX_MACROS,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(stringResource(R.string.tools_macro_add))
+            }
+        }
+    }
+
+    stepPickerFor?.let { macroId ->
+        val entries = ActionCatalog.entries.filter {
+            val action = it.gestureAction
+            action != null && action.supported &&
+                action != GestureAction.RUN_MACRO &&
+                action != GestureAction.OPEN_APP &&
+                action != GestureAction.OPEN_FILE &&
+                action != GestureAction.OPEN_SETTING
+        }
+        SharedActionPickerDialog(
+            title = stringResource(R.string.tools_macro_add_step),
+            items = rememberCatalogItems(entries),
+            currentId = null,
+            onDismiss = { stepPickerFor = null },
+            onSelect = { item ->
+                stepPickerFor = null
+                val action = item.entry.gestureAction ?: GestureAction.NONE
+                if (actionNeedsToolTarget(action)) {
+                    pendingTarget = macroId to action
+                } else {
+                    val macro = tools.macros.firstOrNull { it.id == macroId }
+                    if (macro != null) {
+                        updateMacro(macro.copy(
+                            steps = macro.steps + MacroStep(
+                                choice = GestureActionChoice(action)
+                            )
+                        ))
+                    }
+                }
+            }
+        )
+    }
+    pendingTarget?.let { (macroId, action) ->
+        ToolTargetPickerDialog(
+            action = action,
+            onDismiss = { pendingTarget = null },
+            onSelect = { choice ->
+                pendingTarget = null
+                val macro = tools.macros.firstOrNull { it.id == macroId }
+                if (macro != null) {
+                    updateMacro(macro.copy(
+                        steps = macro.steps + MacroStep(choice = choice)
+                    ))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ClipboardCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    val context = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.tools_clipboard_title))
+            AppSwitchRow(
+                title = stringResource(R.string.tools_clipboard_enable),
+                subtitle = stringResource(R.string.tools_clipboard_desc),
+                checked = tools.clipboardEnabled,
+                onCheckedChange = { update(tools.copy(clipboardEnabled = it)) },
+                searchKey = "tools.clipboard"
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_clipboard_history_enable),
+                subtitle = stringResource(R.string.tools_clipboard_history_desc),
+                checked = tools.clipboardHistoryEnabled,
+                onCheckedChange = {
+                    update(tools.copy(clipboardHistoryEnabled = it))
+                }
+            )
+            SettingsGroupTitle(stringResource(R.string.tools_clipboard_saved))
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(80) },
+                label = { Text(stringResource(R.string.tools_text_title_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(4_000) },
+                label = { Text(stringResource(R.string.tools_text_hint)) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = {
+                    if (text.isNotBlank() &&
+                        tools.savedTexts.size < ToolsSettings.MAX_SAVED_TEXTS
+                    ) {
+                        update(tools.copy(
+                            savedTexts = tools.savedTexts + SavedText(
+                                title = title.trim(), text = text
+                            )
+                        ))
+                        title = ""
+                        text = ""
+                    }
+                },
+                enabled = text.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.tools_text_add))
+            }
+            if (tools.savedTexts.isEmpty()) {
+                SettingsDescription(stringResource(R.string.tools_text_empty))
+            }
+            tools.savedTexts.forEach { entry ->
+                SavedTextRow(
+                    entry = entry,
+                    onCopy = { copyText(context, entry.text) },
+                    onDelete = {
+                        update(tools.copy(
+                            savedTexts = tools.savedTexts.filterNot { it.id == entry.id }
+                        ))
+                    }
+                )
+            }
+            if (tools.clipboardHistoryEnabled) {
+                SettingsGroupTitle(stringResource(R.string.tools_clipboard_history))
+                if (tools.clipboardHistory.isEmpty()) {
+                    SettingsDescription(stringResource(R.string.tools_history_empty))
+                }
+                tools.clipboardHistory.forEach { entry ->
+                    SavedTextRow(
+                        entry = entry,
+                        onCopy = { copyText(context, entry.text) },
+                        onDelete = {
+                            update(tools.copy(
+                                clipboardHistory = tools.clipboardHistory
+                                    .filterNot { it.id == entry.id }
+                            ))
+                        }
+                    )
+                }
+                if (tools.clipboardHistory.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { update(tools.copy(clipboardHistory = emptyList())) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.tools_history_clear))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedTextRow(entry: SavedText, onCopy: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.title.ifBlank { entry.text },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2
+            )
+            if (entry.title.isNotBlank()) {
+                Text(
+                    text = entry.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
+                )
+            }
+        }
+        TextButton(onClick = onCopy) { Text(stringResource(R.string.tools_copy)) }
+        IconButton(onClick = onDelete) {
+            Icon(
+                Icons.Rounded.Delete,
+                contentDescription = stringResource(R.string.tools_delete),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+private fun copyText(context: Context, text: String) {
+    val manager = context.getSystemService(ClipboardManager::class.java)
+    manager?.setPrimaryClip(ClipData.newPlainText("Ocelys", text))
+    Toast.makeText(
+        context, context.getString(R.string.tools_copied), Toast.LENGTH_SHORT
+    ).show()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfilesCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    var appPickerFor by remember { mutableStateOf<String?>(null) }
+
+    fun updateProfile(profile: OcelysProfile) {
+        update(tools.copy(profiles = tools.profiles.map {
+            if (it.id == profile.id) profile else it
+        }))
+    }
+
+    val calendar = Calendar.getInstance()
+    val minuteOfDay = calendar.get(Calendar.HOUR_OF_DAY) * 60 +
+        calendar.get(Calendar.MINUTE)
+    val active = tools.activeProfile(minuteOfDay, null, landscape = false)
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.tools_profiles_title))
+            AppSwitchRow(
+                title = stringResource(R.string.tools_profiles_enable),
+                subtitle = stringResource(R.string.tools_profiles_desc),
+                checked = tools.profilesEnabled,
+                onCheckedChange = { update(tools.copy(profilesEnabled = it)) },
+                searchKey = "tools.profiles"
+            )
+            SettingsDescription(
+                if (active != null) {
+                    stringResource(R.string.tools_profile_active, active.name)
+                } else {
+                    stringResource(R.string.tools_profile_none_active)
+                }
+            )
+            if (tools.profiles.isEmpty()) {
+                SettingsDescription(stringResource(R.string.tools_profile_empty))
+            }
+            tools.profiles.forEachIndexed { index, profile ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = profile.name,
+                            onValueChange = {
+                                updateProfile(profile.copy(name = it.take(80)))
+                            },
+                            label = {
+                                Text(
+                                    profile.name.ifBlank {
+                                        stringResource(
+                                            R.string.tools_profile_unnamed, index + 1
+                                        )
+                                    }
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = {
+                            update(tools.copy(
+                                profiles = tools.profiles.filterNot { it.id == profile.id },
+                                manualProfileId = if (tools.manualProfileId == profile.id) {
+                                    ""
+                                } else {
+                                    tools.manualProfileId
+                                }
+                            ))
+                        }) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = stringResource(
+                                    R.string.tools_profile_delete
+                                ),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    AppSwitchRow(
+                        title = profile.name.ifBlank {
+                            stringResource(R.string.tools_profile_unnamed, index + 1)
+                        },
+                        checked = profile.enabled,
+                        onCheckedChange = { updateProfile(profile.copy(enabled = it)) }
+                    )
+                    SliderSettingItem(
+                        label = stringResource(R.string.tools_profile_priority),
+                        value = profile.priority.toFloat(),
+                        range = -10f..10f,
+                        onValueChange = {
+                            updateProfile(profile.copy(priority = it.toInt()))
+                        },
+                        suffix = ""
+                    )
+                    Text(
+                        text = stringResource(R.string.tools_profile_condition),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProfileCondition.entries.forEach { condition ->
+                            FilterChip(
+                                selected = profile.condition == condition,
+                                onClick = {
+                                    updateProfile(profile.copy(condition = condition))
+                                },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (condition) {
+                                                ProfileCondition.Manual ->
+                                                    R.string.tools_profile_manual
+                                                ProfileCondition.Time ->
+                                                    R.string.tools_profile_time
+                                                ProfileCondition.App ->
+                                                    R.string.tools_profile_app
+                                                ProfileCondition.Orientation ->
+                                                    R.string.tools_profile_orientation
+                                            }
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    when (profile.condition) {
+                        ProfileCondition.Manual -> {
+                            OutlinedButton(
+                                onClick = {
+                                    update(tools.copy(
+                                        manualProfileId = if (
+                                            tools.manualProfileId == profile.id
+                                        ) {
+                                            ""
+                                        } else {
+                                            profile.id
+                                        }
+                                    ))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.tools_profile_activate))
+                            }
+                        }
+                        ProfileCondition.Time -> {
+                            SliderSettingItem(
+                                label = stringResource(R.string.tools_profile_start),
+                                value = profile.startMinute.toFloat(),
+                                range = 0f..1425f,
+                                onValueChange = {
+                                    updateProfile(profile.copy(startMinute = it.toInt()))
+                                },
+                                suffix = "",
+                                step = 15f,
+                                valueText = { minuteLabel(it.toInt()) }
+                            )
+                            SliderSettingItem(
+                                label = stringResource(R.string.tools_profile_end),
+                                value = profile.endMinute.toFloat(),
+                                range = 0f..1425f,
+                                onValueChange = {
+                                    updateProfile(profile.copy(endMinute = it.toInt()))
+                                },
+                                suffix = "",
+                                step = 15f,
+                                valueText = { minuteLabel(it.toInt()) }
+                            )
+                        }
+                        ProfileCondition.App -> {
+                            OutlinedButton(
+                                onClick = { appPickerFor = profile.id },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    profile.appLabel.ifBlank {
+                                        stringResource(R.string.tools_profile_choose_app)
+                                    }
+                                )
+                            }
+                        }
+                        ProfileCondition.Orientation -> {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileOrientation.entries.forEach { orientation ->
+                                    FilterChip(
+                                        selected = profile.orientation == orientation,
+                                        onClick = {
+                                            updateProfile(
+                                                profile.copy(orientation = orientation)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    if (orientation ==
+                                                        ProfileOrientation.Portrait
+                                                    ) {
+                                                        R.string.tools_profile_portrait
+                                                    } else {
+                                                        R.string.tools_profile_landscape
+                                                    }
+                                                )
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OverrideRow(
+                        label = stringResource(R.string.tools_profile_gestures),
+                        value = profile.gesturesOverride,
+                        onChange = { updateProfile(profile.copy(gesturesOverride = it)) }
+                    )
+                    OverrideRow(
+                        label = stringResource(R.string.tools_profile_elements),
+                        value = profile.elementsOverride,
+                        onChange = { updateProfile(profile.copy(elementsOverride = it)) }
+                    )
+                }
+            }
+            Button(
+                onClick = {
+                    if (tools.profiles.size < ToolsSettings.MAX_PROFILES) {
+                        update(tools.copy(profiles = tools.profiles + OcelysProfile()))
+                    }
+                },
+                enabled = tools.profiles.size < ToolsSettings.MAX_PROFILES,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(stringResource(R.string.tools_profile_add))
+            }
+        }
+    }
+
+    appPickerFor?.let { profileId ->
+        AppPickerDialog(
+            onDismiss = { appPickerFor = null },
+            onSelect = { app ->
+                appPickerFor = null
+                val profile = tools.profiles.firstOrNull { it.id == profileId }
+                if (profile != null) {
+                    updateProfile(
+                        profile.copy(packageName = app.packageName, appLabel = app.label)
+                    )
+                }
+            }
+        )
+    }
+}
+
+private fun minuteLabel(minute: Int): String =
+    "%02d:%02d".format(minute / 60, minute % 60)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OverrideRow(label: String, value: Boolean?, onChange: (Boolean?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = value == null,
+                onClick = { onChange(null) },
+                label = { Text(stringResource(R.string.tools_profile_unchanged)) }
+            )
+            FilterChip(
+                selected = value == true,
+                onClick = { onChange(true) },
+                label = { Text(stringResource(R.string.tools_profile_on)) }
+            )
+            FilterChip(
+                selected = value == false,
+                onClick = { onChange(false) },
+                label = { Text(stringResource(R.string.tools_profile_off)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.tools_panels_title))
+            SettingsDescription(stringResource(R.string.tools_panels_desc))
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_tasks),
+                checked = tools.tasksPanelEnabled,
+                onCheckedChange = { update(tools.copy(tasksPanelEnabled = it)) },
+                searchKey = "tools.panels"
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_notes),
+                checked = tools.notesPanelEnabled,
+                onCheckedChange = { update(tools.copy(notesPanelEnabled = it)) }
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_volume),
+                checked = tools.volumePanelEnabled,
+                onCheckedChange = { update(tools.copy(volumePanelEnabled = it)) }
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_brightness),
+                checked = tools.brightnessPanelEnabled,
+                onCheckedChange = { update(tools.copy(brightnessPanelEnabled = it)) }
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_agenda),
+                subtitle = stringResource(R.string.tools_panel_agenda_desc),
+                checked = tools.agendaPanelEnabled,
+                onCheckedChange = { update(tools.copy(agendaPanelEnabled = it)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CaffeineCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.tools_caffeine_title))
+            AppSwitchRow(
+                title = stringResource(R.string.tools_caffeine_enable),
+                subtitle = stringResource(R.string.tools_caffeine_desc),
+                checked = tools.caffeineEnabled,
+                onCheckedChange = { update(tools.copy(caffeineEnabled = it)) },
+                searchKey = "tools.caffeine"
+            )
+            SliderSettingItem(
+                label = stringResource(R.string.tools_caffeine_minutes),
+                value = tools.caffeineMinutes,
+                range = 1f..240f,
+                onValueChange = { update(tools.copy(caffeineMinutes = it)) },
+                suffix = "min",
+                step = 1f
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_caffeine_indicator),
+                checked = tools.caffeineIndicator,
+                onCheckedChange = { update(tools.copy(caffeineIndicator = it)) }
+            )
+        }
+    }
+}

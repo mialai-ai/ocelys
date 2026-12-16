@@ -5,18 +5,16 @@
  *
  * Menu Démonstrations (1.0.0-refonte.8) : les cartes d'exemple de l'île
  * (héritées de Smart Island, autrefois cachées derrière les options
- * développeur) redeviennent accessibles depuis Île et l'accueil, avec des
- * démos Gestes, Actions et Apparence. Tout est simulé en mémoire : aucun
- * réglage réel n'est modifié et aucune action sensible n'est exécutée.
- * Catégorie Éléments ajoutée en 1.0.0-refonte.9 (boutons/barres, arc,
- * dock). Seule la catégorie affichée est composée, pour ne pas
- * alourdir le défilement des paramètres.
+ * développeur) redeviennent accessibles depuis Île et l'accueil.
+ * Île et Apparence restent des aperçus simulés ; Actions et Outils
+ * exécutent réellement, pour tester (confirmation pour le sensible).
+ * Onglets Gestes et Éléments retirés en refonte.11, sans intérêt.
+ * Seule la catégorie affichée est composée, pour ne pas alourdir le
+ * défilement des paramètres.
  */
 
 package com.agupta07505.smartisland.ui.sections
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,10 +30,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,26 +53,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
-import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandSettings
-import com.agupta07505.smartisland.model.GestureAnimation
-import com.agupta07505.smartisland.model.GestureEdge
-import com.agupta07505.smartisland.model.ElementMenuStyle
-import com.agupta07505.smartisland.model.ElementType
-import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.actions.ActionCatalogBrowser
 import com.agupta07505.smartisland.ui.actions.ActionPickerItem
-import com.agupta07505.smartisland.ui.actions.gestureActionLabel
+import com.agupta07505.smartisland.model.ActionCatalog
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.service.sendDemoAction
+import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
 import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 
-private enum class DemoCategory { Island, Gestures, Elements, Actions, Appearance }
+private enum class DemoCategory { Island, Actions, Tools, Appearance }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,9 +99,8 @@ fun DemosSection(
                             stringResource(
                                 when (entry) {
                                     DemoCategory.Island -> R.string.demos_cat_island
-                                    DemoCategory.Gestures -> R.string.demos_cat_gestures
-                                    DemoCategory.Elements -> R.string.demos_cat_elements
                                     DemoCategory.Actions -> R.string.demos_cat_actions
+                                    DemoCategory.Tools -> R.string.demos_cat_tools
                                     DemoCategory.Appearance -> R.string.demos_cat_appearance
                                 }
                             )
@@ -119,254 +115,57 @@ fun DemosSection(
                 settings = settings,
                 notificationRepository = notificationRepository
             )
-            DemoCategory.Gestures -> GestureDemoCard()
-            DemoCategory.Elements -> ElementsDemoCard()
             DemoCategory.Actions -> ActionDemoCard()
+            DemoCategory.Tools -> ToolsDemoCard()
             DemoCategory.Appearance -> AppearanceDemoCard(settings)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GestureDemoCard() {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { EdgeGestureStore.load(context) }
-    val gestures by EdgeGestureStore.settings.collectAsStateWithLifecycle()
-    var edgeName by rememberSaveable { mutableStateOf(GestureEdge.LEFT.name) }
-    var segment by rememberSaveable { mutableIntStateOf(1) }
-    var triggerName by rememberSaveable { mutableStateOf(GestureTrigger.SWIPE.name) }
-    var simulations by rememberSaveable { mutableIntStateOf(0) }
-    val edge = GestureEdge.entries.firstOrNull { it.name == edgeName } ?: GestureEdge.LEFT
-    val trigger = GestureTrigger.entries.firstOrNull { it.name == triggerName }
-        ?: GestureTrigger.SWIPE
-    val zone = gestures.zone(edge, segment)
-    val choice = zone.choiceFor(trigger)
-
-    // Aperçu local de l'animation d'activation configurée (aucune action
-    // réelle n'est exécutée).
-    val pulse = remember { Animatable(1f) }
-    LaunchedEffect(simulations) {
-        if (simulations == 0) return@LaunchedEffect
-        when (gestures.animation) {
-            GestureAnimation.NONE -> Unit
-            GestureAnimation.CLASSIC -> {
-                pulse.snapTo(0.7f); pulse.animateTo(1f, tween(220))
-            }
-            GestureAnimation.HALO -> {
-                pulse.snapTo(1f); pulse.animateTo(1.6f, tween(180)); pulse.animateTo(1f, tween(220))
-            }
-            GestureAnimation.BOUNCE -> {
-                pulse.snapTo(0.6f); pulse.animateTo(1.25f, tween(140)); pulse.animateTo(1f, tween(180))
-            }
-        }
-    }
-
-    SettingsCard {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SettingsGroupTitle(stringResource(R.string.demos_gestures_title))
-            Text(
-                text = stringResource(R.string.demos_gestures_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GestureEdge.entries.forEach { entry ->
-                    FilterChip(
-                        selected = entry == edge,
-                        onClick = { edgeName = entry.name },
-                        label = { Text(stringResource(edgeLabelRes(entry))) }
-                    )
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (0..2).forEach { entry ->
-                    FilterChip(
-                        selected = entry == segment,
-                        onClick = { segment = entry },
-                        label = { Text(stringResource(segmentLabelRes(edge, entry))) }
-                    )
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GestureTrigger.entries.forEach { entry ->
-                    FilterChip(
-                        selected = entry == trigger,
-                        onClick = { triggerName = entry.name },
-                        label = { Text(stringResource(triggerLabelRes(entry))) }
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .scale(pulse.value)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "${segment + 1}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (simulations == 0) {
-                            stringResource(R.string.demos_gestures_ready)
-                        } else {
-                            stringResource(
-                                R.string.demos_gestures_result,
-                                choice.label.ifBlank { gestureActionLabel(choice.action) }
-                            )
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (!gestures.enabled || !zone.enabled) {
-                        Text(
-                            text = stringResource(R.string.demos_gestures_disabled_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            FilledTonalButton(
-                onClick = { simulations++ },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.demos_simulate))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ElementsDemoCard() {
-    var typeName by rememberSaveable { mutableStateOf(ElementType.FloatingButton.name) }
-    var styleName by rememberSaveable { mutableStateOf(ElementMenuStyle.Radial.name) }
-    var simulated by rememberSaveable { mutableStateOf(false) }
-    val type = ElementType.entries.firstOrNull { it.name == typeName }
-        ?: ElementType.FloatingButton
-    val style = ElementMenuStyle.entries.firstOrNull { it.name == styleName }
-        ?: ElementMenuStyle.Radial
-
-    SettingsCard {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SettingsGroupTitle(stringResource(R.string.demos_elements_title))
-            Text(
-                text = stringResource(R.string.demos_elements_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ElementType.entries.forEach { entry ->
-                    FilterChip(
-                        selected = entry == type,
-                        onClick = { typeName = entry.name; simulated = false },
-                        label = { Text(elementTypeLabel(entry)) }
-                    )
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    ElementMenuStyle.Radial to R.string.elements_menu_style_radial,
-                    ElementMenuStyle.Grid to R.string.elements_menu_style_grid,
-                    ElementMenuStyle.List to R.string.elements_menu_style_list
-                ).forEach { (entry, labelRes) ->
-                    FilterChip(
-                        selected = entry == style,
-                        onClick = { styleName = entry.name; simulated = false },
-                        label = { Text(stringResource(labelRes)) }
-                    )
-                }
-            }
-            // Aperçu local de la forme, sans overlay réel.
-            Box(
-                modifier = Modifier.fillMaxWidth().height(110.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val previewModifier = when (type) {
-                    ElementType.FloatingButton -> Modifier.size(56.dp)
-                    ElementType.FloatingBar -> Modifier.size(width = 150.dp, height = 52.dp)
-                    ElementType.ArcMenu, ElementType.Dock ->
-                        Modifier.size(width = 28.dp, height = 96.dp)
-                }
-                Box(
-                    modifier = previewModifier
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF101418))
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(28.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "›",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White
-                    )
-                }
-            }
-            if (simulated) {
-                Text(
-                    text = stringResource(
-                        R.string.demos_elements_result,
-                        elementTypeLabel(type),
-                        stringResource(
-                            when (style) {
-                                ElementMenuStyle.Grid -> R.string.elements_menu_style_grid
-                                ElementMenuStyle.List -> R.string.elements_menu_style_list
-                                else -> R.string.elements_menu_style_radial
-                            }
-                        )
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            FilledTonalButton(
-                onClick = { simulated = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.demos_simulate))
-            }
-        }
-    }
-}
+private val SENSITIVE_DEMO_ACTIONS = setOf(
+    GestureAction.LOCK_SCREEN,
+    GestureAction.POWER_MENU,
+    GestureAction.DO_NOT_DISTURB,
+    GestureAction.ROTATION_AUTO,
+    GestureAction.SCREENSHOT
+)
 
 @Composable
 private fun ActionDemoCard() {
-    val items = rememberCatalogItems()
+    val context = LocalContext.current
+    val entries = remember {
+        ActionCatalog.entries.filter {
+            it.gestureAction?.supported == true &&
+                it.gestureAction != GestureAction.NONE &&
+                it.gestureAction != GestureAction.OPEN_FILE
+        }
+    }
+    val items = rememberCatalogItems(entries)
     var selected by remember { mutableStateOf<ActionPickerItem?>(null) }
-    var simulated by rememberSaveable { mutableStateOf(false) }
+    var result by rememberSaveable { mutableStateOf("") }
+    var confirmChoice by remember { mutableStateOf<GestureActionChoice?>(null) }
+    var pendingTarget by remember { mutableStateOf<GestureAction?>(null) }
+    var pendingPicker by remember { mutableStateOf<GestureAction?>(null) }
+
+    fun execute(choice: GestureActionChoice) {
+        if (!context.isOverlayAccessibilityServiceEnabled()) {
+            result = context.getString(R.string.demos_execute_needs_service)
+            return
+        }
+        sendDemoAction(context, choice)
+        result = context.getString(
+            R.string.demos_execute_sent,
+            choice.label.ifBlank { selected?.label.orEmpty() }
+        )
+    }
+
+    fun requestExecute(choice: GestureActionChoice) {
+        if (choice.action in SENSITIVE_DEMO_ACTIONS) {
+            confirmChoice = choice
+        } else {
+            execute(choice)
+        }
+    }
 
     SettingsCard {
         Column(
@@ -384,16 +183,14 @@ private fun ActionDemoCard() {
                 currentId = selected?.id,
                 onPick = {
                     selected = it
-                    simulated = false
+                    result = ""
                 },
                 listHeightDp = 320
             )
             Text(
                 text = when {
+                    result.isNotBlank() -> result
                     selected == null -> stringResource(R.string.demos_actions_pick)
-                    simulated -> stringResource(
-                        R.string.demos_actions_result, selected?.label.orEmpty()
-                    )
                     else -> stringResource(
                         R.string.demos_actions_selected, selected?.label.orEmpty()
                     )
@@ -402,13 +199,174 @@ private fun ActionDemoCard() {
                 color = MaterialTheme.colorScheme.onSurface
             )
             FilledTonalButton(
-                onClick = { simulated = true },
+                onClick = {
+                    val action = selected?.entry?.gestureAction ?: return@FilledTonalButton
+                    when {
+                        actionNeedsToolTarget(action) -> pendingTarget = action
+                        action == GestureAction.OPEN_APP ||
+                            action == GestureAction.OPEN_SETTING -> pendingPicker = action
+                        else -> requestExecute(GestureActionChoice(action))
+                    }
+                },
                 enabled = selected != null,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(stringResource(R.string.demos_simulate))
+                Text(stringResource(R.string.demos_execute))
             }
         }
+    }
+
+    confirmChoice?.let { choice ->
+        AlertDialog(
+            onDismissRequest = { confirmChoice = null },
+            title = { Text(stringResource(R.string.demos_execute_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.demos_execute_confirm_text,
+                        choice.label.ifBlank { selected?.label.orEmpty() }
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmChoice = null
+                    execute(choice)
+                }) { Text(stringResource(R.string.demos_execute)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmChoice = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
+    pendingTarget?.let { action ->
+        ToolTargetPickerDialog(
+            action = action,
+            onDismiss = { pendingTarget = null },
+            onSelect = { choice ->
+                pendingTarget = null
+                requestExecute(choice)
+            }
+        )
+    }
+    pendingPicker?.let { action ->
+        if (action == GestureAction.OPEN_APP) {
+            AppPickerDialog(
+                onDismiss = { pendingPicker = null },
+                onSelect = { app ->
+                    pendingPicker = null
+                    requestExecute(
+                        GestureActionChoice(action, app.packageName, app.label)
+                    )
+                }
+            )
+        } else {
+            SettingPickerDialog(
+                onDismiss = { pendingPicker = null },
+                onSelect = { key, label ->
+                    pendingPicker = null
+                    requestExecute(GestureActionChoice(action, key, label))
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToolsDemoCard() {
+    val context = LocalContext.current
+    var selectedAction by remember { mutableStateOf<GestureAction?>(null) }
+    var selectedName by rememberSaveable { mutableStateOf("") }
+    var result by rememberSaveable { mutableStateOf("") }
+    var pendingTarget by remember { mutableStateOf<GestureAction?>(null) }
+    val options = listOf(
+        GestureAction.RUN_MACRO to R.string.tools_macros_title,
+        GestureAction.CLIPBOARD_PANEL to R.string.tools_clipboard_title,
+        GestureAction.SWITCH_PROFILE to R.string.tools_profiles_title,
+        GestureAction.TASKS_PANEL to R.string.tools_panel_tasks,
+        GestureAction.NOTES_PANEL to R.string.tools_panel_notes,
+        GestureAction.VOLUME_PANEL to R.string.tools_panel_volume,
+        GestureAction.BRIGHTNESS_PANEL to R.string.tools_panel_brightness,
+        GestureAction.AGENDA_PANEL to R.string.tools_panel_agenda,
+        GestureAction.CAFFEINE to R.string.tools_caffeine_title
+    )
+
+    fun execute(choice: GestureActionChoice) {
+        if (!context.isOverlayAccessibilityServiceEnabled()) {
+            result = context.getString(R.string.demos_execute_needs_service)
+            return
+        }
+        sendDemoAction(context, choice)
+        result = context.getString(
+            R.string.tools_demo_sent,
+            choice.label.ifBlank { selectedName }
+        )
+    }
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.tools_demo_title))
+            Text(
+                text = stringResource(R.string.tools_demo_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { (action, labelRes) ->
+                    val label = stringResource(labelRes)
+                    FilterChip(
+                        selected = selectedAction == action,
+                        onClick = {
+                            selectedAction = action
+                            selectedName = label
+                            result = ""
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            if (result.isNotBlank()) {
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    val action = selectedAction ?: return@FilledTonalButton
+                    if (actionNeedsToolTarget(action)) {
+                        pendingTarget = action
+                    } else {
+                        execute(GestureActionChoice(action))
+                    }
+                },
+                enabled = selectedAction != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.tools_demo_execute))
+            }
+        }
+    }
+
+    pendingTarget?.let { action ->
+        ToolTargetPickerDialog(
+            action = action,
+            onDismiss = { pendingTarget = null },
+            onSelect = { choice ->
+                pendingTarget = null
+                execute(choice)
+            }
+        )
     }
 }
 
@@ -498,36 +456,4 @@ private fun AppearanceDemoCard(settings: SmartIslandSettings) {
             }
         }
     }
-}
-
-private fun edgeLabelRes(edge: GestureEdge): Int = when (edge) {
-    GestureEdge.LEFT -> R.string.demos_edge_left
-    GestureEdge.RIGHT -> R.string.demos_edge_right
-    GestureEdge.BOTTOM -> R.string.demos_edge_bottom
-    GestureEdge.TOP -> R.string.demos_edge_top
-}
-
-private fun segmentLabelRes(edge: GestureEdge, segment: Int): Int = when (edge) {
-    GestureEdge.LEFT, GestureEdge.RIGHT -> when (segment) {
-        0 -> R.string.gesture_segment_top
-        1 -> R.string.gesture_segment_middle
-        else -> R.string.gesture_segment_bottom
-    }
-    GestureEdge.BOTTOM, GestureEdge.TOP -> when (segment) {
-        0 -> R.string.gesture_segment_left
-        1 -> R.string.gesture_segment_middle
-        else -> R.string.gesture_segment_right
-    }
-}
-
-private fun triggerLabelRes(trigger: GestureTrigger): Int = when (trigger) {
-    GestureTrigger.SWIPE -> R.string.gesture_trigger_swipe
-    GestureTrigger.SWIPE_LONG -> R.string.gesture_trigger_swipe_long
-    GestureTrigger.SWIPE_HOLD -> R.string.gesture_trigger_swipe_hold
-    GestureTrigger.SWIPE_LEFT -> R.string.demos_trigger_left
-    GestureTrigger.SWIPE_RIGHT -> R.string.demos_trigger_right
-    GestureTrigger.SWIPE_UP -> R.string.demos_trigger_up
-    GestureTrigger.SWIPE_DOWN -> R.string.demos_trigger_down
-    GestureTrigger.TAP -> R.string.gesture_trigger_tap
-    GestureTrigger.LONG_PRESS -> R.string.gesture_trigger_long_press
 }

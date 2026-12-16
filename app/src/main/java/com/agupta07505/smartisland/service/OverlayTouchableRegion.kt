@@ -110,10 +110,11 @@ internal class OverlayTouchableRegion(
                                         surface.right + pad, surface.bottom + pad
                                     )
                                 }
-                                region.union(
-                                    geometry.edgeTouchRectPx(settingsVal, landscape, notificationsCount)
-                                        ?: geometry.collapsedGroupTouchRect(settingsVal, landscape).rect
-                                )
+                                // Pas d'union avec le rectangle replié : seule
+                                // la surface visible capte les touches.
+                                geometry.edgeTouchRectPx(
+                                    settingsVal, landscape, notificationsCount
+                                )?.let { region.union(it) }
                             } else {
                                 // Explicit modal sub-surface (reply, enlarged media,
                                 // sibling picker, app launcher): whole frame.

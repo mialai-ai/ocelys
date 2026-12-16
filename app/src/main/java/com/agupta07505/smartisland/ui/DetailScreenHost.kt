@@ -72,6 +72,7 @@ import com.agupta07505.smartisland.ui.sections.PermissionsSection
 import com.agupta07505.smartisland.ui.sections.StatusBarHideSection
 import com.agupta07505.smartisland.ui.sections.SupportSection
 import com.agupta07505.smartisland.ui.sections.TimingSection
+import com.agupta07505.smartisland.ui.sections.ToolsSection
 import com.agupta07505.smartisland.ui.sections.UpdatesAndDownloadsSection
 import com.agupta07505.smartisland.ui.sections.WeatherSettingsCard
 
@@ -161,6 +162,7 @@ private fun DetailHeader(
         FeatureDetailSection.PermissionsCenter -> stringResource(R.string.detail_title_permissions_center)
         FeatureDetailSection.EdgeGestures -> stringResource(R.string.detail_title_edge_gestures)
         FeatureDetailSection.Elements -> stringResource(R.string.detail_title_elements)
+        FeatureDetailSection.Tools -> stringResource(R.string.detail_title_tools)
         FeatureDetailSection.BackupRestore -> stringResource(R.string.detail_title_backup_restore)
         FeatureDetailSection.Diagnostics -> stringResource(R.string.detail_title_diagnostics)
         FeatureDetailSection.Timing -> stringResource(R.string.detail_title_timing)
@@ -310,6 +312,9 @@ private fun ColumnScope.DetailBody(
         }
         FeatureDetailSection.Elements -> {
             ElementsSection()
+        }
+        FeatureDetailSection.Tools -> {
+            ToolsSection()
         }
         FeatureDetailSection.BackupRestore -> {
             BackupRestoreSection(settings = settings, repository = repository)
