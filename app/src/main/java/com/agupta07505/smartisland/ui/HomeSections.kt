@@ -3,11 +3,9 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Accueil en grandes sections (1.0.0-refonte.6) : Île, Gestes, Actions,
- * Apparence, Autorisations, Sauvegarde et À propos au même niveau, dès
- * l'écran d'accueil. « Éléments » (boutons/barres, arc, dock) a son
- * emplacement d'architecture (model/Elements.kt) mais pas encore de
- * contenu réel : aucun menu vide n'est affiché.
+ * Accueil en grandes sections : Île, Gestes, Éléments (boutons/barres,
+ * arc, dock, réintégrés en 1.0.0-refonte.9), Actions, Apparence,
+ * Autorisations, Sauvegarde et À propos au même niveau.
  */
 
 package com.agupta07505.smartisland.ui
@@ -25,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
@@ -57,6 +56,10 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.EdgeGestures,
         R.string.home_gestures_title, R.string.home_gestures_desc, Icons.Rounded.Gesture
+    ),
+    HomeSection(
+        FeatureDetailSection.Elements,
+        R.string.home_elements_title, R.string.home_elements_desc, Icons.Rounded.Layers
     ),
     HomeSection(
         FeatureDetailSection.ActionsLibrary,

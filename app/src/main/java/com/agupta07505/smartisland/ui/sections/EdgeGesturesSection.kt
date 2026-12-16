@@ -752,7 +752,7 @@ private fun AnimationRow(
 }
 
 @Composable
-private fun AppPickerDialog(
+internal fun AppPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (LaunchableApp) -> Unit
 ) {
@@ -835,7 +835,7 @@ private fun AppPickerDialog(
 }
 
 @Composable
-private fun SettingPickerDialog(
+internal fun SettingPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (String, String) -> Unit
 ) {
@@ -929,7 +929,7 @@ private fun animationLabel(animation: GestureAnimation): String = stringResource
 )
 
 @Composable
-private fun choiceLabel(choice: GestureActionChoice): String = when {
+internal fun choiceLabel(choice: GestureActionChoice): String = when {
     choice.action == GestureAction.OPEN_FILE && choice.label.isNotBlank() ->
         stringResource(R.string.gesture_open_file_named, choice.label)
     choice.action == GestureAction.OPEN_APP && choice.label.isNotBlank() ->
@@ -938,7 +938,7 @@ private fun choiceLabel(choice: GestureActionChoice): String = when {
     else -> gestureActionLabel(choice.action)
 }
 
-private fun documentDisplayName(
+internal fun documentDisplayName(
     context: android.content.Context,
     uri: Uri
 ): String {

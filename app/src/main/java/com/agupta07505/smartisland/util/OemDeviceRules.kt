@@ -19,7 +19,7 @@ import android.provider.Settings
 enum class OemDeviceType(val displayName: String, val brandKeywords: List<String>) {
     AUTO("Auto-Detect (Current Device)", emptyList()),
     SAMSUNG("Samsung Galaxy (One UI)", listOf("samsung", "sec")),
-    XIAOMI_REDMI_POCO("Xiaomi / Redmi / Poco (MIUI & HyperOS)", listOf("xiaomi", "redmi", "poco", "blackshark")),
+    XIAOMI_REDMI_POCO("Xiaomi / Poco (MIUI & HyperOS)", listOf("xiaomi", "redmi", "poco", "blackshark")),
     VIVO_IQOO("Vivo / iQOO (Funtouch OS & OriginOS)", listOf("vivo", "iqoo", "bbk")),
     REALME_OPPO_ONEPLUS("Realme / OPPO / OnePlus (ColorOS / Realme UI / OxygenOS)",
         listOf("oppo", "realme", "oneplus", "oplus", "heytap")),

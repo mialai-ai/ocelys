@@ -9,7 +9,9 @@ package com.agupta07505.smartisland.service
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import com.agupta07505.smartisland.data.EdgeGestureStore
+import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.model.EdgeGestureSettings
+import com.agupta07505.smartisland.model.ElementsSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +39,19 @@ class EdgeGestureHost(
     }
 
     private var settings: EdgeGestureSettings = EdgeGestureSettings.Default
+    private var elementsSettings: ElementsSettings = ElementsSettings.Default
+    private val elements = ElementsOverlayController(
+        context = service,
+        onAction = { choice -> executor.execute(choice) },
+        onPositionChanged = { element, xPercent, yPercent ->
+            ElementsStore.save(
+                service,
+                elementsSettings.withElement(
+                    element.copy(xPercent = xPercent, yPercent = yPercent)
+                )
+            )
+        }
+    )
     private var inApp: Boolean = false
     private var foregroundPackage: String? = null
     private var previousPackage: String? = null
@@ -46,6 +61,7 @@ class EdgeGestureHost(
 
     fun start() {
         settings = EdgeGestureStore.load(service)
+        elementsSettings = ElementsStore.load(service)
         refresh()
         jobs = listOf(
             scope.launch {
@@ -56,6 +72,12 @@ class EdgeGestureHost(
             },
             scope.launch {
                 accentColor.collect { refresh() }
+            },
+            scope.launch {
+                ElementsStore.settings.collect { updated ->
+                    elementsSettings = updated
+                    refresh()
+                }
             }
         )
     }
@@ -64,10 +86,12 @@ class EdgeGestureHost(
         jobs.forEach { it.cancel() }
         jobs = emptyList()
         overlay.removeAll()
+        elements.removeAll()
     }
 
     fun onConfigurationChanged() {
         overlay.invalidate()
+        elements.invalidate()
         refresh()
     }
 
@@ -102,5 +126,7 @@ class EdgeGestureHost(
     private fun refresh() {
         val visible = settings.activeInApp || !inApp
         overlay.update(settings, accentColor.value.toInt(), visible)
+        val elementsVisible = elementsSettings.activeInApp || !inApp
+        elements.update(elementsSettings, elementsVisible)
     }
 }

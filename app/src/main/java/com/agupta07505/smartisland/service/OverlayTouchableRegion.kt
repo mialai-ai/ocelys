@@ -94,8 +94,12 @@ internal class OverlayTouchableRegion(
                             }
                         } else if (isExpanded) {
                             val surface = viewModel.expandedSurfaceBounds.value
-                            if (viewModel.outsideTouchPassesThrough()) {
-                                // Only the island catches touches, a touch outside goes to the app below
+                            if (!viewModel.expandedModalSurfaceOpen()) {
+                                // BUG-001 : only the visible island surface catches
+                                // touches in every ordinary expanded state (auto or
+                                // user-opened); a touch outside, keyboard included,
+                                // goes to the app below. FLAG_WATCH_OUTSIDE_TOUCH
+                                // still reports the outside touch to the service.
                                 setTouchableInsetsMethod.invoke(insets, TOUCHABLE_INSETS_REGION)
                                 val pad = (8 * service.resources.displayMetrics.density).toInt()
                                 val region = touchableRegionField.get(insets) as? Region ?: return@runCatchingLogged
@@ -111,7 +115,8 @@ internal class OverlayTouchableRegion(
                                         ?: geometry.collapsedGroupTouchRect(settingsVal, landscape).rect
                                 )
                             } else {
-                                // Used by the user: the whole frame intercepts touches
+                                // Explicit modal sub-surface (reply, enlarged media,
+                                // sibling picker, app launcher): whole frame.
                                 setTouchableInsetsMethod.invoke(insets, TOUCHABLE_INSETS_FRAME)
                             }
                         } else if (viewModel.widgetIsland.open.value) {

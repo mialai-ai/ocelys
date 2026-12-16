@@ -3,27 +3,241 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Emplacement d'architecture « Éléments » (1.0.0-refonte.6) : boutons et
- * barres flottants, menu en arc et dock reviendront comme types
- * d'éléments (comme en 0.8.0), chacun assignable via le catalogue
- * d'actions mutualisé. Aucun contenu réel n'existe encore : pas d'écran,
- * pas de menu vide, pas de bouton mort. Même principe pour les profils
- * dans Sauvegarde : l'emplacement est prévu, l'UI viendra avec la fonction.
+ * Éléments flottants (1.0.0-refonte.9, idées 1 et 2) : boutons et barres
+ * flottants, menu en arc et dock escamotable comme types d'éléments,
+ * plusieurs exemplaires possibles, tout désactivé par défaut. Chaque
+ * déclencheur et chaque entrée de menu utilise le catalogue d'actions
+ * mutualisé ([GestureActionChoice]). Format JSON propre à Ocelys,
+ * tolérant à la lecture, borné partout.
  */
 
 package com.agupta07505.smartisland.model
 
-/** Types d'éléments flottants prévus, désactivés par défaut le jour venu. */
-enum class ElementType {
-    FloatingButton,
-    FloatingBar,
-    ArcMenu,
-    Dock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+enum class ElementType { FloatingButton, FloatingBar, ArcMenu, Dock }
+
+enum class ElementShape { Circle, Rounded, Pill, Square }
+
+enum class ElementMenuStyle { None, Radial, Grid, List }
+
+enum class ElementEdge { Left, Right }
+
+/** Icônes vectorielles proposées pour les éléments. */
+enum class ElementIcon {
+    Bolt, Home, Apps, Flashlight, Volume, Play, Back, Notifications,
+    Settings, Star, Camera, Lock
 }
 
-/** Définition d'un élément : un type et une action du catalogue partagé. */
-data class ElementDefinition(
-    val type: ElementType,
+/** Une entrée de menu, avec un sous-menu optionnel à un niveau. */
+data class ElementMenuEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String = "",
+    val choice: GestureActionChoice = GestureActionChoice(),
+    val children: List<ElementMenuEntry> = emptyList()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        if (label.isNotBlank()) put("label", label)
+        put("choice", choice.toJson())
+        if (children.isNotEmpty()) {
+            put("children", JSONArray().apply { children.forEach { put(it.toJson()) } })
+        }
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?, depth: Int = 0): ElementMenuEntry? {
+            if (json == null) return null
+            val children = if (depth >= 1) emptyList() else {
+                val array = json.optJSONArray("children")
+                if (array == null) emptyList() else (0 until minOf(array.length(), 12))
+                    .mapNotNull { fromJson(array.optJSONObject(it), depth + 1) }
+            }
+            return ElementMenuEntry(
+                id = json.optString("id", "").take(64).ifBlank { UUID.randomUUID().toString() },
+                label = json.optString("label", "").take(80),
+                choice = GestureActionChoice.fromJson(json.optJSONObject("choice"))
+                    .let { if (it.action.supported) it else GestureActionChoice() },
+                children = children
+            )
+        }
+    }
+}
+
+data class FloatingElement(
+    val id: String = UUID.randomUUID().toString(),
+    val type: ElementType = ElementType.FloatingButton,
+    val name: String = "",
     val enabled: Boolean = false,
-    val choice: GestureActionChoice = GestureActionChoice()
-)
+    val icon: ElementIcon = ElementIcon.Bolt,
+    val shape: ElementShape = ElementShape.Circle,
+    val widthDp: Float = 56f,
+    val heightDp: Float = 56f,
+    val colorArgb: Long = 0xFF101418,
+    val opacityPercent: Float = 92f,
+    val xPercent: Float = 92f,
+    val yPercent: Float = 50f,
+    val movable: Boolean = true,
+    val autoHide: Boolean = false,
+    val autoHideDelaySec: Float = 6f,
+    val edge: ElementEdge = ElementEdge.Right,
+    val arcRadiusDp: Float = 118f,
+    val tap: GestureActionChoice = GestureActionChoice(),
+    val longPress: GestureActionChoice = GestureActionChoice(),
+    val swipeUp: GestureActionChoice = GestureActionChoice(),
+    val swipeDown: GestureActionChoice = GestureActionChoice(),
+    val swipeLeft: GestureActionChoice = GestureActionChoice(),
+    val swipeRight: GestureActionChoice = GestureActionChoice(),
+    val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
+    val menuEntries: List<ElementMenuEntry> = emptyList()
+) {
+    val isHandle: Boolean get() = type == ElementType.ArcMenu || type == ElementType.Dock
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("type", type.name)
+        if (name.isNotBlank()) put("name", name)
+        put("enabled", enabled)
+        put("icon", icon.name)
+        put("shape", shape.name)
+        put("widthDp", widthDp.toDouble())
+        put("heightDp", heightDp.toDouble())
+        put("colorArgb", colorArgb)
+        put("opacityPercent", opacityPercent.toDouble())
+        put("xPercent", xPercent.toDouble())
+        put("yPercent", yPercent.toDouble())
+        put("movable", movable)
+        put("autoHide", autoHide)
+        put("autoHideDelaySec", autoHideDelaySec.toDouble())
+        put("edge", edge.name)
+        put("arcRadiusDp", arcRadiusDp.toDouble())
+        put("tap", tap.toJson())
+        put("longPress", longPress.toJson())
+        put("swipeUp", swipeUp.toJson())
+        put("swipeDown", swipeDown.toJson())
+        put("swipeLeft", swipeLeft.toJson())
+        put("swipeRight", swipeRight.toJson())
+        put("menuStyle", menuStyle.name)
+        put("menuEntries", JSONArray().apply { menuEntries.forEach { put(it.toJson()) } })
+    }
+
+    companion object {
+        fun newOfType(type: ElementType): FloatingElement = when (type) {
+            ElementType.FloatingButton -> FloatingElement(type = type)
+            ElementType.FloatingBar -> FloatingElement(
+                type = type, shape = ElementShape.Pill,
+                widthDp = 132f, heightDp = 52f, xPercent = 50f, yPercent = 88f
+            )
+            ElementType.ArcMenu -> FloatingElement(
+                type = type, shape = ElementShape.Pill,
+                widthDp = 26f, heightDp = 96f, xPercent = 100f, yPercent = 55f,
+                menuStyle = ElementMenuStyle.Radial
+            )
+            ElementType.Dock -> FloatingElement(
+                type = type, shape = ElementShape.Pill,
+                widthDp = 26f, heightDp = 120f, xPercent = 100f, yPercent = 45f,
+                menuStyle = ElementMenuStyle.Grid
+            )
+        }
+
+        fun fromJson(json: JSONObject?): FloatingElement? {
+            if (json == null) return null
+            val base = FloatingElement()
+            fun choice(key: String): GestureActionChoice =
+                GestureActionChoice.fromJson(json.optJSONObject(key))
+                    .let { if (it.action.supported) it else GestureActionChoice() }
+            val entriesArray = json.optJSONArray("menuEntries")
+            val entries = if (entriesArray == null) emptyList() else
+                (0 until minOf(entriesArray.length(), 16))
+                    .mapNotNull { ElementMenuEntry.fromJson(entriesArray.optJSONObject(it)) }
+            return base.copy(
+                id = json.optString("id", "").take(64).ifBlank { UUID.randomUUID().toString() },
+                type = ElementType.entries.firstOrNull {
+                    it.name == json.optString("type", "")
+                } ?: base.type,
+                name = json.optString("name", "").take(80),
+                enabled = json.boolOr("enabled", false),
+                icon = ElementIcon.entries.firstOrNull {
+                    it.name == json.optString("icon", "")
+                } ?: base.icon,
+                shape = ElementShape.entries.firstOrNull {
+                    it.name == json.optString("shape", "")
+                } ?: base.shape,
+                widthDp = json.floatOr("widthDp", base.widthDp, 20f, 320f),
+                heightDp = json.floatOr("heightDp", base.heightDp, 20f, 320f),
+                colorArgb = json.optLong("colorArgb", base.colorArgb),
+                opacityPercent = json.floatOr("opacityPercent", base.opacityPercent, 15f, 100f),
+                xPercent = json.floatOr("xPercent", base.xPercent, 0f, 100f),
+                yPercent = json.floatOr("yPercent", base.yPercent, 0f, 100f),
+                movable = json.boolOr("movable", base.movable),
+                autoHide = json.boolOr("autoHide", false),
+                autoHideDelaySec = json.floatOr("autoHideDelaySec", base.autoHideDelaySec, 2f, 60f),
+                edge = ElementEdge.entries.firstOrNull {
+                    it.name == json.optString("edge", "")
+                } ?: base.edge,
+                arcRadiusDp = json.floatOr("arcRadiusDp", base.arcRadiusDp, 72f, 220f),
+                tap = choice("tap"),
+                longPress = choice("longPress"),
+                swipeUp = choice("swipeUp"),
+                swipeDown = choice("swipeDown"),
+                swipeLeft = choice("swipeLeft"),
+                swipeRight = choice("swipeRight"),
+                menuStyle = ElementMenuStyle.entries.firstOrNull {
+                    it.name == json.optString("menuStyle", "")
+                } ?: base.menuStyle,
+                menuEntries = entries
+            )
+        }
+    }
+}
+
+data class ElementsSettings(
+    val enabled: Boolean = false,
+    val activeInApp: Boolean = false,
+    val vibration: Boolean = true,
+    val elements: List<FloatingElement> = emptyList()
+) {
+    fun withElement(updated: FloatingElement): ElementsSettings =
+        copy(elements = elements.map { if (it.id == updated.id) updated else it })
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("enabled", enabled)
+        put("activeInApp", activeInApp)
+        put("vibration", vibration)
+        put("elements", JSONArray().apply { elements.forEach { put(it.toJson()) } })
+    }
+
+    companion object {
+        val Default = ElementsSettings()
+        const val MAX_ELEMENTS = 16
+
+        fun fromJson(json: JSONObject?): ElementsSettings {
+            if (json == null) return Default
+            val array = json.optJSONArray("elements")
+            val elements = if (array == null) emptyList() else
+                (0 until minOf(array.length(), MAX_ELEMENTS))
+                    .mapNotNull { FloatingElement.fromJson(array.optJSONObject(it)) }
+                    .distinctBy { it.id }
+            return ElementsSettings(
+                enabled = json.boolOr("enabled", false),
+                activeInApp = json.boolOr("activeInApp", false),
+                vibration = json.boolOr("vibration", true),
+                elements = elements
+            )
+        }
+    }
+}
+
+private fun JSONObject.boolOr(key: String, default: Boolean): Boolean =
+    opt(key) as? Boolean ?: default
+
+private fun JSONObject.floatOr(key: String, default: Float, min: Float, max: Float): Float {
+    val value = when (val raw = opt(key)) {
+        is Number -> raw.toFloat()
+        is String -> raw.toFloatOrNull()
+        else -> null
+    } ?: return default
+    return if (value.isFinite()) value.coerceIn(min, max) else default
+}

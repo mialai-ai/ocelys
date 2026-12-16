@@ -1080,6 +1080,19 @@ class IslandViewModel(
             !isInputActive.value &&
             expandedMedia.value == null && !siblingPickerOpen.value && !appsLauncherOpen.value
 
+    /**
+     * BUG-001 (refonte.9) : sous-surfaces modales explicites de l'île
+     * développée (réponse en cours, média agrandi, sélecteur de cartes,
+     * lanceur d'applications). Elles seules gardent le cadre tactile
+     * complet ; dans tous les autres états développés (notification,
+     * média, minuteur, volume, téléchargement, bulle secondaire), la
+     * région tactile est limitée à la surface visible pour que le
+     * clavier et l'application en dessous restent utilisables.
+     */
+    fun expandedModalSurfaceOpen(): Boolean =
+        expanded.value && (isInputActive.value || expandedMedia.value != null ||
+            siblingPickerOpen.value || appsLauncherOpen.value)
+
     fun collapse() {
         keepEmptyPillAfterLauncher()
         closeLauncher()

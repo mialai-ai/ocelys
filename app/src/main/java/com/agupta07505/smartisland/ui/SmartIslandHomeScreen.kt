@@ -126,6 +126,7 @@ internal enum class FeatureDetailSection {
     GesturesGuide,
     PermissionsCenter,
     EdgeGestures,
+    Elements,
     BackupRestore,
     Diagnostics,
     Timing,

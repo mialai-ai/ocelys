@@ -26,6 +26,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +67,38 @@ fun SliderSettingItem(
     enabled: Boolean = true,
     buttonSize: Dp = 28.dp
 ) {
+    // Annulation d'un changement de curseur (retour de la fonction
+    // Orbit 0.8.0, refonte.9) : la valeur au début de l'interaction est
+    // capturée, un bandeau « Annuler » temporaire la restaure exactement.
+    // Distinct du reset vers la valeur par défaut.
+    var interactionStart by remember { mutableStateOf<Float?>(null) }
+    var undoValue by remember { mutableStateOf<Float?>(null) }
+    var undoToken by remember { mutableIntStateOf(0) }
+    var applyingUndo by remember { mutableStateOf(false) }
+
+    fun beginInteraction() {
+        if (interactionStart == null && !applyingUndo) {
+            interactionStart = value
+        }
+    }
+
+    fun finishInteraction() {
+        val start = interactionStart
+        interactionStart = null
+        if (start != null && start != value && !applyingUndo) {
+            undoValue = start
+            undoToken++
+        }
+        onValueChangeFinished?.invoke()
+    }
+
+    LaunchedEffect(undoToken) {
+        if (undoToken > 0) {
+            delay(6_000L)
+            undoValue = null
+        }
+    }
+
     val displayText = valueText?.invoke(value) ?: buildString {
         append(value.roundToInt())
         if (suffix.isNotEmpty()) {
@@ -113,15 +153,27 @@ fun SliderSettingItem(
                 enabled = enabled && value > range.start,
                 size = buttonSize,
                 onClick = {
+                    beginInteraction()
                     val stepped = (value - step).coerceIn(range.start, range.endInclusive)
                     onValueChange(stepped)
+                    // La valeur affichée n'est pas encore recomposée ici :
+                    // l'annulation vise la valeur d'avant le pas.
+                    val start = interactionStart
+                    interactionStart = null
+                    if (start != null && start != stepped) {
+                        undoValue = start
+                        undoToken++
+                    }
                     onValueChangeFinished?.invoke()
                 }
             )
             Slider(
                 value = value.coerceIn(range.start, range.endInclusive),
-                onValueChange = onValueChange,
-                onValueChangeFinished = onValueChangeFinished,
+                onValueChange = { newValue ->
+                    beginInteraction()
+                    onValueChange(newValue)
+                },
+                onValueChangeFinished = { finishInteraction() },
                 valueRange = range,
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
@@ -137,11 +189,45 @@ fun SliderSettingItem(
                 enabled = enabled && value < range.endInclusive,
                 size = buttonSize,
                 onClick = {
+                    beginInteraction()
                     val stepped = (value + step).coerceIn(range.start, range.endInclusive)
                     onValueChange(stepped)
+                    val start = interactionStart
+                    interactionStart = null
+                    if (start != null && start != stepped) {
+                        undoValue = start
+                        undoToken++
+                    }
                     onValueChangeFinished?.invoke()
                 }
             )
+        }
+
+        val undo = undoValue
+        if (undo != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.slider_changed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = {
+                        applyingUndo = true
+                        undoValue = null
+                        interactionStart = null
+                        onValueChange(undo)
+                        onValueChangeFinished?.invoke()
+                        applyingUndo = false
+                    }
+                ) {
+                    Text(stringResource(R.string.slider_undo))
+                }
+            }
         }
     }
 }

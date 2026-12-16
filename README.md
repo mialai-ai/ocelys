@@ -34,20 +34,21 @@ ou en stub), pas de localisation, pas d'usage-stats (applications
 récentes abandonnées), pas de `WRITE_SECURE_SETTINGS`.
 
 Réintégration des fonctionnalités par étapes testables (voir
-`docs/REFONTE-INVENTAIRE.md`) : menu Autorisations fusionné, importeur
-de migration des sauvegardes JSON Orbit Touch 0.9.0, gestes de bord
-(4 bords × 3 segments, désactivés par défaut), option de thème noir
-OLED complet pour les écrans d'options, accueil en grandes sections
-(Île, Gestes, Actions, Apparence, Autorisations, Sauvegarde,
-À propos), recherche dans les réglages et catalogue d'actions
-mutualisé (recherche, catégories, favoris, récents). L'ancienne
+`docs/REFONTE-INVENTAIRE.md`) : menu Autorisations fusionné, gestes de
+bord (4 bords × 3 segments, désactivés par défaut), éléments flottants
+(boutons/barres, menu en arc, dock, désactivés par défaut), option de
+thème noir OLED complet pour les écrans d'options, accueil en grandes
+sections (Île, Gestes, Éléments, Actions, Apparence, Autorisations,
+Sauvegarde, À propos), recherche dans les réglages et catalogue
+d'actions mutualisé (recherche, catégories, favoris, récents). L'ancienne
 version 0.9.0 est archivée : tag `v0.9.0`, branche `archive/0.9.0`,
 `main` intacte pendant la refonte.
 
 Sauvegarde et restauration manuelles uniquement, via le sélecteur de
-fichiers du système : les sauvegardes Ocelys, les sauvegardes
-Orbit Touch 0.9.0 et les sauvegardes Smart Island d'origine sont
-toutes reconnues à l'import.
+fichiers du système : seul le format de sauvegarde Ocelys actuel est
+reconnu à l'import ; les anciennes sauvegardes Orbit/Smart Island ne
+sont plus prises en charge et sont refusées sans modifier les
+réglages.
 
 Licence : GPL-3.0 (voir `LICENSE`). En-têtes d'origine conservés,
 modifications marquées dans les fichiers touchés.

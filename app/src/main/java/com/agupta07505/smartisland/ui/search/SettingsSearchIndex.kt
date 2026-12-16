@@ -9,6 +9,7 @@ package com.agupta07505.smartisland.ui.search
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
@@ -705,6 +706,18 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.ActionsLibrary), actionsScreen, Icons.Rounded.Bolt,
         str(R.string.home_actions_desc),
         listOf("actions", "catalogue", "bibliotheque", "favoris", "favorites", "recents")
+    )
+    add(
+        "home.elements", str(R.string.home_elements_title),
+        detail(FeatureDetailSection.Elements), str(R.string.home_elements_title),
+        Icons.Rounded.Layers, str(R.string.home_elements_desc),
+        listOf("elements", "boutons", "buttons", "barres", "bars", "arc", "dock", "flottants", "floating", "menu")
+    )
+    add(
+        "elements.enable", str(R.string.elements_enable),
+        detail(FeatureDetailSection.Elements), str(R.string.home_elements_title),
+        Icons.Rounded.Layers, str(R.string.elements_enable_desc),
+        listOf("elements", "afficher", "show", "flottants", "floating"), "elements.enable"
     )
     add(
         "home.appearance", str(R.string.home_appearance_title),

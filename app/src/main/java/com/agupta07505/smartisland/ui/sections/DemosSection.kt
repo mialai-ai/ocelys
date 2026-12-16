@@ -8,9 +8,8 @@
  * développeur) redeviennent accessibles depuis Île et l'accueil, avec des
  * démos Gestes, Actions et Apparence. Tout est simulé en mémoire : aucun
  * réglage réel n'est modifié et aucune action sensible n'est exécutée.
- * Emplacement prévu : une catégorie Éléments rejoindra [DemoCategory]
- * quand boutons/barres, arc et dock seront réintégrés (pas de menu vide
- * en attendant). Seule la catégorie affichée est composée, pour ne pas
+ * Catégorie Éléments ajoutée en 1.0.0-refonte.9 (boutons/barres, arc,
+ * dock). Seule la catégorie affichée est composée, pour ne pas
  * alourdir le défilement des paramètres.
  */
 
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
@@ -60,6 +60,8 @@ import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.GestureAnimation
 import com.agupta07505.smartisland.model.GestureEdge
+import com.agupta07505.smartisland.model.ElementMenuStyle
+import com.agupta07505.smartisland.model.ElementType
 import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
@@ -70,7 +72,7 @@ import com.agupta07505.smartisland.ui.actions.gestureActionLabel
 import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 
-private enum class DemoCategory { Island, Gestures, Actions, Appearance }
+private enum class DemoCategory { Island, Gestures, Elements, Actions, Appearance }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -101,6 +103,7 @@ fun DemosSection(
                                 when (entry) {
                                     DemoCategory.Island -> R.string.demos_cat_island
                                     DemoCategory.Gestures -> R.string.demos_cat_gestures
+                                    DemoCategory.Elements -> R.string.demos_cat_elements
                                     DemoCategory.Actions -> R.string.demos_cat_actions
                                     DemoCategory.Appearance -> R.string.demos_cat_appearance
                                 }
@@ -117,6 +120,7 @@ fun DemosSection(
                 notificationRepository = notificationRepository
             )
             DemoCategory.Gestures -> GestureDemoCard()
+            DemoCategory.Elements -> ElementsDemoCard()
             DemoCategory.Actions -> ActionDemoCard()
             DemoCategory.Appearance -> AppearanceDemoCard(settings)
         }
@@ -244,6 +248,112 @@ private fun GestureDemoCard() {
             }
             FilledTonalButton(
                 onClick = { simulations++ },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.demos_simulate))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ElementsDemoCard() {
+    var typeName by rememberSaveable { mutableStateOf(ElementType.FloatingButton.name) }
+    var styleName by rememberSaveable { mutableStateOf(ElementMenuStyle.Radial.name) }
+    var simulated by rememberSaveable { mutableStateOf(false) }
+    val type = ElementType.entries.firstOrNull { it.name == typeName }
+        ?: ElementType.FloatingButton
+    val style = ElementMenuStyle.entries.firstOrNull { it.name == styleName }
+        ?: ElementMenuStyle.Radial
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.demos_elements_title))
+            Text(
+                text = stringResource(R.string.demos_elements_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ElementType.entries.forEach { entry ->
+                    FilterChip(
+                        selected = entry == type,
+                        onClick = { typeName = entry.name; simulated = false },
+                        label = { Text(elementTypeLabel(entry)) }
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    ElementMenuStyle.Radial to R.string.elements_menu_style_radial,
+                    ElementMenuStyle.Grid to R.string.elements_menu_style_grid,
+                    ElementMenuStyle.List to R.string.elements_menu_style_list
+                ).forEach { (entry, labelRes) ->
+                    FilterChip(
+                        selected = entry == style,
+                        onClick = { styleName = entry.name; simulated = false },
+                        label = { Text(stringResource(labelRes)) }
+                    )
+                }
+            }
+            // Aperçu local de la forme, sans overlay réel.
+            Box(
+                modifier = Modifier.fillMaxWidth().height(110.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val previewModifier = when (type) {
+                    ElementType.FloatingButton -> Modifier.size(56.dp)
+                    ElementType.FloatingBar -> Modifier.size(width = 150.dp, height = 52.dp)
+                    ElementType.ArcMenu, ElementType.Dock ->
+                        Modifier.size(width = 28.dp, height = 96.dp)
+                }
+                Box(
+                    modifier = previewModifier
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xFF101418))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(28.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "›",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White
+                    )
+                }
+            }
+            if (simulated) {
+                Text(
+                    text = stringResource(
+                        R.string.demos_elements_result,
+                        elementTypeLabel(type),
+                        stringResource(
+                            when (style) {
+                                ElementMenuStyle.Grid -> R.string.elements_menu_style_grid
+                                ElementMenuStyle.List -> R.string.elements_menu_style_list
+                                else -> R.string.elements_menu_style_radial
+                            }
+                        )
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            FilledTonalButton(
+                onClick = { simulated = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.demos_simulate))
