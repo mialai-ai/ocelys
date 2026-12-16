@@ -625,12 +625,6 @@ private fun SearchIndexBuilder.addPermissionEntries() {
         "perm.battery", str(R.string.perm_battery_title), perms, permScreen, Icons.Rounded.Shield,
         "", listOf("optimisation", "optimization", "background", "restrict", "unrestricted", "doze")
     )
-    add(
-        "gestures.edge", str(R.string.card_edge_gestures_title),
-        detail(FeatureDetailSection.EdgeGestures), str(R.string.detail_title_edge_gestures),
-        Icons.Rounded.Gesture, str(R.string.card_edge_gestures_desc),
-        listOf("edge", "gesture", "gestes", "bord", "swipe", "back", "home", "zones")
-    )
 }
 
 private fun SearchIndexBuilder.addScreenEntries() {

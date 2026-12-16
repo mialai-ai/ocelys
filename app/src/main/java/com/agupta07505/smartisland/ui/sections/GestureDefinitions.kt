@@ -242,51 +242,56 @@ internal fun saveActionForGesture(
     }
 }
 
-@Composable
-internal fun getSwipeActionTitle(action: SwipeAction): String = when (action) {
-    SwipeAction.DismissCurrent -> stringResource(R.string.swipe_action_dismiss_current_title)
-    SwipeAction.DismissAll -> stringResource(R.string.swipe_action_dismiss_all_title)
-    SwipeAction.Collapse -> stringResource(R.string.swipe_action_collapse_title)
-    SwipeAction.Expand -> stringResource(R.string.swipe_action_expand_title)
-    SwipeAction.OpenApp -> stringResource(R.string.swipe_action_open_app_title)
-    SwipeAction.FloatingWindow -> stringResource(R.string.swipe_action_floating_window_title)
-    SwipeAction.NotificationShade -> stringResource(R.string.swipe_action_notification_shade_title)
+internal fun swipeActionTitleRes(action: SwipeAction): Int = when (action) {
+    SwipeAction.DismissCurrent -> R.string.swipe_action_dismiss_current_title
+    SwipeAction.DismissAll -> R.string.swipe_action_dismiss_all_title
+    SwipeAction.Collapse -> R.string.swipe_action_collapse_title
+    SwipeAction.Expand -> R.string.swipe_action_expand_title
+    SwipeAction.OpenApp -> R.string.swipe_action_open_app_title
+    SwipeAction.FloatingWindow -> R.string.swipe_action_floating_window_title
+    SwipeAction.NotificationShade -> R.string.swipe_action_notification_shade_title
     SwipeAction.NextPrevious, SwipeAction.NextNotification ->
-        stringResource(R.string.swipe_action_next_notification_title)
-    SwipeAction.PreviousNotification -> stringResource(R.string.swipe_action_prev_notification_title)
-    SwipeAction.NextEvent -> stringResource(R.string.swipe_action_next_event_title)
-    SwipeAction.PreviousEvent -> stringResource(R.string.swipe_action_prev_event_title)
-    SwipeAction.NextSibling -> stringResource(R.string.swipe_action_next_sibling_title)
-    SwipeAction.PreviousSibling -> stringResource(R.string.swipe_action_prev_sibling_title)
-    SwipeAction.NextTrack -> stringResource(R.string.swipe_action_next_track_title)
-    SwipeAction.PreviousTrack -> stringResource(R.string.swipe_action_prev_track_title)
-    SwipeAction.PlayPause -> stringResource(R.string.swipe_action_play_pause_title)
-    SwipeAction.TogglePill -> stringResource(R.string.swipe_action_toggle_pill_title)
-    SwipeAction.None -> stringResource(R.string.swipe_action_none_title)
+        R.string.swipe_action_next_notification_title
+    SwipeAction.PreviousNotification -> R.string.swipe_action_prev_notification_title
+    SwipeAction.NextEvent -> R.string.swipe_action_next_event_title
+    SwipeAction.PreviousEvent -> R.string.swipe_action_prev_event_title
+    SwipeAction.NextSibling -> R.string.swipe_action_next_sibling_title
+    SwipeAction.PreviousSibling -> R.string.swipe_action_prev_sibling_title
+    SwipeAction.NextTrack -> R.string.swipe_action_next_track_title
+    SwipeAction.PreviousTrack -> R.string.swipe_action_prev_track_title
+    SwipeAction.PlayPause -> R.string.swipe_action_play_pause_title
+    SwipeAction.TogglePill -> R.string.swipe_action_toggle_pill_title
+    SwipeAction.None -> R.string.swipe_action_none_title
+}
+
+internal fun swipeActionDescriptionRes(action: SwipeAction): Int = when (action) {
+    SwipeAction.DismissCurrent -> R.string.swipe_action_dismiss_current_desc
+    SwipeAction.DismissAll -> R.string.swipe_action_dismiss_all_desc
+    SwipeAction.Collapse -> R.string.swipe_action_collapse_desc
+    SwipeAction.Expand -> R.string.swipe_action_expand_desc
+    SwipeAction.OpenApp -> R.string.swipe_action_open_app_desc
+    SwipeAction.FloatingWindow -> R.string.swipe_action_floating_window_desc
+    SwipeAction.NotificationShade -> R.string.swipe_action_notification_shade_desc
+    SwipeAction.NextPrevious, SwipeAction.NextNotification ->
+        R.string.swipe_action_next_notification_desc
+    SwipeAction.PreviousNotification -> R.string.swipe_action_prev_notification_desc
+    SwipeAction.NextEvent -> R.string.swipe_action_next_event_desc
+    SwipeAction.PreviousEvent -> R.string.swipe_action_prev_event_desc
+    SwipeAction.NextSibling -> R.string.swipe_action_next_sibling_desc
+    SwipeAction.PreviousSibling -> R.string.swipe_action_prev_sibling_desc
+    SwipeAction.NextTrack -> R.string.swipe_action_next_track_desc
+    SwipeAction.PreviousTrack -> R.string.swipe_action_prev_track_desc
+    SwipeAction.PlayPause -> R.string.swipe_action_play_pause_desc
+    SwipeAction.TogglePill -> R.string.swipe_action_toggle_pill_desc
+    SwipeAction.None -> R.string.swipe_action_none_desc
 }
 
 @Composable
-internal fun getSwipeActionDescription(action: SwipeAction): String = when (action) {
-    SwipeAction.DismissCurrent -> stringResource(R.string.swipe_action_dismiss_current_desc)
-    SwipeAction.DismissAll -> stringResource(R.string.swipe_action_dismiss_all_desc)
-    SwipeAction.Collapse -> stringResource(R.string.swipe_action_collapse_desc)
-    SwipeAction.Expand -> stringResource(R.string.swipe_action_expand_desc)
-    SwipeAction.OpenApp -> stringResource(R.string.swipe_action_open_app_desc)
-    SwipeAction.FloatingWindow -> stringResource(R.string.swipe_action_floating_window_desc)
-    SwipeAction.NotificationShade -> stringResource(R.string.swipe_action_notification_shade_desc)
-    SwipeAction.NextPrevious, SwipeAction.NextNotification ->
-        stringResource(R.string.swipe_action_next_notification_desc)
-    SwipeAction.PreviousNotification -> stringResource(R.string.swipe_action_prev_notification_desc)
-    SwipeAction.NextEvent -> stringResource(R.string.swipe_action_next_event_desc)
-    SwipeAction.PreviousEvent -> stringResource(R.string.swipe_action_prev_event_desc)
-    SwipeAction.NextSibling -> stringResource(R.string.swipe_action_next_sibling_desc)
-    SwipeAction.PreviousSibling -> stringResource(R.string.swipe_action_prev_sibling_desc)
-    SwipeAction.NextTrack -> stringResource(R.string.swipe_action_next_track_desc)
-    SwipeAction.PreviousTrack -> stringResource(R.string.swipe_action_prev_track_desc)
-    SwipeAction.PlayPause -> stringResource(R.string.swipe_action_play_pause_desc)
-    SwipeAction.TogglePill -> stringResource(R.string.swipe_action_toggle_pill_desc)
-    SwipeAction.None -> stringResource(R.string.swipe_action_none_desc)
-}
+internal fun getSwipeActionTitle(action: SwipeAction): String = stringResource(swipeActionTitleRes(action))
+
+@Composable
+internal fun getSwipeActionDescription(action: SwipeAction): String =
+    stringResource(swipeActionDescriptionRes(action))
 
 internal fun getSwipeActionIcon(action: SwipeAction): ImageVector = when (action) {
     SwipeAction.DismissCurrent -> Icons.Rounded.Close

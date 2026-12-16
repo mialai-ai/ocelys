@@ -8,6 +8,8 @@
 package com.agupta07505.smartisland.ui.search
 
 import java.text.Normalizer
+import java.util.Collections
+import java.util.WeakHashMap
 
 data class SearchableSetting(
     val id: String,
@@ -40,13 +42,47 @@ object SettingsSearch {
     fun tokens(query: String): List<String> =
         normalize(query).split(' ').filter { it.isNotEmpty() }
 
+    // Prepared (normalised) forms, computed once per index list instead of
+    // on every keystroke (refonte.7 scroll/typing fluidity).
+    private class Prepared(
+        val title: String,
+        val titleWords: List<String>,
+        val titleCompact: String,
+        val keywordTexts: List<String>,
+        val keywordCompact: List<String>,
+        val rest: String,
+        val restCompact: String
+    )
+
+    private val preparedCache: MutableMap<List<SearchableSetting>, List<Prepared>> =
+        Collections.synchronizedMap(WeakHashMap())
+
+    private fun prepared(items: List<SearchableSetting>): List<Prepared> =
+        preparedCache.getOrPut(items) {
+            items.map { item ->
+                val title = normalize(item.title)
+                val keywordTexts = item.keywords.map { normalize(it) }
+                val rest = normalize(item.subtitle + " " + item.screen)
+                Prepared(
+                    title = title,
+                    titleWords = title.split(' ').filter { it.isNotEmpty() },
+                    titleCompact = title.replace(" ", ""),
+                    keywordTexts = keywordTexts,
+                    keywordCompact = keywordTexts.map { it.replace(" ", "") },
+                    rest = rest,
+                    restCompact = rest.replace(" ", "")
+                )
+            }
+        }
+
     /** Matching rows for [query], best first. A blank query matches nothing. */
     fun search(items: List<SearchableSetting>, query: String): List<SearchableSetting> {
         val words = tokens(query)
         if (words.isEmpty()) return emptyList()
+        val prepared = prepared(items)
         return items
             .mapIndexedNotNull { index, item ->
-                val score = score(item, words)
+                val score = score(prepared[index], words)
                 if (score > 0) Triple(item, score, index) else null
             }
             .sortedWith(
@@ -59,15 +95,18 @@ object SettingsSearch {
     }
 
     /** Total score of [item] for [words], or 0 when any word finds no match at all. */
-    internal fun score(item: SearchableSetting, words: List<String>): Int {
-        val title = normalize(item.title)
-        val titleWords = title.split(' ').filter { it.isNotEmpty() }
+    internal fun score(item: SearchableSetting, words: List<String>): Int =
+        score(prepared(listOf(item)).first(), words)
+
+    private fun score(prepared: Prepared, words: List<String>): Int {
+        val title = prepared.title
+        val titleWords = prepared.titleWords
         // The compact forms (no separators) let "wifi" find "Wi-Fi"
-        val titleCompact = title.replace(" ", "")
-        val keywordTexts = item.keywords.map { normalize(it) }
-        val keywordCompact = keywordTexts.map { it.replace(" ", "") }
-        val rest = normalize(item.subtitle + " " + item.screen)
-        val restCompact = rest.replace(" ", "")
+        val titleCompact = prepared.titleCompact
+        val keywordTexts = prepared.keywordTexts
+        val keywordCompact = prepared.keywordCompact
+        val rest = prepared.rest
+        val restCompact = prepared.restCompact
 
         var total = 0
         for (word in words) {

@@ -42,8 +42,8 @@
     <string name="event_color_reset">Réinitialiser</string>
     <string name="card_color_studio_desc">Transparence, flou et couleurs des notifications</string>
     <string name="card_color_studio_status">%1$d%% d\'opacité</string>
-    <string name="card_gestures_guide_title">Gestes</string>
-    <string name="card_gestures_guide_desc">Actions de balayage, retour haptique et guide interactif</string>
+    <string name="card_gestures_guide_title">Balayages de l'île</string>
+    <string name="card_gestures_guide_desc">Actions de balayage sur l'île elle-même, retour haptique et guide</string>
     <string name="card_permissions_setup_title">Autorisations</string>
     <string name="card_permissions_setup_desc">Accessibilité, notifications et batterie</string>
     <string name="card_support_requests_title">Assistance et communauté</string>
@@ -52,7 +52,7 @@
     <string name="detail_title_app_shortcuts">Raccourcis d\'applications</string>
     <string name="detail_title_notification_history">Historique des notifications</string>
     <string name="detail_title_color_studio">Couleurs et opacité</string>
-    <string name="detail_title_gestures_guide">Gestes et guide</string>
+    <string name="detail_title_gestures_guide">Balayages de l'île</string>
     <string name="card_updates_downloads_title">Mises à jour</string>
     <string name="card_updates_downloads_desc">Vérifiez les nouvelles versions et les notes de version</string>
     <string name="detail_title_updates_downloads">Mises à jour</string>

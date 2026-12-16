@@ -43,8 +43,8 @@
     <string name="event_color_reset">Reset</string>
     <string name="card_color_studio_desc">Transparency, blur &amp; notification colors</string>
     <string name="card_color_studio_status">%1$d%% Opacity</string>
-    <string name="card_gestures_guide_title">Gestures</string>
-    <string name="card_gestures_guide_desc">Swipe actions, haptics, and interactive guide</string>
+    <string name="card_gestures_guide_title">Island swipes</string>
+    <string name="card_gestures_guide_desc">Swipe actions on the island itself, haptics and guide</string>
     <string name="card_permissions_setup_title">Permissions</string>
     <string name="card_permissions_setup_desc">Accessibility, notifications &amp; battery</string>
     <string name="card_support_requests_title">Support &amp; Community</string>
@@ -53,7 +53,7 @@
     <string name="detail_title_app_shortcuts">App Shortcuts</string>
     <string name="detail_title_notification_history">Notification History</string>
     <string name="detail_title_color_studio">Colors &amp; Opacity</string>
-    <string name="detail_title_gestures_guide">Gestures &amp; Guide</string>
+    <string name="detail_title_gestures_guide">Island swipes</string>
     <string name="card_updates_downloads_title">Updates</string>
     <string name="card_updates_downloads_desc">Check for new releases &amp; changelogs</string>
     <string name="detail_title_updates_downloads">Updates</string>

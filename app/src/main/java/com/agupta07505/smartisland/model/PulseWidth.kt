@@ -14,15 +14,19 @@ object PulseWidth {
     // share this one number, centre cameras use the LEFT/RIGHT pair below.
     const val EDGE_RESERVE_DP = 72f
 
-    // Centre camera, clock side (left in LTR). Only the clock must stay visible, the notification icons
-    // next to it can be covered. Clock ends around 50dp, plus some air.
-    // Hardcoded instead of measured: clock width moves with font scale, 12/24h and carrier text.
-    const val EDGE_RESERVE_LEFT_DP = 60f
+    // Ocelys (1.0.0-refonte.7) : la pilule du pulse grandit d'abord pour
+    // afficher son contenu au lieu de le couper (retour Miai : titre de
+    // téléchargement tronqué, icône rognée). Les anciennes réserves
+    // (60 dp horloge / 44 dp icônes) empêchaient l'élargissement alors
+    // que l'écran avait la place ; il ne reste qu'une marge de bord. Le
+    // pulse est temporaire : il peut couvrir brièvement horloge/icônes,
+    // comme la carte déployée (95 % de l'écran). La bulle secondaire
+    // garde son espace réservé (bubbleSpanDp) et n'est jamais recouverte.
+    const val EDGE_RESERVE_LEFT_DP = 8f
+    const val EDGE_RESERVE_RIGHT_DP = 8f
 
-    // Centre camera, status icon side (right in LTR). Reserves space for the battery: ~22dp wide, 12dp from
-    // the edge, ~10dp gap. Signal/wifi icons can get covered, but only as far as the content actually
-    // reaches, so short values leave them alone. Hardcoded for the same reason as the left one.
-    const val EDGE_RESERVE_RIGHT_DP = 44f
+    // Side camera: same grow-first rule toward the bubble side.
+    const val SIDE_EDGE_RESERVE_DP = 8f
 
     data class Reserves(val leftDp: Float, val rightDp: Float)
 
@@ -288,8 +292,8 @@ object PulseWidth {
     ): Float {
         val span = if (PulseBubble.onFixedSide(side, bubbleOnLeft)) 0f else bubbleSpanDp
         return when (side) {
-            CameraSide.Left -> screenWidthDp - EDGE_RESERVE_DP - pillLeftDp - span
-            CameraSide.Right -> pillLeftDp + settledWidthDp - EDGE_RESERVE_DP - span
+            CameraSide.Left -> screenWidthDp - SIDE_EDGE_RESERVE_DP - pillLeftDp - span
+            CameraSide.Right -> pillLeftDp + settledWidthDp - SIDE_EDGE_RESERVE_DP - span
             CameraSide.Centre -> centredMaxWidth(
                 screenWidthDp, pillLeftDp + settledWidthDp / 2f, bubbleSpanDp, bubbleOnLeft
             ).symmetricWidthDp

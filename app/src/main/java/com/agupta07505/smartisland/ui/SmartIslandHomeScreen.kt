@@ -38,7 +38,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -58,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -65,6 +68,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.NoCutoutPrompt
 import com.agupta07505.smartisland.data.SmartIslandSettings
@@ -228,9 +232,10 @@ fun SmartIslandHomeScreen(
             showDemoSection = settings.showDemoSection
         )
     }
-    val searchResults = remember(searchIndex, searchQuery) {
-        val byId = searchIndex.associateBy { it.item.id }
-        SettingsSearch.search(searchIndex.map { it.item }, searchQuery).mapNotNull { byId[it.id] }
+    val searchItems = remember(searchIndex) { searchIndex.map { it.item } }
+    val searchById = remember(searchIndex) { searchIndex.associateBy { it.item.id } }
+    val searchResults = remember(searchItems, searchById, searchQuery) {
+        SettingsSearch.search(searchItems, searchQuery).mapNotNull { searchById[it.id] }
     }
     // a jump stays armed for a few seconds
     LaunchedEffect(searchFocus.token) {
@@ -573,6 +578,16 @@ internal fun IslandSectionContent(
     PositionTab(
         settings, editing, resolvedRepository, onLayoutModeChange, onNavigateTo
     )
+    // Balayages sur l'île elle-même : réglage d'île, pas un second menu
+    // de gestes de bord (menu Gestes canonique = gestes de bord).
+    SettingsCard {
+        com.agupta07505.smartisland.ui.components.ClickableRowItem(
+            label = stringResource(R.string.card_gestures_guide_title),
+            infoDescription = stringResource(R.string.card_gestures_guide_desc),
+            icon = Icons.Rounded.Gesture,
+            onClick = { onNavigateTo(FeatureDetailSection.GesturesGuide) }
+        )
+    }
 }
 
 @NonRestartableComposable

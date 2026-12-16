@@ -84,9 +84,9 @@ import com.agupta07505.smartisland.model.ActionCatalogEntry
 import com.agupta07505.smartisland.model.ActionCategory
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.ui.components.AppSearchField
-import com.agupta07505.smartisland.ui.sections.getSwipeActionDescription
 import com.agupta07505.smartisland.ui.sections.getSwipeActionIcon
-import com.agupta07505.smartisland.ui.sections.getSwipeActionTitle
+import com.agupta07505.smartisland.ui.sections.swipeActionDescriptionRes
+import com.agupta07505.smartisland.ui.sections.swipeActionTitleRes
 
 /** Une action affichable dans le sélecteur partagé. */
 internal data class ActionPickerItem(
@@ -170,25 +170,44 @@ internal fun gestureActionLabel(action: GestureAction): String =
 
 /** Construit les items affichables pour des entrées du catalogue. */
 @Composable
+internal fun actionCategoryLabelRes(category: ActionCategory): Int = when (category) {
+    ActionCategory.Navigation -> R.string.actions_category_navigation
+    ActionCategory.System -> R.string.actions_category_system
+    ActionCategory.Media -> R.string.actions_category_media
+    ActionCategory.Open -> R.string.actions_category_open
+    ActionCategory.Island -> R.string.actions_category_island
+}
+
+/**
+ * Construit les items affichables pour des entrées du catalogue.
+ * Mémoïsé (refonte.7) : avant, la liste était reconstruite à chaque
+ * recomposition, libellés compris.
+ */
+@Composable
 internal fun rememberCatalogItems(
     entries: List<ActionCatalogEntry> = ActionCatalog.entries
-): List<ActionPickerItem> = entries.map { entry ->
-    val gesture = entry.gestureAction
-    val swipe = entry.swipeAction
-    when {
-        gesture != null -> ActionPickerItem(
-            entry = entry,
-            label = gestureActionLabel(gesture),
-            description = actionCategoryLabel(entry.category),
-            icon = gestureActionIcon(gesture)
-        )
-        swipe != null -> ActionPickerItem(
-            entry = entry,
-            label = getSwipeActionTitle(swipe),
-            description = getSwipeActionDescription(swipe),
-            icon = getSwipeActionIcon(swipe)
-        )
-        else -> ActionPickerItem(entry, entry.id, "", Icons.Rounded.Block)
+): List<ActionPickerItem> {
+    val context = LocalContext.current
+    return remember(entries, context) {
+        entries.map { entry ->
+            val gesture = entry.gestureAction
+            val swipe = entry.swipeAction
+            when {
+                gesture != null -> ActionPickerItem(
+                    entry = entry,
+                    label = context.getString(gestureActionLabelRes(gesture)),
+                    description = context.getString(actionCategoryLabelRes(entry.category)),
+                    icon = gestureActionIcon(gesture)
+                )
+                swipe != null -> ActionPickerItem(
+                    entry = entry,
+                    label = context.getString(swipeActionTitleRes(swipe)),
+                    description = context.getString(swipeActionDescriptionRes(swipe)),
+                    icon = getSwipeActionIcon(swipe)
+                )
+                else -> ActionPickerItem(entry, entry.id, "", Icons.Rounded.Block)
+            }
+        }
     }
 }
 
@@ -217,22 +236,33 @@ internal fun ActionCatalogBrowser(
 
     val categories = remember(items) { items.map { it.category }.distinct() }
     val categoryLabels = categories.associateWith { actionCategoryLabel(it) }
-    val filtered = items.filter { item ->
-        val matchesQuery = query.isBlank() ||
-            item.label.contains(query, ignoreCase = true) ||
-            item.description.contains(query, ignoreCase = true) ||
-            (categoryLabels[item.category]?.contains(query, ignoreCase = true) == true)
-        val matchesFilter = when (filter) {
-            PickerFilter.All -> true
-            PickerFilter.Favorites -> item.id in catalog.favorites
-            PickerFilter.Category -> item.category == category
+    val filtered = remember(items, query, filter, category, catalog.favorites, categoryLabels) {
+        items.filter { item ->
+            val matchesQuery = query.isBlank() ||
+                item.label.contains(query, ignoreCase = true) ||
+                item.description.contains(query, ignoreCase = true) ||
+                (categoryLabels[item.category]?.contains(query, ignoreCase = true) == true)
+            val matchesFilter = when (filter) {
+                PickerFilter.All -> true
+                PickerFilter.Favorites -> item.id in catalog.favorites
+                PickerFilter.Category -> item.category == category
+            }
+            matchesQuery && matchesFilter
         }
-        matchesQuery && matchesFilter
     }
     val byId = remember(items) { items.associateBy { it.id } }
-    val recentItems = catalog.recents.mapNotNull { byId[it] }
-        .filter { it in filtered }
-    val favoriteItems = filtered.filter { it.id in catalog.favorites }
+    val recentItems = remember(catalog.recents, byId, filtered) {
+        val filteredIds = filtered.mapTo(HashSet()) { it.id }
+        catalog.recents.mapNotNull { byId[it] }.filter { it.id in filteredIds }
+    }
+    val favoriteItems = remember(filtered, catalog.favorites) {
+        filtered.filter { it.id in catalog.favorites }
+    }
+    val groupedItems = remember(filtered, categories) {
+        categories.mapNotNull { cat ->
+            filtered.filter { it.category == cat }.takeIf { it.isNotEmpty() }?.let { cat to it }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -290,15 +320,12 @@ internal fun ActionCatalogBrowser(
                         ActionRow(item, currentId, catalog.favorites, onPick)
                     }
                 }
-                categories.forEach { cat ->
-                    val inCategory = filtered.filter { it.category == cat }
-                    if (inCategory.isNotEmpty()) {
-                        item(key = "cat:$cat") {
-                            BrowserSectionTitle(categoryLabels[cat] ?: cat.name)
-                        }
-                        items(inCategory, key = { it.id }) { item ->
-                            ActionRow(item, currentId, catalog.favorites, onPick)
-                        }
+                groupedItems.forEach { (cat, inCategory) ->
+                    item(key = "cat:$cat") {
+                        BrowserSectionTitle(categoryLabels[cat] ?: cat.name)
+                    }
+                    items(inCategory, key = { it.id }) { item ->
+                        ActionRow(item, currentId, catalog.favorites, onPick)
                     }
                 }
             }

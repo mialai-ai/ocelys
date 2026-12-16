@@ -229,16 +229,6 @@ private fun IslandGroup(
         GroupRowDivider()
 
         ClickableRowItem(
-            label = stringResource(R.string.card_gestures_guide_title),
-            infoDescription = stringResource(R.string.card_gestures_guide_desc),
-            icon = Icons.Rounded.Gesture,
-            iconTint = MaterialTheme.colorScheme.primary,
-            onClick = { onNavigateTo(FeatureDetailSection.GesturesGuide) }
-        )
-
-        GroupRowDivider()
-
-        ClickableRowItem(
             label = stringResource(R.string.card_timing_title),
             infoDescription = stringResource(R.string.card_timing_subtitle),
             icon = Icons.Rounded.Timer,

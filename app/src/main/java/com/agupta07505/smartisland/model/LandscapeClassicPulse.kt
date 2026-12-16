@@ -32,7 +32,8 @@ object LandscapeClassicPulse {
     fun anchorSide(widePulse: Boolean, classicSide: CameraSide, cameraSide: CameraSide): CameraSide =
         if (widePulse && classicSide != CameraSide.Centre) classicSide else cameraSide
 
-    const val MAX_WIDTH_FRACTION = 0.5f
+    // Grow first (refonte.7): landscape has room, do not cap at half screen.
+    const val MAX_WIDTH_FRACTION = 0.8f
 
     fun capped(max: PulseWidth.MaxWidth, screenWidthDp: Float): PulseWidth.MaxWidth {
         val cap = screenWidthDp * MAX_WIDTH_FRACTION
