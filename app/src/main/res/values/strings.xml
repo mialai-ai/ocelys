@@ -9,7 +9,7 @@
     <string name="feature_island">Smart Island</string>
     <string name="feature_island_sub">Média, notifications et activités</string>
     <string name="feature_floating">Boutons, barres, arc et dock</string>
-    <string name="feature_floating_sub">Types d'éléments flottants</string>
+    <string name="feature_floating_sub">Types d\'éléments flottants</string>
     <string name="feature_phase6">Zones libres et widgets</string>
     <string name="feature_phase6_sub">Gestes hors bords, panneaux, macros, profils</string>
     <string name="appearance">Apparence</string>
