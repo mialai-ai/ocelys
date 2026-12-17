@@ -533,6 +533,11 @@ private fun SearchIndexBuilder.addGestureEntries() {
         listOf("haptic", "vibration", "vibrate", "buzz", "feedback", "strength"), "gestures.haptics"
     )
     add(
+        "gestures.haptics.silent", str(R.string.haptics_silent_title), gestures, gestureScreen, Icons.Rounded.Gesture,
+        str(R.string.haptics_silent_desc),
+        listOf("silencieux", "silent", "vibration", "pas de vibration", "no vibration", "mode sonore", "ringer"), "gestures.haptics.silent"
+    )
+    add(
         "gestures.floating_window", str(R.string.floating_window_title), gestures, gestureScreen, Icons.Rounded.Gesture,
         str(R.string.floating_window_desc),
         listOf("floating", "window", "freeform", "lmo", "pill", "handle", "pull down", "swipe down"), "gestures.floating_window"

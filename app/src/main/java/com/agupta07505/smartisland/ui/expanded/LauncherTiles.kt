@@ -82,6 +82,7 @@ internal fun PinnedTile(
     var dropIntoFolder by dropIntoFolderState
     val reorderPinned = LocalReorderPinnedApps.current
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val pkg = app.packageName
     val isFolder = PinnedApps.isFolder(pkg)
     ShortcutApp(
@@ -101,7 +102,9 @@ internal fun PinnedTile(
                     onLift = {
                         menuApp = null
                         draggedApp = app
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                     },
                     onMove = { pointer ->
                         dragCenter = pointer

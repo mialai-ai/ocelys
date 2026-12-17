@@ -275,6 +275,11 @@ data class ToolsSettings(
     val tasksOrgPanelEnabled: Boolean = false,
     /** Copier le texte de l'écran (1.3.0) : opt-in, désactivé par défaut. */
     val copyScreenTextEnabled: Boolean = false,
+    /**
+     * Pas de vibration en mode silencieux (1.3.0) : activé par
+     * défaut à la demande de Miai, désactivable dans Gestes.
+     */
+    val noVibrationInSilentMode: Boolean = true,
     /** Mode une main (1.3.0) : prototype opt-in, désactivé par défaut. */
     val oneHandEnabled: Boolean = false,
     val oneHandSide: OneHandSide = OneHandSide.Right,
@@ -358,6 +363,7 @@ data class ToolsSettings(
         put("breezyPanelEnabled", breezyPanelEnabled)
         put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
         put("copyScreenTextEnabled", copyScreenTextEnabled)
+        put("noVibrationInSilentMode", noVibrationInSilentMode)
         put("oneHandEnabled", oneHandEnabled)
         put("oneHandSide", oneHandSide.name)
         put("oneHandSensitivity", oneHandSensitivity.toDouble())
@@ -419,6 +425,8 @@ data class ToolsSettings(
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
                 tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
                 copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
+                noVibrationInSilentMode =
+                    json.boolOr("noVibrationInSilentMode", true),
                 oneHandEnabled = json.boolOr("oneHandEnabled", false),
                 oneHandSide = OneHandSide.entries.firstOrNull {
                     it.name == json.optString("oneHandSide", "")

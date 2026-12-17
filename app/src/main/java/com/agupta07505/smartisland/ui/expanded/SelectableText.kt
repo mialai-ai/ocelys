@@ -349,11 +349,13 @@ private fun SelectableBody(
 
     // Compose buzzes when a selection starts and when a handle moves: a line here says the selection really began
     val haptic = LocalHapticFeedback.current
-    val tracedHaptic = remember(haptic) {
+    val tracedHaptic = remember(haptic, probeContext) {
         object : HapticFeedback {
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
                 SelectionToolbarLog.log("reader haptic $hapticFeedbackType")
-                haptic.performHapticFeedback(hapticFeedbackType)
+                if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(probeContext)) {
+                    haptic.performHapticFeedback(hapticFeedbackType)
+                }
             }
         }
     }

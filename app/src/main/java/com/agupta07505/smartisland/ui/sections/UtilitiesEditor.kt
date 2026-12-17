@@ -347,7 +347,9 @@ private fun UtilityGridItem(
                     onDragStart = {
                         draggedKey = item.key
                         dragDelta = Offset.Zero
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                     },
                     onDrag = { change, amount ->
                         change.consume()

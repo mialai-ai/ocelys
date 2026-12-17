@@ -366,7 +366,9 @@ private class ElementView(
 
     private fun haptic() {
         if (vibration()) {
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            com.agupta07505.smartisland.util.VibrationGate.perform(
+                this, HapticFeedbackConstants.VIRTUAL_KEY
+            )
         }
     }
 

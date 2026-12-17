@@ -490,7 +490,9 @@ private class GestureZoneView(
             pendingTapAtMs = 0L
         }
         if (settings.vibration) {
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            com.agupta07505.smartisland.util.VibrationGate.perform(
+                this, HapticFeedbackConstants.LONG_PRESS
+            )
         }
         // Relu au déclenchement : un changement de style vaut tout de
         // suite, sans redémarrage du service.

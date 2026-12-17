@@ -18,6 +18,8 @@ import com.agupta07505.smartisland.model.enumById
 /** Never throws: a phone without a motor does nothing. */
 object IslandHaptics {
     fun play(context: Context, strength: HapticStrength, kind: HapticKind) {
+        // Pas de vibration en mode silencieux, si le réglage est actif.
+        if (!VibrationGate.shouldVibrate(context)) return
         val spec = strength.spec(kind) ?: return
         runCatchingLogged("IslandHaptics", "Haptic effect failed") {
             val vibrator = vibratorOf(context) ?: return

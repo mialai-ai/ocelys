@@ -20,7 +20,6 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
-import android.os.Vibrator
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -512,14 +511,15 @@ class SmartIslandOverlayService : AccessibilityService() {
     /** BUG-005 : coupe immédiatement tous les overlays Ocelys. */
     private fun triggerEmergencyStop() {
         EmergencyStop.setStopped(this, true)
-        runCatching {
-            val vibrator = getSystemService(Vibrator::class.java)
-            vibrator?.vibrate(
-                android.os.VibrationEffect.createWaveform(
-                    longArrayOf(0, 180, 90, 180), -1
-                )
+        // Confirmation d'urgence, elle aussi coupée en mode
+        // silencieux si le réglage est actif : l'arrêt des overlays,
+        // lui, reste immédiat et visible.
+        com.agupta07505.smartisland.util.VibrationGate.vibrate(
+            this,
+            android.os.VibrationEffect.createWaveform(
+                longArrayOf(0, 180, 90, 180), -1
             )
-        }
+        )
         if (viewModelHolder.ready) viewModel.collapse()
         edgeGestures?.emergencyStop()
         removeCollapsedWindow()

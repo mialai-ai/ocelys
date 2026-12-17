@@ -263,7 +263,8 @@ class OneHandOverlayController(
     private fun padSize(): Pair<Int, Int> {
         val width = dp(settings.oneHandSizeDp.toInt().coerceIn(104, 176))
         // En-tête + pavé tactile + boutons, proportions stables.
-        val height = dp(34) + (width * 0.78f).toInt() + dp(50) + dp(20)
+        // 18 de marges internes + en-tête 34 + 8 + boutons 42 + 8.
+        val height = (width * 0.78f).toInt() + dp(110)
         return width to height
     }
 
@@ -674,9 +675,11 @@ class OneHandOverlayController(
             .getOrDefault(false)
         pulseCursor(success = done)
         if (done) {
-            padView?.performHapticFeedback(
-                HapticFeedbackConstants.KEYBOARD_TAP
-            )
+            padView?.let { view ->
+                com.agupta07505.smartisland.util.VibrationGate.perform(
+                    view, HapticFeedbackConstants.KEYBOARD_TAP
+                )
+            }
         } else {
             toast(service.getString(R.string.one_hand_no_target))
         }

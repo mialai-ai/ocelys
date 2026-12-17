@@ -557,6 +557,8 @@
     <string name="haptics_light">Léger</string>
     <string name="haptics_normal">Normal</string>
     <string name="haptics_strong">Fort</string>
+    <string name="haptics_silent_title">Pas de vibration en mode silencieux</string>
+    <string name="haptics_silent_desc">Activé par défaut. Quand le téléphone est en mode silencieux, Ocelys ne vibre pas : île, gestes de bord, éléments, panneaux, mode une main, automatisation, confirmation d\'urgence et minuteur compris. Le changement de mode sonore vaut immédiatement, sans redémarrage. En mode vibration, Ocelys vibre comme d\'habitude.</string>
     <string name="gesture_sensitivity_title">Sensibilité des gestes</string>
     <string name="gesture_sensitivity_desc">Facilité de déclenchement des balayages. Élevée nécessite un balayage plus court ; Faible un plus long et plus droit.</string>
     <string name="gesture_sensitivity_low">Faible</string>

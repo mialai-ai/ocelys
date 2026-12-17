@@ -130,7 +130,9 @@ fun AppShortcutsSection(
         if (drag.draggedPackage == null || drag.dragTarget == null || !drag.dragOverJoinable) return@LaunchedEffect
         delay(FOLDER_DWELL_MS)
         drag.dragJoin = true
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
     }
     // Récents (BUG-017) : suivi local opt-in d'Ocelys, aucun usage-stats.
     remember(context) { ToolsStore.load(context) }

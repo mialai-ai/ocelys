@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,12 +24,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.ui.components.SegmentedOptionBar
 import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.util.HapticKind
 import com.agupta07505.smartisland.util.HapticStrength
 import com.agupta07505.smartisland.util.IslandHaptics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 @Composable
@@ -37,6 +42,8 @@ fun HapticStrengthRow(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    LaunchedEffect(Unit) { ToolsStore.load(context) }
+    val tools by ToolsStore.settings.collectAsStateWithLifecycle()
     val selected = HapticStrength.fromId(settings.hapticStrength).id
     val options = listOf(
         HapticStrength.ID_OFF to stringResource(R.string.haptics_off),
@@ -61,6 +68,19 @@ fun HapticStrengthRow(
             text = stringResource(R.string.haptics_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        AppSwitchRow(
+            title = stringResource(R.string.haptics_silent_title),
+            subtitle = stringResource(R.string.haptics_silent_desc),
+            checked = tools.noVibrationInSilentMode,
+            onCheckedChange = { enabled ->
+                ToolsStore.save(
+                    context,
+                    ToolsStore.load(context)
+                        .copy(noVibrationInSilentMode = enabled)
+                )
+            },
+            searchKey = "gestures.haptics.silent"
         )
         SegmentedOptionBar(
             options = options,

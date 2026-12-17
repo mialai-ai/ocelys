@@ -16,7 +16,6 @@ import android.media.RingtoneManager
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
-import android.os.Vibrator
 import com.agupta07505.smartisland.di.SmartIslandRepositories
 import com.agupta07505.smartisland.model.FallbackTitles
 import com.agupta07505.smartisland.model.IslandMode
@@ -159,9 +158,13 @@ object InAppTimer {
             AppLogRecorder.e(TAG, "Could not play the timer ringtone", e)
         }
         try {
-            @Suppress("DEPRECATION")
-            val vibrator = app.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 250, 400, 250, 400), -1))
+            // Même garde-fou : pas de vibration en mode silencieux.
+            VibrationGate.vibrate(
+                app,
+                VibrationEffect.createWaveform(
+                    longArrayOf(0, 400, 250, 400, 250, 400), -1
+                )
+            )
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "Could not vibrate for the timer", e)
         }

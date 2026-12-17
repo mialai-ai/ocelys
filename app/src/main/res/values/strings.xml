@@ -558,6 +558,8 @@
     <string name="haptics_light">Light</string>
     <string name="haptics_normal">Normal</string>
     <string name="haptics_strong">Strong</string>
+    <string name="haptics_silent_title">No vibration in silent mode</string>
+    <string name="haptics_silent_desc">On by default. When the phone is in silent mode, Ocelys does not vibrate: island, edge gestures, elements, panels, one-hand mode, automation, emergency confirmation and timer included. Changing the sound mode applies immediately, without restart. In vibrate mode, Ocelys vibrates as usual.</string>
     <string name="gesture_sensitivity_title">Gesture sensitivity</string>
     <string name="gesture_sensitivity_desc">How easily swipes fire. High needs a shorter swipe; Low a longer, straighter one.</string>
     <string name="gesture_sensitivity_low">Low</string>

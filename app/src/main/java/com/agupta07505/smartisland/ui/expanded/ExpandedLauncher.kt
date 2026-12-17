@@ -251,6 +251,7 @@ private fun LauncherPager(
     var lastAppsLevelPage by remember { mutableStateOf(LauncherPage.Apps) }
     var swipe by remember { mutableStateOf(LauncherSwipe.Up) }
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val density = LocalDensity.current
     val thresholdPx = with(density) { LAUNCHER_SWIPE_THRESHOLD.toPx() }
     val shownPage = if (page == LauncherPage.Recents && !recentsEnabled) LauncherPage.Apps else page
@@ -260,7 +261,9 @@ private fun LauncherPager(
             if (shownPage != LauncherPage.Utilities) lastAppsLevelPage = shownPage
             swipe = direction
             page = target
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
         }
     }
 

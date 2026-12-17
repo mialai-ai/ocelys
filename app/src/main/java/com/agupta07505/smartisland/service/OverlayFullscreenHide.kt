@@ -115,7 +115,9 @@ internal class OverlayFullscreenHide(
                 )
                 val quick = SystemClock.elapsedRealtime() - touchDownAt <= TAP_MAX_MS
                 if (quick && moved <= slop) {
-                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    com.agupta07505.smartisland.util.VibrationGate.perform(
+                        view, HapticFeedbackConstants.VIRTUAL_KEY
+                    )
                     viewModel.peekFromFullscreenTap()
                 }
             }

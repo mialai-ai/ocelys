@@ -96,7 +96,9 @@ internal fun LauncherGrid(
         if (!PinnedApps.canJoin(pinnedOrder, dragged, target)) return@LaunchedEffect
         delay(FOLDER_DWELL_MS)
         dropIntoFolder = true
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
     }
     Box(
                 modifier = Modifier
@@ -247,7 +249,9 @@ private fun BoxScope.OpenFolderPanel(
                             onLift = {
                                 menuApp = null
                                 draggedApp = member
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
                             },
                             onMove = { pointer -> dragCenter = pointer },
                             onEnd = { lifted, pointer ->
