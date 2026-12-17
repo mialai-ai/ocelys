@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -140,4 +141,67 @@ internal fun Context.showToast(text: CharSequence, long: Boolean = false) {
 
 internal suspend fun Context.showToastOnMain(text: CharSequence, long: Boolean = false) {
     withContext(Dispatchers.Main) { showToast(text, long) }
+}
+
+/**
+ * BUG-011 (clarté global/exceptions) : badge de portée d'un réglage.
+ * [isException] null = le réglage global lui-même ; false = suit le
+ * global ; true = exception personnalisée. [effectiveValue] affiche
+ * la valeur réellement appliquée, pour ne pas avoir à la deviner.
+ */
+@Composable
+internal fun ScopeBadge(isException: Boolean?, effectiveValue: String? = null) {
+    val label = when (isException) {
+        null -> androidx.compose.ui.res.stringResource(
+            com.agupta07505.smartisland.R.string.scope_global_badge
+        )
+        false -> androidx.compose.ui.res.stringResource(
+            com.agupta07505.smartisland.R.string.scope_follows_global_badge
+        )
+        true -> androidx.compose.ui.res.stringResource(
+            com.agupta07505.smartisland.R.string.scope_exception_badge
+        )
+    }
+    val container = when (isException) {
+        null -> MaterialTheme.colorScheme.primary
+        false -> MaterialTheme.colorScheme.surfaceVariant
+        true -> MaterialTheme.colorScheme.tertiary
+    }
+    val content = when (isException) {
+        null -> MaterialTheme.colorScheme.onPrimary
+        false -> MaterialTheme.colorScheme.onSurfaceVariant
+        true -> MaterialTheme.colorScheme.onTertiary
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(container)
+                .padding(horizontal = 10.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = content
+            )
+        }
+        if (effectiveValue != null) {
+            Text(
+                text = androidx.compose.ui.res.stringResource(
+                    when (isException) {
+                        null -> com.agupta07505.smartisland.R.string.scope_effective_value
+                        false -> com.agupta07505.smartisland.R.string.scope_effective_from_global
+                        true -> com.agupta07505.smartisland.R.string.scope_effective_exception
+                    },
+                    effectiveValue
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }

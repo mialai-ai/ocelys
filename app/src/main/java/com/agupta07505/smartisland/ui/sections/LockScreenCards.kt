@@ -141,17 +141,6 @@ internal fun LockScreenCard(
         SettingsDivider(0.2f)
 
         ToggleRowItem(
-            searchKey = "np.network_access",
-            title = stringResource(R.string.toggle_network_access_title),
-            subtitle = stringResource(R.string.toggle_network_access_desc),
-            icon = Icons.Rounded.Public,
-            checked = settings.allowNetworkChecks,
-            onCheckedChange = scope.saveToggle(repository::setAllowNetworkChecks)
-        )
-
-        SettingsDivider(0.2f)
-
-        ToggleRowItem(
             searchKey = "np.transfer_speed",
             title = stringResource(R.string.toggle_transfer_speed_title),
             subtitle = stringResource(R.string.toggle_transfer_speed_desc),
@@ -333,20 +322,6 @@ internal fun DisplayRulesCard(
             checked = settings.showBluetoothBattery,
             onCheckedChange = scope.saveToggle(repository::setShowBluetoothBattery)
         )
-        SettingsDivider(0.2f)
-
-        ToggleRowItem(
-            searchKey = "np.music_lyrics",
-            title = stringResource(R.string.toggle_music_lyrics_title),
-            subtitle = stringResource(R.string.toggle_music_lyrics_desc),
-            icon = Icons.Rounded.MusicNote,
-            checked = settings.showMusicLyrics,
-            onCheckedChange = scope.saveToggle(repository::setShowMusicLyrics)
-        )
-        if (settings.showMusicLyrics && !settings.allowNetworkChecks) {
-            SettingsDescription(stringResource(R.string.toggle_music_lyrics_needs_network))
-        }
-
     }
 }
 

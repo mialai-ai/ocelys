@@ -184,6 +184,8 @@ private class GestureZoneView(
     private var downRawY = 0f
     private var lastX = 0f
     private var lastY = 0f
+    private var lastRawX = 0f
+    private var lastRawY = 0f
     private var downTime = 0L
     private var triggered = false
     private var progress = 0f
@@ -206,6 +208,7 @@ private class GestureZoneView(
     }
 
     override fun onDetachedFromWindow() {
+        GestureFollowFeedback.dismiss(context)
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(holdRunnable)
         handler.removeCallbacks(pendingTapRunnable)
@@ -219,7 +222,7 @@ private class GestureZoneView(
             val duration = settings.swipeHoldMs.toLong().coerceIn(250L, 2000L)
             progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
             progressLong = true
-            invalidate()
+            showFollowFeedback()
             if (elapsed >= duration) {
                 triggered = true
                 holdArmed = false
@@ -263,61 +266,6 @@ private class GestureZoneView(
                 RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint
             )
         }
-        val effectiveAnimation = settings.animationFor(zone)
-        if (effectiveAnimation != GestureAnimation.NONE && progress > 0f) {
-            // BUG-007 (animations sans effet réel) : le retour pendant le
-            // geste suit le style choisi, pas seulement l'aperçu.
-            val baseAlpha = if (progressLong) 255 else 210
-            when (effectiveAnimation) {
-                GestureAnimation.CLASSIC -> {
-                    paint.style = Paint.Style.FILL
-                    paint.alpha = baseAlpha
-                    val maxReach = max(width, height).toFloat()
-                    val reach = maxReach * progress
-                    val rect = when (zone.edge) {
-                        GestureEdge.LEFT, GestureEdge.RIGHT -> RectF(
-                            0f, lastY - reach / 2, width.toFloat(), lastY + reach / 2
-                        )
-                        GestureEdge.BOTTOM, GestureEdge.TOP -> RectF(
-                            lastX - reach / 2, 0f, lastX + reach / 2, height.toFloat()
-                        )
-                    }
-                    canvas.drawRoundRect(rect, radius, radius, paint)
-                }
-                GestureAnimation.HALO -> {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = max(2f, 5f * density * (1f - progress * 0.5f))
-                    paint.alpha = baseAlpha
-                    canvas.drawCircle(
-                        lastX, lastY, (8f + 22f * progress) * density, paint
-                    )
-                    paint.style = Paint.Style.FILL
-                    canvas.drawCircle(lastX, lastY, 5f * density, paint)
-                }
-                GestureAnimation.BOUNCE -> {
-                    paint.style = Paint.Style.FILL
-                    paint.alpha = baseAlpha
-                    val eased = progress + 0.45f *
-                        sin(progress * Math.PI).toFloat() * (1f - progress)
-                    canvas.drawCircle(
-                        lastX, lastY,
-                        7f * density * (1f + 0.35f * sin(progress * Math.PI).toFloat()),
-                        paint
-                    )
-                    for (i in 0 until 6) {
-                        val angle = i * Math.PI / 3
-                        val dist = (10f + 24f * eased) * density
-                        canvas.drawCircle(
-                            lastX + (dist * kotlin.math.cos(angle)).toFloat(),
-                            lastY + (dist * kotlin.math.sin(angle)).toFloat(),
-                            4f * density, paint
-                        )
-                    }
-                }
-                GestureAnimation.NONE -> Unit
-            }
-            paint.style = Paint.Style.FILL
-        }
         paint.alpha = 255
     }
 
@@ -328,6 +276,8 @@ private class GestureZoneView(
                 downY = event.y
                 downRawX = event.rawX
                 downRawY = event.rawY
+                lastRawX = event.rawX
+                lastRawY = event.rawY
                 lastX = event.x
                 lastY = event.y
                 downTime = event.eventTime
@@ -344,6 +294,8 @@ private class GestureZoneView(
             MotionEvent.ACTION_MOVE -> {
                 lastX = event.x
                 lastY = event.y
+                lastRawX = event.rawX
+                lastRawY = event.rawY
                 val dx = event.x - downX
                 val dy = event.y - downY
                 if (hypot(dx, dy) > TOUCH_SLOP_DP * density) {
@@ -399,7 +351,8 @@ private class GestureZoneView(
                 }
                 progress = 0f
                 progressLong = false
-                if (settings.animation != GestureAnimation.NONE) invalidate()
+                GestureFollowFeedback.dismiss(context)
+                invalidate()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -407,6 +360,7 @@ private class GestureZoneView(
                 disarmHold()
                 progress = 0f
                 progressLong = false
+                GestureFollowFeedback.dismiss(context)
                 invalidate()
                 return true
             }
@@ -423,7 +377,41 @@ private class GestureZoneView(
             (distance / thresholdPx).coerceIn(0f, 1f)
         }
         progressLong = hasLong && distance >= longThresholdPx
-        if (settings.animation != GestureAnimation.NONE) invalidate()
+        showFollowFeedback()
+    }
+
+    /**
+     * BUG-013 (barre des gestes, coins arrondis coupés) : le retour
+     * pendant le geste était dessiné dans la fenêtre étroite du
+     * segment, donc la petite barre qui suit le doigt à droite/gauche
+     * était rognée par le bord du segment voisin. Il est maintenant
+     * dessiné dans une fenêtre plein écran non tactile (même patron
+     * que le retour d'activation), en coordonnées écran : les coins
+     * arrondis restent entiers pendant tout le déplacement, sans
+     * élargir la zone tactile du segment.
+     */
+    private fun showFollowFeedback() {
+        val style = settings.animationFor(zone)
+        if (style == GestureAnimation.NONE || progress <= 0f) {
+            GestureFollowFeedback.dismiss(context)
+            return
+        }
+        val origin = IntArray(2)
+        getLocationOnScreen(origin)
+        GestureFollowFeedback.show(
+            context = context,
+            edge = zone.edge,
+            style = style,
+            color = accentColor,
+            progress = progress,
+            progressLong = progressLong,
+            fingerX = lastRawX,
+            fingerY = lastRawY,
+            zoneLeft = origin[0].toFloat(),
+            zoneTop = origin[1].toFloat(),
+            zoneWidth = width.toFloat(),
+            zoneHeight = height.toFloat()
+        )
     }
 
     private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
@@ -735,4 +723,152 @@ object EdgeGestureFeedback {
     }
 
     private const val DURATION_MS = 650L
+}
+
+/**
+ * BUG-013 : retour visuel pendant le geste, dans une fenêtre plein
+ * écran NON tactile (FLAG_NOT_TOUCHABLE) : la barre/anneau/points
+ * suivent le doigt en coordonnées écran sans jamais être rognés par
+ * la fenêtre étroite du segment, et sans bloquer le tactile.
+ * Fermeture garantie : relâchement, annulation, détachement de la
+ * zone, ou délai maximal ci-dessous.
+ */
+object GestureFollowFeedback {
+    private var currentView: FollowView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var dismissRunnable: Runnable? = null
+    private const val MAX_SHOW_MS = 15_000L
+
+    private class FollowView(context: Context) : View(context) {
+        var edge: GestureEdge = GestureEdge.BOTTOM
+        var style: GestureAnimation = GestureAnimation.CLASSIC
+        var color: Int = 0
+        var progress: Float = 0f
+        var progressLong: Boolean = false
+        var fingerX: Float = 0f
+        var fingerY: Float = 0f
+        var zoneLeft: Float = 0f
+        var zoneTop: Float = 0f
+        var zoneWidth: Float = 0f
+        var zoneHeight: Float = 0f
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (progress <= 0f || style == GestureAnimation.NONE) return
+            val density = resources.displayMetrics.density
+            paint.color = color
+            paint.alpha = if (progressLong) 255 else 210
+            when (style) {
+                GestureAnimation.CLASSIC -> {
+                    paint.style = Paint.Style.FILL
+                    val vertical = edge == GestureEdge.LEFT || edge == GestureEdge.RIGHT
+                    val thickness = if (vertical) zoneWidth else zoneHeight
+                    val maxReach = max(zoneWidth, zoneHeight)
+                    val reach = maxReach * progress
+                    // Centre borné à l'écran : les deux coins arrondis
+                    // restent entiers, même près d'un bord d'écran.
+                    val rect = if (vertical) {
+                        val cy = fingerY.coerceIn(reach / 2, max(reach / 2, height - reach / 2))
+                        RectF(zoneLeft, cy - reach / 2, zoneLeft + thickness, cy + reach / 2)
+                    } else {
+                        val cx = fingerX.coerceIn(reach / 2, max(reach / 2, width - reach / 2))
+                        RectF(cx - reach / 2, zoneTop, cx + reach / 2, zoneTop + thickness)
+                    }
+                    val radius = min(rect.width(), rect.height()) / 2f
+                    canvas.drawRoundRect(rect, radius, radius, paint)
+                }
+                GestureAnimation.HALO -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = max(2f, 5f * density * (1f - progress * 0.5f))
+                    canvas.drawCircle(fingerX, fingerY, (8f + 22f * progress) * density, paint)
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
+                }
+                GestureAnimation.BOUNCE -> {
+                    paint.style = Paint.Style.FILL
+                    val eased = progress + 0.45f *
+                        sin(progress * Math.PI).toFloat() * (1f - progress)
+                    canvas.drawCircle(
+                        fingerX, fingerY,
+                        7f * density * (1f + 0.35f * sin(progress * Math.PI).toFloat()),
+                        paint
+                    )
+                    for (i in 0 until 6) {
+                        val angle = i * Math.PI / 3
+                        val dist = (10f + 24f * eased) * density
+                        canvas.drawCircle(
+                            fingerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                            fingerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                            4f * density, paint
+                        )
+                    }
+                }
+                GestureAnimation.NONE -> Unit
+            }
+            paint.style = Paint.Style.FILL
+            paint.alpha = 255
+        }
+    }
+
+    fun show(
+        context: Context,
+        edge: GestureEdge,
+        style: GestureAnimation,
+        color: Int,
+        progress: Float,
+        progressLong: Boolean,
+        fingerX: Float,
+        fingerY: Float,
+        zoneLeft: Float,
+        zoneTop: Float,
+        zoneWidth: Float,
+        zoneHeight: Float
+    ) {
+        val windowManager =
+            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        var view = currentView
+        if (view == null) {
+            view = FollowView(context)
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            if (!runCatching { windowManager.addView(view, params) }.isSuccess) return
+            currentView = view
+        }
+        view.edge = edge
+        view.style = style
+        view.color = color
+        view.progress = progress
+        view.progressLong = progressLong
+        view.fingerX = fingerX
+        view.fingerY = fingerY
+        view.zoneLeft = zoneLeft
+        view.zoneTop = zoneTop
+        view.zoneWidth = zoneWidth
+        view.zoneHeight = zoneHeight
+        view.invalidate()
+        // Garde-fou BUG-005 : jamais de fenêtre durable, même visuelle.
+        dismissRunnable?.let { handler.removeCallbacks(it) }
+        val runnable = Runnable { dismiss(context) }
+        dismissRunnable = runnable
+        handler.postDelayed(runnable, MAX_SHOW_MS)
+    }
+
+    fun dismiss(context: Context) {
+        dismissRunnable?.let { handler.removeCallbacks(it) }
+        dismissRunnable = null
+        val view = currentView ?: return
+        currentView = null
+        val windowManager =
+            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        runCatching { windowManager.removeView(view) }
+    }
 }

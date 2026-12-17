@@ -428,7 +428,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SplitStripContent(
     }
 }
 
-/** [text] turned along the strip in a slot [lenDp] long from [topDp]; longer than the slot, it scrolls instead of ending in an ellipsis. */
+/** [text] turned along the strip in a slot [lenDp] long from [topDp]; longer than the slot, it ends in an ellipsis (BUG-012). */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.StripScrollText(
     text: String,
@@ -448,12 +448,13 @@ private fun androidx.compose.foundation.layout.BoxScope.StripScrollText(
     ) {
         Text(
             text = text,
-            modifier = Modifier.alongStrip().pulseScrollOnce(text),
+            modifier = Modifier.alongStrip(),
             color = Color.White,
             fontSize = PEAK_TEXT_SP.sp,
             fontWeight = weight,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

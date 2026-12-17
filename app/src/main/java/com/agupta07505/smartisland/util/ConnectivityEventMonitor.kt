@@ -328,22 +328,9 @@ class ConnectivityEventMonitor(
     private fun showVpn(network: Network) {
         vpnJob?.cancel()
         vpnJob = scope.launch {
-            postVpn(FallbackTitles.VPN,
-                if (settingsProvider().allowNetworkChecks) "Finding location…" else "Secure connection active")
-            if (settingsProvider().allowNetworkChecks) {
-                // tunnel isn't usable right away, so retry a few times
-                var location: String? = null
-                for (attempt in 1..LOOKUP_ATTEMPTS) {
-                    delay(if (attempt == 1) 1500L else 2000L)
-                    location = lookupVpnLocation(network)
-                    if (location != null) break
-                }
-                if (location == null) {
-                    quietly { AppLogRecorder.w(TAG, "VPN location lookup failed after $LOOKUP_ATTEMPTS attempts") }
-                }
-                postVpn(location ?: FallbackTitles.VPN,
-                    if (location != null) "VPN connected" else "Secure connection active", autoExpand = false)
-            }
+            // BUG-015 : aucune recherche de localisation VPN (pas de
+            // permission réseau), juste l'état de connexion local.
+            postVpn(FallbackTitles.VPN, "Secure connection active")
             delay(TRANSIENT_DISPLAY_MS)
             repository.removeNotification(KEY_VPN)
         }

@@ -202,6 +202,24 @@ internal fun EventColorRowItem(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                if (indented) {
+                    Text(
+                        text = stringResource(
+                            if (own) {
+                                R.string.scope_exception_badge
+                            } else {
+                                R.string.scope_follows_group_badge
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (own) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
                 if (own) {
                     Text(
                         text = stringResource(R.string.event_color_reset),

@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -122,10 +123,10 @@ internal fun PulsePeakLayer(
     val sideIconDp = peak.mediaIconDp(redacted)
     val sideMessage = !hasValue && (message != null || sideIconDp > 0f)
     val sideTitleDp = remember(title, style, density) {
-        title?.let { measurer.peakTextWidthDp(density, style, it, FontWeight.SemiBold) + PEAK_TEXT_SLACK_DP } ?: 0f
+        (title?.let { measurer.peakTextWidthDp(density, style, it, FontWeight.SemiBold) + PEAK_TEXT_SLACK_DP } ?: 0f).coerceAtMost(PulseWidth.MAX_TITLE_DP)
     }
     val sideMessageDp = remember(message, style, density) {
-        message?.let { measurer.peakTextWidthDp(density, style, it.take(PulsePeak.MESSAGE_MAX_CHARS), FontWeight.Normal) + PEAK_TEXT_SLACK_DP } ?: 0f
+        (message?.let { measurer.peakTextWidthDp(density, style, it.take(PulsePeak.MESSAGE_MAX_CHARS), FontWeight.Normal) + PEAK_TEXT_SLACK_DP } ?: 0f).coerceAtMost(PulseWidth.MAX_MESSAGE_DP)
     }
     val glyphNearest = bubbleOnLeft?.let { !hasValue || PulseBubble.nearestIsGlyph(it, cameraSide) }
     val glyphSwell = if (glyphNearest == true) Modifier.swellScale(swell) else Modifier
@@ -467,14 +468,18 @@ private fun PeakText(
     direction: Int = 0
 ) {
     MorphSwap(text, enabled = morphs, direction = direction) { shown ->
+        // BUG-012 : tronqué proprement avec une ellipse dans la place
+        // allouée (plafonnée, voir PulseWidth.MAX_*_DP), jamais forcé
+        // en entier au détriment des coins arrondis de la pilule.
         Text(
             text = shown,
-            modifier = modifier.pulseScrollOnce(shown),
+            modifier = modifier,
             color = Color.White,
             fontSize = PEAK_TEXT_SP.sp,
             fontWeight = weight,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

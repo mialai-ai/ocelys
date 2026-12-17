@@ -264,6 +264,14 @@ fun EdgeGesturesSection() {
                     text = stringResource(R.string.gestures_animation_zone),
                     style = MaterialTheme.typography.labelLarge
                 )
+                SettingsDescription(stringResource(R.string.gestures_animation_zone_desc))
+                ScopeBadge(
+                    isException = selectedZone.animationOverride != null,
+                    effectiveValue = animationLabel(settings.animationFor(selectedZone))
+                )
+                if (selectedZone.animationOverride != null) {
+                    SettingsDescription(stringResource(R.string.scope_back_to_global))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip(
                         label = stringResource(R.string.like_global),
@@ -799,9 +807,11 @@ private fun AnimationRow(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = stringResource(R.string.gestures_animation_title),
+            text = stringResource(R.string.gestures_animation_global),
             style = MaterialTheme.typography.labelLarge
         )
+        ScopeBadge(isException = null, effectiveValue = animationLabel(selected))
+        SettingsDescription(stringResource(R.string.gestures_animation_global_desc))
         SettingsDescription(stringResource(R.string.gestures_animation_desc))
         GestureAnimation.entries.chunked(2).forEach { rowAnimations ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -417,40 +417,10 @@ private fun EventNotesList(
     locationOn: Boolean,
     onRequestLocation: () -> Unit
 ) {
-    // Prompts that belong to a row (location for Wi-Fi, network checks for VPN) sit under
-    // the grid with their button
-    events.forEach { event ->
-        val needsLocation = event == IslandEvent.WIFI && !locationGranted
-        val needsLocationSwitch = event == IslandEvent.WIFI && locationGranted && !locationOn
-        val note = when {
-            needsLocation -> stringResource(R.string.event_note_wifi_location_permission)
-            needsLocationSwitch -> stringResource(R.string.event_note_wifi_location_services)
-            event == IslandEvent.VPN && !settings.allowNetworkChecks -> stringResource(R.string.event_note_vpn_network_checks)
-            else -> null
-        }
-        if (note != null) {
-            EventNote(
-                text = note,
-                actionLabel = when {
-                    needsLocation -> stringResource(R.string.event_action_grant)
-                    needsLocationSwitch -> stringResource(R.string.event_action_turn_on)
-                    else -> null
-                },
-                onAction = {
-                    if (needsLocation) {
-                        onRequestLocation()
-                    } else {
-                        runCatchingLogged("EventTogglesSection", "Could not open the location settings") {
-                            context.startActivity(
-                                Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }
-                }
-            )
-        }
-    }
+    // BUG-015 : les anciennes notes promettaient le nom du réseau Wi-Fi
+    // via la localisation et la localisation VPN via le réseau. Ocelys
+    // n'a ni permission de localisation ni permission réseau : ces
+    // promesses impossibles sont retirées, les événements restent.
 }
 
 @Composable

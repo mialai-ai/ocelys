@@ -54,16 +54,10 @@
     <string name="detail_title_notification_history">Notification History</string>
     <string name="detail_title_color_studio">Colors &amp; Opacity</string>
     <string name="detail_title_gestures_guide">Island swipes</string>
-    <string name="card_updates_downloads_title">Updates</string>
-    <string name="card_updates_downloads_desc">Check for new releases &amp; changelogs</string>
-    <string name="detail_title_updates_downloads">Updates</string>
+    <string name="card_updates_downloads_title">Version</string>
+    <string name="card_updates_downloads_desc">Ocelys has no Internet permission and never checks for updates in the app. Install new versions manually from wherever you got the app.</string>
+    <string name="detail_title_updates_downloads">Version</string>
     <string name="current_version_title">Current Version</string>
-    <string name="btn_check_for_updates">Check for updates</string>
-    <string name="btn_checking_for_updates">Checking for updates…</string>
-    <string name="changelogs_title">Release notes</string>
-    <string name="changelogs_desc">See new features and changes in each version.</string>
-    <string name="status_up_to_date">Ocelys is up to date</string>
-    <string name="btn_download_apk">Download APK</string>
     <string name="detail_title_permissions_center">Permissions</string>
     <string name="detail_title_support_community">Support &amp; Feedback</string>
     <string name="perm_accessibility_title">Accessibility Overlay</string>
@@ -199,8 +193,6 @@
     <string name="privacy_level_title">Lock Screen Content Privacy Level</string>
     <string name="privacy_app_icon_only">App Icon Only (Private)</string>
     <string name="privacy_full_content">Full Content Preview</string>
-    <string name="toggle_network_access_title">Allow Internet Access</string>
-    <string name="toggle_network_access_desc">Lets the app check for updates, song lyrics &amp; weather. Off = offline only.</string>
     <string name="display_rules_title">Display &amp; Interaction Rules</string>
     <string name="display_rules_desc">Auto-expand, quick actions and shade mirroring</string>
     <string name="toggle_auto_expand_title">Auto-Expand on New Notification</string>
@@ -302,9 +294,7 @@
     <string name="license_desc">Free &amp; Open Source Software</string>
     <string name="about_title">About Ocelys</string>
     <string name="repo_insights_title">Repository Insights</string>
-    <string name="contributors_title">Top Contributors</string>
-    <string name="recent_commits_title">Recent changes</string>
-    <string name="recent_commits_description">See the latest changes in the project.</string>
+    <string name="contributors_title">Crédits</string>
     <string name="welcome_title">Welcome to Ocelys</string>
     <string name="welcome_desc">A private, customizable floating overlay. No ads, no tracking, open source.</string>
     <string name="btn_get_started">Get Started</string>
@@ -662,7 +652,7 @@
     <string name="idle_widget_date_title">Date</string>
     <string name="idle_widget_date_desc">Weekday and day of the month.</string>
     <string name="idle_widget_weather_title">Weather</string>
-    <string name="idle_widget_weather_desc">Temperature and conditions for your area. Refresh, place and display rules are in Settings > Idle widgets > Weather.</string>
+    <string name="idle_widget_weather_desc">Temperature and conditions shared locally by Breezy Weather. Display rules are in Settings > Idle widgets > Weather.</string>
     <string name="idle_widget_battery_title">Battery</string>
     <string name="idle_widget_battery_desc">Battery level, green while charging and red when low.</string>
     <string name="idle_widget_alarm_title">Next alarm</string>
@@ -694,12 +684,6 @@
     <string name="idle_widgets_unit_auto">Auto</string>
     <string name="idle_widgets_unit_c">\u00B0C</string>
     <string name="idle_widgets_unit_f">\u00B0F</string>
-    <string name="idle_widgets_weather_needs_network">Weather needs Internet Access turned on in Notifications &amp; Privacy.</string>
-    <string name="idle_widgets_weather_no_location">Without location access, weather uses your internet connection\'s approximate place (wrong on a VPN).</string>
-    <string name="idle_widgets_weather_location_ok">Uses your approximate location (~10 km). Only your general area is sent to your weather provider (Open-Meteo by default).</string>
-    <string name="idle_widgets_weather_manual_note">Uses the city picked in Settings > Idle widgets > Weather. No location is read.</string>
-    <string name="idle_widgets_weather_last_known_note">Uses only the last stored place. No new location or internet lookup.</string>
-    <string name="idle_widgets_allow_location">Allow approximate location</string>
     <string name="idle_widgets_landscape_note">In landscape the small circle shows only the value. Resize it in Layout &gt; Landscape.</string>
     <string name="card_idle_widgets_subtitle">Choose the widgets and timers shown when no notification is active.</string>
     <string name="idle_widgets_open_settings">Open idle widget settings</string>
@@ -759,7 +743,7 @@
     <string name="idle_alarm_hide_far_title">Hide alarm when far away</string>
     <string name="idle_alarm_hide_far_desc">Hide the next alarm on the pill while it\'s more than 12 hours away.</string>
     <string name="idle_widget_wind_title">Wind speed</string>
-    <string name="idle_widget_wind_desc">Current wind speed and direction for your area. Uses the same lookup as Weather.</string>
+    <string name="idle_widget_wind_desc">Wind speed and direction shared locally by Breezy Weather, same source as Weather.</string>
     <string name="idle_units_title">Units</string>
     <string name="idle_units_wind_title">Wind speed unit</string>
     <string name="idle_units_wind_kmh">km/h</string>
@@ -768,42 +752,10 @@
     <string name="idle_units_wind_kn">kn</string>
     <string name="weather_cfg_title">Weather</string>
     <string name="weather_cfg_intro">Météo locale partagée par Breezy Weather, aucun réseau côté Ocelys. S\'applique aux widgets Météo et Vent au repos.</string>
-    <string name="weather_cfg_source_title">Location source</string>
-    <string name="weather_cfg_source_auto">Auto</string>
-    <string name="weather_cfg_source_manual">Manual city</string>
-    <string name="weather_cfg_source_last">Last known</string>
-    <string name="weather_cfg_source_auto_desc">Uses your approximate location (about 10 km), or your internet connection\'s place without location access (wrong on a VPN).</string>
-    <string name="weather_cfg_source_last_desc">Uses only the last stored place. Never reads your location, saving battery and data.</string>
-    <string name="weather_cfg_last_needs_permission">Allow approximate location once so there is a place to remember.</string>
-    <string name="weather_cfg_last_none">No place stored yet. Open this screen with location allowed, or switch to Auto once.</string>
-    <string name="weather_cfg_city_none">No city chosen yet</string>
-    <string name="weather_cfg_city_chosen">City: %1$s</string>
-    <string name="weather_cfg_city_search_hint">Search for a city</string>
-    <string name="weather_cfg_city_search">Search</string>
-    <string name="weather_cfg_city_searching">Searching…</string>
-    <string name="weather_cfg_city_no_results">No city found. Check the spelling, or make sure Internet Access is turned on.</string>
-    <string name="weather_cfg_city_privacy">No location permission needed. Search terms go to Open-Meteo and only the city\'s approximate coordinates are kept.</string>
-    <string name="weather_cfg_refresh_title">Refresh interval</string>
-    <string name="weather_cfg_refresh_15m">15 min</string>
-    <string name="weather_cfg_refresh_30m">30 min</string>
-    <string name="weather_cfg_refresh_1h">1 h</string>
-    <string name="weather_cfg_refresh_3h">3 h</string>
-    <string name="weather_cfg_refresh_manual">Manual</string>
-    <string name="weather_cfg_refresh_desc">Longer intervals save battery and data. Nothing updates while Internet Access or the screen is off.</string>
-    <string name="weather_cfg_refresh_manual_desc">Weather is fetched once, then only when you tap Refresh now.</string>
     <string name="weather_cfg_refresh_now">Refresh now</string>
     <string name="weather_cfg_refresh_working">Updating…</string>
     <string name="weather_cfg_refresh_done">Updated</string>
-    <string name="weather_cfg_refresh_failed">Could not update. Check the place, the provider and your connection.</string>
-    <string name="weather_cfg_provider_title">Data provider</string>
-    <string name="weather_cfg_provider_open_meteo">Open-Meteo</string>
-    <string name="weather_cfg_provider_custom">Custom</string>
-    <string name="weather_cfg_provider_open_meteo_desc">Free forecasts with no account or API key. Only your approximate location is sent.</string>
-    <string name="weather_cfg_custom_url">Service address (https)</string>
-    <string name="weather_cfg_custom_url_invalid">Enter an https address, for example https://example.com/v1/forecast.</string>
-    <string name="weather_cfg_custom_key">API key (optional)</string>
-    <string name="weather_cfg_custom_save">Save</string>
-    <string name="weather_cfg_custom_desc">Uses an Open-Meteo-compatible forecast API. Receives only your approximate coordinates and optional key (not backed up).</string>
+    <string name="weather_cfg_refresh_failed">No local weather data yet. Check data sharing in Breezy Weather, then try again.</string>
     <string name="weather_cfg_pill_title">Pill display</string>
     <string name="weather_cfg_pill_temp_icon">Temp + icon</string>
     <string name="weather_cfg_pill_temp_only">Temp only</string>
@@ -819,7 +771,6 @@
     <string name="weather_cfg_readout_aqi">Air quality</string>
     <string name="weather_cfg_readout_hourly">Next 4 hours</string>
     <string name="weather_cfg_readouts_desc">Extra rows in the open weather island. Rows without a value are left out.</string>
-    <string name="weather_cfg_readout_aqi_custom">Air quality comes only from Open-Meteo, so it\'s hidden with a custom provider.</string>
     <string name="weather_cfg_icon_animated">Animated weather icon</string>
     <string name="weather_cfg_icon_saver">Pause while Battery Saver is on</string>
     <string name="weather_cfg_icon_desc">Icons move (sun spin, rain fall). Off swaps them instantly. The system setting that removes animations keeps them still.</string>
@@ -860,7 +811,7 @@
     <string name="weather_cfg_night_title">Hide at night</string>
     <string name="weather_cfg_night_from">Night starts at %1$s</string>
     <string name="weather_cfg_night_to">Night ends at %1$s</string>
-    <string name="weather_cfg_rules_desc">While a rule keeps weather off, the pill skips it but still fetches it. A selected severe alert also shows at night. Wind is unaffected.</string>
+    <string name="weather_cfg_rules_desc">While a rule keeps weather off, the pill skips it. A selected severe alert also shows at night. Wind is unaffected. Data is shared locally by Breezy Weather, never fetched online by Ocelys.</string>
     <string name="weather_cfg_step_minus">\u2212</string>
     <string name="weather_cfg_step_plus">+</string>
     <string name="idle_units_note">Auto follows your region. Temperature applies to Weather and battery temperature; wind speed to Wind.</string>
@@ -994,11 +945,6 @@
     <string name="color_studio_events_count">%1$d events</string>
     <string name="color_studio_events_customized">%1$d events (%2$d custom)</string>
     <string name="color_studio_other_events">Other events</string>
-    <string name="event_note_wifi_location_permission">Wi-Fi: allow location permission to display the network name</string>
-    <string name="event_note_wifi_location_services">Wi-Fi: turn on Location Services to display the network name</string>
-    <string name="event_note_vpn_network_checks">VPN: country lookup requires Internet Access in Notifications &amp; Privacy</string>
-    <string name="event_action_grant">Grant</string>
-    <string name="event_action_turn_on">Turn on</string>
 
     <!-- Gestures &amp; Demo -->
     <string name="gesture_ref_title">Gesture Reference</string>
@@ -1094,9 +1040,6 @@
     <string name="pos_exclude_apps_summary">Hide or disable the island while using selected apps</string>
 
     <!-- Synced song lyrics -->
-    <string name="toggle_music_lyrics_title">Synced Song Lyrics</string>
-    <string name="toggle_music_lyrics_desc">Show lyrics below the artist in the expanded music card.</string>
-    <string name="toggle_music_lyrics_needs_network">Turn on Internet Access above to load synced lyrics.</string>
 
     <!-- Dynamic status bar hiding (Beta) -->
 
@@ -1432,9 +1375,9 @@
     <string name="event_short_battery_low">Low battery</string>
     <string name="event_label_battery_saver">Battery saver</string>
     <string name="event_short_battery_saver">Saver</string>
-    <string name="event_label_wifi">Wi-Fi connected (shows network name)</string>
+    <string name="event_label_wifi">Wi-Fi connected</string>
     <string name="event_short_wifi">Wi-Fi</string>
-    <string name="event_label_vpn">VPN connected (shows location)</string>
+    <string name="event_label_vpn">VPN connected</string>
     <string name="event_short_vpn">VPN</string>
     <string name="event_label_wifi_disconnected">Wi-Fi disconnected</string>
     <string name="event_short_wifi_disconnected">Wi-Fi lost</string>
@@ -1802,11 +1745,28 @@
     <string name="extras_tasksorg_card_desc">Affiche la prochaine tâche Tasks.org dans l\'île. Nécessite le panneau Tasks.org activé et la permission de lecture accordée.</string>
     <string name="extras_integrations_title">Intégrations locales</string>
     <string name="extras_integrations_desc">Données locales d\'applications tierces, opt-in, aucun réseau côté Ocelys. Breezy Weather (LGPL-3.0) et Tasks.org (GPL-3.0), idée inspirée de Kvaesitso, aucun code repris, projet indépendant non affilié.</string>
-    <string name="like_global">Comme le global</string>
+    <string name="like_global">Suit le global</string>
     <string name="gestures_animation_global">Animation globale des gestes</string>
-    <string name="gestures_animation_zone">Animation de cette zone</string>
+    <string name="gestures_animation_zone">Animation de cette zone (personnalisé)</string>
     <string name="tools_panels_opacity_global">Tous les panneaux (global)</string>
-    <string name="tools_panels_opacity_global_desc">Réglage global, puis surcharge par panneau si besoin. « Comme le global » suit ce curseur.</string>
+    <string name="tools_panels_opacity_global_desc">Le curseur « Global » s\'applique à tous les panneaux. En dessous, chaque panneau suit le global ou devient une exception avec sa propre opacité.</string>
     <string name="elements_animation_global">Animation globale des éléments</string>
-    <string name="elements_animation_element">Animation de cet élément</string>
+    <string name="elements_animation_element">Animation de cet élément (personnalisé)</string>
+    <string name="scope_global_badge">Global</string>
+    <string name="scope_follows_global_badge">Suit le global</string>
+    <string name="scope_exception_badge">Exception</string>
+    <string name="scope_global_section">Global — s\'applique à tout, sauf exceptions</string>
+    <string name="scope_personal_section">Personnalisé — exceptions par élément</string>
+    <string name="scope_effective_value">Valeur effective : %1$s</string>
+    <string name="scope_effective_from_global">Valeur effective : %1$s (vient du global)</string>
+    <string name="scope_effective_exception">Valeur effective : %1$s (exception, le global est ignoré ici)</string>
+    <string name="scope_back_to_global">Pour revenir au global, choisis « Suit le global ».</string>
+    <string name="gestures_animation_global_desc">Réglage global : il s\'applique à toutes les zones de geste, sauf celles marquées « Exception » dans leur carte ci-dessus.</string>
+    <string name="gestures_animation_zone_desc">Personnalisé pour cette zone uniquement. « Suit le global » = la zone utilise l\'animation globale des gestes.</string>
+    <string name="elements_animation_global_desc">Réglage global : il s\'applique à tous les éléments, sauf ceux marqués « Exception » dans leur carte.</string>
+    <string name="elements_animation_element_desc">Personnalisé pour cet élément uniquement. « Suit le global » = l\'élément utilise l\'animation globale des éléments.</string>
+    <string name="tools_panels_opacity_personal_section">Personnalisé — exceptions par panneau</string>
+    <string name="tools_panels_opacity_follows">Suit le global · valeur effective : %1$d %%</string>
+    <string name="tools_panels_opacity_exception">Exception · valeur effective : %1$d %% · réactive « Suit le global » pour revenir au global</string>
+    <string name="scope_follows_group_badge">Suit le groupe</string>
 </resources>

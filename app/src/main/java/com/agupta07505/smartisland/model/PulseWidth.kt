@@ -25,6 +25,18 @@ object PulseWidth {
     const val EDGE_RESERVE_LEFT_DP = 8f
     const val EDGE_RESERVE_RIGHT_DP = 8f
 
+    // BUG-012 (île téléchargement réduite, coins arrondis perdus) : un
+    // nom de fichier long faisait grandir la pilule presque jusqu'aux
+    // bords de l'écran pour afficher le texte en entier, au détriment
+    // des coins arrondis. La mesure des textes du pulse est donc
+    // plafonnée ; au-delà, le texte est tronqué avec une ellipse
+    // (voir PeakText) et la pilule garde une forme propre, loin des
+    // bords. Vaut pour tous les états réduits à texte long :
+    // téléchargement, notifications, média (artiste).
+    const val MAX_TITLE_DP = 140f
+    const val MAX_MESSAGE_DP = 150f
+    const val MAX_ARTIST_DP = 80f
+
     // Side camera: same grow-first rule toward the bubble side.
     const val SIDE_EDGE_RESERVE_DP = 8f
 

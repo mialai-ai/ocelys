@@ -107,27 +107,27 @@ internal fun rememberPulsePeakFit(
         // A text measured a fraction of a pixel short would scroll although the pill is wide enough for it
         fun textOf(text: String, weight: FontWeight): Float =
             widthOf(text, weight).let { if (it > 0f) it + PEAK_TEXT_SLACK_DP else 0f }
-        val titleDp = if (redacted) 0f else textOf(peak.title, FontWeight.SemiBold)
-        val sideMessageDp = if (redacted || peak.hasValue) 0f else textOf(peak.sizedMessage, FontWeight.Normal)
+        val titleDp = if (redacted) 0f else textOf(peak.title, FontWeight.SemiBold).coerceAtMost(PulseWidth.MAX_TITLE_DP)
+        val sideMessageDp = if (redacted || peak.hasValue) 0f else textOf(peak.sizedMessage, FontWeight.Normal).coerceAtMost(PulseWidth.MAX_MESSAGE_DP)
         if (classic) {
             val gap = LandscapeClassicPulse.centreGapDp(baseWidthDp, valueDp)
             // The gap stays the settled pill's own; the artist joins the visualiser at the far end
             PulseWidth.fitClassic(baseWidthDp, gap, titleDp,
-                PulseWidth.valueSideDp(valueDp, textOf(artist, FontWeight.Normal)), max.widthDp,
+                PulseWidth.valueSideDp(valueDp, textOf(artist, FontWeight.Normal).coerceAtMost(PulseWidth.MAX_ARTIST_DP)), max.widthDp,
                 sideMessageDp, peak.mediaIconDp(redacted))
         } else if (side == CameraSide.Centre && !peak.hasValue) {
-            val messageDp = if (redacted) 0f else textOf(peak.sizedMessage, FontWeight.Normal)
+            val messageDp = if (redacted) 0f else textOf(peak.sizedMessage, FontWeight.Normal).coerceAtMost(PulseWidth.MAX_MESSAGE_DP)
             // Read once with the rest: a picture that arrives after the pulse started fades in inside the fit
             // already made, so the pill keeps its size
             PulseWidth.fitSplit(baseWidthDp, cameraGapDp, messageDp, titleDp, max, cameraShiftDp,
                 mediaIconDp = peak.mediaIconDp(redacted))
         } else if (side == CameraSide.Centre) {
-            val artistDp = textOf(artist, FontWeight.Normal)
+            val artistDp = textOf(artist, FontWeight.Normal).coerceAtMost(PulseWidth.MAX_ARTIST_DP)
             PulseWidth.fitPerSide(baseWidthDp, cameraGapDp, titleDp,
                 PulseWidth.valueSideDp(valueDp, artistDp, SLOT_PAIR_GAP_DP), max, cameraShiftDp)
         } else {
             PulseWidth.fitSide(baseWidthDp, glyphFromCameraDp, titleDp,
-                PulseWidth.valueSideDp(valueDp, textOf(artist, FontWeight.Normal)), max.widthDp,
+                PulseWidth.valueSideDp(valueDp, textOf(artist, FontWeight.Normal).coerceAtMost(PulseWidth.MAX_ARTIST_DP)), max.widthDp,
                 sideMessageDp, peak.mediaIconDp(redacted))
         }
     }

@@ -77,8 +77,6 @@ import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.components.ClickableRowItem
 import com.agupta07505.smartisland.ui.glass.Card
-import com.agupta07505.smartisland.util.GitHubApiService
-import com.agupta07505.smartisland.util.GitHubRepoStats
 import com.agupta07505.smartisland.util.runCatchingLogged
 
 private const val TAG = "AboutSection"
@@ -108,13 +106,6 @@ fun AboutSection(
     if (showSecretRoadmap) {
         SecretRoadmapDialog(onDismiss = { showSecretRoadmap = false })
     }
-    var repoStats by remember { mutableStateOf<GitHubRepoStats?>(null) }
-
-    LaunchedEffect(settings.allowNetworkChecks) {
-        if (!settings.allowNetworkChecks) return@LaunchedEffect
-        GitHubApiService.getRepoStats().onSuccess { repoStats = it }
-    }
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -128,7 +119,7 @@ fun AboutSection(
                 SettingsDescription(stringResource(R.string.orbit_credits_body))
             }
         }
-        AboutRepoCard(context = context, currentVersion = currentVersion, repoStats = repoStats, onVersionTap = {
+        AboutRepoCard(context = context, currentVersion = currentVersion, onVersionTap = {
             val now = System.currentTimeMillis()
             versionTapCount = if (now - versionTapAtMs > 3_000L) 1 else versionTapCount + 1
             versionTapAtMs = now
@@ -158,7 +149,6 @@ fun AboutSection(
 private fun AboutRepoCard(
     context: Context,
     currentVersion: String,
-    repoStats: GitHubRepoStats?,
     onVersionTap: () -> Unit = {},
     onVersionLongPress: () -> Unit = {}
 ) {
@@ -185,28 +175,25 @@ private fun AboutRepoCard(
                 RepoBadge(
                     icon = Icons.Rounded.Star,
                     label = "Stars",
-                    value = repoStats?.stars?.toString() ?: "—",
                     tint = MaterialTheme.colorScheme.primary,
                     onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch")) }
                 )
                 RepoBadge(
                     icon = Icons.Rounded.ForkRight,
                     label = "Forks",
-                    value = repoStats?.forks?.toString() ?: "—",
                     tint = MaterialTheme.colorScheme.primary,
                     onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch/fork")) }
                 )
                 RepoBadge(
                     icon = Icons.Rounded.BugReport,
                     label = "Issues",
-                    value = repoStats?.openIssues?.toString() ?: "—",
                     tint = MaterialTheme.colorScheme.primary,
                     onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch/issues")) }
                 )
                 RepoBadge(
                     icon = Icons.Rounded.Description,
                     label = "License",
-                    value = repoStats?.licenseName ?: "GPL-3.0",
+                    value = "GPL-3.0",
                     tint = MaterialTheme.colorScheme.primary,
                     onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch/blob/refonte/LICENSE")) }
                 )
@@ -373,7 +360,7 @@ private fun DeveloperContactCard(context: Context) {
 private fun RepoBadge(
     icon: ImageVector,
     label: String,
-    value: String,
+    value: String = "",
     tint: Color,
     onClick: () -> Unit
 ) {
@@ -390,8 +377,10 @@ private fun RepoBadge(
         ) {
             Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
             HintText(label)
-            Text(text = value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface)
+            if (value.isNotBlank()) {
+                Text(text = value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface)
+            }
         }
     }
 }

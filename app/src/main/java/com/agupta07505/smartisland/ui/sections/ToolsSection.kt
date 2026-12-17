@@ -825,6 +825,14 @@ private fun minuteLabel(minute: Int): String =
 private fun OverrideRow(label: String, value: Boolean?, onChange: (Boolean?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(text = label, style = MaterialTheme.typography.labelLarge)
+        ScopeBadge(
+            isException = value != null,
+            effectiveValue = when (value) {
+                null -> stringResource(R.string.tools_profile_unchanged)
+                true -> stringResource(R.string.tools_profile_on)
+                false -> stringResource(R.string.tools_profile_off)
+            }
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = value == null,
@@ -941,6 +949,11 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.TasksOrg to
                     R.string.tools_panel_tasksorg
             )
+            SettingsGroupTitle(stringResource(R.string.scope_global_section))
+            ScopeBadge(
+                isException = null,
+                effectiveValue = "${tools.globalPanelOpacityPercent.toInt()} %"
+            )
             SliderSettingItem(
                 label = stringResource(R.string.tools_panels_opacity_global),
                 value = tools.globalPanelOpacityPercent,
@@ -951,11 +964,25 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 suffix = "%",
                 step = 1f
             )
+            SettingsGroupTitle(
+                stringResource(R.string.tools_panels_opacity_personal_section)
+            )
             panelLabels.forEach { (kind, labelRes) ->
                 val override = tools.panelOpacityPercent[kind.name]
                 AppSwitchRow(
                     title = stringResource(labelRes) + " — " +
                         stringResource(R.string.like_global),
+                    subtitle = if (override == null) {
+                        stringResource(
+                            R.string.tools_panels_opacity_follows,
+                            tools.opacityFor(kind).toInt()
+                        )
+                    } else {
+                        stringResource(
+                            R.string.tools_panels_opacity_exception,
+                            override.toInt()
+                        )
+                    },
                     checked = override == null,
                     onCheckedChange = { likeGlobal ->
                         update(
@@ -971,8 +998,13 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                     }
                 )
                 if (override != null) {
+                    ScopeBadge(
+                        isException = true,
+                        effectiveValue = "${override.toInt()} %"
+                    )
                     SliderSettingItem(
-                        label = stringResource(labelRes),
+                        label = stringResource(labelRes) + " — " +
+                            stringResource(R.string.scope_exception_badge),
                         value = override,
                         range = 40f..100f,
                         onValueChange = { value ->

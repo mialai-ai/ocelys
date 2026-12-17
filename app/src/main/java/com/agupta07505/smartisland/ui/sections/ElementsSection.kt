@@ -253,6 +253,7 @@ fun ElementsSection() {
 
         settings.elements.forEachIndexed { index, element ->
             ElementCard(
+                globalAnimation = settings.activationAnimation,
                 element = element,
                 index = index,
                 expanded = selectedId == element.id,
@@ -337,6 +338,7 @@ fun ElementsSection() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ElementCard(
+    globalAnimation: GestureAnimation,
     element: FloatingElement,
     index: Int,
     expanded: Boolean,
@@ -487,6 +489,7 @@ private fun ElementCard(
                 )
                 ElementAnimationChips(
                     selected = element.animationOverride,
+                    globalAnimation = globalAnimation,
                     onSelect = { onUpdate(element.copy(animationOverride = it)) }
                 )
                 if (!element.isHandle) {
@@ -822,6 +825,8 @@ private fun GlobalAnimationChips(
     onSelect: (GestureAnimation) -> Unit
 ) {
     SettingsGroupTitle(stringResource(R.string.elements_animation_global))
+    ScopeBadge(isException = null, effectiveValue = elementAnimationLabel(selected))
+    SettingsDescription(stringResource(R.string.elements_animation_global_desc))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         GestureAnimation.entries.forEach { animation ->
             FilterChip(
@@ -837,9 +842,18 @@ private fun GlobalAnimationChips(
 @Composable
 private fun ElementAnimationChips(
     selected: GestureAnimation?,
+    globalAnimation: GestureAnimation,
     onSelect: (GestureAnimation?) -> Unit
 ) {
     SettingsGroupTitle(stringResource(R.string.elements_animation_element))
+    ScopeBadge(
+        isException = selected != null,
+        effectiveValue = elementAnimationLabel(selected ?: globalAnimation)
+    )
+    SettingsDescription(stringResource(R.string.elements_animation_element_desc))
+    if (selected != null) {
+        SettingsDescription(stringResource(R.string.scope_back_to_global))
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
             selected = selected == null,

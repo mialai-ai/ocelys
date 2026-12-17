@@ -285,10 +285,6 @@ private fun SearchIndexBuilder.addNotificationRuleEntries() {
         listOf("shade", "notification shade", "quick settings", "panel", "pull down", "hide", "status bar")
     )
     npToggle(
-        "network_access", R.string.toggle_network_access_title, R.string.toggle_network_access_desc,
-        listOf("internet", "online", "vpn location", "network checks", "release", "offline", "lyrics", "weather")
-    )
-    npToggle(
         "transfer_speed", R.string.toggle_transfer_speed_title, R.string.toggle_transfer_speed_desc,
         listOf("download", "upload", "traffic", "estimate", "speed")
     )
@@ -316,10 +312,6 @@ private fun SearchIndexBuilder.addNotificationRuleEntries() {
     npToggle(
         "bluetooth_battery", R.string.toggle_bluetooth_battery_title, R.string.toggle_bluetooth_battery_desc,
         listOf("earbuds", "headphones", "airpods", "bluetooth", "battery level")
-    )
-    npToggle(
-        "music_lyrics", R.string.toggle_music_lyrics_title, R.string.toggle_music_lyrics_desc,
-        listOf("lyrics", "synced lyrics", "song lyrics", "music", "words", "media", "player", "sing")
     )
     npToggle(
         "enable_cooldown", R.string.toggle_enable_cooldown_title, R.string.toggle_enable_cooldown_desc,
@@ -664,7 +656,7 @@ private fun SearchIndexBuilder.addScreenEntries() {
         "updates.screen", updatesScreen, detail(FeatureDetailSection.UpdatesAndDownloads), updatesScreen,
             Icons.Rounded.Download,
         str(R.string.card_updates_downloads_desc),
-        listOf("update", "download", "version", "github", "release", "apk", "check", "changelog")
+        listOf("version", "github", "credits")
     )
 
     val supportScreen = str(R.string.card_support_requests_title)

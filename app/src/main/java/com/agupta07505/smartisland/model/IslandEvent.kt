@@ -15,7 +15,7 @@ enum class IslandEvent(val id: String, val label: String, val shortLabel: String
     BATTERY_SAVER("battery_saver", "Battery saver", "Saver", "Power"),
 
     WIFI("wifi", "Wi-Fi connected (shows network name)", "Wi-Fi", "Connectivity"),
-    VPN("vpn", "VPN connected (shows location)", "VPN", "Connectivity"),
+    VPN("vpn", "VPN connected", "VPN", "Connectivity"),
     WIFI_DISCONNECTED("wifi_disconnected", "Wi-Fi disconnected", "Wi-Fi lost", "Connectivity"),
     VPN_DISCONNECTED("vpn_disconnected", "VPN disconnected (traffic no longer protected)", "VPN lost", "Connectivity"),
     BLUETOOTH("bluetooth", "Bluetooth connected", "Bluetooth", "Connectivity"),

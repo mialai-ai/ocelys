@@ -65,13 +65,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private enum class SearchState { Idle, Searching, NoResults }
-
 private enum class RefreshState { Idle, Working, Done, Failed }
 
 /**
- * Where the place comes from (device, searched city, last known), how often the weather is asked for, which service
- * answers
+ * Météo locale partagée par Breezy Weather (BUG-015 : aucune météo
+ * en ligne côté Ocelys, pas de recherche de ville ni de fournisseur).
  */
 @Composable
 internal fun WeatherSettingsCard(
@@ -82,13 +80,6 @@ internal fun WeatherSettingsCard(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val prefs = settings.weatherPrefs()
-    var locationGranted by remember { mutableStateOf(IdleWeather.hasLocationPermission(context)) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        locationGranted = granted
-        // App is in front, so the last known place can be read and kept
-        if (granted) scope.launch { withContext(Dispatchers.IO) { IdleWeather.captureLocation(context) } }
-    }
-
     SettingsCard(modifier = modifier) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             SettingsGroupTitle(
@@ -242,88 +233,6 @@ private fun Stepper(text: String, canDecrease: Boolean, canIncrease: Boolean, on
 }
 
 @Composable
-private fun refreshLabel(minutes: Int): String = when (minutes) {
-    WeatherConfig.REFRESH_MANUAL -> stringResource(R.string.weather_cfg_refresh_manual)
-    15 -> stringResource(R.string.weather_cfg_refresh_15m)
-    30 -> stringResource(R.string.weather_cfg_refresh_30m)
-    60 -> stringResource(R.string.weather_cfg_refresh_1h)
-    else -> stringResource(R.string.weather_cfg_refresh_3h)
-}
-
-@Composable
-private fun PermissionButton(onClick: () -> Unit) {
-    Button(onClick = onClick) { Text(stringResource(R.string.idle_widgets_allow_location)) }
-}
-
-@Composable
-private fun ManualCity(chosen: String, repository: SmartIslandSettingsRepository) {
-    val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<CityResult>>(emptyList()) }
-    var state by remember { mutableStateOf(SearchState.Idle) }
-
-    fun search() {
-        if (query.trim().length < WeatherConfig.MIN_SEARCH_LENGTH || state == SearchState.Searching) return
-        state = SearchState.Searching
-        scope.launch {
-            val found = IdleWeather.searchCities(query)
-            results = found
-            state = if (found.isEmpty()) SearchState.NoResults else SearchState.Idle
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = if (chosen.isBlank()) stringResource(R.string.weather_cfg_city_none) else stringResource(R.string.weather_cfg_city_chosen, chosen),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it.take(WeatherConfig.MAX_CITY_LENGTH) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text(stringResource(R.string.weather_cfg_city_search_hint)) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { search() })
-            )
-            Button(onClick = { search() }, enabled = query.trim().length >= WeatherConfig.MIN_SEARCH_LENGTH
-                && state != SearchState.Searching) {
-                Text(stringResource(R.string.weather_cfg_city_search))
-            }
-        }
-        when (state) {
-            SearchState.Searching -> Note(stringResource(R.string.weather_cfg_city_searching))
-            SearchState.NoResults -> Note(stringResource(R.string.weather_cfg_city_no_results))
-            SearchState.Idle -> Unit
-        }
-        results.forEach { city ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .clickable {
-                        scope.launch { repository.setWeatherManualCity(city.label, city.lat, city.lon) }
-                        results = emptyList()
-                        query = ""
-                    }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = city.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-        Note(stringResource(R.string.weather_cfg_city_privacy))
-    }
-}
-
-@Composable
 private fun RefreshNow(enabled: Boolean, prefs: WeatherPrefs) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -347,46 +256,6 @@ private fun RefreshNow(enabled: Boolean, prefs: WeatherPrefs) {
             RefreshState.Idle -> null
         }
         if (status != null) Note(stringResource(status))
-    }
-}
-
-@Composable
-private fun CustomProvider(savedUrl: String, savedKey: String, repository: SmartIslandSettingsRepository) {
-    val scope = rememberCoroutineScope()
-    var url by remember { mutableStateOf(savedUrl) }
-    var key by remember { mutableStateOf(savedKey) }
-    val urlOk = WeatherConfig.isValidCustomUrl(url)
-    val changed = WeatherConfig.normalizeCustomUrl(url) != savedUrl || WeatherConfig.normalizeKey(key) != savedKey
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it.take(WeatherConfig.MAX_URL_LENGTH) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            isError = url.isNotBlank() && !urlOk,
-            label = { Text(stringResource(R.string.weather_cfg_custom_url)) },
-            placeholder = { Text("https://example.com/v1/forecast") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
-        )
-        if (url.isNotBlank() && !urlOk) Note(stringResource(R.string.weather_cfg_custom_url_invalid))
-        OutlinedTextField(
-            value = key,
-            onValueChange = { key = it.take(WeatherConfig.MAX_KEY_LENGTH) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text(stringResource(R.string.weather_cfg_custom_key)) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done)
-        )
-        Button(
-            enabled = changed && (url.isBlank() || urlOk),
-            onClick = {
-                scope.launch {
-                    repository.setWeatherCustomUrl(url)
-                    repository.setWeatherCustomKey(key)
-                }
-            }
-        ) { Text(stringResource(R.string.weather_cfg_custom_save)) }
     }
 }
 
