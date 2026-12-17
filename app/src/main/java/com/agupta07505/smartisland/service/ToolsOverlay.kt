@@ -3,9 +3,15 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Panneaux flottants et caféine (1.0.0-refonte.11). Fenêtres limitées à
- * leurs bornes visibles, FLAG_NOT_TOUCH_MODAL : le reste de l'écran,
- * clavier compris, reste utilisable. Aucun polling.
+ * Panneaux flottants et caféine. Cartes discrètes dimensionnées au
+ * contenu (petite pilule pour volume/luminosité, carte bornée à
+ * défilement interne pour les listes), fond sombre translucide très
+ * arrondi, animations d'ouverture/fermeture en fondu + échelle.
+ * Fenêtres limitées à leurs bornes visibles, FLAG_NOT_TOUCH_MODAL :
+ * le reste de l'écran, clavier compris, reste utilisable. Pendant
+ * l'animation de fermeture la fenêtre devient non tactile et non
+ * focalisable, et son retrait est garanti par un délai de sécurité
+ * même si l'animation est interrompue. Aucun polling.
  */
 
 package com.agupta07505.smartisland.service
@@ -14,9 +20,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
@@ -27,9 +41,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -58,6 +74,7 @@ class ToolsPanelController(
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private var panelView: View? = null
+    private var panelParams: WindowManager.LayoutParams? = null
     private var currentKind: PanelKind? = null
 
     fun toggle(kind: PanelKind) {
@@ -69,21 +86,48 @@ class ToolsPanelController(
     }
 
     fun show(kind: PanelKind) {
+        show(kind, animateOpen = true)
+    }
+
+    private fun show(kind: PanelKind, animateOpen: Boolean) {
         val settings = ToolsStore.load(context)
         if (!settings.panelEnabled(kind)) {
             toast(context.getString(R.string.tools_panel_disabled))
             return
         }
-        close()
+        // Remplacement (autre panneau ou refresh après action) : retrait
+        // immédiat de l'ancienne fenêtre, sans animation, pour ne jamais
+        // empiler deux fenêtres tactiles.
+        removeCurrentNow()
         currentKind = kind
-        val density = context.resources.displayMetrics.density
         val metrics = context.resources.displayMetrics
-        val width = min((metrics.widthPixels * 0.92f).toInt(), (560f * density).toInt())
-        val height = min((metrics.heightPixels * 0.72f).toInt(), (640f * density).toInt())
+        // Largeur adaptée au contenu : petite pilule pour les réglages
+        // rapides, carte douce bornée pour les listes. Hauteur au
+        // contenu (WRAP_CONTENT), plafonnée par le défilement interne.
+        val cardWidthDp = when (kind) {
+            PanelKind.Volume, PanelKind.Brightness -> 320
+            PanelKind.Breezy, PanelKind.Agenda,
+            PanelKind.Recents, PanelKind.TasksOrg -> 340
+            PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes -> 380
+        }
+        // Marge transparente autour de la carte pour l'ombre portée.
+        val width = min(
+            (metrics.widthPixels * 0.94f).toInt(),
+            dp(cardWidthDp) + dp(OUTER_PADDING_DP * 2)
+        )
         val view = buildPanel(kind)
+        if (animateOpen) {
+            view.alpha = 0f
+            view.scaleX = 0.93f
+            view.scaleY = 0.93f
+            view.translationY = dp(20).toFloat()
+        } else {
+            // Refresh après action : simple fondu court, pas de saut.
+            view.alpha = 0.35f
+        }
         val params = WindowManager.LayoutParams(
             width,
-            height,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
@@ -96,25 +140,94 @@ class ToolsPanelController(
         runCatching { windowManager.addView(view, params) }
             .onSuccess {
                 panelView = view
+                panelParams = params
                 autoCloseHandler.removeCallbacks(autoCloseRunnable)
                 autoCloseHandler.postDelayed(autoCloseRunnable, 90_000L)
+                view.post {
+                    // Fermé ou remplacé entre-temps : ne pas relancer
+                    // l'animation d'ouverture sur une fenêtre partie.
+                    if (panelView !== view) return@post
+                    if (view.width > 0) {
+                        view.pivotX = view.width / 2f
+                        view.pivotY = view.height * 0.82f
+                    }
+                    view.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .translationY(0f)
+                        .setDuration(if (animateOpen) 260L else 140L)
+                        .setInterpolator(DecelerateInterpolator(1.4f))
+                        .start()
+                }
             }
-            .onFailure { currentKind = null }
+            .onFailure {
+                currentKind = null
+                panelParams = null
+            }
     }
 
     private val autoCloseHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val autoCloseRunnable = Runnable { close() }
 
+    /**
+     * Fermeture animée (fondu + léger retrait vers le bas). Dès le
+     * début, la fenêtre devient non tactile et non focalisable : elle
+     * ne peut plus intercepter aucun toucher pendant l'animation, et
+     * le champ d'origine retrouve le focus tout de suite. Le retrait
+     * est garanti par un délai de sécurité, même si l'animation est
+     * interrompue.
+     */
     fun close() {
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
-        panelView?.let { view -> runCatching { windowManager.removeView(view) } }
+        val view = panelView ?: return
+        val params = panelParams
         panelView = null
+        panelParams = null
+        currentKind = null
+        if (params != null) {
+            params.flags = params.flags or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
+        view.animate().cancel()
+        if (view.width > 0) {
+            view.pivotX = view.width / 2f
+            view.pivotY = view.height * 0.82f
+        }
+        view.animate()
+            .alpha(0f)
+            .scaleX(0.94f)
+            .scaleY(0.94f)
+            .translationY(dp(16).toFloat())
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator(1.2f))
+            .withEndAction { removeNow(view) }
+            .start()
+        handler.postDelayed({ removeNow(view) }, 300L)
+    }
+
+    private fun removeNow(view: View) {
+        if (view.parent != null) {
+            runCatching { windowManager.removeView(view) }
+        }
+    }
+
+    private fun removeCurrentNow() {
+        autoCloseHandler.removeCallbacks(autoCloseRunnable)
+        panelView?.let { view ->
+            view.animate().cancel()
+            removeNow(view)
+        }
+        panelView = null
+        panelParams = null
         currentKind = null
     }
 
     private fun refresh() {
         val kind = currentKind ?: return
-        show(kind)
+        show(kind, animateOpen = false)
     }
 
     private fun dp(value: Int): Int =
@@ -124,35 +237,81 @@ class ToolsPanelController(
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
+    // ---------- Style Ocelys ----------
+
+    private fun pill(fill: Int, radiusDp: Int = 999, stroke: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(fill)
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
+
+    private fun ripplePill(fill: Int, radiusDp: Int = 999): Drawable {
+        val mask = GradientDrawable().apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(
+            ColorStateList.valueOf(Color.argb(72, 255, 255, 255)),
+            pill(fill, radiusDp),
+            mask
+        )
+    }
+
+    private fun oval(fill: Int, stroke: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fill)
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
+
     private fun buildPanel(kind: PanelKind): View {
-        val root = object : LinearLayout(context) {
-            override fun onTouchEvent(event: MotionEvent): Boolean {
-                if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                    close()
-                    return true
-                }
-                return super.onTouchEvent(event)
-            }
-        }.apply {
+        val tools = ToolsStore.load(context)
+        val alpha = (tools.opacityFor(kind) * 255f / 100f).toInt().coerceIn(0, 255)
+        val compact = kind == PanelKind.Volume || kind == PanelKind.Brightness
+        val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(16))
-            val tools = ToolsStore.load(context)
-            val alpha = (tools.opacityFor(kind) * 255f / 100f).toInt().coerceIn(0, 255)
+            setPadding(dp(18), dp(14), dp(18), dp(16))
+            elevation = dp(16).toFloat()
             background = GradientDrawable().apply {
-                cornerRadius = dp(28).toFloat()
+                cornerRadius = dp(if (compact) 32 else 28).toFloat()
                 // Opacité par panneau + noir pur OLED optionnel.
                 if (tools.panelOledBlack) {
                     setColor(Color.argb(alpha, 0, 0, 0))
                 } else {
-                    setColor(Color.argb(alpha, 10, 13, 17))
+                    setColor(Color.argb(alpha, 16, 19, 24))
                 }
-                setStroke(dp(1), Color.argb(120, 103, 232, 249))
+                setStroke(dp(1), Color.argb(38, 255, 255, 255))
             }
         }
+        // En-tête : pastille glyphe, titre, croix discrète dessinée.
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        header.addView(
+            TextView(context).apply {
+                text = when (kind) {
+                    PanelKind.Clipboard -> "▤"
+                    PanelKind.Tasks -> "✓"
+                    PanelKind.Notes -> "✎"
+                    PanelKind.Volume -> "♪"
+                    PanelKind.Brightness -> "☀"
+                    PanelKind.Agenda -> "◷"
+                    PanelKind.Recents -> "▦"
+                    PanelKind.Breezy -> "☁"
+                    PanelKind.TasksOrg -> "☑"
+                }
+                gravity = Gravity.CENTER
+                setTextColor(ACCENT)
+                textSize = 15f
+                background = oval(
+                    Color.argb(34, 103, 232, 249),
+                    Color.argb(80, 103, 232, 249)
+                )
+            },
+            LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) }
+        )
         header.addView(
             TextView(context).apply {
                 text = context.getString(
@@ -169,19 +328,17 @@ class ToolsPanelController(
                     }
                 )
                 setTextColor(Color.WHITE)
-                textSize = 18f
+                textSize = 16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        header.addView(Button(context).apply {
-            text = context.getString(R.string.tools_close)
-            setOnClickListener { close() }
-        })
-        root.addView(header)
+        header.addView(closeButton())
+        card.addView(header)
 
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(10), 0, 0)
         }
         when (kind) {
             PanelKind.Clipboard -> buildClipboard(content)
@@ -194,38 +351,273 @@ class ToolsPanelController(
             PanelKind.Breezy -> buildBreezy(content)
             PanelKind.TasksOrg -> buildTasksOrg(content)
         }
-        root.addView(
-            ScrollView(context).apply { addView(content) },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        if (compact) {
+            card.addView(content)
+        } else {
+            val metrics = context.resources.displayMetrics
+            val scroll = CappedScrollView(context).apply {
+                maxHeightPx = min((metrics.heightPixels * 0.62f).toInt(), dp(560))
+                isVerticalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                clipToPadding = false
+                addView(content)
+            }
+            card.addView(
+                scroll,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
             )
-        )
+        }
+        // Conteneur transparent : place pour l'ombre, toucher extérieur
+        // détecté ici. Borné à la carte + marge, jamais plein écran.
+        val root = object : FrameLayout(context) {
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                    close()
+                    return true
+                }
+                return super.onTouchEvent(event)
+            }
+        }.apply {
+            setPadding(
+                dp(OUTER_PADDING_DP), dp(OUTER_PADDING_DP),
+                dp(OUTER_PADDING_DP), dp(OUTER_PADDING_DP)
+            )
+            addView(
+                card,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
         return root
+    }
+
+    /** Croix dessinée en vectoriel, dans un cercle sombre discret. */
+    private fun closeButton(): View {
+        val view = object : View(context) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(220, 255, 255, 255)
+                strokeWidth = dp(2).toFloat()
+                strokeCap = Paint.Cap.ROUND
+            }
+
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val inset = width * 0.36f
+                canvas.drawLine(inset, inset, width - inset, height - inset, paint)
+                canvas.drawLine(width - inset, inset, inset, height - inset, paint)
+            }
+        }
+        view.apply {
+            contentDescription = context.getString(R.string.tools_close)
+            isClickable = true
+            isFocusable = true
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(72, 255, 255, 255)),
+                oval(Color.argb(26, 255, 255, 255)),
+                oval(Color.WHITE)
+            )
+            setOnClickListener { close() }
+        }
+        view.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+        return view
+    }
+
+    /** ScrollView plafonnée : la carte grandit au contenu, puis défile. */
+    private inner class CappedScrollView(ctx: Context) : ScrollView(ctx) {
+        var maxHeightPx: Int = 0
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (maxHeightPx <= 0) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            val mode = MeasureSpec.getMode(heightMeasureSpec)
+            val cap = if (mode == MeasureSpec.UNSPECIFIED) {
+                maxHeightPx
+            } else {
+                min(maxHeightPx, MeasureSpec.getSize(heightMeasureSpec))
+            }
+            super.onMeasure(
+                widthMeasureSpec,
+                MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
+            )
+        }
     }
 
     private fun label(text: String): TextView = TextView(context).apply {
         this.text = text
-        setTextColor(Color.argb(210, 255, 255, 255))
-        textSize = 14f
-        setPadding(0, dp(10), 0, dp(4))
+        setTextColor(Color.argb(178, 255, 255, 255))
+        textSize = 13.5f
+        setPadding(0, dp(8), 0, dp(4))
     }
 
-    private fun row(): LinearLayout = LinearLayout(context).apply {
+    private fun sectionLabel(text: String): TextView = TextView(context).apply {
+        this.text = text.uppercase(Locale.getDefault())
+        setTextColor(Color.argb(140, 255, 255, 255))
+        textSize = 11f
+        letterSpacing = 0.08f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setPadding(dp(2), dp(14), 0, dp(6))
+    }
+
+    private fun bodyText(text: String): TextView = TextView(context).apply {
+        this.text = text
+        setTextColor(Color.argb(242, 255, 255, 255))
+        textSize = 14.5f
+    }
+
+    private fun row(card: Boolean = false): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(4), 0, dp(4))
+        if (card) {
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = ripplePill(Color.argb(20, 255, 255, 255), radiusDp = 18)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) }
+        } else {
+            setPadding(0, dp(4), 0, dp(4))
+        }
     }
 
-    private fun smallButton(textRes: Int, onClick: () -> Unit): Button =
-        Button(context).apply {
-            text = context.getString(textRes)
-            setOnClickListener { onClick() }
+    /** Bouton pilule sombre ; variante primaire aux couleurs Ocelys. */
+    private fun smallButton(
+        textRes: Int,
+        primary: Boolean = false,
+        onClick: () -> Unit
+    ): Button = Button(context).apply {
+        text = context.getString(textRes)
+        isAllCaps = false
+        textSize = 13f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        stateListAnimator = null
+        elevation = 0f
+        backgroundTintList = null
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        if (primary) {
+            setTextColor(Color.rgb(6, 24, 30))
+            background = ripplePill(Color.argb(235, 103, 232, 249))
+        } else {
+            setTextColor(Color.argb(238, 255, 255, 255))
+            background = ripplePill(Color.argb(36, 255, 255, 255))
         }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            marginStart = dp(6)
+            topMargin = dp(4)
+            bottomMargin = dp(4)
+        }
+        setOnClickListener { onClick() }
+    }
 
-    private fun editText(hintRes: Int): EditText = EditText(context).apply {
-        hint = context.getString(hintRes)
+    /** Petit bouton rond à glyphe (suppression), description parlée. */
+    private fun glyphButton(
+        glyph: String,
+        descriptionRes: Int,
+        onClick: () -> Unit
+    ): Button = Button(context).apply {
+        text = glyph
+        contentDescription = context.getString(descriptionRes)
+        isAllCaps = false
+        textSize = 13f
+        setTextColor(Color.argb(210, 255, 255, 255))
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        stateListAnimator = null
+        elevation = 0f
+        backgroundTintList = null
+        setPadding(0, 0, 0, 0)
+        background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(72, 255, 255, 255)),
+            oval(Color.argb(26, 255, 255, 255)),
+            oval(Color.WHITE)
+        )
+        layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            marginStart = dp(6)
+        }
+        setOnClickListener { onClick() }
+    }
+
+    private fun editText(hintRes: Int): EditText {
+        val bg = pill(
+            Color.argb(26, 255, 255, 255),
+            radiusDp = 16,
+            stroke = Color.argb(46, 255, 255, 255)
+        )
+        return EditText(context).apply {
+            hint = context.getString(hintRes)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.argb(120, 255, 255, 255))
+            textSize = 15f
+            background = bg
+            backgroundTintList = null
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            minHeight = dp(46)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            setOnFocusChangeListener { _, hasFocus ->
+                bg.setStroke(
+                    dp(1),
+                    if (hasFocus) Color.argb(170, 103, 232, 249)
+                    else Color.argb(46, 255, 255, 255)
+                )
+            }
+        }
+    }
+
+    /** Curseur Ocelys : piste et progression arrondies, pouce blanc. */
+    private fun styledSeekBar(): SeekBar {
+        val track = pill(Color.argb(48, 255, 255, 255), radiusDp = 999)
+        val progress = pill(ACCENT, radiusDp = 999)
+        val layers = LayerDrawable(
+            arrayOf(
+                track,
+                ClipDrawable(progress, Gravity.START, ClipDrawable.HORIZONTAL)
+            )
+        ).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.progress)
+            setLayerHeight(0, dp(6))
+            setLayerHeight(1, dp(6))
+            setLayerGravity(0, Gravity.CENTER_VERTICAL)
+            setLayerGravity(1, Gravity.CENTER_VERTICAL)
+        }
+        return SeekBar(context).apply {
+            progressDrawable = layers
+            thumb = oval(Color.WHITE, Color.argb(200, 103, 232, 249)).apply {
+                setSize(dp(22), dp(22))
+            }
+            thumbOffset = dp(4)
+            splitTrack = false
+            setPadding(dp(6), dp(10), dp(6), dp(10))
+            minHeight = dp(42)
+        }
+    }
+
+    private fun valueLabel(): TextView = TextView(context).apply {
         setTextColor(Color.WHITE)
-        setHintTextColor(Color.argb(140, 255, 255, 255))
+        textSize = 15f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        minWidth = dp(54)
     }
 
     private fun copyToClipboard(text: String) {
@@ -248,7 +640,7 @@ class ToolsPanelController(
     private fun buildClipboard(content: LinearLayout) {
         val settings = ToolsStore.load(context)
         if (settings.clipboardHistoryEnabled) {
-            content.addView(smallButton(R.string.tools_capture) {
+            content.addView(smallButton(R.string.tools_capture, primary = true) {
                 val manager = context.getSystemService(ClipboardManager::class.java)
                 val text = manager?.primaryClip
                     ?.takeIf { it.itemCount > 0 }
@@ -273,13 +665,13 @@ class ToolsPanelController(
                 }
             })
         }
-        content.addView(label(context.getString(R.string.tools_clipboard_saved)))
+        content.addView(sectionLabel(context.getString(R.string.tools_clipboard_saved)))
         if (settings.savedTexts.isEmpty()) {
             content.addView(label(context.getString(R.string.tools_text_empty)))
         }
         settings.savedTexts.forEach { entry -> content.addView(textRow(entry, history = false)) }
         if (settings.clipboardHistoryEnabled) {
-            content.addView(label(context.getString(R.string.tools_clipboard_history)))
+            content.addView(sectionLabel(context.getString(R.string.tools_clipboard_history)))
             if (settings.clipboardHistory.isEmpty()) {
                 content.addView(label(context.getString(R.string.tools_history_empty)))
             }
@@ -297,18 +689,14 @@ class ToolsPanelController(
     }
 
     private fun textRow(entry: SavedText, history: Boolean): View {
-        val row = row()
+        val row = row(card = true)
         row.addView(
-            TextView(context).apply {
-                text = entry.title.ifBlank { entry.text }
-                setTextColor(Color.WHITE)
-                maxLines = 2
-            },
+            bodyText(entry.title.ifBlank { entry.text }).apply { maxLines = 2 },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         row.addView(smallButton(R.string.tools_copy) { copyToClipboard(entry.text) })
-        row.addView(smallButton(R.string.tools_paste) { paste(entry.text) })
-        row.addView(smallButton(R.string.tools_delete) {
+        row.addView(smallButton(R.string.tools_paste, primary = true) { paste(entry.text) })
+        row.addView(glyphButton("✕", R.string.tools_delete) {
             val current = ToolsStore.load(context)
             ToolsStore.save(
                 context,
@@ -335,8 +723,9 @@ class ToolsPanelController(
         addRow.addView(
             input,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(2) }
         )
-        addRow.addView(smallButton(R.string.tools_task_add) {
+        addRow.addView(smallButton(R.string.tools_task_add, primary = true) {
             val title = input.text.toString().trim()
             if (title.isNotBlank()) {
                 val current = ToolsStore.load(context)
@@ -355,10 +744,32 @@ class ToolsPanelController(
             content.addView(label(context.getString(R.string.tools_tasks_empty)))
         }
         settings.tasks.forEach { task ->
-            val row = row()
+            val row = row(card = true)
+            val titleView = bodyText(task.title)
+            fun applyDoneStyle(done: Boolean) {
+                titleView.setTextColor(
+                    if (done) Color.argb(130, 255, 255, 255)
+                    else Color.argb(242, 255, 255, 255)
+                )
+                titleView.paintFlags = if (done) {
+                    titleView.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                } else {
+                    titleView.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                }
+            }
+            applyDoneStyle(task.done)
             row.addView(CheckBox(context).apply {
                 isChecked = task.done
+                buttonTintList = ColorStateList(
+                    arrayOf(
+                        intArrayOf(android.R.attr.state_checked),
+                        intArrayOf()
+                    ),
+                    intArrayOf(ACCENT, Color.argb(150, 255, 255, 255))
+                )
+                setPadding(0, 0, dp(2), 0)
                 setOnCheckedChangeListener { _, checked ->
+                    applyDoneStyle(checked)
                     val current = ToolsStore.load(context)
                     ToolsStore.save(
                         context,
@@ -371,13 +782,10 @@ class ToolsPanelController(
                 }
             })
             row.addView(
-                TextView(context).apply {
-                    text = task.title
-                    setTextColor(Color.WHITE)
-                },
+                titleView,
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
-            row.addView(smallButton(R.string.tools_delete) {
+            row.addView(glyphButton("✕", R.string.tools_delete) {
                 val current = ToolsStore.load(context)
                 ToolsStore.save(
                     context,
@@ -395,7 +803,7 @@ class ToolsPanelController(
         val bodyInput = editText(R.string.tools_note_body_hint)
         content.addView(titleInput)
         content.addView(bodyInput)
-        content.addView(smallButton(R.string.tools_note_add) {
+        content.addView(smallButton(R.string.tools_note_add, primary = true) {
             val title = titleInput.text.toString().trim()
             val body = bodyInput.text.toString().trim()
             if (title.isNotBlank() || body.isNotBlank()) {
@@ -415,21 +823,19 @@ class ToolsPanelController(
             content.addView(label(context.getString(R.string.tools_notes_empty)))
         }
         settings.notes.forEach { note ->
-            val row = row()
+            val row = row(card = true)
             row.addView(
-                TextView(context).apply {
-                    text = listOf(note.title, note.body)
+                bodyText(
+                    listOf(note.title, note.body)
                         .filter { it.isNotBlank() }.joinToString("\n")
-                    setTextColor(Color.WHITE)
-                    maxLines = 4
-                },
+                ).apply { maxLines = 4 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
             row.addView(smallButton(R.string.tools_copy) {
                 copyToClipboard(listOf(note.title, note.body)
                     .filter { it.isNotBlank() }.joinToString("\n"))
             })
-            row.addView(smallButton(R.string.tools_delete) {
+            row.addView(glyphButton("✕", R.string.tools_delete) {
                 val current = ToolsStore.load(context)
                 ToolsStore.save(
                     context,
@@ -444,33 +850,38 @@ class ToolsPanelController(
     private fun buildVolume(content: LinearLayout) {
         val audio = context.getSystemService(AudioManager::class.java) ?: return
         val maxVolume = max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
-        val valueLabel = label("")
+        val value = valueLabel()
         fun showValue() {
             val percent = audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / maxVolume
-            valueLabel.text = "$percent %"
+            value.text = "$percent %"
         }
-        content.addView(valueLabel)
-        content.addView(SeekBar(context).apply {
-            max = maxVolume
-            progress = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
-                        showValue()
+        val sliderRow = row()
+        sliderRow.addView(
+            styledSeekBar().apply {
+                max = maxVolume
+                progress = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, v: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
+                            showValue()
+                        }
                     }
-                }
 
-                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
-            })
-        })
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+                })
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        sliderRow.addView(value)
+        content.addView(sliderRow)
         showValue()
     }
 
     private fun buildBrightness(content: LinearLayout) {
         if (!Settings.System.canWrite(context)) {
-            content.addView(smallButton(R.string.btn_grant) {
+            content.addView(smallButton(R.string.btn_grant, primary = true) {
                 runCatching {
                     context.startActivity(
                         Intent(
@@ -488,34 +899,39 @@ class ToolsPanelController(
                 context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128
             )
         }.getOrDefault(128)
-        val valueLabel = label("${current * 100 / 255} %")
-        content.addView(valueLabel)
-        content.addView(SeekBar(context).apply {
-            max = 255
-            progress = current
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        runCatching {
-                            Settings.System.putInt(
-                                context.contentResolver,
-                                Settings.System.SCREEN_BRIGHTNESS_MODE,
-                                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
-                            )
-                            Settings.System.putInt(
-                                context.contentResolver,
-                                Settings.System.SCREEN_BRIGHTNESS,
-                                value.coerceIn(1, 255)
-                            )
+        val value = valueLabel().apply { text = "${current * 100 / 255} %" }
+        val sliderRow = row()
+        sliderRow.addView(
+            styledSeekBar().apply {
+                max = 255
+                progress = current
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, v: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            runCatching {
+                                Settings.System.putInt(
+                                    context.contentResolver,
+                                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                                )
+                                Settings.System.putInt(
+                                    context.contentResolver,
+                                    Settings.System.SCREEN_BRIGHTNESS,
+                                    v.coerceIn(1, 255)
+                                )
+                            }
+                            value.text = "${v * 100 / 255} %"
                         }
-                        valueLabel.text = "${value * 100 / 255} %"
                     }
-                }
 
-                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
-            })
-        })
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+                })
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        sliderRow.addView(value)
+        content.addView(sliderRow)
     }
 
     private fun buildAgenda(content: LinearLayout) {
@@ -532,9 +948,25 @@ class ToolsPanelController(
             } else {
                 "${format.format(Date(event.beginMs))} – ${format.format(Date(event.endMs))}"
             }
-            content.addView(label("$whenText  ${event.title}"))
+            val row = row(card = true)
+            row.addView(
+                TextView(context).apply {
+                    text = whenText
+                    setTextColor(ACCENT)
+                    textSize = 13f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    minWidth = dp(96)
+                }
+            )
+            row.addView(
+                bodyText(event.title),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { marginStart = dp(10) }
+            )
+            content.addView(row)
         }
     }
+
     private fun buildRecents(content: LinearLayout) {
         val tools = ToolsStore.load(context)
         if (!tools.recentsTrackingEnabled) {
@@ -549,15 +981,22 @@ class ToolsPanelController(
             val appLabel = runCatching {
                 pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
             }.getOrNull() ?: return@forEach
-            val row = row()
+            val row = row(card = true)
+            row.isClickable = true
+            row.isFocusable = true
             runCatching { pm.getApplicationIcon(pkg) }.getOrNull()?.let { icon ->
                 row.addView(
-                    ImageView(context).apply { setImageDrawable(icon) },
-                    LinearLayout.LayoutParams(dp(36), dp(36))
+                    ImageView(context).apply {
+                        setImageDrawable(icon)
+                        background = pill(Color.argb(26, 255, 255, 255), radiusDp = 12)
+                        setPadding(dp(6), dp(6), dp(6), dp(6))
+                    },
+                    LinearLayout.LayoutParams(dp(40), dp(40))
+                        .apply { marginEnd = dp(12) }
                 )
             }
             row.addView(
-                label(appLabel),
+                bodyText(appLabel).apply { textSize = 15f },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
             row.setOnClickListener {
@@ -589,10 +1028,21 @@ class ToolsPanelController(
             content.addView(label(context.getString(R.string.tools_breezy_waiting)))
         } else {
             val temp = weather.tempCelsius?.let { "$it °C" } ?: "—"
-            content.addView(label(
-                listOf(weather.location, temp, weather.condition)
-                    .filter { it.isNotBlank() }.joinToString(" · ")
-            ))
+            content.addView(TextView(context).apply {
+                text = temp
+                setTextColor(Color.WHITE)
+                textSize = 36f
+                typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+                setPadding(dp(2), dp(2), 0, 0)
+            })
+            val place = listOf(weather.location, weather.condition)
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            if (place.isNotBlank()) {
+                content.addView(bodyText(place).apply {
+                    textSize = 15f
+                    setPadding(dp(2), dp(2), 0, dp(2))
+                })
+            }
             val range = listOfNotNull(
                 weather.minCelsius?.let { "min $it °C" },
                 weather.maxCelsius?.let { "max $it °C" },
@@ -603,10 +1053,10 @@ class ToolsPanelController(
                 val format = SimpleDateFormat("HH:mm", Locale.getDefault())
                 content.addView(label(context.getString(
                     R.string.tools_breezy_updated, format.format(Date(weather.updatedAtMs))
-                )))
+                )).apply { textSize = 12f })
             }
         }
-        content.addView(smallButton(R.string.tools_open_app) {
+        content.addView(smallButton(R.string.tools_open_app, primary = true) {
             val launch = context.packageManager
                 .getLaunchIntentForPackage(BreezyStore.PACKAGE)
             if (launch != null) {
@@ -637,9 +1087,21 @@ class ToolsPanelController(
                     R.string.tools_tasksorg_due, format.format(Date(it))
                 )
             }.orEmpty()
-            content.addView(label("• ${task.title}$due"))
+            val row = row(card = true)
+            row.addView(
+                View(context).apply { background = oval(ACCENT) },
+                LinearLayout.LayoutParams(dp(7), dp(7)).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginEnd = dp(10)
+                }
+            )
+            row.addView(
+                bodyText("${task.title}$due"),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            content.addView(row)
         }
-        content.addView(smallButton(R.string.tools_open_app) {
+        content.addView(smallButton(R.string.tools_open_app, primary = true) {
             val launch = context.packageManager
                 .getLaunchIntentForPackage(TasksOrgReader.PACKAGE)
             if (launch != null) {
@@ -648,6 +1110,14 @@ class ToolsPanelController(
             }
             close()
         })
+    }
+
+    private companion object {
+        /** Marge transparente autour de la carte, pour l'ombre portée. */
+        const val OUTER_PADDING_DP = 10
+
+        /** Cyan Ocelys, déjà utilisé pour le contour des panneaux. */
+        val ACCENT: Int = Color.rgb(103, 232, 249)
     }
 }
 

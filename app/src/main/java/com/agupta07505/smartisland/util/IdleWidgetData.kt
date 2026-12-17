@@ -51,7 +51,10 @@ import com.agupta07505.smartisland.model.WeatherPrefs
 import com.agupta07505.smartisland.model.WeatherReadouts
 import com.agupta07505.smartisland.model.WeatherRefresh
 import com.agupta07505.smartisland.model.WeatherSnapshot
+import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.WidgetIslandContent
+import com.agupta07505.smartisland.service.BreezyStore
+import com.agupta07505.smartisland.service.BreezyWeather
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,7 +156,9 @@ fun rememberIdleWidgetData(
         || IdleWidgetKind.Date in kinds || wantsAlarm)
     val wantsSpeed = active && IdleWidgetKind.NetSpeed in kinds
     val wantsWind = IdleWidgetKind.Wind in kinds
-    val wantsWeather = active && allowNetwork && (IdleWidgetKind.Weather in kinds || wantsWind)
+    // BUG-008 : la météo au repos vient de Breezy Weather en local,
+    // aucun réseau Ocelys, donc pas de garde allowNetwork ici.
+    val wantsWeather = active && (IdleWidgetKind.Weather in kinds || wantsWind)
     val wantsNotifications = active && IdleWidgetKind.Notifications in kinds
     val wantsMode = active && IdleWidgetKind.Modes in kinds
 
@@ -389,7 +394,11 @@ private suspend fun keepWeatherFresh(
     data.weather = IdleWeather.cachedFor(context, weather)
     while (true) {
         val latest = IdleWeather.cachedFor(context, weather)
-        if (latest != null && latest.fetchedAtMs > (data.weather?.fetchedAtMs ?: 0L)) data.weather = latest
+        if (latest == null) {
+            data.weather = null
+        } else if (latest.fetchedAtMs >= (data.weather?.fetchedAtMs ?: 0L)) {
+            data.weather = latest
+        }
         val age = System.currentTimeMillis() - (data.weather?.fetchedAtMs ?: 0L)
         // a stored reading can lack what the choices need now
         val shown = data.weather
@@ -400,8 +409,9 @@ private suspend fun keepWeatherFresh(
             if (fresh != null) data.weather = fresh
         }
         val shownAge = System.currentTimeMillis() - (data.weather?.fetchedAtMs ?: 0L)
-        // a failed lookup is retried in a few minutes
-        delay(WeatherRefresh.waitMs(weather.refreshMs, data.weather != null, shownAge))
+        // Lecture locale Breezy peu coûteuse : revérifier chaque minute
+        // pour capter un partage fraîchement activé sans redémarrer.
+        delay(minOf(60_000L, WeatherRefresh.waitMs(weather.refreshMs, data.weather != null, shownAge)))
     }
 }
 
@@ -467,17 +477,97 @@ object IdleWeather {
 
     fun hasLocationPermission(context: Context): Boolean = false // location removed
 
-    /** Stored reading, whatever it was fetched for. */
-    fun cached(context: Context): WeatherSnapshot? = null // weather removed, no stale data
+    /**
+     * BUG-008 : lecture météo locale depuis Breezy Weather, même source
+     * opt-in que le panneau météo et la carte île. Aucun réseau Ocelys.
+     * Panneau Breezy désactivé, app absente ou données absentes = null,
+     * le widget reste masqué, aucune donnée inventée.
+     */
+    fun cached(context: Context): WeatherSnapshot? {
+        if (!ToolsStore.load(context).breezyPanelEnabled) return null
+        val breezy = BreezyStore.load(context) ?: return null
+        return breezy.toSnapshot()
+    }
 
-    fun cachedFor(context: Context, prefs: WeatherPrefs): WeatherSnapshot? = null
+    fun cachedFor(context: Context, prefs: WeatherPrefs): WeatherSnapshot? = cached(context)
 
     /** Keeps the last known coarse location (rounded). */
     fun captureLocation(context: Context): Boolean = false // location removed
 
-    fun hasStoredPlace(context: Context): Boolean = false
+    fun hasStoredPlace(context: Context): Boolean = cached(context) != null
 
-    suspend fun fetch(context: Context, prefs: WeatherPrefs = WeatherPrefs()): WeatherSnapshot? = null // weather network removed
+    suspend fun fetch(context: Context, prefs: WeatherPrefs = WeatherPrefs()): WeatherSnapshot? =
+        cached(context)
+
+    private fun BreezyWeather.toSnapshot(): WeatherSnapshot? {
+        val temp = tempCelsius ?: return null
+        val nowSec = System.currentTimeMillis() / 1000L
+        val isDay = when {
+            sunriseSec > 0L && sunsetSec > sunriseSec -> nowSec in sunriseSec until sunsetSec
+            condition.contains("nuit", ignoreCase = true) ||
+                condition.contains("night", ignoreCase = true) -> false
+            else -> Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in 7..19
+        }
+        return WeatherSnapshot(
+            temperatureC = temp.toFloat(),
+            weatherCode = breezyWeatherCode(conditionCode, condition),
+            isDay = isDay,
+            fetchedAtMs = updatedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            windKmh = windKmh ?: -1f,
+            windDirectionDeg = windDirectionDeg ?: -1,
+            feelsLikeC = feelsLikeCelsius?.toFloat() ?: Float.NaN,
+            detailed = true,
+            extras = WeatherExtras(
+                highC = maxCelsius?.toFloat() ?: Float.NaN,
+                lowC = minCelsius?.toFloat() ?: Float.NaN,
+                rainChancePct = precipProbability ?: -1,
+                humidityPct = humidity ?: -1,
+                uvIndex = uvIndex ?: -1f,
+                sunriseSec = sunriseSec,
+                sunsetSec = sunsetSec,
+                asked = setOf(
+                    WeatherReadouts.HIGH_LOW, WeatherReadouts.HUMIDITY,
+                    WeatherReadouts.UV, WeatherReadouts.RAIN, WeatherReadouts.SUN
+                )
+            )
+        )
+    }
+
+    /**
+     * Code Gadgetbridge/OpenWeatherMap quand il est fourni, sinon
+     * correspondance prudente sur le texte de condition Breezy.
+     * Retourne un code WMO compris par weatherLook().
+     */
+    private fun breezyWeatherCode(code: Int?, condition: String): Int {
+        if (code != null) {
+            return when (code) {
+                in 200..232 -> 95 // orage
+                in 300..321 -> 51 // bruine
+                in 500..504 -> 61 // pluie
+                511 -> 66
+                in 520..531 -> 80 // averses
+                in 600..622 -> 71 // neige
+                in 700..781 -> 45 // brouillard
+                800 -> 0 // dégagé
+                801, 802 -> 2 // peu nuageux
+                803, 804 -> 3 // couvert
+                else -> code.takeIf { it in 0..99 } ?: 3
+            }
+        }
+        val text = condition.lowercase(Locale.ROOT)
+        return when {
+            listOf("orage", "thunder", "storm").any { it in text } -> 95
+            listOf("neige", "snow", "grésil", "sleet").any { it in text } -> 71
+            listOf("averse", "shower").any { it in text } -> 80
+            listOf("bruine", "drizzle").any { it in text } -> 51
+            listOf("pluie", "rain").any { it in text } -> 61
+            listOf("brouillard", "fog", "brume", "mist").any { it in text } -> 45
+            listOf("couvert", "overcast").any { it in text } -> 3
+            listOf("nuage", "cloud").any { it in text } -> 2
+            listOf("dégagé", "ensoleillé", "clair", "clear", "sunny").any { it in text } -> 0
+            else -> 3
+        }
+    }
 
     /** City search for the manual source (weather provider's geocoding service, no key). */
     suspend fun searchCities(query: String): List<CityResult> = emptyList() // geocoding network removed

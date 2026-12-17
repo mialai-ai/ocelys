@@ -270,6 +270,11 @@
     <string name="retention_7d">7 Days (1 Week)</string>
     <string name="retention_30d">30 Days (1 Month)</string>
     <string name="retention_forever">Keep Forever</string>
+    <string name="retention_short_24h">24 heures</string>
+    <string name="retention_short_72h">3 jours</string>
+    <string name="retention_short_7d">7 jours</string>
+    <string name="retention_short_30d">30 jours</string>
+    <string name="retention_short_forever">Toujours</string>
     <string name="filter_all_apps">All Apps</string>
     <string name="filter_all_apps_desc">View all app notifications together</string>
     <string name="filter_by_app">Filter by App</string>
@@ -762,7 +767,7 @@
     <string name="idle_units_wind_mph">mph</string>
     <string name="idle_units_wind_kn">kn</string>
     <string name="weather_cfg_title">Weather</string>
-    <string name="weather_cfg_intro">Where weather comes from and how often it updates. Applies to Weather and Wind widgets.</string>
+    <string name="weather_cfg_intro">Météo locale partagée par Breezy Weather, aucun réseau côté Ocelys. S\'applique aux widgets Météo et Vent au repos.</string>
     <string name="weather_cfg_source_title">Location source</string>
     <string name="weather_cfg_source_auto">Auto</string>
     <string name="weather_cfg_source_manual">Manual city</string>
@@ -1774,6 +1779,8 @@
     <string name="tools_breezy_absent">Breezy Weather n\'est pas installée sur cet appareil.</string>
     <string name="tools_breezy_waiting">En attente de données : activez le partage de données dans Breezy Weather et autorisez Ocelys, puis actualisez la météo.</string>
     <string name="tools_breezy_updated">Mis à jour à %1$s</string>
+    <string name="idle_widgets_weather_breezy_off">Météo au repos alimentée par Breezy Weather : activez le panneau Météo Breezy Weather dans Macros et panneaux, puis le partage de données dans Breezy Weather. Aucun réseau côté Ocelys.</string>
+    <string name="idle_widgets_weather_breezy_ok">Météo au repos alimentée par Breezy Weather en local, aucun réseau côté Ocelys.</string>
     <string name="tools_panel_tasksorg">Tâches Tasks.org</string>
     <string name="tools_panel_tasksorg_desc">Prochaines tâches lues localement dans Tasks.org, en lecture seule, avec votre permission. Aucun réseau côté Ocelys.</string>
     <string name="tools_tasksorg_absent">Tasks.org n\'est pas installée sur cet appareil.</string>

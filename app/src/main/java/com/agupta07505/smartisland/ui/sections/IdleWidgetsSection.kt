@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.service.BreezyStore
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
 import com.agupta07505.smartisland.model.IdleSlots
 import com.agupta07505.smartisland.model.IdleWidgetKind
@@ -194,22 +196,16 @@ fun IdleWidgetsSection(
                             )
                         }
                     }
+                    // BUG-008 : source locale Breezy Weather, aucun réseau.
+                    val breezyTools = remember { ToolsStore.load(context) }
                     when {
-                        !settings.allowNetworkChecks ->
-                            NoteText(stringResource(R.string.idle_widgets_weather_needs_network))
-                        settings.weatherLocationSource == WeatherConfig.SOURCE_MANUAL ->
-                            NoteText(stringResource(R.string.idle_widgets_weather_manual_note))
-                        settings.weatherLocationSource == WeatherConfig.SOURCE_LAST_KNOWN ->
-                            NoteText(stringResource(R.string.idle_widgets_weather_last_known_note))
-                        locationGranted -> NoteText(stringResource(R.string.idle_widgets_weather_location_ok))
-                        else -> {
-                            NoteText(stringResource(R.string.idle_widgets_weather_no_location))
-                            Button(
-                                onClick = { Unit }
-                            ) {
-                                Text(stringResource(R.string.idle_widgets_allow_location))
-                            }
-                        }
+                        !breezyTools.breezyPanelEnabled ->
+                            NoteText(stringResource(R.string.idle_widgets_weather_breezy_off))
+                        !BreezyStore.installed(context) ->
+                            NoteText(stringResource(R.string.tools_breezy_absent))
+                        BreezyStore.load(context) == null ->
+                            NoteText(stringResource(R.string.tools_breezy_waiting))
+                        else -> NoteText(stringResource(R.string.idle_widgets_weather_breezy_ok))
                     }
                 }
 

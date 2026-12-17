@@ -95,37 +95,7 @@ internal fun WeatherSettingsCard(
                 text = stringResource(R.string.weather_cfg_title),
                 description = stringResource(R.string.weather_cfg_intro)
             )
-            if (!settings.allowNetworkChecks) Note(stringResource(R.string.idle_widgets_weather_needs_network))
-
-            Choices(
-                title = stringResource(R.string.weather_cfg_source_title),
-                infoDescription = when (prefs.source) {
-                    WeatherConfig.SOURCE_LAST_KNOWN -> stringResource(R.string.weather_cfg_source_last_desc)
-                    WeatherConfig.SOURCE_AUTO -> stringResource(R.string.weather_cfg_source_auto_desc)
-                    else -> null
-                },
-                options = listOf(
-                    WeatherConfig.SOURCE_AUTO to stringResource(R.string.weather_cfg_source_auto),
-                    WeatherConfig.SOURCE_MANUAL to stringResource(R.string.weather_cfg_source_manual),
-                    WeatherConfig.SOURCE_LAST_KNOWN to stringResource(R.string.weather_cfg_source_last)
-                ),
-                selected = prefs.source,
-                onSelect = { scope.launch { repository.setWeatherLocationSource(it) } }
-            )
-            when (prefs.source) {
-                WeatherConfig.SOURCE_MANUAL -> ManualCity(prefs.manualCity, repository)
-                WeatherConfig.SOURCE_LAST_KNOWN -> {
-                    if (!locationGranted) {
-                        Note(stringResource(R.string.weather_cfg_last_needs_permission))
-                        PermissionButton { Unit }
-                    } else if (!IdleWeather.hasStoredPlace(context)) {
-                        Note(stringResource(R.string.weather_cfg_last_none))
-                    }
-                }
-                else -> {
-                    if (!locationGranted) PermissionButton { Unit }
-                }
-            }
+            Note(stringResource(R.string.idle_widgets_weather_breezy_off))
 
             Choices(
                 title = stringResource(R.string.weather_cfg_pill_title),
@@ -155,11 +125,6 @@ internal fun WeatherSettingsCard(
                 selected = WeatherReadouts.parse(settings.weatherIslandReadouts).toSet(),
                 onToggle = { scope.launch { repository.setWeatherIslandReadouts(WeatherReadouts.toggle(settings.weatherIslandReadouts, it)) } }
             )
-            if (prefs.provider == WeatherConfig.PROVIDER_CUSTOM
-                && WeatherReadouts.AQI in WeatherReadouts.parse(settings.weatherIslandReadouts)) {
-                Note(stringResource(R.string.weather_cfg_readout_aqi_custom))
-            }
-
             SwitchRow(
                 title = stringResource(R.string.weather_cfg_icon_animated),
                 checked = settings.weatherIconAnimated,
@@ -175,40 +140,7 @@ internal fun WeatherSettingsCard(
             }
             SmartDisplayRules(settings, repository)
 
-            Choices(
-                title = stringResource(R.string.weather_cfg_refresh_title),
-                infoDescription = stringResource(
-                    if (prefs.refreshMinutes == WeatherConfig.REFRESH_MANUAL) {
-                        R.string.weather_cfg_refresh_manual_desc
-                    } else {
-                        R.string.weather_cfg_refresh_desc
-                    }
-                ),
-                options = WeatherConfig.REFRESH_CHOICES.map { it to refreshLabel(it) },
-                selected = prefs.refreshMinutes,
-                onSelect = { scope.launch { repository.setWeatherRefreshMinutes(it) } }
-            )
-            RefreshNow(enabled = settings.allowNetworkChecks, prefs = prefs)
-
-            Choices(
-                title = stringResource(R.string.weather_cfg_provider_title),
-                infoDescription = stringResource(
-                    if (prefs.provider == WeatherConfig.PROVIDER_CUSTOM) {
-                        R.string.weather_cfg_custom_desc
-                    } else {
-                        R.string.weather_cfg_provider_open_meteo_desc
-                    }
-                ),
-                options = listOf(
-                    WeatherConfig.PROVIDER_OPEN_METEO to stringResource(R.string.weather_cfg_provider_open_meteo),
-                    WeatherConfig.PROVIDER_CUSTOM to stringResource(R.string.weather_cfg_provider_custom)
-                ),
-                selected = prefs.provider,
-                onSelect = { scope.launch { repository.setWeatherProvider(it) } }
-            )
-            if (prefs.provider == WeatherConfig.PROVIDER_CUSTOM) {
-                CustomProvider(savedUrl = prefs.customUrl, savedKey = prefs.customKey, repository = repository)
-            }
+            RefreshNow(enabled = true, prefs = prefs)
         }
     }
 }

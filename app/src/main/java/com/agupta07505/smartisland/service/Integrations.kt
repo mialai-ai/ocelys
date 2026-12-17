@@ -70,7 +70,15 @@ data class BreezyWeather(
     val minCelsius: Int?,
     val maxCelsius: Int?,
     val humidity: Int?,
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    val conditionCode: Int? = null,
+    val feelsLikeCelsius: Int? = null,
+    val windKmh: Float? = null,
+    val windDirectionDeg: Int? = null,
+    val uvIndex: Float? = null,
+    val precipProbability: Int? = null,
+    val sunriseSec: Long = 0L,
+    val sunsetSec: Long = 0L
 )
 
 object BreezyStore {
@@ -100,6 +108,24 @@ object BreezyStore {
                 if (value.isNaN() || value <= 0.0) return null
                 return (value - 273.15).roundToInt()
             }
+            fun firstDouble(vararg keys: String): Double? {
+                for (key in keys) {
+                    val value = json.optDouble(key, Double.NaN)
+                    if (!value.isNaN()) return value
+                }
+                return null
+            }
+            fun firstLong(vararg keys: String): Long {
+                for (key in keys) {
+                    val value = json.optLong(key, 0L)
+                    if (value > 0L) return value
+                }
+                return 0L
+            }
+            // Gadgetbridge wind speed is km/h in current Breezy exports;
+            // accept the alternate key spellings without inventing data.
+            val wind = firstDouble("windSpeed", "currentWindSpeed", "wind_speed")
+                ?.takeIf { it >= 0.0 }?.toFloat()
             BreezyWeather(
                 location = json.optString("location", "").take(80),
                 tempCelsius = kelvinToCelsius("currentTemp"),
@@ -107,7 +133,20 @@ object BreezyStore {
                 minCelsius = kelvinToCelsius("todayMinTemp"),
                 maxCelsius = kelvinToCelsius("todayMaxTemp"),
                 humidity = json.optInt("currentHumidity", -1).takeIf { it in 0..100 },
-                updatedAtMs = prefs.getLong("at", 0L)
+                updatedAtMs = prefs.getLong("at", 0L),
+                conditionCode = json.optInt("currentConditionCode", Int.MIN_VALUE)
+                    .takeIf { it != Int.MIN_VALUE },
+                feelsLikeCelsius = kelvinToCelsius("feelsLikeTemp")
+                    ?: kelvinToCelsius("currentFeelsLikeTemp"),
+                windKmh = wind,
+                windDirectionDeg = firstDouble("windDirection", "currentWindDirection")
+                    ?.roundToInt()?.takeIf { it in 0..360 },
+                uvIndex = firstDouble("uvIndex", "currentUvIndex")
+                    ?.takeIf { it >= 0.0 }?.toFloat(),
+                precipProbability = json.optInt("precipProbability", -1)
+                    .takeIf { it in 0..100 },
+                sunriseSec = firstLong("sunrise", "sunriseTime"),
+                sunsetSec = firstLong("sunset", "sunsetTime")
             )
         }.getOrNull()
     }

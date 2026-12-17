@@ -275,6 +275,7 @@ private fun RetentionRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -286,6 +287,7 @@ private fun RetentionRow(
             )
             Text(
                 text = stringResource(R.string.retention_title),
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -314,16 +316,19 @@ private fun RetentionRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = when (retentionHours) {
-                        24 -> "24 Hours"
-                        72 -> "3 Days"
-                        168 -> "7 Days"
-                        720 -> "30 Days"
-                        -1 -> "Forever"
-                        else -> "3 Days"
-                    },
+                    text = stringResource(
+                        when (retentionHours) {
+                            24 -> R.string.retention_short_24h
+                            168 -> R.string.retention_short_7d
+                            720 -> R.string.retention_short_30d
+                            -1 -> R.string.retention_short_forever
+                            else -> R.string.retention_short_72h
+                        }
+                    ),
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Spacer(Modifier.width(2.dp))
                 Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))

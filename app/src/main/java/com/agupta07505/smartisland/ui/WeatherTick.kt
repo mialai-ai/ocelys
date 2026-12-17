@@ -118,7 +118,8 @@ internal fun WeatherTickLayer(
             val age = System.currentTimeMillis() - (latest?.fetchedAtMs ?: 0L)
             // Manual refresh (0) never fetches here once there is a reading
             val due = if (weatherPrefs.refreshMs > 0L) weatherPrefs.refreshMs + WEATHER_GRACE_MS else 0L
-            if (networkOk && WeatherRefresh.shouldFetch(due, latest != null, age, missingData = false)) {
+            // Source locale Breezy Weather, aucun réseau Ocelys.
+            if (WeatherRefresh.shouldFetch(due, latest != null, age, missingData = false)) {
                 IdleWeather.fetch(context, weatherPrefs)?.let { latest = it }
             }
             if (latest != null) snapshot = latest
