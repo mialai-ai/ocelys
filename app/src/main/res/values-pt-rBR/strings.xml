@@ -272,8 +272,6 @@
     <string name="toggle_enable_shortcuts_title">Activar o Atalho de Aplicação</string>
     <string name="toggle_enable_shortcuts_desc">Pressione a ilha colapsada para acessar aplicações rápidas fixadas ou recentes</string>
     <string name="toggle_recent_apps_title">Ligar os Apps Usados Recentemente</string>
-    <string name="toggle_recent_apps_desc_granted">Adiciona uma página Recentes à janela de lançamento rápido. Deslize para a esquerda ou para a direita para alternar entre seus aplicativos e aplicativos usados recentemente. Desligado: nenhuma página de Recentes e nenhum deslize lateral.</string>
-    <string name="toggle_recent_apps_desc_needed">Permissão de estatísticas de uso necessária para aplicativos recentes</string>
     <string name="pinned_apps_title">Aplicativos fixados</string>
     <string name="pinned_apps_description">Para abrir apps fixados, mantenha o Ocelys recolhido pressionado. Se o recorte da câmera estiver no centro, mantenha um ícone pressionado. Você pode fixar até 8 apps e arrastar um sobre outro para criar uma pasta com até 4 apps.</string>
     <string name="pinned_apps_empty_title">Nenhum app fixado</string>
@@ -491,7 +489,6 @@
     <string name="pinned_folder_label">Pasta</string>
     <string name="utilities_title">Utilitários</string>
     <string name="utilities_empty_desc">Os controlos rápidos aparecerão aqui.</string>
-    <string name="recent_apps_grant_access">Configurações de acesso de uso aberto</string>
     <string name="recent_apps_empty">Nenhuma aplicação recente ainda</string>
     <string name="pinned_folder_full_unpinned">Todos os 8 slots estão ocupados, então %1$s foi despined</string>
     <string name="shortcut_floating_window_off">A janela flutuante é desligada nas configurações de Ocelys.</string>

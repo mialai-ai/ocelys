@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.service.RecentAppsStore
 import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
@@ -73,7 +74,10 @@ import com.agupta07505.smartisland.ui.actions.gestureActionLabel
 import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.ui.search.searchAnchor
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /** Actions qui demandent de choisir une cible (macro, profil, texte). */
 internal fun actionNeedsToolTarget(action: GestureAction): Boolean =
@@ -855,6 +859,7 @@ private fun OverrideRow(label: String, value: Boolean?, onChange: (Boolean?) -> 
 
 @Composable
 private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    val context = LocalContext.current
     SettingsCard {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -900,8 +905,28 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 title = stringResource(R.string.tools_recents_tracking),
                 subtitle = stringResource(R.string.tools_recents_tracking_desc),
                 checked = tools.recentsTrackingEnabled,
-                onCheckedChange = { update(tools.copy(recentsTrackingEnabled = it)) }
+                onCheckedChange = {
+                    update(tools.copy(recentsTrackingEnabled = it))
+                    RecentAppsStore.onTrackingChanged(context, it)
+                }
             )
+            // Transparence (BUG-017) : mécanisme exact, limites et
+            // effacement, là où le suivi s'active.
+            SettingsDescription(stringResource(R.string.tools_recents_how))
+            if (tools.recentsTrackingEnabled) {
+                val since = RecentAppsStore.trackingSinceMs(context)
+                if (since > 0L) {
+                    SettingsDescription(stringResource(
+                        R.string.tools_recents_since,
+                        SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+                            .format(Date(since))
+                    ))
+                }
+            }
+            OutlinedButton(
+                onClick = { RecentAppsStore.clear(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.tools_recents_clear)) }
             AppSwitchRow(
                 title = stringResource(R.string.tools_panel_breezy),
                 subtitle = stringResource(R.string.tools_panel_breezy_desc),
@@ -917,7 +942,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 searchKey = "tools.tasksorg"
             )
             if (tools.tasksOrgPanelEnabled) {
-                val context = LocalContext.current
                 Button(
                     onClick = {
                         (context as? android.app.Activity)?.requestPermissions(

@@ -8,8 +8,6 @@
 package com.agupta07505.smartisland.ui.sections
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -72,6 +71,8 @@ import com.agupta07505.smartisland.data.LaunchableApp
 import com.agupta07505.smartisland.data.PinnedApps
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.service.RecentAppsStore
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.components.InfoDescriptionButton
@@ -79,7 +80,6 @@ import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.glass.Switch
 import com.agupta07505.smartisland.ui.pickers.AppPickerDialog
 import com.agupta07505.smartisland.ui.pickers.rememberAppIcon
-import com.agupta07505.smartisland.util.safeStartActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -132,13 +132,16 @@ fun AppShortcutsSection(
         drag.dragJoin = true
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
-    val usageAccess = AppShortcutProvider.hasUsageAccess(context)
+    // Récents (BUG-017) : suivi local opt-in d'Ocelys, aucun usage-stats.
+    remember(context) { ToolsStore.load(context) }
+    val toolsSettings by ToolsStore.settings.collectAsState()
+    val trackingEnabled = toolsSettings.recentsTrackingEnabled
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        ShortcutsToggleCard(settings = settings, repository = repository, scope = scope, usageAccess = usageAccess)
+        ShortcutsToggleCard(settings = settings, repository = repository, scope = scope, trackingEnabled = trackingEnabled)
 
         SettingsCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -196,7 +199,7 @@ private fun ShortcutsToggleCard(
     settings: SmartIslandSettings,
     repository: SmartIslandSettingsRepository,
     scope: CoroutineScope,
-    usageAccess: Boolean
+    trackingEnabled: Boolean
 ) {
     val context = LocalContext.current
     SettingsCard {
@@ -284,7 +287,7 @@ private fun ShortcutsToggleCard(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (usageAccess) stringResource(R.string.toggle_recent_apps_desc_granted)
+                                text = if (trackingEnabled) stringResource(R.string.toggle_recent_apps_desc_granted)
                                 else stringResource(R.string.toggle_recent_apps_desc_needed),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -295,29 +298,28 @@ private fun ShortcutsToggleCard(
                     Switch(
                         checked = settings.showRecentApps,
                         onCheckedChange = { enabled ->
-                            if (enabled && !usageAccess) {
-                                context.safeStartActivity(
-                                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
-                                    "Cannot open Usage access settings on this device."
-                                )
-                            }
                             scope.launch { repository.setShowRecentApps(enabled) }
                         }
                     )
                 }
 
-                if (!usageAccess && settings.showRecentApps) {
+                if (!trackingEnabled && settings.showRecentApps) {
                     OutlinedButton(
                         onClick = {
-                            context.safeStartActivity(
-                                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
-                                "Cannot open Usage access settings on this device."
+                            ToolsStore.save(
+                                context,
+                                ToolsStore.load(context)
+                                    .copy(recentsTrackingEnabled = true)
                             )
+                            RecentAppsStore.onTrackingChanged(context, enabled = true)
                         },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Grant Usage Access Permission", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.recent_apps_grant_access),
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

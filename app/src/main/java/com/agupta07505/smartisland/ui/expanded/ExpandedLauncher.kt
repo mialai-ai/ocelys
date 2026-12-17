@@ -9,8 +9,6 @@
 
 package com.agupta07505.smartisland.ui.expanded
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -41,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +67,8 @@ import com.agupta07505.smartisland.data.AppShortcutProvider
 import com.agupta07505.smartisland.data.LaunchableApp
 import com.agupta07505.smartisland.data.PinnedApps
 import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.service.RecentAppsStore
 import com.agupta07505.smartisland.model.AppShortcutAction
 import com.agupta07505.smartisland.model.LauncherPage
 import com.agupta07505.smartisland.model.LauncherSwipe
@@ -75,7 +76,6 @@ import com.agupta07505.smartisland.model.UtilityLayout
 import com.agupta07505.smartisland.model.UtilityType
 import com.agupta07505.smartisland.model.launcherPageAfter
 import com.agupta07505.smartisland.model.launcherSwipeFor
-import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.ui.IslandText as Text
 
 internal val LocalReorderPinnedApps = staticCompositionLocalOf<(List<String>) -> Unit> { {} }
@@ -109,16 +109,30 @@ internal fun EmptyExpanded(
     ) {
         val loadedApps = apps
         if (loadedApps == null) {
-            // Keep the configured launcher visually clean while PackageManager and
-            // UsageStats are queried. In particular, do not flash the setup state.
+            // Keep the configured launcher visually clean while PackageManager
+            // is queried. In particular, do not flash the setup state.
             Spacer(Modifier.height(84.dp))
         } else {
             val pinnedOrder = settings.shortcutPackages
             val pinnedApps = loadedApps.filter { it.packageName in pinnedOrder }
-            val recentApps = if (settings.showRecentApps) {
-                loadedApps.filter { it.packageName !in pinnedOrder }.take(PinnedApps.MAX)
-            } else {
-                emptyList()
+            // Récents (BUG-017) : même suivi local opt-in que le panneau,
+            // aucun usage-stats. Avant, cette page lisait les applications
+            // épinglées non épinglées — toujours vide — et renvoyait vers
+            // les statistiques d'utilisation, retirées d'Ocelys.
+            val recentsVersion by RecentAppsStore.version.collectAsState()
+            remember(context) { ToolsStore.load(context) }
+            val toolsSettings by ToolsStore.settings.collectAsState()
+            val recentApps = remember(
+                settings.showRecentApps, pinnedOrder, recentsVersion
+            ) {
+                if (settings.showRecentApps) {
+                    AppShortcutProvider.selectedApps(
+                        context, RecentAppsStore.list(context)
+                    ).filter { it.packageName !in pinnedOrder }
+                        .take(PinnedApps.MAX)
+                } else {
+                    emptyList()
+                }
             }
             val utilityLayout = remember(settings.utilityLayout) { UtilityLayout.decode(settings.utilityLayout) }
             // the Utilities page is only as tall as the rows in use
@@ -182,14 +196,15 @@ internal fun EmptyExpanded(
                     LauncherPage.Recents ->
                         if (recentApps.isEmpty()) {
                             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                                if (AppShortcutProvider.hasUsageAccess(context)) {
+                                if (toolsSettings.recentsTrackingEnabled) {
                                     Text(
                                         stringResource(R.string.recent_apps_empty),
                                         color = LocalIslandPalette.current.textTertiary,
                                         fontSize = 13.sp
                                     )
                                 } else {
-                                    // Recent apps come from usage access
+                                    // Suivi éteint : expliquer et permettre
+                                    // l'activation sur place (tap = opt-in).
                                     Text(
                                         stringResource(R.string.toggle_recent_apps_desc_needed),
                                         color = LocalIslandPalette.current.textTertiary,
@@ -203,12 +218,14 @@ internal fun EmptyExpanded(
                                         modifier = Modifier
                                             .padding(top = 12.dp)
                                             .clickable {
-                                                runCatchingLogged("ExpandedLauncher", "Could not open the usage access settings") {
-                                                    context.startActivity(
-                                                        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    )
-                                                }
+                                                ToolsStore.save(
+                                                    context,
+                                                    ToolsStore.load(context)
+                                                        .copy(recentsTrackingEnabled = true)
+                                                )
+                                                RecentAppsStore.onTrackingChanged(
+                                                    context, enabled = true
+                                                )
                                             }
                                     )
                                 }

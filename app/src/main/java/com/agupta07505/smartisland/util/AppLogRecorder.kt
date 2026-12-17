@@ -15,7 +15,6 @@ import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import com.agupta07505.smartisland.BuildConfig
-import com.agupta07505.smartisland.data.AppShortcutProvider
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -257,7 +256,7 @@ object AppLogRecorder {
             appendLine("--- 3. PERMISSION & SERVICE STATUS ---")
             appendLine("Can Draw Overlays: $overlayAllowed")
             appendLine("Notification Listener Enabled: ${isNotificationListenerEnabled(context)}")
-            appendLine("App Usage Access: ${AppShortcutProvider.hasUsageAccess(context)}")
+            appendLine("App Usage Access: not used by Ocelys (local recent-apps tracking only)")
             appendLine("Environment now: ${runCatching { EnvironmentDiagnostics.snapshot(context) }.getOrDefault("unavailable")}")
             appendLine()
             appendLine("--- 4. SMART ISLAND SETTINGS SNAPSHOT ---")

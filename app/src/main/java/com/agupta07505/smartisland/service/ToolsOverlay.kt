@@ -970,21 +970,44 @@ class ToolsPanelController(
     private fun buildRecents(content: LinearLayout) {
         val tools = ToolsStore.load(context)
         if (!tools.recentsTrackingEnabled) {
+            // État vide expliqué, activation possible sur place (tap =
+            // opt-in explicite), pas seulement un renvoi aux réglages.
             content.addView(label(context.getString(R.string.tools_recents_tracking_off)))
+            content.addView(smallButton(R.string.tools_recents_enable, primary = true) {
+                ToolsStore.save(
+                    context,
+                    ToolsStore.load(context).copy(recentsTrackingEnabled = true)
+                )
+                RecentAppsStore.onTrackingChanged(context, enabled = true)
+                refresh()
+            })
+            return
         }
-        val packages = RecentAppsStore.list(context)
-        if (packages.isEmpty()) {
-            content.addView(label(context.getString(R.string.tools_recents_empty)))
+        val since = RecentAppsStore.trackingSinceMs(context)
+        if (since > 0L) {
+            val format = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+            content.addView(label(context.getString(
+                R.string.tools_recents_since, format.format(Date(since))
+            )).apply { textSize = 12f })
         }
         val pm = context.packageManager
-        packages.forEach { pkg ->
+        // Lignes réellement affichables d'abord : une entrée périmée
+        // (application désinstallée) ne doit pas masquer l'état vide.
+        val entries = RecentAppsStore.entries(context).mapNotNull { entry ->
             val appLabel = runCatching {
-                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-            }.getOrNull() ?: return@forEach
+                pm.getApplicationLabel(pm.getApplicationInfo(entry.packageName, 0)).toString()
+            }.getOrNull() ?: return@mapNotNull null
+            entry to appLabel
+        }
+        if (entries.isEmpty()) {
+            content.addView(label(context.getString(R.string.tools_recents_empty)))
+        }
+        val seenFormat = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+        entries.forEach { (entry, appLabel) ->
             val row = row(card = true)
             row.isClickable = true
             row.isFocusable = true
-            runCatching { pm.getApplicationIcon(pkg) }.getOrNull()?.let { icon ->
+            runCatching { pm.getApplicationIcon(entry.packageName) }.getOrNull()?.let { icon ->
                 row.addView(
                     ImageView(context).apply {
                         setImageDrawable(icon)
@@ -995,12 +1018,25 @@ class ToolsPanelController(
                         .apply { marginEnd = dp(12) }
                 )
             }
+            val texts = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            texts.addView(bodyText(appLabel).apply { textSize = 15f })
+            if (entry.lastSeenMs > 0L) {
+                texts.addView(label(context.getString(
+                    R.string.tools_recents_seen_at,
+                    seenFormat.format(Date(entry.lastSeenMs))
+                )).apply {
+                    textSize = 12f
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
             row.addView(
-                bodyText(appLabel).apply { textSize = 15f },
+                texts,
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
             row.setOnClickListener {
-                val launch = pm.getLaunchIntentForPackage(pkg)
+                val launch = pm.getLaunchIntentForPackage(entry.packageName)
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(launch) }
@@ -1010,7 +1046,7 @@ class ToolsPanelController(
             content.addView(row)
         }
         content.addView(label(context.getString(R.string.tools_recents_hint)))
-        if (packages.isNotEmpty()) {
+        if (entries.isNotEmpty()) {
             content.addView(smallButton(R.string.tools_recents_clear) {
                 RecentAppsStore.clear(context)
                 refresh()
@@ -1076,30 +1112,96 @@ class ToolsPanelController(
             content.addView(label(context.getString(R.string.tools_tasksorg_permission)))
             return
         }
-        val tasks = TasksOrgReader.upcoming(context)
-        if (tasks.isEmpty()) {
-            content.addView(label(context.getString(R.string.tools_tasksorg_empty)))
-        }
-        val format = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
-        tasks.forEach { task ->
-            val due = task.dueMs?.let {
-                " · " + context.getString(
-                    R.string.tools_tasksorg_due, format.format(Date(it))
-                )
-            }.orEmpty()
-            val row = row(card = true)
-            row.addView(
-                View(context).apply { background = oval(ACCENT) },
-                LinearLayout.LayoutParams(dp(7), dp(7)).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    marginEnd = dp(10)
+        // Toutes les tâches, toutes listes, terminées comprises :
+        // aucun filtre silencieux (BUG-016). Affichage plafonné,
+        // reste annoncé, jamais coupé en silence.
+        val result = TasksOrgReader.all(context)
+        when {
+            result.tasks.isEmpty() && !result.providerAvailable ->
+                content.addView(label(context.getString(R.string.tools_tasksorg_unavailable)))
+            result.tasks.isEmpty() && result.readError ->
+                content.addView(label(context.getString(R.string.tools_tasksorg_error)))
+            result.tasks.isEmpty() ->
+                content.addView(label(context.getString(R.string.tools_tasksorg_empty)))
+            else -> {
+                content.addView(label(context.resources.getQuantityString(
+                    R.plurals.tools_tasksorg_count,
+                    result.totalCount, result.totalCount
+                )).apply { textSize = 12f })
+                val shown = result.tasks.take(MAX_TASKS_SHOWN)
+                val dateTime = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+                val dateOnly = SimpleDateFormat("dd/MM", Locale.getDefault())
+                val now = System.currentTimeMillis()
+                shown.forEach { task ->
+                    val details = mutableListOf<String>()
+                    task.dueMs?.let { due ->
+                        details += context.getString(
+                            R.string.tools_tasksorg_due,
+                            if (task.dueAllDay) dateOnly.format(Date(due))
+                            else dateTime.format(Date(due))
+                        )
+                    }
+                    val startMs = task.startMs
+                    if (startMs != null && startMs > now && !task.closed) {
+                        details += context.getString(
+                            R.string.tools_tasksorg_hidden,
+                            dateOnly.format(Date(startMs))
+                        )
+                    }
+                    if (task.completed) {
+                        details += context.getString(R.string.tools_tasksorg_completed)
+                    }
+                    if (task.cancelled) {
+                        details += context.getString(R.string.tools_tasksorg_cancelled)
+                    }
+                    val row = row(card = true)
+                    row.addView(
+                        View(context).apply {
+                            background = oval(
+                                if (task.closed) Color.argb(120, 255, 255, 255) else ACCENT
+                            )
+                        },
+                        LinearLayout.LayoutParams(dp(7), dp(7)).apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                            marginEnd = dp(10)
+                        }
+                    )
+                    val texts = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    texts.addView(bodyText(
+                        task.title.ifBlank {
+                            context.getString(R.string.tools_tasksorg_untitled)
+                        }
+                    ).apply {
+                        if (task.closed) {
+                            // Terminée/annulée : distinguée, pas masquée.
+                            paintFlags = paintFlags or
+                                android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+                            setTextColor(Color.argb(160, 255, 255, 255))
+                        }
+                    })
+                    if (details.isNotEmpty()) {
+                        texts.addView(label(details.joinToString(" · ")).apply {
+                            textSize = 12f
+                            setPadding(0, dp(2), 0, 0)
+                        })
+                    }
+                    row.addView(
+                        texts,
+                        LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                        )
+                    )
+                    content.addView(row)
                 }
-            )
-            row.addView(
-                bodyText("${task.title}$due"),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            )
-            content.addView(row)
+                val remaining = result.totalCount - shown.size
+                if (remaining > 0) {
+                    content.addView(label(context.resources.getQuantityString(
+                        R.plurals.tools_tasksorg_more, remaining, remaining
+                    )))
+                }
+            }
         }
         content.addView(smallButton(R.string.tools_open_app, primary = true) {
             val launch = context.packageManager
@@ -1115,6 +1217,9 @@ class ToolsPanelController(
     private companion object {
         /** Marge transparente autour de la carte, pour l'ombre portée. */
         const val OUTER_PADDING_DP = 10
+
+        /** Lignes Tasks.org affichées au plus, reste annoncé. */
+        const val MAX_TASKS_SHOWN = 100
 
         /** Cyan Ocelys, déjà utilisé pour le contour des panneaux. */
         val ACCENT: Int = Color.rgb(103, 232, 249)

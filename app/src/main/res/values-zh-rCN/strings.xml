@@ -272,8 +272,6 @@
     <string name="toggle_enable_shortcuts_title">启用应用快捷启动器</string>
     <string name="toggle_enable_shortcuts_desc">长按收起的灵动岛访问常用或最近使用的应用</string>
     <string name="toggle_recent_apps_title">启用最近使用的应用</string>
-    <string name="toggle_recent_apps_desc_granted">在快捷启动窗口中增加一页“最近使用”。左右滑动即可在常用应用与最近使用之间切换。关闭后：没有最近使用页，也不允许左右翻页。</string>
-    <string name="toggle_recent_apps_desc_needed">显示最近使用的应用需要授予“使用情况访问”权限</string>
     <string name="pinned_apps_title">已固定的应用</string>
     <string name="pinned_apps_description">要打开已固定的应用，请长按收起的 Ocelys。如果摄像头挖孔位于中间，请长按图标。最多可固定 8 个应用，也可将一个应用拖到另一个应用上，创建最多容纳 4 个应用的文件夹。</string>
     <string name="pinned_apps_empty_title">尚未固定应用</string>
@@ -491,7 +489,6 @@
     <string name="pinned_folder_label">文件夹</string>
     <string name="utilities_title">实用工具</string>
     <string name="utilities_empty_desc">快捷控件将显示在这里。</string>
-    <string name="recent_apps_grant_access">打开使用情况访问设置</string>
     <string name="recent_apps_empty">暂无最近使用的应用</string>
     <string name="pinned_folder_full_unpinned">8个位置已全部占满，因此未固定%1$s</string>
     <string name="shortcut_floating_window_off">智能岛设置中已关闭浮动窗口。</string>

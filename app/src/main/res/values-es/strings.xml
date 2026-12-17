@@ -272,8 +272,6 @@
     <string name="toggle_enable_shortcuts_title">Enable App Shortcut Launcher</string>
     <string name="toggle_enable_shortcuts_desc">Presiona la isla colapsada para acceder a aplicaciones rápidas o recientes</string>
     <string name="toggle_recent_apps_title">Enciende aplicaciones usadas recientemente</string>
-    <string name="toggle_recent_apps_desc_granted">Añade una página de Recents a la ventana de lanzamiento rápido. Gire a la izquierda o a la derecha para cambiar entre sus aplicaciones y aplicaciones usadas recientemente. Desactivado: no Página de Recientes y no hay pases laterales.</string>
-    <string name="toggle_recent_apps_desc_needed">Permiso de las estadísticas de uso requerido para aplicaciones recientes</string>
     <string name="pinned_apps_title">Aplicaciones fijadas</string>
     <string name="pinned_apps_description">Para abrir las aplicaciones fijadas, mantén pulsada Ocelys cuando esté contraída. Si el recorte de cámara está en el centro, mantén pulsado un icono. Puedes fijar hasta 8 aplicaciones y crear carpetas de hasta 4 aplicaciones arrastrando una sobre otra.</string>
     <string name="pinned_apps_empty_title">Aún no hay aplicaciones fijadas</string>
@@ -491,7 +489,6 @@
     <string name="pinned_folder_label">Folder</string>
     <string name="utilities_title">Utilidades</string>
     <string name="utilities_empty_desc">Los controles rápidos aparecerán aquí.</string>
-    <string name="recent_apps_grant_access">Configuración de acceso de uso abierto</string>
     <string name="recent_apps_empty">Todavía no hay aplicaciones recientes</string>
     <string name="pinned_folder_full_unpinned">Todas las 8 ranuras se toman, por lo que %1$s no se pintó</string>
     <string name="shortcut_floating_window_off">La ventana flotante se apaga en la configuración Ocelys.</string>

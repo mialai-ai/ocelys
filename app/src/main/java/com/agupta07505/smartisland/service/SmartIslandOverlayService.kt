@@ -252,7 +252,16 @@ class SmartIslandOverlayService : AccessibilityService() {
                         }, SILENT_BACK_DELAY_MS)
                         return@runCatchingLogged
                     }
-                    if (!foregroundFromWindows) viewModel.foregroundPackage.value = openedPackage
+                    if (!foregroundFromWindows) {
+                        viewModel.foregroundPackage.value = openedPackage
+                        // Récents locaux opt-in (BUG-017) : ce chemin pose
+                        // le premier plan sans passer par
+                        // refreshForegroundApp, qui voyait ensuite
+                        // « aucun changement » et ne notait jamais
+                        // l'application. Noter ici aussi ; le magasin
+                        // déduplique et vérifie l'opt-in.
+                        if (!locked) RecentAppsStore.record(this, openedPackage)
+                    }
                     applyWindowLayout()
                     // Dialogs also trigger window changes, so leave notification dismissal to explicit actions.
                 }

@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import com.agupta07505.smartisland.ui.pickers.rememberAppIcon
 import com.agupta07505.smartisland.ui.components.InfoDescriptionButton

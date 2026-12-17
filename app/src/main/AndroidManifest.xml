@@ -39,6 +39,9 @@
         <package android:name="com.android.systemui" />
         <package android:name="org.breezyweather" />
         <package android:name="org.tasks" />
+        <!-- Fournisseurs Tasks.org : API v0 récente et ancien fournisseur OpenTasks. -->
+        <provider android:authorities="org.tasks.api" />
+        <provider android:authorities="org.tasks.opentasks" />
         <package android:name="com.libremobileos.freeform" />
         <!-- Settings pages (hotspot, Wi-Fi). -->
         <package android:name="com.android.settings" />

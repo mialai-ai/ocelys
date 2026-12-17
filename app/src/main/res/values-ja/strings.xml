@@ -272,8 +272,6 @@
     <string name="toggle_enable_shortcuts_title">アプリのショートカットランチャーを有効にする</string>
     <string name="toggle_enable_shortcuts_desc">崩壊した島を長押しして、クイックランチのピン留めや最近のアプリケーションにアクセス</string>
     <string name="toggle_recent_apps_title">最近使用したアプリをオンにする</string>
-    <string name="toggle_recent_apps_desc_granted">最近のページをクイックランチウィンドウに追加します。 左または右にスワイプして、アプリと最近使用したアプリ間で切り替えます。 オフ: 最近のページとサイドウェイスワイプなし.</string>
-    <string name="toggle_recent_apps_desc_needed">最近のアプリに必要な使用状況の統計情報</string>
     <string name="pinned_apps_title">ピン留めアプリケーション</string>
     <string name="pinned_apps_description">固定したアプリを開くには、折りたたまれた Ocelys を長押しします。カメラ穴が中央にある場合は、アイコンを長押ししてください。最大8個のアプリを固定でき、アプリを重ねて最大4個のアプリをまとめたフォルダを作れます。</string>
     <string name="pinned_apps_empty_title">固定したアプリはありません</string>
@@ -491,7 +489,6 @@
     <string name="pinned_folder_label">フォルダ</string>
     <string name="utilities_title">ユーティリティ</string>
     <string name="utilities_empty_desc">クイックコントロールはこちら.</string>
-    <string name="recent_apps_grant_access">利用アクセス設定を開く</string>
     <string name="recent_apps_empty">最近のアプリはまだありません</string>
     <string name="pinned_folder_full_unpinned">全 8 個のスロットを取っているので、%1$s は未完成</string>
     <string name="shortcut_floating_window_off">スマートアイランドの設定でフローティングウィンドウがオフになっています.</string>

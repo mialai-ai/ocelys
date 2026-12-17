@@ -609,7 +609,6 @@ private fun rememberLauncherApps(settings: SmartIslandSettings): State<List<Laun
             !settings.enableAppShortcuts -> emptyList()
             selectedApps.isNotEmpty() -> selectedApps
             settings.shortcutPackages.isEmpty() && !settings.showRecentApps -> emptyList()
-            !AppShortcutProvider.hasUsageAccess(context) -> emptyList()
             else -> null
         },
         settings.enableAppShortcuts,
@@ -622,8 +621,7 @@ private fun rememberLauncherApps(settings: SmartIslandSettings): State<List<Laun
             withContext(Dispatchers.IO) {
                 AppShortcutProvider.shortcuts(
                     context = context,
-                    selectedPackages = settings.shortcutPackages,
-                    includeRecent = settings.showRecentApps
+                    selectedPackages = settings.shortcutPackages
                 )
             }
         }

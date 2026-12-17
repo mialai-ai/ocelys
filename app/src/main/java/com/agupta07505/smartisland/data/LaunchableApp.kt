@@ -47,12 +47,9 @@ object AppShortcutProvider {
             .toList()
     }
 
-    fun hasUsageAccess(context: Context): Boolean = false // usage-stats removed in Ocelys
-
     fun shortcuts(
         context: Context,
         selectedPackages: List<String>,
-        includeRecent: Boolean,
         limit: Int = PinnedApps.MAX * 2
     ): List<LaunchableApp> {
         val installed = installedApps(context)
@@ -65,7 +62,8 @@ object AppShortcutProvider {
                 byPackage[entry]
             }
         }
-        // Recent apps abandoned: they required PACKAGE_USAGE_STATS.
+        // Applications récentes : suivi local opt-in (RecentAppsStore),
+        // lues par la page Récents, pas ici. Aucun usage-stats.
         return selected.take(limit)
     }
 
