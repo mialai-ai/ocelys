@@ -8,6 +8,7 @@ package com.agupta07505.smartisland.service
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
+import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.data.EmergencyStop
 import android.content.BroadcastReceiver
@@ -50,7 +51,10 @@ class EdgeGestureHost(
     notificationRepository: INotificationRepository? = null
 ) {
     private val executor = EdgeGestureExecutor(
-        service, { previousPackage }, notificationRepository
+        service, { previousPackage }, notificationRepository,
+        foregroundPackageProvider = {
+            if (inApp) service.packageName else foregroundPackage
+        }
     )
     private val overlay = EdgeGestureOverlayController(service) { zone, trigger ->
         executor.execute(zone.choiceFor(trigger))
@@ -110,6 +114,7 @@ class EdgeGestureHost(
         settings = EdgeGestureStore.load(service)
         elementsSettings = ElementsStore.load(service)
         toolsSettings = ToolsStore.load(service)
+        AppProfilesStore.load(service)
         refresh()
         jobs = listOf(
             scope.launch {
@@ -133,6 +138,11 @@ class EdgeGestureHost(
                     restartProfileTimer()
                     refresh()
                 }
+            },
+            // Exceptions par application : appliquées dès l'enregistrement,
+            // sans redémarrage du service.
+            scope.launch {
+                AppProfilesStore.settings.collect { refresh() }
             }
         )
     }
@@ -178,6 +188,9 @@ class EdgeGestureHost(
                 previousPackage = old
             }
             foregroundPackage = eventPackage
+            // Panneau ouvert : fermé si la nouvelle app les interdit,
+            // redessiné si son opacité d'exception diffère.
+            executor.onForegroundAppChanged(eventPackage)
         }
         refresh()
     }
@@ -225,9 +238,15 @@ class EdgeGestureHost(
         val profile = toolsSettings.activeProfile(
             minuteOfDay, foregroundPackage, landscape
         )
-        val effectiveGestures = profile?.gesturesOverride
+        // Précédence : exception par application (la plus spécifique),
+        // puis profil Ocelys actif, puis réglage global.
+        val appOverride = AppProfilesStore.settings.value
+            .activeOverrideFor(if (inApp) service.packageName else foregroundPackage)
+        val gesturesEnabled = appOverride?.gestures ?: profile?.gesturesOverride
+        val elementsEnabled = appOverride?.elements ?: profile?.elementsOverride
+        val effectiveGestures = gesturesEnabled
             ?.let { settings.copy(enabled = it) } ?: settings
-        val effectiveElements = profile?.elementsOverride
+        val effectiveElements = elementsEnabled
             ?.let { elementsSettings.copy(enabled = it) } ?: elementsSettings
         val visible = settings.activeInApp || !inApp
         overlay.update(effectiveGestures, accentColor.value.toInt(), visible)

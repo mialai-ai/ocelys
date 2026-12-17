@@ -53,6 +53,7 @@ import com.agupta07505.smartisland.ui.sections.AboutSection
 import com.agupta07505.smartisland.ui.sections.ActionsLibrarySection
 import com.agupta07505.smartisland.ui.sections.EditingProfile
 import com.agupta07505.smartisland.ui.sections.LayoutMode
+import com.agupta07505.smartisland.ui.sections.AppProfilesSection
 import com.agupta07505.smartisland.ui.sections.AppShortcutsSection
 import com.agupta07505.smartisland.ui.sections.AppsSection
 import com.agupta07505.smartisland.ui.sections.BackupRestoreSection
@@ -102,7 +103,8 @@ internal fun DetailScreenHost(
     onFontMixChange: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> }
 ) {
     val isScrollableParent = section != FeatureDetailSection.NotificationHistory &&
-        section != FeatureDetailSection.Apps
+        section != FeatureDetailSection.Apps &&
+        section != FeatureDetailSection.AppProfiles
     val scrollModifier = if (isScrollableParent) Modifier.verticalScroll(rememberScrollState()) else Modifier
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val horizontalPad = contentSidePadding(screenWidthDp)
@@ -164,6 +166,7 @@ private fun DetailHeader(
         FeatureDetailSection.EdgeGestures -> stringResource(R.string.detail_title_edge_gestures)
         FeatureDetailSection.Elements -> stringResource(R.string.detail_title_elements)
         FeatureDetailSection.Tools -> stringResource(R.string.detail_title_tools)
+        FeatureDetailSection.AppProfiles -> stringResource(R.string.detail_title_app_profiles)
         FeatureDetailSection.BackupRestore -> stringResource(R.string.detail_title_backup_restore)
         FeatureDetailSection.Diagnostics -> stringResource(R.string.detail_title_diagnostics)
         FeatureDetailSection.Timing -> stringResource(R.string.detail_title_timing)
@@ -317,6 +320,15 @@ private fun ColumnScope.DetailBody(
         }
         FeatureDetailSection.Tools -> {
             ToolsSection()
+        }
+        FeatureDetailSection.AppProfiles -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                AppProfilesSection(settings = settings)
+            }
         }
         FeatureDetailSection.BackupRestore -> {
             BackupRestoreSection(settings = settings, repository = repository)

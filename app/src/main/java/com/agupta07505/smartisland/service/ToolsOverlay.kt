@@ -53,6 +53,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.NoteItem
 import com.agupta07505.smartisland.model.PanelKind
@@ -68,6 +69,7 @@ import kotlin.math.min
 
 class ToolsPanelController(
     private val context: Context,
+    private val foregroundPackageProvider: () -> String? = { null },
     private val onPasteText: (String) -> Boolean
 ) {
     private val windowManager =
@@ -89,10 +91,32 @@ class ToolsPanelController(
         show(kind, animateOpen = true)
     }
 
+    /** Exception par application de l'app au premier plan, si elle existe. */
+    private fun appOverride() = AppProfilesStore.load(context)
+        .activeOverrideFor(foregroundPackageProvider())
+
+    /**
+     * Changement d'app au premier plan pendant qu'un panneau est
+     * ouvert : fermé si la nouvelle app interdit les panneaux,
+     * redessiné sans animation pour appliquer son opacité d'exception.
+     */
+    fun onForegroundAppChanged(packageName: String?) {
+        val kind = currentKind ?: return
+        if (panelView == null) return
+        val override = AppProfilesStore.load(context).activeOverrideFor(packageName)
+        if (override?.panels == false) close() else show(kind, animateOpen = false)
+    }
+
     private fun show(kind: PanelKind, animateOpen: Boolean) {
         val settings = ToolsStore.load(context)
         if (!settings.panelEnabled(kind)) {
             toast(context.getString(R.string.tools_panel_disabled))
+            return
+        }
+        // Personnalisation par application : panneaux interdits dans
+        // l'app au premier plan (exception explicite, jamais silencieuse).
+        if (appOverride()?.panels == false) {
+            toast(context.getString(R.string.app_profiles_panels_forbidden))
             return
         }
         // Remplacement (autre panneau ou refresh après action) : retrait
@@ -267,7 +291,10 @@ class ToolsPanelController(
 
     private fun buildPanel(kind: PanelKind): View {
         val tools = ToolsStore.load(context)
-        val alpha = (tools.opacityFor(kind) * 255f / 100f).toInt().coerceIn(0, 255)
+        // Opacité : exception de l'app au premier plan, sinon opacité
+        // du panneau (elle-même exception ou global, voir ToolsSettings).
+        val opacityPercent = appOverride()?.panelOpacityPercent ?: tools.opacityFor(kind)
+        val alpha = (opacityPercent * 255f / 100f).toInt().coerceIn(0, 255)
         val compact = kind == PanelKind.Volume || kind == PanelKind.Brightness
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

@@ -43,12 +43,13 @@ import com.agupta07505.smartisland.util.TorchController
 class EdgeGestureExecutor(
     private val service: AccessibilityService,
     private val previousPackageProvider: () -> String? = { null },
-    private val notificationRepository: INotificationRepository? = null
+    private val notificationRepository: INotificationRepository? = null,
+    foregroundPackageProvider: () -> String? = { null }
 ) {
     private val macroScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var macroJob: Job? = null
 
-    private val panels = ToolsPanelController(service) { text -> pasteText(text) }
+    private val panels = ToolsPanelController(service, foregroundPackageProvider) { text -> pasteText(text) }
 
     private val caffeine = CaffeineController(service) { active, minutesLeft ->
         val settings = ToolsStore.load(service)
@@ -72,6 +73,11 @@ class EdgeGestureExecutor(
             notificationRepository?.removeNotification(CAFFEINE_KEY)
         }
         if (!active) toast(service.getString(R.string.tools_caffeine_off))
+    }
+
+    /** Changement d'app au premier plan : le panneau ouvert suit l'exception de la nouvelle app. */
+    fun onForegroundAppChanged(packageName: String?) {
+        panels.onForegroundAppChanged(packageName)
     }
 
     fun shutdown() {

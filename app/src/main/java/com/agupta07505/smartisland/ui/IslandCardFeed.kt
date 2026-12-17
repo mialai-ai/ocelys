@@ -19,6 +19,8 @@ import com.agupta07505.smartisland.data.forOrientation
 import com.agupta07505.smartisland.data.idleDot
 import com.agupta07505.smartisland.data.idleDotTapAction
 import com.agupta07505.smartisland.data.landscapeCameraSide
+import com.agupta07505.smartisland.data.AppProfilesStore
+import com.agupta07505.smartisland.model.AppIslandMode
 import com.agupta07505.smartisland.model.ExemptMode
 import com.agupta07505.smartisland.model.FoldPosture
 import com.agupta07505.smartisland.model.FullscreenRules
@@ -384,17 +386,26 @@ internal class IslandCardFeed(
     val islandExemption: StateFlow<ExemptMode> = combine(
         foregroundPackage,
         activeSettings,
-        orientation
-    ) { fg, raw, state ->
-        // Idée 8 : règles contextuelles, masquage dans les jeux choisis.
-        if (com.agupta07505.smartisland.model.OcelysIslandRules
-                .hidesInForeground(raw.ocelysExtras(), fg)
-        ) {
-            ExemptMode.Off
-        } else {
-            IslandExemption.modeFor(
-                fg, raw.islandExemptApps, raw.islandExemptAppsStatic, raw.islandExemptAppsLandscape, state.isLandscape
-            )
+        orientation,
+        AppProfilesStore.settings
+    ) { fg, raw, state, appProfiles ->
+        // Personnalisation par application (1.2.0) : l'exception de
+        // l'app au premier plan prime sur les exclusions et les règles
+        // contextuelles ; sans exception, le global décide comme avant.
+        when (appProfiles.activeOverrideFor(fg)?.islandMode) {
+            AppIslandMode.Visible -> ExemptMode.None
+            AppIslandMode.Hidden -> ExemptMode.Off
+            AppIslandMode.Static -> ExemptMode.Static
+            null -> if (com.agupta07505.smartisland.model.OcelysIslandRules
+                    .hidesInForeground(raw.ocelysExtras(), fg)
+            ) {
+                // Idée 8 : règles contextuelles, masquage dans les jeux choisis.
+                ExemptMode.Off
+            } else {
+                IslandExemption.modeFor(
+                    fg, raw.islandExemptApps, raw.islandExemptAppsStatic, raw.islandExemptAppsLandscape, state.isLandscape
+                )
+            }
         }
     }.distinctUntilChanged().stateIn(
         scope = scope,
@@ -415,6 +426,14 @@ internal class IslandCardFeed(
 
     fun exemptionNow(): ExemptMode {
         val raw = rawSettings.value
+        // Même précédence que le flux islandExemption ci-dessus.
+        when (AppProfilesStore.settings.value
+            .activeOverrideFor(foregroundPackage.value)?.islandMode) {
+            AppIslandMode.Visible -> return ExemptMode.None
+            AppIslandMode.Hidden -> return ExemptMode.Off
+            AppIslandMode.Static -> return ExemptMode.Static
+            null -> Unit
+        }
         if (com.agupta07505.smartisland.model.OcelysIslandRules
                 .hidesInForeground(raw.ocelysExtras(), foregroundPackage.value)
         ) return ExemptMode.Off

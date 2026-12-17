@@ -130,6 +130,7 @@ internal enum class FeatureDetailSection {
     EdgeGestures,
     Elements,
     Tools,
+    AppProfiles,
     BackupRestore,
     Diagnostics,
     Timing,

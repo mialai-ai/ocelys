@@ -12,6 +12,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.IdleDotGeometry
 import com.agupta07505.smartisland.data.IdleDotTap
@@ -390,6 +391,15 @@ class IslandViewModel(
     private fun mayAutoExpandOnArrival(card: IslandNotification, cfg: SmartIslandSettings): Boolean {
         val event = IslandEvent.forNotification(card)
         val eventMayAutoExpand = event == null || !event.canSwitchAutoExpand || cfg.isEventAutoExpand(event.id)
+        // Personnalisation par application : l'exception de l'app au
+        // premier plan décide de l'ouverture en grand pendant qu'elle
+        // est devant (le réglage par événement et l'interdiction
+        // d'ouvrir propre à l'app émettrice restent respectés).
+        AppProfilesStore.settings.value
+            .activeOverrideFor(foregroundPackage.value)?.autoExpand?.let { allowed ->
+                return eventMayAutoExpand && allowed &&
+                    AppEventRules.mayExpandCard(cfg.noExpandPackages, card.packageName, card.mode)
+            }
         return eventMayAutoExpand && AppEventRules.mayAutoExpand(
             globalAutoExpand = cfg.autoExpandOnNotification,
             noAutoExpandPackages = cfg.noAutoExpandPackages,

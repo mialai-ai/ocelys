@@ -82,8 +82,8 @@ object PulseWidth {
 
     /**
      * Centre camera, notification: glyph + message left of the hole, title alone on the right (no value).
-     * Each side takes what its content wants but never less than the settled pill, so a short title
-     * doesn't end up with the room a long message needs. Sides come out unequal, hence [Fit.centreShiftDp].
+     * The shell grows symmetrically about the settled centre (BUG-012), so a short title ends up
+     * mirrored by the room a long message needs; the centre never shifts.
      * [mediaIconDp] is [MEDIA_ICON_DP] for pictures/stickers, else 0. [maxDp] splits evenly around the
      * settled centre. Here [Fit.titleMaxDp] is the title's room on the right.
      */
@@ -113,14 +113,16 @@ object PulseWidth {
         val lead = mediaIconDp.coerceAtLeast(0f)
         val body = if (messageDp > 0f || lead > 0f) SLOT_PAIR_GAP_DP + lead + messageDp else 0f
         val wantLeft = half + SLOT_START_PADDING_DP + SLOT_GLYPH_SIZE_DP + body + SLOT_PAIR_GAP_DP
-        val reach = extents(baseDp, max, shiftDp, wantLeft, half + fixedRight + titleDp)
-        return Fit(reach.left + reach.right, (reach.right - half - fixedRight).coerceAtLeast(0f), reach.centreShiftDp(shiftDp))
+        // BUG-012 (asymétrie) : la coquille grandit symétriquement autour
+        // du centre de la pilule au repos, jamais décalée d'un côté.
+        val halfWidth = symmetricHalfWidth(baseDp, max, shiftDp, wantLeft, half + fixedRight + titleDp)
+        return Fit(2f * halfWidth, (halfWidth - shiftDp - half - fixedRight).coerceAtLeast(0f))
     }
 
     /**
      * Centre camera, events with an external title (network, song, device, caller, file): glyph + title
-     * left of the hole, value right. Sides are sized on their own, so a long title doesn't drag the
-     * value away from the hole with it. Centre shifts like [fitSplit].
+     * left of the hole, value right. The shell grows symmetrically about the settled centre (BUG-012),
+     * like [fitSplit]; the value stays at the end edge, mirrored by the title's room.
      */
     fun fitPerSide(
         baseDp: Float,
@@ -141,23 +143,37 @@ object PulseWidth {
     ): Fit {
         val half = cameraGapDp / 2f
         val fixedLeft = SLOT_START_PADDING_DP + SLOT_GLYPH_SIZE_DP + (if (titleDp > 0f) SLOT_PAIR_GAP_DP else 0f)
-        val reach = extents(baseDp, max, shiftDp, half + fixedLeft + titleDp, half + valueDp + SLOT_END_PADDING_DP)
-        return Fit(reach.left + reach.right, (reach.left - half - fixedLeft).coerceAtLeast(0f), reach.centreShiftDp(shiftDp))
-    }
-
-    private class Reach(val left: Float, val right: Float) {
-        fun centreShiftDp(shiftDp: Float): Float = shiftDp + (right - left) / 2f
-    }
-
-    // Each side takes what it wants, measured from the hole's centre line, but never less than the
-    // settled pill (baseDp, hole at shiftDp) and never more than the room max allows on that side.
-    private fun extents(baseDp: Float, max: MaxWidth, shiftDp: Float, wantLeft: Float, wantRight: Float): Reach {
-        val reachLeft = maxOf(baseDp / 2f, max.leftDp)
-        val reachRight = maxOf(baseDp / 2f, max.rightDp)
-        return Reach(
-            maxOf(baseDp / 2f + shiftDp, minOf(wantLeft, reachLeft + shiftDp)),
-            maxOf(baseDp / 2f - shiftDp, minOf(wantRight, reachRight - shiftDp))
+        // BUG-012 (asymétrie) : même symétrie que fitSplit.
+        val halfWidth = symmetricHalfWidth(
+            baseDp, max, shiftDp, half + fixedLeft + titleDp, half + valueDp + SLOT_END_PADDING_DP
         )
+        return Fit(2f * halfWidth, (halfWidth + shiftDp - half - fixedLeft).coerceAtLeast(0f))
+    }
+
+    /**
+     * BUG-012 (île réduite, asymétrie étrange signalée par Miai le
+     * 2026-12-17 sur la 1.1.4 : « C'est étrange (asymétrique) mais ça
+     * reste rond et animé ») : avant, chaque côté du pulse caméra
+     * centrale prenait sa propre largeur et le centre de la coquille se
+     * décalait du côté du texte long. La coquille grandit maintenant
+     * symétriquement autour du centre de la pilule au repos (le côté
+     * long est reflété de l'autre côté, centreShift toujours 0), bornée
+     * par le côté le plus étroit pour ne jamais recouvrir la bulle
+     * secondaire ni sortir de l'écran. [wantLeft]/[wantRight] sont
+     * mesurés depuis l'axe du trou ; [shiftDp] est le décalage du trou
+     * par rapport au centre au repos. Au-delà de la borne, le texte est
+     * tronqué avec une ellipse, comme avant.
+     */
+    private fun symmetricHalfWidth(
+        baseDp: Float,
+        max: MaxWidth,
+        shiftDp: Float,
+        wantLeft: Float,
+        wantRight: Float
+    ): Float {
+        val wanted = maxOf(baseDp / 2f, wantLeft - shiftDp, wantRight + shiftDp)
+        val cap = maxOf(baseDp / 2f, minOf(max.leftDp, max.rightDp))
+        return minOf(wanted, cap)
     }
 
     const val MEDIA_ICON_SIZE_DP = 14f

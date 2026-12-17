@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Gesture
@@ -69,6 +70,10 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.Tools,
         R.string.home_tools_title, R.string.home_tools_desc, Icons.Rounded.PlaylistPlay
+    ),
+    HomeSection(
+        FeatureDetailSection.AppProfiles,
+        R.string.home_app_profiles_title, R.string.home_app_profiles_desc, Icons.Rounded.Apps
     ),
     HomeSection(
         FeatureDetailSection.Appearance,

@@ -1812,5 +1812,36 @@
     <string name="integrations_breezy_status">%1$s °C · %2$s</string>
     <string name="integrations_tasks_status">%1$d open tasks of %2$d</string>
     <string name="demo_pulse_long_text">Long text, no expand</string>
-    <string name="demo_pulse_long_text_hint">Long download name with auto-expand off: the collapsed pulse must keep rounded corners and ellipsize</string>
+    <string name="demo_pulse_long_text_hint">Long download name with auto-expand off: the collapsed pulse must stay centred and symmetric, keep rounded corners and ellipsize</string>
+
+    <!-- Per-app personalisation (1.2.0) -->
+    <string name="home_app_profiles_title">Per app</string>
+    <string name="home_app_profiles_desc">Island, gesture, element and panel exceptions by foreground app</string>
+    <string name="detail_title_app_profiles">Per-app personalisation</string>
+    <string name="app_profiles_master">Per-app exceptions</string>
+    <string name="app_profiles_master_desc">When on, each app can have its own exceptions: island, auto-expand, gestures, elements, panels. With no exception it follows the global setting. The foreground app is detected by the accessibility service the island already uses: no new permission, no usage tracking, no network. When off, exceptions are kept but have no effect.</string>
+    <string name="app_profiles_search">Search apps</string>
+    <string name="app_profiles_exceptions_count">%1$d exception(s)</string>
+    <string name="app_profiles_legacy_exempt">Existing island exclusion (global)</string>
+    <string name="app_profiles_no_app">No app matches.</string>
+    <string name="app_profiles_loading">Loading apps…</string>
+    <string name="app_profiles_detail_desc">"Follows global" = the general setting applies and keeps following its changes. An exception only applies while this app is in the foreground, and wins over profiles and existing exclusions. To go back to global, pick "Follows global".</string>
+    <string name="app_profiles_island">Island in this app</string>
+    <string name="app_profiles_island_visible">Visible</string>
+    <string name="app_profiles_island_hidden">Hidden</string>
+    <string name="app_profiles_island_static">Inactive pill</string>
+    <string name="app_profiles_auto_expand">Automatic expand</string>
+    <string name="app_profiles_auto_expand_desc">While this app is in the foreground, new activities open the island fully, or stay as a collapsed pill.</string>
+    <string name="app_profiles_gestures">Edge gestures</string>
+    <string name="app_profiles_elements">Floating elements</string>
+    <string name="app_profiles_panels">Panels</string>
+    <string name="app_profiles_panels_global">Each panel follows its global setting</string>
+    <string name="app_profiles_panels_allowed">Allowed</string>
+    <string name="app_profiles_panels_forbidden_value">Forbidden</string>
+    <string name="app_profiles_panels_forbidden">Panels are forbidden in this app (per-app exception).</string>
+    <string name="app_profiles_panel_opacity">Panel opacity in this app</string>
+    <string name="app_profiles_on">On</string>
+    <string name="app_profiles_off">Off</string>
+    <string name="app_profiles_reset_all">Reset everything to global for this app</string>
+    <string name="app_profiles_master_off_note">The master switch is off: picking an exception will turn it on.</string>
 </resources>

@@ -25,6 +25,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import androidx.core.content.ContextCompat
+import com.agupta07505.smartisland.data.AppProfilesStore
+import com.agupta07505.smartisland.data.ForegroundPackageStore
 import com.agupta07505.smartisland.data.INotificationHistoryRepository
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandCommand
@@ -1201,21 +1203,33 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         timerJustFinished: Boolean = false,
         capturedRanking: CapturedNotificationRanking? = null,
         card: IslandNotification? = null
-    ): Boolean = AutoExpandDecision.shouldAutoExpand(
+    ): Boolean {
+        // Personnalisation par application : même exception que le
+        // ViewModel, lue sur l'app au premier plan publiée par le
+        // service d'accessibilité, pour que le pulse retenu et
+        // l'ouverture réelle restent cohérents (BUG-012).
+        val appAutoExpand = AppProfilesStore.load(this).activeOverrideFor(
+            ForegroundPackageStore.packageName.value
+        )?.autoExpand
+        return AutoExpandDecision.shouldAutoExpand(
         isMiuiRom = isMiuiRom,
         isInitialSync = isInitialSync,
         mode = mode,
         repostOfShownPost = repostOfShownPost,
         timerJustFinished = timerJustFinished,
         shouldIslandOnly = shouldIslandOnly,
-        autoExpandOnNotification = settings.autoExpandOnNotification,
+        autoExpandOnNotification = appAutoExpand ?: settings.autoExpandOnNotification,
         eventMayAutoExpand = card?.let {
             val event = IslandEvent.forNotification(it)
             event == null || !event.canSwitchAutoExpand ||
                 settings.isEventAutoExpand(event.id)
         } ?: true,
         mayAutoExpand = {
-            AppEventRules.mayAutoExpand(
+            if (appAutoExpand != null) {
+                appAutoExpand && AppEventRules.mayExpandCard(
+                    settings.noExpandPackages, sbn.packageName, mode
+                )
+            } else AppEventRules.mayAutoExpand(
                 globalAutoExpand = settings.autoExpandOnNotification,
                 noAutoExpandPackages = settings.noAutoExpandPackages,
                 autoExpandPackages = settings.autoExpandPackages,
@@ -1237,7 +1251,8 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             quieted
         },
         claimSlot = { autoExpandSlot.claim(sbn.key) }
-    )
+        )
+    }
 
     private fun replacePreviousMusicCard(sbn: StatusBarNotification) {
         notificationRepository.notifications.value

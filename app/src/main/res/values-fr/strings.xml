@@ -1812,5 +1812,36 @@
     <string name="integrations_breezy_status">%1$s °C · %2$s</string>
     <string name="integrations_tasks_status">%1$d tâches ouvertes sur %2$d</string>
     <string name="demo_pulse_long_text">Texte long, sans ouverture</string>
-    <string name="demo_pulse_long_text_hint">Nom de téléchargement long, ouverture en grand désactivée : le pulse réduit doit garder ses coins arrondis et tronquer avec une ellipse</string>
+    <string name="demo_pulse_long_text_hint">Nom de téléchargement long, ouverture en grand désactivée : le pulse réduit doit rester centré et symétrique, garder ses coins arrondis et tronquer avec une ellipse</string>
+
+    <!-- Personnalisation par application (1.2.0) -->
+    <string name="home_app_profiles_title">Par application</string>
+    <string name="home_app_profiles_desc">Exceptions île, gestes, éléments et panneaux selon l\'app au premier plan</string>
+    <string name="detail_title_app_profiles">Personnalisation par application</string>
+    <string name="app_profiles_master">Exceptions par application</string>
+    <string name="app_profiles_master_desc">Quand c\'est activé, chaque application peut avoir ses exceptions : île, ouverture en grand, gestes, éléments, panneaux. Sans exception, elle suit le global. L\'application au premier plan est détectée par le service d\'accessibilité déjà utilisé par l\'île : aucune permission nouvelle, aucun suivi d\'usage, aucun réseau. Désactivé, les exceptions sont conservées mais sans effet.</string>
+    <string name="app_profiles_search">Rechercher une application</string>
+    <string name="app_profiles_exceptions_count">%1$d exception(s)</string>
+    <string name="app_profiles_legacy_exempt">Exclusion d\'île existante (global)</string>
+    <string name="app_profiles_no_app">Aucune application ne correspond.</string>
+    <string name="app_profiles_loading">Chargement des applications…</string>
+    <string name="app_profiles_detail_desc">« Suit le global » = le réglage général s\'applique, et il continuera de suivre ses changements. Une exception ne vaut que pendant que cette application est au premier plan, et prime sur les profils et les exclusions existantes. Pour revenir au global, choisis « Suit le global ».</string>
+    <string name="app_profiles_island">Île dans cette application</string>
+    <string name="app_profiles_island_visible">Visible</string>
+    <string name="app_profiles_island_hidden">Masquée</string>
+    <string name="app_profiles_island_static">Pilule inactive</string>
+    <string name="app_profiles_auto_expand">Ouverture en grand automatique</string>
+    <string name="app_profiles_auto_expand_desc">Pendant que cette application est au premier plan, les nouvelles activités ouvrent l\'île en grand, ou restent en pilule réduite.</string>
+    <string name="app_profiles_gestures">Gestes de bord</string>
+    <string name="app_profiles_elements">Éléments flottants</string>
+    <string name="app_profiles_panels">Panneaux</string>
+    <string name="app_profiles_panels_global">Chaque panneau suit son réglage global</string>
+    <string name="app_profiles_panels_allowed">Autorisés</string>
+    <string name="app_profiles_panels_forbidden_value">Interdits</string>
+    <string name="app_profiles_panels_forbidden">Panneaux interdits dans cette application (exception par application).</string>
+    <string name="app_profiles_panel_opacity">Opacité des panneaux dans cette application</string>
+    <string name="app_profiles_on">Activé</string>
+    <string name="app_profiles_off">Désactivé</string>
+    <string name="app_profiles_reset_all">Tout remettre au global pour cette application</string>
+    <string name="app_profiles_master_off_note">L\'interrupteur général est éteint : choisir une exception l\'activera.</string>
 </resources>

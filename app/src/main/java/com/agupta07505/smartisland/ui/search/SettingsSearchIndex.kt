@@ -770,6 +770,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("cafeine", "caffeine", "ecran allume", "keep screen on"), "tools.caffeine"
     )
     add(
+        "home.app_profiles", str(R.string.detail_title_app_profiles),
+        detail(FeatureDetailSection.AppProfiles), str(R.string.home_app_profiles_title),
+        Icons.Rounded.Apps, str(R.string.home_app_profiles_desc),
+        listOf("par application", "per app", "exception", "premier plan", "foreground", "application", "app", "exclusion", "profils par app")
+    )
+    add(
         "home.appearance", str(R.string.home_appearance_title),
         detail(FeatureDetailSection.Appearance), settingsTab, Icons.Rounded.Palette,
         str(R.string.home_appearance_desc),

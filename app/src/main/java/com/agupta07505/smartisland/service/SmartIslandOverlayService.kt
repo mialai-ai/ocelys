@@ -39,8 +39,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.data.EmergencySequence
-import com.agupta07505.smartisland.data.EmergencySequenceDetector
+import com.agupta07505.smartisland.data.ForegroundPackageStore
+import com.agupta07505.smartisland.data.AppProfilesStore
+import com.agupta07505.smartisland.data.EmergencySequence
+import com.agupta07505.smartisland.data.ForegroundPackageStoreDetector
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandCommand
@@ -254,6 +258,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     }
                     if (!foregroundFromWindows) {
                         viewModel.foregroundPackage.value = openedPackage
+                        ForegroundPackageStore.update(openedPackage)
                         // Récents locaux opt-in (BUG-017) : ce chemin pose
                         // le premier plan sans passer par
                         // refreshForegroundApp, qui voyait ensuite
@@ -305,6 +310,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         val next = picked ?: if (locked) null else viewModel.foregroundPackage.value
         if (next != viewModel.foregroundPackage.value) {
             viewModel.foregroundPackage.value = next
+            ForegroundPackageStore.update(next)
             // Récents locaux opt-in : aucun usage-stats, voir Integrations.kt.
             if (!locked) RecentAppsStore.record(this, next)
             applyWindowLayout()
@@ -602,6 +608,9 @@ class SmartIslandOverlayService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         destroyed = false
+        // Exceptions par application : chargées avant le ViewModel pour
+        // que l'île les applique dès le premier plan connu.
+        AppProfilesStore.load(this)
         registerReactivateReceiver()
         // the system animator duration scale (Developer options / Remove animations)
         SystemAnimScale.start(this)
