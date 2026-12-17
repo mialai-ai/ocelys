@@ -41,10 +41,8 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.data.EmergencySequence
+import com.agupta07505.smartisland.data.EmergencySequenceDetector
 import com.agupta07505.smartisland.data.ForegroundPackageStore
-import com.agupta07505.smartisland.data.AppProfilesStore
-import com.agupta07505.smartisland.data.EmergencySequence
-import com.agupta07505.smartisland.data.ForegroundPackageStoreDetector
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandCommand
