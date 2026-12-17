@@ -263,11 +263,12 @@ private class GestureZoneView(
                 RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint
             )
         }
-        if (settings.animation != GestureAnimation.NONE && progress > 0f) {
+        val effectiveAnimation = settings.animationFor(zone)
+        if (effectiveAnimation != GestureAnimation.NONE && progress > 0f) {
             // BUG-007 (animations sans effet réel) : le retour pendant le
             // geste suit le style choisi, pas seulement l'aperçu.
             val baseAlpha = if (progressLong) 255 else 210
-            when (settings.animation) {
+            when (effectiveAnimation) {
                 GestureAnimation.CLASSIC -> {
                     paint.style = Paint.Style.FILL
                     paint.alpha = baseAlpha
@@ -507,7 +508,7 @@ private class GestureZoneView(
         // suite, sans redémarrage du service.
         EdgeGestureFeedback.showEdge(
             context, zone.edge, downRawX, downRawY, accentColor,
-            EdgeGestureStore.load(context).animation
+            EdgeGestureStore.load(context).animationFor(zone)
         )
         onGesture(zone, trigger)
     }

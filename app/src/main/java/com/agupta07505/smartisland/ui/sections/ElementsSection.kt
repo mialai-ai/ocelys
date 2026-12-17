@@ -81,6 +81,7 @@ import com.agupta07505.smartisland.model.ElementsSettings
 import com.agupta07505.smartisland.model.FloatingElement
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.model.GestureAnimation
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
@@ -202,6 +203,10 @@ fun ElementsSection() {
                     onValueChange = { update(settings.copy(doubleTapDelayMs = it)) },
                     suffix = "ms",
                     step = 10f
+                )
+                GlobalAnimationChips(
+                    selected = settings.activationAnimation,
+                    onSelect = { update(settings.copy(activationAnimation = it)) }
                 )
             }
         }
@@ -479,6 +484,10 @@ private fun ElementCard(
                     label = stringResource(R.string.elements_slider_opacity),
                     value = element.opacityPercent, range = 15f..100f, suffix = "%",
                     onValueChange = { onUpdate(element.copy(opacityPercent = it)) }
+                )
+                ElementAnimationChips(
+                    selected = element.animationOverride,
+                    onSelect = { onUpdate(element.copy(animationOverride = it)) }
                 )
                 if (!element.isHandle) {
                     SliderSettingItem(
@@ -792,6 +801,57 @@ private fun MenuEntryEditor(
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(stringResource(R.string.elements_menu_add_sub))
             }
+        }
+    }
+}
+
+@Composable
+private fun elementAnimationLabel(animation: GestureAnimation): String = stringResource(
+    when (animation) {
+        GestureAnimation.NONE -> R.string.gesture_animation_none
+        GestureAnimation.CLASSIC -> R.string.gesture_animation_classic
+        GestureAnimation.HALO -> R.string.gesture_animation_halo
+        GestureAnimation.BOUNCE -> R.string.gesture_animation_bounce
+    }
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GlobalAnimationChips(
+    selected: GestureAnimation,
+    onSelect: (GestureAnimation) -> Unit
+) {
+    SettingsGroupTitle(stringResource(R.string.elements_animation_global))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GestureAnimation.entries.forEach { animation ->
+            FilterChip(
+                selected = selected == animation,
+                onClick = { onSelect(animation) },
+                label = { Text(elementAnimationLabel(animation)) }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ElementAnimationChips(
+    selected: GestureAnimation?,
+    onSelect: (GestureAnimation?) -> Unit
+) {
+    SettingsGroupTitle(stringResource(R.string.elements_animation_element))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = selected == null,
+            onClick = { onSelect(null) },
+            label = { Text(stringResource(R.string.like_global)) }
+        )
+        GestureAnimation.entries.forEach { animation ->
+            FilterChip(
+                selected = selected == animation,
+                onClick = { onSelect(animation) },
+                label = { Text(elementAnimationLabel(animation)) }
+            )
         }
     }
 }

@@ -1802,4 +1802,11 @@
     <string name="extras_tasksorg_card_desc">Affiche la prochaine tâche Tasks.org dans l\'île. Nécessite le panneau Tasks.org activé et la permission de lecture accordée.</string>
     <string name="extras_integrations_title">Intégrations locales</string>
     <string name="extras_integrations_desc">Données locales d\'applications tierces, opt-in, aucun réseau côté Ocelys. Breezy Weather (LGPL-3.0) et Tasks.org (GPL-3.0), idée inspirée de Kvaesitso, aucun code repris, projet indépendant non affilié.</string>
+    <string name="like_global">Comme le global</string>
+    <string name="gestures_animation_global">Animation globale des gestes</string>
+    <string name="gestures_animation_zone">Animation de cette zone</string>
+    <string name="tools_panels_opacity_global">Tous les panneaux (global)</string>
+    <string name="tools_panels_opacity_global_desc">Réglage global, puis surcharge par panneau si besoin. « Comme le global » suit ce curseur.</string>
+    <string name="elements_animation_global">Animation globale des éléments</string>
+    <string name="elements_animation_element">Animation de cet élément</string>
 </resources>

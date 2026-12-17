@@ -270,7 +270,9 @@ data class ToolsSettings(
     val recentsTrackingEnabled: Boolean = false,
     val breezyPanelEnabled: Boolean = false,
     val tasksOrgPanelEnabled: Boolean = false,
-    /** Opacité du fond par panneau, en pour cent (40 à 100). */
+    /** Opacité globale des panneaux, en pour cent (40 à 100). */
+    val globalPanelOpacityPercent: Float = 96f,
+    /** Surcharges d'opacité par panneau ; absent = comme le global. */
     val panelOpacityPercent: Map<String, Float> = emptyMap(),
     /** Fond noir pur OLED pour les panneaux. */
     val panelOledBlack: Boolean = false,
@@ -293,7 +295,7 @@ data class ToolsSettings(
     }
 
     fun opacityFor(kind: PanelKind): Float =
-        (panelOpacityPercent[kind.name] ?: 96f).coerceIn(40f, 100f)
+        (panelOpacityPercent[kind.name] ?: globalPanelOpacityPercent).coerceIn(40f, 100f)
 
     /** Profil gagnant : condition remplie, priorité la plus haute. */
     fun activeProfile(
@@ -329,6 +331,7 @@ data class ToolsSettings(
         put("recentsTrackingEnabled", recentsTrackingEnabled)
         put("breezyPanelEnabled", breezyPanelEnabled)
         put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
+        put("globalPanelOpacityPercent", globalPanelOpacityPercent.toDouble())
         put("panelOpacityPercent", JSONObject().apply {
             panelOpacityPercent.forEach { (k, v) -> put(k, v.toDouble()) }
         })
@@ -380,6 +383,8 @@ data class ToolsSettings(
                 recentsTrackingEnabled = json.boolOr("recentsTrackingEnabled", false),
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
                 tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
+                globalPanelOpacityPercent =
+                    json.floatOr("globalPanelOpacityPercent", 96f, 40f, 100f),
                 panelOpacityPercent = run {
                     val obj = json.optJSONObject("panelOpacityPercent")
                     if (obj == null) emptyMap() else PanelKind.entries.mapNotNull { kind ->

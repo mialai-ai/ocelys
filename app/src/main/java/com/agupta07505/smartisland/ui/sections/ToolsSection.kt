@@ -920,7 +920,7 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 ) { Text(stringResource(R.string.tools_tasksorg_grant)) }
             }
             SettingsGroupTitle(stringResource(R.string.tools_panels_opacity))
-            SettingsDescription(stringResource(R.string.tools_panels_opacity_desc))
+            SettingsDescription(stringResource(R.string.tools_panels_opacity_global_desc))
             val panelLabels = listOf(
                 com.agupta07505.smartisland.model.PanelKind.Clipboard to
                     R.string.tools_clipboard_title,
@@ -941,22 +941,52 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.TasksOrg to
                     R.string.tools_panel_tasksorg
             )
+            SliderSettingItem(
+                label = stringResource(R.string.tools_panels_opacity_global),
+                value = tools.globalPanelOpacityPercent,
+                range = 40f..100f,
+                onValueChange = { value ->
+                    update(tools.copy(globalPanelOpacityPercent = value))
+                },
+                suffix = "%",
+                step = 1f
+            )
             panelLabels.forEach { (kind, labelRes) ->
-                SliderSettingItem(
-                    label = stringResource(labelRes),
-                    value = tools.opacityFor(kind),
-                    range = 40f..100f,
-                    onValueChange = { value ->
+                val override = tools.panelOpacityPercent[kind.name]
+                AppSwitchRow(
+                    title = stringResource(labelRes) + " — " +
+                        stringResource(R.string.like_global),
+                    checked = override == null,
+                    onCheckedChange = { likeGlobal ->
                         update(
                             tools.copy(
-                                panelOpacityPercent =
-                                    tools.panelOpacityPercent + (kind.name to value)
+                                panelOpacityPercent = if (likeGlobal) {
+                                    tools.panelOpacityPercent - kind.name
+                                } else {
+                                    tools.panelOpacityPercent +
+                                        (kind.name to tools.opacityFor(kind))
+                                }
                             )
                         )
-                    },
-                    suffix = "%",
-                    step = 1f
+                    }
                 )
+                if (override != null) {
+                    SliderSettingItem(
+                        label = stringResource(labelRes),
+                        value = override,
+                        range = 40f..100f,
+                        onValueChange = { value ->
+                            update(
+                                tools.copy(
+                                    panelOpacityPercent =
+                                        tools.panelOpacityPercent + (kind.name to value)
+                                )
+                            )
+                        },
+                        suffix = "%",
+                        step = 1f
+                    )
+                }
             }
             AppSwitchRow(
                 title = stringResource(R.string.tools_panels_oled),

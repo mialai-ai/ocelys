@@ -116,7 +116,9 @@ data class GestureZone(
     val swipeDown: GestureActionChoice = GestureActionChoice(),
     val tap: GestureActionChoice = GestureActionChoice(),
     val longPress: GestureActionChoice = GestureActionChoice(),
-    val doubleTap: GestureActionChoice = GestureActionChoice()
+    val doubleTap: GestureActionChoice = GestureActionChoice(),
+    /** Surcharge d'animation pour cette zone ; null = comme le global. */
+    val animationOverride: GestureAnimation? = null
 ) {
     val key: String get() = "${edge.name}_$segment"
 
@@ -182,6 +184,7 @@ data class GestureZone(
         put("tap", tap.toJson())
         put("longPress", longPress.toJson())
         put("doubleTap", doubleTap.toJson())
+        animationOverride?.let { put("animationOverride", it.name) }
     }
 }
 
@@ -206,6 +209,10 @@ data class EdgeGestureSettings(
     fun zone(edge: GestureEdge, segment: Int): GestureZone =
         zones.firstOrNull { it.edge == edge && it.segment == segment }
             ?: GestureZone(edge, segment)
+
+    /** Style effectif d'une zone : surcharge si présente, sinon global. */
+    fun animationFor(zone: GestureZone): GestureAnimation =
+        zone.animationOverride ?: animation
 
     fun withZone(updated: GestureZone): EdgeGestureSettings =
         copy(zones = zones.map { if (it.key == updated.key) updated else it })
@@ -283,7 +290,10 @@ data class EdgeGestureSettings(
                         swipeDown = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeDown")),
                         tap = GestureActionChoice.fromJson(zoneJson.optJSONObject("tap")),
                         longPress = GestureActionChoice.fromJson(zoneJson.optJSONObject("longPress")),
-                        doubleTap = GestureActionChoice.fromJson(zoneJson.optJSONObject("doubleTap"))
+                        doubleTap = GestureActionChoice.fromJson(zoneJson.optJSONObject("doubleTap")),
+                        animationOverride = GestureAnimation.entries.firstOrNull {
+                            it.name == zoneJson.optString("animationOverride", "")
+                        }
                     )
                 }
             }

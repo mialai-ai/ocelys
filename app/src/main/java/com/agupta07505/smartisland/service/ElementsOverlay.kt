@@ -385,7 +385,7 @@ private class ElementView(
             params.y + height / 2f,
             element.colorArgb.toInt(),
             // Relu au déclenchement, comme les gestes de bord.
-            ElementsStore.load(context).activationAnimation
+            ElementsStore.load(context).animationFor(element)
         )
         onAction(choice)
     }

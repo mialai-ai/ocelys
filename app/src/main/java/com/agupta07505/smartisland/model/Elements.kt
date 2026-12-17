@@ -111,7 +111,9 @@ data class FloatingElement(
     val swipeHold: GestureActionChoice = GestureActionChoice(),
     val menuTrigger: ElementMenuTrigger = ElementMenuTrigger.Auto,
     val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
-    val menuEntries: List<ElementMenuEntry> = emptyList()
+    val menuEntries: List<ElementMenuEntry> = emptyList(),
+    /** Surcharge d'animation pour cet élément ; null = comme le global. */
+    val animationOverride: GestureAnimation? = null
 ) {
     val isHandle: Boolean get() = type == ElementType.ArcMenu || type == ElementType.Dock
 
@@ -148,6 +150,7 @@ data class FloatingElement(
         put("menuTrigger", menuTrigger.name)
         put("menuStyle", menuStyle.name)
         put("menuEntries", JSONArray().apply { menuEntries.forEach { put(it.toJson()) } })
+        animationOverride?.let { put("animationOverride", it.name) }
     }
 
     companion object {
@@ -227,7 +230,10 @@ data class FloatingElement(
                 menuStyle = ElementMenuStyle.entries.firstOrNull {
                     it.name == json.optString("menuStyle", "")
                 } ?: base.menuStyle,
-                menuEntries = entries
+                menuEntries = entries,
+                animationOverride = GestureAnimation.entries.firstOrNull {
+                    it.name == json.optString("animationOverride", "")
+                }
             )
         }
     }
@@ -242,6 +248,10 @@ data class ElementsSettings(
     val doubleTapDelayMs: Float = 320f,
     val elements: List<FloatingElement> = emptyList()
 ) {
+    /** Style effectif d'un élément : surcharge si présente, sinon global. */
+    fun animationFor(element: FloatingElement): GestureAnimation =
+        element.animationOverride ?: activationAnimation
+
     fun withElement(updated: FloatingElement): ElementsSettings =
         copy(elements = elements.map { if (it.id == updated.id) updated else it })
 

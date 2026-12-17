@@ -260,6 +260,48 @@ fun EdgeGesturesSection() {
                         )
                     )
                 }
+                Text(
+                    text = stringResource(R.string.gestures_animation_zone),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(
+                        label = stringResource(R.string.like_global),
+                        selected = selectedZone.animationOverride == null,
+                        configured = false,
+                        configuredLabel = null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            update(
+                                settings.withZone(
+                                    selectedZone.copy(animationOverride = null)
+                                )
+                            )
+                        }
+                    )
+                }
+                GestureAnimation.entries.chunked(2).forEach { rowAnimations ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowAnimations.forEach { animation ->
+                            ChoiceChip(
+                                label = animationLabel(animation),
+                                selected = selectedZone.animationOverride == animation,
+                                configured = false,
+                                configuredLabel = null,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    update(
+                                        settings.withZone(
+                                            selectedZone.copy(
+                                                animationOverride = animation
+                                            )
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
