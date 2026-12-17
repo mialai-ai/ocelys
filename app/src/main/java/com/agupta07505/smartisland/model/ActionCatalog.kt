@@ -100,7 +100,9 @@ object ActionCatalog {
         gesture(GestureAction.BREEZY_PANEL, ActionCategory.Tools),
         gesture(GestureAction.TASKSORG_PANEL, ActionCategory.Tools),
         gesture(GestureAction.SWITCH_PROFILE, ActionCategory.Tools),
-        gesture(GestureAction.CAFFEINE, ActionCategory.Tools)
+        gesture(GestureAction.CAFFEINE, ActionCategory.Tools),
+        gesture(GestureAction.PINS_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.PIN_SCREEN_TEXT, ActionCategory.Tools)
     ) + SwipeAction.entries.map(::swipe)
 
     fun byId(id: String): ActionCatalogEntry? = entries.firstOrNull { it.id == id }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
@@ -774,6 +775,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.AppProfiles), str(R.string.home_app_profiles_title),
         Icons.Rounded.Apps, str(R.string.home_app_profiles_desc),
         listOf("par application", "per app", "exception", "premier plan", "foreground", "application", "app", "exclusion", "profils par app")
+    )
+    add(
+        "home.pins", str(R.string.pins_title),
+        detail(FeatureDetailSection.Pins), str(R.string.home_pins_title),
+        Icons.Rounded.PushPin, str(R.string.home_pins_desc),
+        listOf("epingles", "pins", "epingler", "pin", "flottant", "floating", "texte ecran", "screen text")
     )
     add(
         "home.appearance", str(R.string.home_appearance_title),

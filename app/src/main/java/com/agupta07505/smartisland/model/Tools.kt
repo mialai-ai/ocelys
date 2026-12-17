@@ -247,7 +247,7 @@ data class NoteItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg }
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins }
 
 data class ToolsSettings(
     val macrosEnabled: Boolean = false,
@@ -292,6 +292,9 @@ data class ToolsSettings(
         PanelKind.Recents -> recentsPanelEnabled
         PanelKind.Breezy -> breezyPanelEnabled
         PanelKind.TasksOrg -> tasksOrgPanelEnabled
+        // Épingles : interrupteur propre (PinsSettings), vérifié par le
+        // contrôleur de panneaux ; pas de second interrupteur ici.
+        PanelKind.Pins -> false
     }
 
     fun opacityFor(kind: PanelKind): Float =

@@ -137,11 +137,33 @@ class EdgeGestureExecutor(
             GestureAction.PASTE_TEXT -> pasteSavedText(choice.target)
             GestureAction.SWITCH_PROFILE -> switchProfile(choice.target)
             GestureAction.CAFFEINE -> toggleCaffeine()
+            GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)
+            GestureAction.PIN_SCREEN_TEXT -> pinScreenText()
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }
     }
 
+
+    /**
+     * Épingler le texte de l'écran, sans autorisation en plus : lecture
+     * des nœuds d'accessibilité déjà accordés, avant l'ouverture du
+     * panneau (sinon la fenêtre active devient la nôtre), puis choix de
+     * l'élément dans le panneau Épingles. Aucune capture d'image.
+     */
+    private fun pinScreenText() {
+        val pins = com.agupta07505.smartisland.data.PinsStore.load(service)
+        if (!pins.enabled) {
+            toast(service.getString(R.string.pins_disabled))
+            return
+        }
+        val capture = ScreenTextReader.capture(service)
+        ScreenTextCaptureStore.last = capture
+        if (capture.isEmpty) {
+            toast(service.getString(R.string.pins_screen_empty))
+        }
+        panels.show(PanelKind.Pins)
+    }
 
     private fun runMacro(macroId: String) {
         val settings = ToolsStore.load(service)

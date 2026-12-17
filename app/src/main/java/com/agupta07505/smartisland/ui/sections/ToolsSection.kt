@@ -971,7 +971,9 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.Breezy to
                     R.string.tools_panel_breezy,
                 com.agupta07505.smartisland.model.PanelKind.TasksOrg to
-                    R.string.tools_panel_tasksorg
+                    R.string.tools_panel_tasksorg,
+                com.agupta07505.smartisland.model.PanelKind.Pins to
+                    R.string.pins_title
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(

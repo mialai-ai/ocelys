@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Shield
@@ -74,6 +75,10 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.AppProfiles,
         R.string.home_app_profiles_title, R.string.home_app_profiles_desc, Icons.Rounded.Apps
+    ),
+    HomeSection(
+        FeatureDetailSection.Pins,
+        R.string.home_pins_title, R.string.home_pins_desc, Icons.Rounded.PushPin
     ),
     HomeSection(
         FeatureDetailSection.Appearance,

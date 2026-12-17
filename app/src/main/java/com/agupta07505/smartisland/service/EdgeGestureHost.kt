@@ -21,7 +21,10 @@ import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.PanelKind
+import com.agupta07505.smartisland.model.PinsSettings
 import com.agupta07505.smartisland.model.ProfileCondition
 import com.agupta07505.smartisland.model.ToolsSettings
 import java.util.Calendar
@@ -63,6 +66,12 @@ class EdgeGestureHost(
     private var settings: EdgeGestureSettings = EdgeGestureSettings.Default
     private var elementsSettings: ElementsSettings = ElementsSettings.Default
     private var toolsSettings: ToolsSettings = ToolsSettings.Default
+    private var pinsSettings: PinsSettings = PinsSettings.Default
+    // Épingles flottantes (phase 2) : fenêtres bornées, survivent au
+    // changement d'app, coupées par l'arrêt d'urgence comme le reste.
+    private val pins = PinsOverlayController(service) { pin ->
+        PinsStore.save(service, PinsStore.load(service).withUpdated(pin))
+    }
     private var profileTimerJob: Job? = null
 
     /** Exécution réelle depuis l'onglet Actions des démonstrations. */
@@ -114,6 +123,7 @@ class EdgeGestureHost(
         settings = EdgeGestureStore.load(service)
         elementsSettings = ElementsStore.load(service)
         toolsSettings = ToolsStore.load(service)
+        pinsSettings = PinsStore.load(service)
         AppProfilesStore.load(service)
         refresh()
         jobs = listOf(
@@ -143,6 +153,12 @@ class EdgeGestureHost(
             // sans redémarrage du service.
             scope.launch {
                 AppProfilesStore.settings.collect { refresh() }
+            },
+            scope.launch {
+                PinsStore.settings.collect { updated ->
+                    pinsSettings = updated
+                    refresh()
+                }
             }
         )
     }
@@ -156,11 +172,13 @@ class EdgeGestureHost(
         jobs = emptyList()
         overlay.removeAll()
         elements.removeAll()
+        pins.removeAll()
     }
 
     fun onConfigurationChanged() {
         overlay.invalidate()
         elements.invalidate()
+        pins.invalidate()
         refresh()
     }
 
@@ -220,6 +238,8 @@ class EdgeGestureHost(
         executor.shutdown()
         overlay.removeAll()
         elements.removeAll()
+        // Urgence Haut-Bas-Haut-Bas : les épingles sont coupées aussi.
+        pins.removeAll()
     }
 
     fun refreshNow() = refresh()
@@ -228,6 +248,7 @@ class EdgeGestureHost(
         if (EmergencyStop.isStopped(service)) {
             overlay.removeAll()
             elements.removeAll()
+            pins.removeAll()
             return
         }
         val calendar = Calendar.getInstance()
@@ -252,6 +273,14 @@ class EdgeGestureHost(
         overlay.update(effectiveGestures, accentColor.value.toInt(), visible)
         val elementsVisible = elementsSettings.activeInApp || !inApp
         elements.update(effectiveElements, elementsVisible)
+        // Épingles : visibles d'une app à l'autre, sauf exception
+        // « panneaux interdits » de l'app au premier plan (phase 1).
+        pins.update(
+            settings = pinsSettings,
+            visible = pinsSettings.enabled && appOverride?.panels != false,
+            opacityPercent = toolsSettings.opacityFor(PanelKind.Pins),
+            oledBlack = toolsSettings.panelOledBlack
+        )
     }
 }
 

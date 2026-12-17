@@ -54,8 +54,12 @@ import android.widget.TextView
 import android.widget.Toast
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.AppProfilesStore
+import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.NoteItem
+import com.agupta07505.smartisland.model.PinItem
+import com.agupta07505.smartisland.model.PinSource
+import com.agupta07505.smartisland.model.PinsSettings
 import com.agupta07505.smartisland.model.PanelKind
 import com.agupta07505.smartisland.model.SavedText
 import com.agupta07505.smartisland.model.TaskItem
@@ -109,8 +113,19 @@ class ToolsPanelController(
 
     private fun show(kind: PanelKind, animateOpen: Boolean) {
         val settings = ToolsStore.load(context)
-        if (!settings.panelEnabled(kind)) {
-            toast(context.getString(R.string.tools_panel_disabled))
+        // Épingles : interrupteur propre, pas celui des panneaux outils.
+        val panelEnabled = if (kind == PanelKind.Pins) {
+            PinsStore.load(context).enabled
+        } else {
+            settings.panelEnabled(kind)
+        }
+        if (!panelEnabled) {
+            toast(
+                context.getString(
+                    if (kind == PanelKind.Pins) R.string.pins_disabled
+                    else R.string.tools_panel_disabled
+                )
+            )
             return
         }
         // Personnalisation par application : panneaux interdits dans
@@ -132,7 +147,7 @@ class ToolsPanelController(
             PanelKind.Volume, PanelKind.Brightness -> 320
             PanelKind.Breezy, PanelKind.Agenda,
             PanelKind.Recents, PanelKind.TasksOrg -> 340
-            PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes -> 380
+            PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
         val width = min(
@@ -321,6 +336,7 @@ class ToolsPanelController(
         val integrationDrawable = when (kind) {
             PanelKind.Breezy -> R.drawable.ic_integration_breezy
             PanelKind.TasksOrg -> R.drawable.ic_integration_tasks
+            PanelKind.Pins -> R.drawable.ic_pin
             else -> null
         }
         if (integrationDrawable != null) {
@@ -347,7 +363,7 @@ class ToolsPanelController(
                         PanelKind.Brightness -> "☀"
                         PanelKind.Agenda -> "◷"
                         PanelKind.Recents -> "▦"
-                        PanelKind.Breezy, PanelKind.TasksOrg -> ""
+                        PanelKind.Breezy, PanelKind.TasksOrg, PanelKind.Pins -> ""
                     }
                     gravity = Gravity.CENTER
                     setTextColor(ACCENT)
@@ -373,6 +389,7 @@ class ToolsPanelController(
                         PanelKind.Recents -> R.string.tools_panel_recents
                         PanelKind.Breezy -> R.string.tools_panel_breezy
                         PanelKind.TasksOrg -> R.string.tools_panel_tasksorg
+                        PanelKind.Pins -> R.string.pins_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -398,6 +415,7 @@ class ToolsPanelController(
             PanelKind.Recents -> buildRecents(content)
             PanelKind.Breezy -> buildBreezy(content)
             PanelKind.TasksOrg -> buildTasksOrg(content)
+            PanelKind.Pins -> buildPins(content)
         }
         if (compact) {
             card.addView(content)
@@ -1260,6 +1278,191 @@ class ToolsPanelController(
             }
             close()
         })
+    }
+
+
+    // ---------- Épingles (phase 2, sans autorisation en plus) ----------
+
+    private fun addPin(text: String, source: PinSource, sourcePackage: String = "") {
+        val clean = text.trim().take(PinItem.MAX_TEXT)
+        if (clean.isBlank()) {
+            toast(context.getString(R.string.pins_empty_text))
+            return
+        }
+        val current = PinsStore.load(context)
+        // Positions décalées pour ne pas empiler les cartes au même endroit.
+        val slot = current.pins.count { it.floating } % PinsSettings.MAX_FLOATING
+        val pin = PinItem(
+            title = PinItem.titleFrom(clean),
+            text = clean,
+            source = source,
+            sourcePackage = sourcePackage,
+            xPercent = 72f,
+            yPercent = (26f + slot * 11f).coerceAtMost(78f)
+        )
+        PinsStore.save(context, current.withPin(pin))
+        toast(context.getString(R.string.pins_added))
+        refresh()
+    }
+
+    private fun pinSourceLabel(source: PinSource): String = context.getString(
+        when (source) {
+            PinSource.ScreenText -> R.string.pins_source_screen
+            PinSource.Selection -> R.string.pins_source_selection
+            PinSource.Clipboard -> R.string.pins_source_clipboard
+            PinSource.Note -> R.string.pins_source_note
+            PinSource.Task -> R.string.pins_source_task
+            PinSource.Manual -> R.string.pins_source_manual
+            PinSource.Link -> R.string.pins_source_link
+        }
+    )
+
+    private fun buildPins(content: LinearLayout) {
+        val pins = PinsStore.load(context)
+        val tools = ToolsStore.load(context)
+        // Limite dite franchement, dans l'app comme dans le rapport.
+        content.addView(label(context.getString(R.string.pins_panel_intro)))
+
+        // Texte de l'écran lu par l'action dédiée, avant l'ouverture du
+        // panneau : sélection d'abord, sinon éléments visibles à choisir.
+        val capture = ScreenTextCaptureStore.last
+        if (capture != null) {
+            content.addView(sectionLabel(context.getString(R.string.pins_capture_title)))
+            if (capture.isEmpty) {
+                content.addView(label(context.getString(R.string.pins_screen_empty)))
+            }
+            capture.selection?.takeIf { it.isNotBlank() }?.let { selection ->
+                content.addView(candidateRow(selection, primary = true) {
+                    addPin(selection, PinSource.Selection, capture.packageName)
+                })
+            }
+            capture.candidates.forEach { candidate ->
+                content.addView(candidateRow(candidate, primary = false) {
+                    addPin(candidate, PinSource.ScreenText, capture.packageName)
+                })
+            }
+            if (capture.candidates.size > 1) {
+                content.addView(smallButton(R.string.pins_pin_all_text, primary = true) {
+                    addPin(capture.allText, PinSource.ScreenText, capture.packageName)
+                })
+            }
+            content.addView(smallButton(R.string.pins_capture_clear) {
+                ScreenTextCaptureStore.clear()
+                refresh()
+            })
+        } else {
+            content.addView(label(context.getString(R.string.pins_capture_hint)))
+        }
+
+        content.addView(sectionLabel(context.getString(R.string.pins_create_title)))
+        content.addView(smallButton(R.string.pins_from_clipboard, primary = true) {
+            val manager = context.getSystemService(ClipboardManager::class.java)
+            val text = manager?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+            if (text.isBlank()) {
+                toast(context.getString(R.string.tools_capture_empty))
+            } else {
+                val isLink = PinItem(text = text.trim()).isLink
+                addPin(
+                    text,
+                    if (isLink) PinSource.Link else PinSource.Clipboard
+                )
+            }
+        })
+        val input = editText(R.string.pins_manual_hint)
+        val addRow = row()
+        addRow.addView(
+            input,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(2) }
+        )
+        addRow.addView(smallButton(R.string.pins_pin_action, primary = true) {
+            val text = input.text.toString()
+            val isLink = PinItem(text = text.trim()).isLink
+            addPin(text, if (isLink) PinSource.Link else PinSource.Manual)
+        })
+        content.addView(addRow)
+
+        // Notes et tâches Ocelys existantes, réutilisées telles quelles.
+        if (tools.notes.isNotEmpty() || tools.tasks.isNotEmpty()) {
+            content.addView(sectionLabel(context.getString(R.string.pins_from_tools_title)))
+            tools.notes.take(8).forEach { note ->
+                val text = listOf(note.title, note.body)
+                    .filter { it.isNotBlank() }.joinToString("\n")
+                content.addView(candidateRow(text, primary = false) {
+                    addPin(text, PinSource.Note)
+                })
+            }
+            tools.tasks.filterNot { it.done }.take(8).forEach { task ->
+                content.addView(candidateRow(task.title, primary = false) {
+                    addPin(task.title, PinSource.Task)
+                })
+            }
+        }
+
+        content.addView(sectionLabel(context.getString(R.string.pins_list_title)))
+        if (pins.pins.isEmpty()) {
+            content.addView(label(context.getString(R.string.pins_list_empty)))
+        }
+        pins.pins.forEach { pin -> content.addView(pinRow(pin)) }
+        if (pins.pins.isNotEmpty()) {
+            content.addView(label(context.getString(
+                R.string.pins_floating_cap, PinsSettings.MAX_FLOATING
+            )))
+        }
+    }
+
+    private fun candidateRow(text: String, primary: Boolean, onPin: () -> Unit): View {
+        val row = row(card = true)
+        row.addView(
+            bodyText(text).apply { maxLines = 3 },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(smallButton(R.string.pins_pin_action, primary = primary) { onPin() })
+        return row
+    }
+
+    private fun pinRow(pin: PinItem): View {
+        val row = row(card = true)
+        val texts = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        texts.addView(bodyText(pin.title.ifBlank { PinItem.titleFrom(pin.text) })
+            .apply { maxLines = 2 })
+        texts.addView(label(pinSourceLabel(pin.source)).apply {
+            textSize = 12f
+            setPadding(0, dp(2), 0, 0)
+        })
+        row.addView(
+            texts,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(smallButton(
+            if (pin.floating) R.string.pins_hide else R.string.pins_show,
+            primary = !pin.floating
+        ) {
+            val current = PinsStore.load(context)
+            if (!pin.floating &&
+                current.pins.count { it.floating } >= PinsSettings.MAX_FLOATING
+            ) {
+                toast(context.getString(
+                    R.string.pins_floating_cap, PinsSettings.MAX_FLOATING
+                ))
+            } else {
+                PinsStore.save(
+                    context, current.withUpdated(pin.copy(floating = !pin.floating))
+                )
+                refresh()
+            }
+        })
+        row.addView(smallButton(R.string.tools_copy) { copyToClipboard(pin.text) })
+        row.addView(glyphButton("✕", R.string.tools_delete) {
+            val current = PinsStore.load(context)
+            PinsStore.save(context, current.without(pin.id))
+            refresh()
+        })
+        return row
     }
 
     private companion object {

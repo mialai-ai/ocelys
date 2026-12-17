@@ -71,7 +71,9 @@ enum class GestureAction(val supported: Boolean = true) {
     BREEZY_PANEL,
     TASKSORG_PANEL,
     CAFFEINE,
-    INPUT_METHOD;
+    INPUT_METHOD,
+    PINS_PANEL,
+    PIN_SCREEN_TEXT;
 
     companion object {
         fun fromName(name: String?): GestureAction =

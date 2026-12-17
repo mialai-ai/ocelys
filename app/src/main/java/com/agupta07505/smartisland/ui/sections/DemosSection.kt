@@ -297,7 +297,9 @@ private fun ToolsDemoCard() {
         GestureAction.RECENTS_PANEL to R.string.tools_panel_recents,
         GestureAction.BREEZY_PANEL to R.string.tools_panel_breezy,
         GestureAction.TASKSORG_PANEL to R.string.tools_panel_tasksorg,
-        GestureAction.CAFFEINE to R.string.tools_caffeine_title
+        GestureAction.CAFFEINE to R.string.tools_caffeine_title,
+        GestureAction.PINS_PANEL to R.string.pins_title,
+        GestureAction.PIN_SCREEN_TEXT to R.string.gesture_action_pin_screen_text
     )
 
     fun execute(choice: GestureActionChoice) {

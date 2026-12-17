@@ -175,6 +175,22 @@ fun BackupRestoreSection(
                                         .AppProfilesSettings.fromJson(appProfiles)
                                 )
                             }
+                            // Épingles : l'export ne contient jamais leur
+                            // contenu ; l'import ne touche que
+                            // l'interrupteur et préserve les épingles locales.
+                            val pins = org.json.JSONObject(json)
+                                .optJSONObject("ocelysPins")
+                            if (pins != null) {
+                                com.agupta07505.smartisland.data.PinsStore.save(
+                                    context,
+                                    com.agupta07505.smartisland.model
+                                        .PinsSettings.fromBackupJson(
+                                            pins,
+                                            com.agupta07505.smartisland.data
+                                                .PinsStore.load(context)
+                                        )
+                                )
+                            }
                         }
                     }
                     context.showToast(context.getString(R.string.toast_backup_restored_success), long = true)
@@ -234,6 +250,12 @@ private fun launchBackupExport(
             root.put(
                 "ocelysAppProfiles",
                 com.agupta07505.smartisland.data.AppProfilesStore.load(context).toJson()
+            )
+            // Épingles sans contenu : interrupteur seulement, le texte
+            // épinglé ne quitte pas l'appareil par la sauvegarde.
+            root.put(
+                "ocelysPins",
+                com.agupta07505.smartisland.data.PinsStore.load(context).toBackupJson()
             )
             val jsonString = root.toString(2)
             context.contentResolver.openOutputStream(uri)?.use { out ->
