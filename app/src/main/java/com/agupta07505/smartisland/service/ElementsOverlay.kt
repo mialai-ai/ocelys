@@ -67,8 +67,17 @@ class ElementsOverlayController(
     private var vibration: Boolean = true
     private var magneticSnap: Boolean = false
     private var doubleTapDelayMs: Float = 320f
+    private var swipeHoldMs: Float = 350f
 
-    fun update(settings: ElementsSettings, visible: Boolean) {
+    fun update(
+        settings: ElementsSettings,
+        visible: Boolean,
+        swipeHoldMs: Float = 350f
+    ) {
+        // Durée du glissé long partagée avec les gestes de bord
+        // (BUG-019), fournie par l'hôte ; lue à l'armement via le
+        // fournisseur passé aux vues, sans reconstruire les fenêtres.
+        this.swipeHoldMs = swipeHoldMs
         val metrics = context.resources.displayMetrics
         val state = "$settings|$visible|${metrics.widthPixels}x${metrics.heightPixels}"
         if (state == lastState) return
@@ -112,6 +121,7 @@ class ElementsOverlayController(
                 vibration = { vibration },
                 magneticSnap = { magneticSnap },
                 doubleTapDelayMs = { doubleTapDelayMs },
+                swipeHoldMs = { swipeHoldMs },
                 activationAnimation = { activationAnimation },
                 onAction = { choice ->
                     if (vibration) {
@@ -229,6 +239,7 @@ private class ElementView(
     private val vibration: () -> Boolean,
     private val magneticSnap: () -> Boolean = { false },
     private val doubleTapDelayMs: () -> Float = { 320f },
+    private val swipeHoldMs: () -> Float = { 350f },
     private val activationAnimation: () -> com.agupta07505.smartisland.model.GestureAnimation =
         { com.agupta07505.smartisland.model.GestureAnimation.HALO },
     private val onAction: (GestureActionChoice) -> Unit,
@@ -276,21 +287,17 @@ private class ElementView(
     private var swipeHoldAnchorX = 0f
     private var swipeHoldAnchorY = 0f
 
-    /**
-     * Glissé long (temps) des boutons : même durée réglable que les
-     * gestes de bord (BUG-019), relue à l'armement, 80 à 2000 ms.
-     * Le doigt doit rester quasi immobile autour de l'ancre ; bouger
-     * de plus de 30 dp réarme, pour ne pas déclencher en pleine
-     * course, surtout aux durées courtes.
-     */
+    // Glissé long (temps) des boutons : même durée réglable que les
+    // gestes de bord (BUG-019), fournie par l'hôte, 80 à 2000 ms.
+    // Le doigt doit rester quasi immobile autour de l'ancre ; bouger
+    // de plus de 30 dp réarme, pour ne pas déclencher en pleine
+    // course, surtout aux durées courtes.
     private fun armSwipeHold(rawX: Float, rawY: Float) {
         swipeHoldAnchorX = rawX
         swipeHoldAnchorY = rawY
         swipeHoldArmed = true
         handler.removeCallbacks(swipeHoldRunnable)
-        val durationMs = com.agupta07505.smartisland.data.EdgeGestureStore
-            .load(context).swipeHoldMs
-            .toLong().coerceIn(80L, 2000L)
+        val durationMs = swipeHoldMs().toLong().coerceIn(80L, 2000L)
         handler.postDelayed(swipeHoldRunnable, durationMs)
     }
     private val swipeHoldRunnable = Runnable {

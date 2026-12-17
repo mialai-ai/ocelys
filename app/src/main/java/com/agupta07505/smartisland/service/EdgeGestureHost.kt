@@ -307,7 +307,10 @@ class EdgeGestureHost(
         val visible = settings.activeInApp || !inApp
         overlay.update(effectiveGestures, accentColor.value.toInt(), visible)
         val elementsVisible = elementsSettings.activeInApp || !inApp
-        elements.update(effectiveElements, elementsVisible)
+        elements.update(
+            effectiveElements, elementsVisible,
+            swipeHoldMs = settings.swipeHoldMs
+        )
         // Épingles : visibles d'une app à l'autre, sauf exception
         // « panneaux interdits » de l'app au premier plan (phase 1).
         pins.update(
