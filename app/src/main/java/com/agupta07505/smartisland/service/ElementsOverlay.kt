@@ -37,6 +37,7 @@ import com.agupta07505.smartisland.model.ElementMenuTrigger
 import com.agupta07505.smartisland.model.ElementShape
 import com.agupta07505.smartisland.model.ElementType
 import com.agupta07505.smartisland.model.ElementsSettings
+import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.model.FloatingElement
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
@@ -383,7 +384,8 @@ private class ElementView(
             params.x + width / 2f,
             params.y + height / 2f,
             element.colorArgb.toInt(),
-            activationAnimation()
+            // Relu au déclenchement, comme les gestes de bord.
+            ElementsStore.load(context).activationAnimation
         )
         onAction(choice)
     }

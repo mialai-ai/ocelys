@@ -29,6 +29,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.model.EdgeGestureSettings
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureAnimation
@@ -181,6 +182,8 @@ private class GestureZoneView(
     private var downY = 0f
     private var downRawX = 0f
     private var downRawY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
     private var downTime = 0L
     private var triggered = false
     private var progress = 0f
@@ -261,18 +264,58 @@ private class GestureZoneView(
             )
         }
         if (settings.animation != GestureAnimation.NONE && progress > 0f) {
-            paint.alpha = if (progressLong) 255 else 190
-            val maxReach = max(width, height).toFloat()
-            val reach = maxReach * progress
-            val rect = when (zone.edge) {
-                GestureEdge.LEFT, GestureEdge.RIGHT -> RectF(
-                    0f, height / 2f - reach / 2, width.toFloat(), height / 2f + reach / 2
-                )
-                GestureEdge.BOTTOM, GestureEdge.TOP -> RectF(
-                    width / 2f - reach / 2, 0f, width / 2f + reach / 2, height.toFloat()
-                )
+            // BUG-007 (animations sans effet réel) : le retour pendant le
+            // geste suit le style choisi, pas seulement l'aperçu.
+            val baseAlpha = if (progressLong) 255 else 210
+            when (settings.animation) {
+                GestureAnimation.CLASSIC -> {
+                    paint.style = Paint.Style.FILL
+                    paint.alpha = baseAlpha
+                    val maxReach = max(width, height).toFloat()
+                    val reach = maxReach * progress
+                    val rect = when (zone.edge) {
+                        GestureEdge.LEFT, GestureEdge.RIGHT -> RectF(
+                            0f, lastY - reach / 2, width.toFloat(), lastY + reach / 2
+                        )
+                        GestureEdge.BOTTOM, GestureEdge.TOP -> RectF(
+                            lastX - reach / 2, 0f, lastX + reach / 2, height.toFloat()
+                        )
+                    }
+                    canvas.drawRoundRect(rect, radius, radius, paint)
+                }
+                GestureAnimation.HALO -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = max(2f, 5f * density * (1f - progress * 0.5f))
+                    paint.alpha = baseAlpha
+                    canvas.drawCircle(
+                        lastX, lastY, (8f + 22f * progress) * density, paint
+                    )
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(lastX, lastY, 5f * density, paint)
+                }
+                GestureAnimation.BOUNCE -> {
+                    paint.style = Paint.Style.FILL
+                    paint.alpha = baseAlpha
+                    val eased = progress + 0.45f *
+                        sin(progress * Math.PI).toFloat() * (1f - progress)
+                    canvas.drawCircle(
+                        lastX, lastY,
+                        7f * density * (1f + 0.35f * sin(progress * Math.PI).toFloat()),
+                        paint
+                    )
+                    for (i in 0 until 6) {
+                        val angle = i * Math.PI / 3
+                        val dist = (10f + 24f * eased) * density
+                        canvas.drawCircle(
+                            lastX + (dist * kotlin.math.cos(angle)).toFloat(),
+                            lastY + (dist * kotlin.math.sin(angle)).toFloat(),
+                            4f * density, paint
+                        )
+                    }
+                }
+                GestureAnimation.NONE -> Unit
             }
-            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.style = Paint.Style.FILL
         }
         paint.alpha = 255
     }
@@ -284,6 +327,8 @@ private class GestureZoneView(
                 downY = event.y
                 downRawX = event.rawX
                 downRawY = event.rawY
+                lastX = event.x
+                lastY = event.y
                 downTime = event.eventTime
                 triggered = false
                 progress = 0f
@@ -296,6 +341,8 @@ private class GestureZoneView(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                lastX = event.x
+                lastY = event.y
                 val dx = event.x - downX
                 val dy = event.y - downY
                 if (hypot(dx, dy) > TOUCH_SLOP_DP * density) {
@@ -456,8 +503,11 @@ private class GestureZoneView(
         if (settings.vibration) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
+        // Relu au déclenchement : un changement de style vaut tout de
+        // suite, sans redémarrage du service.
         EdgeGestureFeedback.showEdge(
-            context, zone.edge, downRawX, downRawY, accentColor, settings.animation
+            context, zone.edge, downRawX, downRawY, accentColor,
+            EdgeGestureStore.load(context).animation
         )
         onGesture(zone, trigger)
     }
@@ -641,11 +691,14 @@ object EdgeGestureFeedback {
         windowType: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         draw: (Canvas, Float, Int, Int, Float) -> Unit
     ) {
-        val appContext = context.applicationContext
+        // BUG-007 : TYPE_ACCESSIBILITY_OVERLAY exige le contexte du
+        // service d'accessibilité ; applicationContext faisait échouer
+        // l'ajout en silence, donc aucun retour réel (l'aperçu, lui,
+        // passait par TYPE_APPLICATION_OVERLAY et fonctionnait).
         val windowManager =
-            appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         dismiss(windowManager)
-        val view = object : View(appContext) {
+        val view = object : View(context) {
             var progress: Float = 0f
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
