@@ -180,7 +180,11 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(110, "H. Intégrations de long terme", "Partage Android vers Ocelys : texte ou image reçu vers note, presse-papiers ou île", RoadmapState.Upcoming),
     RoadmapItem(111, "Écartées", "Compagnon animal et API de cartes personnalisées", RoadmapState.Discarded),
     RoadmapItem(112, "Écartées", "Zones libres et gestes multi-doigts sur tout l'écran", RoadmapState.Discarded),
-    RoadmapItem(113, "Écartées", "IA cloud et sauvegarde automatique ou cloud", RoadmapState.Discarded)
+    RoadmapItem(113, "Écartées", "IA cloud et sauvegarde automatique ou cloud", RoadmapState.Discarded),
+    // Idées révolutionnaires retenues le 2026-12-17, livrées en 1.2.0.
+    RoadmapItem(114, "I. Idées révolutionnaires (1.2.0)", "Personnalisation par application (essentiel) : exceptions par app, global avec exceptions, panneaux/gestes/éléments par app au premier plan", RoadmapState.Done),
+    RoadmapItem(115, "I. Idées révolutionnaires (1.2.0)", "Épingler n'importe quoi, sans autorisation en plus : texte visible ou sélectionné, presse-papiers, notes, tâches, lien. Limite franche : pas de capture d'image d'une zone d'écran, elle exigerait un consentement système nouveau ou une capacité sensible nouvelle", RoadmapState.Done),
+    RoadmapItem(116, "I. Idées révolutionnaires (1.2.0)", "Automatisation visuelle (grand oui) : quand je vois ce bouton, appuie dessus. Règles locales, confirmation du sensible, anti-boucle, journal local jamais exporté, désactivé par défaut", RoadmapState.Done)
 )
 
 /**
@@ -193,7 +197,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
  */
 fun roadmapPriority(item: RoadmapItem): Int = when {
     item.state == RoadmapState.Discarded -> 5
-    item.number in 1..10 || item.number in 14..28 -> 1
+    item.number in 1..10 || item.number in 14..28 || item.number in 114..116 -> 1
     item.number in 11..12 || item.number in 29..58 -> 2
     item.number in 59..90 -> 3
     else -> 4

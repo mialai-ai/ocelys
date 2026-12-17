@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +56,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.VisualAutomationStore
+import com.agupta07505.smartisland.model.VisualActionKind
+import com.agupta07505.smartisland.model.VisualAutomationPolicy
+import com.agupta07505.smartisland.model.VisualConfirmMode
+import com.agupta07505.smartisland.model.VisualMatchMode
+import com.agupta07505.smartisland.model.VisualRule
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
@@ -69,7 +76,7 @@ import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
 import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 
-private enum class DemoCategory { Island, Actions, Tools, Appearance, Emergency }
+private enum class DemoCategory { Island, Actions, Tools, Automation, Appearance, Emergency }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -101,6 +108,7 @@ fun DemosSection(
                                     DemoCategory.Island -> R.string.demos_cat_island
                                     DemoCategory.Actions -> R.string.demos_cat_actions
                                     DemoCategory.Tools -> R.string.demos_cat_tools
+                                    DemoCategory.Automation -> R.string.demos_cat_automation
                                     DemoCategory.Appearance -> R.string.demos_cat_appearance
                                     DemoCategory.Emergency -> R.string.demos_cat_emergency
                                 }
@@ -118,6 +126,7 @@ fun DemosSection(
             )
             DemoCategory.Actions -> ActionDemoCard()
             DemoCategory.Tools -> ToolsDemoCard()
+            DemoCategory.Automation -> VisualAutomationDemoCard()
             DemoCategory.Appearance -> AppearanceDemoCard(settings)
             // BUG-005 : test du raccourci d'urgence, touches en direct.
             DemoCategory.Emergency -> EmergencyDiagnosticCard()
@@ -461,6 +470,93 @@ private fun AppearanceDemoCard(settings: SmartIslandSettings) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Démo automatisation visuelle (phase 3) : simulation honnête, car
+ * l'écran d'Ocelys lui-même n'est jamais observé par le moteur. On
+ * vérifie la correspondance et la confirmation forcée, puis on peut
+ * créer la règle de démonstration (désactivée) à activer ensuite
+ * dans l'écran Automatisation visuelle.
+ */
+@Composable
+private fun VisualAutomationDemoCard() {
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("Continuer") }
+    var sample by rememberSaveable { mutableStateOf("Continuer sans compte") }
+    var result by rememberSaveable { mutableStateOf("") }
+    val matches = VisualAutomationPolicy.matches(
+        query, sample, VisualMatchMode.Contains
+    )
+    val destructive = VisualAutomationPolicy.looksDestructive(sample)
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.visual_demo_title))
+            Text(
+                text = stringResource(R.string.visual_demo_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(VisualRule.MAX_QUERY_CHARS) },
+                label = { Text(stringResource(R.string.visual_field_query)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = sample,
+                onValueChange = { sample = it.take(VisualRule.MAX_QUERY_CHARS) },
+                label = { Text(stringResource(R.string.visual_demo_sample)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Text(
+                text = when {
+                    query.isBlank() -> stringResource(R.string.visual_demo_no_match)
+                    matches && destructive ->
+                        stringResource(R.string.visual_demo_match_confirm)
+                    matches -> stringResource(R.string.visual_demo_match)
+                    else -> stringResource(R.string.visual_demo_no_match)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (matches) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+            FilledTonalButton(
+                onClick = {
+                    val current = VisualAutomationStore.load(context)
+                    val rule = VisualRule(
+                        name = context.getString(R.string.visual_demo_rule_name),
+                        enabled = false,
+                        query = query.trim().ifBlank { "Continuer" },
+                        actionKind = VisualActionKind.ClickElement,
+                        confirmMode = VisualConfirmMode.Always
+                    )
+                    VisualAutomationStore.save(context, current.withRule(rule))
+                    result = context.getString(R.string.visual_demo_created)
+                },
+                enabled = query.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.visual_demo_create))
+            }
+            if (result.isNotBlank()) {
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

@@ -178,6 +178,23 @@ fun BackupRestoreSection(
                             // Épingles : l'export ne contient jamais leur
                             // contenu ; l'import ne touche que
                             // l'interrupteur et préserve les épingles locales.
+                            // Automatisation visuelle : les règles
+                            // voyagent, le journal local est préservé
+                            // (il n'est jamais exporté).
+                            val visual = org.json.JSONObject(json)
+                                .optJSONObject("ocelysVisualAutomation")
+                            if (visual != null) {
+                                com.agupta07505.smartisland.data
+                                    .VisualAutomationStore.save(
+                                        context,
+                                        com.agupta07505.smartisland.model
+                                            .VisualAutomationSettings.fromBackupJson(
+                                                visual,
+                                                com.agupta07505.smartisland.data
+                                                    .VisualAutomationStore.load(context)
+                                            )
+                                    )
+                            }
                             val pins = org.json.JSONObject(json)
                                 .optJSONObject("ocelysPins")
                             if (pins != null) {
@@ -253,6 +270,13 @@ private fun launchBackupExport(
             )
             // Épingles sans contenu : interrupteur seulement, le texte
             // épinglé ne quitte pas l'appareil par la sauvegarde.
+            // Automatisation visuelle : règles et interrupteur, jamais
+            // le journal des déclenchements.
+            root.put(
+                "ocelysVisualAutomation",
+                com.agupta07505.smartisland.data.VisualAutomationStore
+                    .load(context).toBackupJson()
+            )
             root.put(
                 "ocelysPins",
                 com.agupta07505.smartisland.data.PinsStore.load(context).toBackupJson()

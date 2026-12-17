@@ -132,6 +132,7 @@ internal enum class FeatureDetailSection {
     Tools,
     AppProfiles,
     Pins,
+    VisualAutomation,
     BackupRestore,
     Diagnostics,
     Timing,

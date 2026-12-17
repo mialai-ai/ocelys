@@ -783,6 +783,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("epingles", "pins", "epingler", "pin", "flottant", "floating", "texte ecran", "screen text")
     )
     add(
+        "home.visual_automation", str(R.string.visual_title),
+        detail(FeatureDetailSection.VisualAutomation), str(R.string.home_visual_title),
+        Icons.Rounded.Visibility, str(R.string.home_visual_desc),
+        listOf("automatisation visuelle", "visual automation", "quand je vois", "bouton", "regle", "rule", "appuie", "click", "declencheur", "trigger")
+    )
+    add(
         "home.appearance", str(R.string.home_appearance_title),
         detail(FeatureDetailSection.Appearance), settingsTab, Icons.Rounded.Palette,
         str(R.string.home_appearance_desc),

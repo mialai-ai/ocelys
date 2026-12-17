@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Shield
@@ -79,6 +80,10 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.Pins,
         R.string.home_pins_title, R.string.home_pins_desc, Icons.Rounded.PushPin
+    ),
+    HomeSection(
+        FeatureDetailSection.VisualAutomation,
+        R.string.home_visual_title, R.string.home_visual_desc, Icons.Rounded.Visibility
     ),
     HomeSection(
         FeatureDetailSection.Appearance,

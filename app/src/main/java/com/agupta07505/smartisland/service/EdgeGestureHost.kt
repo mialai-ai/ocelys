@@ -22,6 +22,7 @@ import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.PinsStore
+import com.agupta07505.smartisland.data.VisualAutomationStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.PanelKind
 import com.agupta07505.smartisland.model.PinsSettings
@@ -63,6 +64,12 @@ class EdgeGestureHost(
         executor.execute(zone.choiceFor(trigger))
     }
 
+    // Automatisation visuelle (phase 3) : même service, même exécuteur
+    // du catalogue mutualisé, aucun scan sans règle active.
+    private val visualAutomation = VisualAutomationEngine(service) { choice ->
+        executor.execute(choice)
+    }
+
     private var settings: EdgeGestureSettings = EdgeGestureSettings.Default
     private var elementsSettings: ElementsSettings = ElementsSettings.Default
     private var toolsSettings: ToolsSettings = ToolsSettings.Default
@@ -77,6 +84,12 @@ class EdgeGestureHost(
     /** Exécution réelle depuis l'onglet Actions des démonstrations. */
     private val demoActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_VISUAL_TEST) {
+                // Test d'une règle visuelle : voir sans exécuter.
+                val ruleId = intent.getStringExtra(EXTRA_VISUAL_RULE_ID).orEmpty()
+                if (ruleId.isNotBlank()) visualAutomation.armTest(ruleId)
+                return
+            }
             if (intent?.action != ACTION_DEMO_EXECUTE) return
             val action = GestureAction.fromName(intent.getStringExtra(EXTRA_ACTION))
             if (!action.supported || action == GestureAction.NONE) return
@@ -110,7 +123,7 @@ class EdgeGestureHost(
 
     fun start() {
         runCatching {
-            val filter = IntentFilter(ACTION_DEMO_EXECUTE)
+            val filter = IntentFilter(ACTION_DEMO_EXECUTE).apply { addAction(ACTION_VISUAL_TEST) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 service.registerReceiver(
                     demoActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED
@@ -125,6 +138,7 @@ class EdgeGestureHost(
         toolsSettings = ToolsStore.load(service)
         pinsSettings = PinsStore.load(service)
         AppProfilesStore.load(service)
+        visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
         refresh()
         jobs = listOf(
             scope.launch {
@@ -159,6 +173,11 @@ class EdgeGestureHost(
                     pinsSettings = updated
                     refresh()
                 }
+            },
+            scope.launch {
+                VisualAutomationStore.settings.collect { updated ->
+                    visualAutomation.onSettingsChanged(updated)
+                }
             }
         )
     }
@@ -167,6 +186,7 @@ class EdgeGestureHost(
         runCatching { service.unregisterReceiver(demoActionReceiver) }
         profileTimerJob?.cancel()
         profileTimerJob = null
+        visualAutomation.stop()
         executor.shutdown()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
@@ -183,6 +203,9 @@ class EdgeGestureHost(
     }
 
     fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Automatisation visuelle : état et contenu de fenêtre, filtrés
+        // et coalescés dans le moteur ; rien si aucune règle active.
+        visualAutomation.onAccessibilityEvent(event)
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val eventPackage = event.packageName?.toString() ?: return
         val eventClass = event.className?.toString().orEmpty()
@@ -235,6 +258,8 @@ class EdgeGestureHost(
     }
 
     fun emergencyStop() {
+        // Urgence Haut-Bas-Haut-Bas : confirmation visuelle coupée aussi.
+        visualAutomation.stop()
         executor.shutdown()
         overlay.removeAll()
         elements.removeAll()
