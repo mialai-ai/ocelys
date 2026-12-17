@@ -15,7 +15,9 @@ import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,6 +99,10 @@ fun AboutSection(
 ) {
     val context = LocalContext.current
     val currentVersion = remember(context) { getAppVersion(context) }
+    var showSecretRoadmap by remember { mutableStateOf(false) }
+    if (showSecretRoadmap) {
+        SecretRoadmapDialog(onDismiss = { showSecretRoadmap = false })
+    }
     var repoStats by remember { mutableStateOf<GitHubRepoStats?>(null) }
 
     LaunchedEffect(settings.allowNetworkChecks) {
@@ -117,7 +123,7 @@ fun AboutSection(
                 SettingsDescription(stringResource(R.string.orbit_credits_body))
             }
         }
-        AboutRepoCard(context = context, currentVersion = currentVersion, repoStats = repoStats)
+        AboutRepoCard(context = context, currentVersion = currentVersion, repoStats = repoStats, onVersionLongPress = { showSecretRoadmap = true })
         PrivacyShieldCard()
         AboutLinksCard(context = context, currentVersion = currentVersion)
         AboutFontsCard()
@@ -127,16 +133,26 @@ fun AboutSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun AboutRepoCard(
     context: Context,
     currentVersion: String,
-    repoStats: GitHubRepoStats?
+    repoStats: GitHubRepoStats?,
+    onVersionLongPress: () -> Unit = {}
 ) {
     SettingsCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
                 SettingsGroupTitle("Ocelys")
-                SettingsDescription("Version $currentVersion")
+                // Accès discret à l'écran secret des fonctionnalités à venir.
+                Box(
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = onVersionLongPress
+                    )
+                ) {
+                    SettingsDescription("Version $currentVersion")
+                }
             }
 
             FlowRow(
