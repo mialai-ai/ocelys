@@ -4,7 +4,8 @@
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
  * Écran secret des fonctionnalités à venir, en check-lists.
- * Accès discret : appui long sur le numéro de version dans À propos.
+ * Accès discret : 7 appuis sur le numéro de version dans À propos,
+ * comme les options développeur Android. Appui long : copie du numéro.
  * Structure ajustable : Miai enverra des captures de ce qu'il veut,
  * le contenu et le design fin seront adaptés à ses captures.
  */

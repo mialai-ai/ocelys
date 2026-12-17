@@ -7,11 +7,14 @@
 
 package com.agupta07505.smartisland.ui.sections
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -100,6 +103,8 @@ fun AboutSection(
     val context = LocalContext.current
     val currentVersion = remember(context) { getAppVersion(context) }
     var showSecretRoadmap by remember { mutableStateOf(false) }
+    var versionTapCount by remember { mutableStateOf(0) }
+    var versionTapAtMs by remember { mutableStateOf(0L) }
     if (showSecretRoadmap) {
         SecretRoadmapDialog(onDismiss = { showSecretRoadmap = false })
     }
@@ -123,7 +128,24 @@ fun AboutSection(
                 SettingsDescription(stringResource(R.string.orbit_credits_body))
             }
         }
-        AboutRepoCard(context = context, currentVersion = currentVersion, repoStats = repoStats, onVersionLongPress = { showSecretRoadmap = true })
+        AboutRepoCard(context = context, currentVersion = currentVersion, repoStats = repoStats, onVersionTap = {
+            val now = System.currentTimeMillis()
+            versionTapCount = if (now - versionTapAtMs > 3_000L) 1 else versionTapCount + 1
+            versionTapAtMs = now
+            if (versionTapCount >= 7) {
+                versionTapCount = 0
+                showSecretRoadmap = true
+            }
+        },
+        onVersionLongPress = {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText("Version Ocelys", currentVersion))
+            Toast.makeText(
+                context,
+                "Version $currentVersion copiée",
+                Toast.LENGTH_SHORT
+            ).show()
+        })
         PrivacyShieldCard()
         AboutLinksCard(context = context, currentVersion = currentVersion)
         AboutFontsCard()
@@ -138,16 +160,17 @@ private fun AboutRepoCard(
     context: Context,
     currentVersion: String,
     repoStats: GitHubRepoStats?,
+    onVersionTap: () -> Unit = {},
     onVersionLongPress: () -> Unit = {}
 ) {
     SettingsCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
                 SettingsGroupTitle("Ocelys")
-                // Accès discret à l'écran secret des fonctionnalités à venir.
+                // 7 appuis : écran secret. Appui long : copie du numéro.
                 Box(
                     modifier = Modifier.combinedClickable(
-                        onClick = {},
+                        onClick = onVersionTap,
                         onLongClick = onVersionLongPress
                     )
                 ) {
