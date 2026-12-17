@@ -167,12 +167,12 @@ class ToolsPanelController(
         // activée, son style global donne le caractère du panneau
         // (doux, rebond, joueur). Animations réduites du système :
         // aucun déplacement, simple apparition.
-        val gravity = GravityStore.load(context)
+        val gravitySettings = GravityStore.load(context)
         val reducedMotion = SystemAnimScale.animationsOff()
         if (animateOpen && !reducedMotion) {
             view.alpha = 0f
-            val playful = gravity.enabled && gravity.style == GravityStyle.Playful
-            val bouncy = gravity.enabled && gravity.style == GravityStyle.Bounce
+            val playful = gravitySettings.enabled && gravitySettings.style == GravityStyle.Playful
+            val bouncy = gravitySettings.enabled && gravitySettings.style == GravityStyle.Bounce
             view.scaleX = if (playful) 0.88f else 0.93f
             view.scaleY = if (playful) 0.88f else 0.93f
             view.translationY = dp(if (playful || bouncy) 34 else 20).toFloat()
