@@ -1,0 +1,684 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Zones de gestes de bord réintégrées depuis Orbit Touch 0.9.0
+ * (1.0.0-refonte.4), hébergées par le service d'accessibilité du clone :
+ * un seul service. Acquis conservés : taille physique complète
+ * (maximumWindowMetrics), exclusion des gestes système, cache d'état
+ * anti-recréation des fenêtres, aucun polling.
+ */
+
+package com.agupta07505.smartisland.service
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import com.agupta07505.smartisland.model.EdgeGestureSettings
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureAnimation
+import com.agupta07505.smartisland.model.GestureEdge
+import com.agupta07505.smartisland.model.GestureTrigger
+import com.agupta07505.smartisland.model.GestureZone
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+class EdgeGestureOverlayController(
+    private val context: Context,
+    private val onGesture: (GestureZone, GestureTrigger) -> Unit
+) {
+    private val windowManager =
+        context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val views = mutableListOf<View>()
+
+    var activeZoneCount: Int = 0
+        private set
+
+    private var lastState: String? = null
+
+    fun update(settings: EdgeGestureSettings, accentColor: Int, visible: Boolean) {
+        val metrics = context.resources.displayMetrics
+        val state = "$settings|$accentColor|$visible|" +
+            "${metrics.widthPixels}x${metrics.heightPixels}"
+        if (state == lastState) return
+        lastState = state
+        removeAll()
+        activeZoneCount = 0
+        if (!settings.enabled || !visible) return
+
+        // Taille physique complète : displayMetrics exclut la barre de
+        // navigation, ce qui laissait les zones du bas trop hautes.
+        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.maximumWindowMetrics.bounds
+        } else {
+            null
+        }
+        val screenWidth = bounds?.width() ?: metrics.widthPixels
+        val screenHeight = bounds?.height() ?: metrics.heightPixels
+        val density = metrics.density
+        val thicknessPx = (settings.thicknessDp * density).toInt().coerceAtLeast(8)
+
+        settings.zones.filter { it.enabled }.forEach { zone ->
+            if (!zone.hasAnyAction() && !settings.showZones) return@forEach
+            val view = GestureZoneView(context, zone, settings, accentColor, onGesture)
+            val params = layoutParams(
+                zone = zone,
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                thicknessPx = thicknessPx,
+                segmentLengthPercent = settings.segmentLengthPercent,
+                insetPx = (settings.edgeInsetDp * density).toInt(),
+                offsetXPx = (settings.offsetXDp * density).toInt(),
+                offsetYPx = (settings.offsetYDp * density).toInt()
+            )
+            runCatching { windowManager.addView(view, params) }
+                .onSuccess {
+                    views.add(view)
+                    activeZoneCount = views.size
+                }
+        }
+    }
+
+    /** Force la recréation au prochain update (rotation, reprise). */
+    fun invalidate() {
+        lastState = null
+    }
+
+    fun removeAll() {
+        views.forEach { view -> runCatching { windowManager.removeView(view) } }
+        views.clear()
+        activeZoneCount = 0
+    }
+
+    private fun layoutParams(
+        zone: GestureZone,
+        screenWidth: Int,
+        screenHeight: Int,
+        thicknessPx: Int,
+        segmentLengthPercent: Float,
+        insetPx: Int,
+        offsetXPx: Int,
+        offsetYPx: Int
+    ): WindowManager.LayoutParams {
+        val vertical = zone.edge == GestureEdge.LEFT || zone.edge == GestureEdge.RIGHT
+        val edgeLength = if (vertical) screenHeight else screenWidth
+        val third = edgeLength / 3f
+        val segmentLength = (third * segmentLengthPercent / 100f).toInt()
+            .coerceAtLeast(thicknessPx)
+        val segmentStart = (third * zone.segment + (third - segmentLength) / 2f).toInt()
+
+        val width = if (vertical) thicknessPx else segmentLength
+        val height = if (vertical) segmentLength else thicknessPx
+        val x = when (zone.edge) {
+            GestureEdge.LEFT -> insetPx
+            GestureEdge.RIGHT -> screenWidth - thicknessPx - insetPx
+            else -> segmentStart
+        } + offsetXPx
+        val y = when (zone.edge) {
+            GestureEdge.TOP -> insetPx
+            GestureEdge.BOTTOM -> screenHeight - thicknessPx - insetPx
+            else -> segmentStart
+        } + offsetYPx
+
+        return WindowManager.LayoutParams(
+            width,
+            height,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            this.x = x
+            this.y = y
+        }
+    }
+}
+
+/**
+ * Vue tactile d'une zone. Priorités (acquis 0.9.0) : une direction précise
+ * non dirigée vers l'intérieur gagne dès la distance normale ; vers
+ * l'intérieur, si un glisser long (distance) est assigné, le glisser
+ * normal attend le relâchement ; le glissé long (temps) attend le
+ * maintien ou le relâchement.
+ */
+private class GestureZoneView(
+    context: Context,
+    private val zone: GestureZone,
+    private val settings: EdgeGestureSettings,
+    private val accentColor: Int,
+    private val onGesture: (GestureZone, GestureTrigger) -> Unit
+) : View(context) {
+
+    private val density = resources.displayMetrics.density
+    private val thresholdPx = settings.thresholdDp * density
+    private val longThresholdPx =
+        max(settings.longSwipeThresholdDp, settings.thresholdDp + 20f) * density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var downX = 0f
+    private var downY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var downTime = 0L
+    private var triggered = false
+    private var progress = 0f
+    private var progressLong = false
+    private var holdAnchorX = 0f
+    private var holdAnchorY = 0f
+    private var holdStartTime = 0L
+    private var holdArmed = false
+    private var pendingTapAtMs = 0L
+    private val pendingTapRunnable = Runnable {
+        pendingTapAtMs = 0L
+        if (zone.tap.action != GestureAction.NONE) fire(GestureTrigger.TAP)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Empêche la navigation gestuelle du système de voler le glisser
+        // qui commence sur la zone.
+        systemGestureExclusionRects = listOf(Rect(0, 0, w, h))
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(holdRunnable)
+        handler.removeCallbacks(pendingTapRunnable)
+        super.onDetachedFromWindow()
+    }
+
+    private val holdRunnable = object : Runnable {
+        override fun run() {
+            if (triggered || !holdArmed) return
+            val elapsed = System.currentTimeMillis() - holdStartTime
+            val duration = settings.swipeHoldMs.toLong().coerceIn(250L, 2000L)
+            progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
+            progressLong = true
+            invalidate()
+            if (elapsed >= duration) {
+                triggered = true
+                holdArmed = false
+                handler.removeCallbacks(longPressRunnable)
+                fire(GestureTrigger.SWIPE_HOLD)
+            } else {
+                handler.postDelayed(this, 50L)
+            }
+        }
+    }
+
+    private fun armHold(x: Float, y: Float) {
+        holdAnchorX = x
+        holdAnchorY = y
+        holdStartTime = System.currentTimeMillis()
+        if (!holdArmed) {
+            holdArmed = true
+            handler.removeCallbacks(holdRunnable)
+            handler.postDelayed(holdRunnable, 50L)
+        }
+    }
+
+    private fun disarmHold() {
+        holdArmed = false
+        handler.removeCallbacks(holdRunnable)
+    }
+
+    private val longPressRunnable = Runnable {
+        if (!triggered && zone.longPress.action != GestureAction.NONE) {
+            triggered = true
+            fire(GestureTrigger.LONG_PRESS)
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val radius = min(width, height) / 2f
+        if (settings.showZones) {
+            paint.alpha = 70
+            canvas.drawRoundRect(
+                RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint
+            )
+        }
+        if (settings.animation != GestureAnimation.NONE && progress > 0f) {
+            paint.alpha = if (progressLong) 255 else 190
+            val maxReach = max(width, height).toFloat()
+            val reach = maxReach * progress
+            val rect = when (zone.edge) {
+                GestureEdge.LEFT, GestureEdge.RIGHT -> RectF(
+                    0f, height / 2f - reach / 2, width.toFloat(), height / 2f + reach / 2
+                )
+                GestureEdge.BOTTOM, GestureEdge.TOP -> RectF(
+                    width / 2f - reach / 2, 0f, width / 2f + reach / 2, height.toFloat()
+                )
+            }
+            canvas.drawRoundRect(rect, radius, radius, paint)
+        }
+        paint.alpha = 255
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                downRawX = event.rawX
+                downRawY = event.rawY
+                downTime = event.eventTime
+                triggered = false
+                progress = 0f
+                progressLong = false
+                disarmHold()
+                handler.postDelayed(
+                    longPressRunnable,
+                    settings.longPressMs.toLong().coerceIn(150L, 1500L)
+                )
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - downX
+                val dy = event.y - downY
+                if (hypot(dx, dy) > TOUCH_SLOP_DP * density) {
+                    handler.removeCallbacks(longPressRunnable)
+                }
+                updateProgress(dx, dy)
+                if (!triggered && zone.swipeHold.action != GestureAction.NONE &&
+                    hypot(dx, dy) >= thresholdPx
+                ) {
+                    if (!holdArmed) {
+                        armHold(event.x, event.y)
+                    } else if (
+                        hypot(event.x - holdAnchorX, event.y - holdAnchorY) >
+                        HOLD_STILL_DP * density
+                    ) {
+                        armHold(event.x, event.y)
+                    }
+                }
+                if (!triggered) evaluateSwipe(dx, dy, released = false)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                handler.removeCallbacks(longPressRunnable)
+                disarmHold()
+                val dx = event.x - downX
+                val dy = event.y - downY
+                val duration = event.eventTime - downTime
+                if (!triggered) evaluateSwipe(dx, dy, released = true)
+                if (!triggered &&
+                    duration < TAP_MAX_MS &&
+                    hypot(dx, dy) < TOUCH_SLOP_DP * density &&
+                    (zone.tap.action != GestureAction.NONE ||
+                        zone.doubleTap.action != GestureAction.NONE)
+                ) {
+                    triggered = true
+                    val delayMs = settings.doubleTapDelayMs.toLong()
+                        .coerceIn(180L, 600L)
+                    if (zone.doubleTap.action != GestureAction.NONE &&
+                        pendingTapAtMs > 0L &&
+                        event.eventTime - pendingTapAtMs <= delayMs
+                    ) {
+                        handler.removeCallbacks(pendingTapRunnable)
+                        pendingTapAtMs = 0L
+                        fire(GestureTrigger.DOUBLE_TAP)
+                    } else if (zone.doubleTap.action != GestureAction.NONE) {
+                        // Attendre un éventuel second tap avant le tap simple.
+                        pendingTapAtMs = event.eventTime
+                        handler.removeCallbacks(pendingTapRunnable)
+                        handler.postDelayed(pendingTapRunnable, delayMs)
+                    } else {
+                        fire(GestureTrigger.TAP)
+                    }
+                }
+                progress = 0f
+                progressLong = false
+                if (settings.animation != GestureAnimation.NONE) invalidate()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longPressRunnable)
+                disarmHold()
+                progress = 0f
+                progressLong = false
+                invalidate()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    private fun updateProgress(dx: Float, dy: Float) {
+        val distance = hypot(dx, dy)
+        val hasLong = zone.swipeLong.action != GestureAction.NONE
+        progress = if (hasLong) {
+            (distance / longThresholdPx).coerceIn(0f, 1f)
+        } else {
+            (distance / thresholdPx).coerceIn(0f, 1f)
+        }
+        progressLong = hasLong && distance >= longThresholdPx
+        if (settings.animation != GestureAnimation.NONE) invalidate()
+    }
+
+    private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
+        val distance = hypot(dx, dy)
+        if (distance < thresholdPx) return
+        if (!released && zone.swipeHold.action != GestureAction.NONE) return
+        val inward = inwardDistance(dx, dy)
+        val along = alongDistance(dx, dy)
+        val direction = directionOf(dx, dy)
+        val inwardDirection = inwardTrigger()
+        val directional = zone.choiceFor(direction)
+        val hasLong = zone.swipeLong.action != GestureAction.NONE
+        val mostlyInward = inward >= thresholdPx && inward > abs(along) * 0.6f
+
+        when {
+            hasLong && mostlyInward && inward >= longThresholdPx -> {
+                triggered = true
+                handler.removeCallbacks(longPressRunnable)
+                fire(GestureTrigger.SWIPE_LONG)
+            }
+            direction != inwardDirection &&
+                directional.action != GestureAction.NONE -> {
+                triggered = true
+                handler.removeCallbacks(longPressRunnable)
+                fire(direction)
+            }
+            mostlyInward && (!hasLong || released) -> {
+                val trigger = when {
+                    directional.action != GestureAction.NONE -> direction
+                    zone.swipe.action != GestureAction.NONE -> GestureTrigger.SWIPE
+                    else -> null
+                }
+                if (trigger != null) {
+                    triggered = true
+                    handler.removeCallbacks(longPressRunnable)
+                    fire(trigger)
+                }
+            }
+            released && hasLong && distance >= longThresholdPx &&
+                directional.action == GestureAction.NONE -> {
+                triggered = true
+                fire(GestureTrigger.SWIPE_LONG)
+            }
+        }
+    }
+
+    private fun directionOf(dx: Float, dy: Float): GestureTrigger =
+        if (abs(dx) >= abs(dy)) {
+            if (dx >= 0) GestureTrigger.SWIPE_RIGHT else GestureTrigger.SWIPE_LEFT
+        } else {
+            if (dy >= 0) GestureTrigger.SWIPE_DOWN else GestureTrigger.SWIPE_UP
+        }
+
+    private fun inwardTrigger(): GestureTrigger = when (zone.edge) {
+        GestureEdge.LEFT -> GestureTrigger.SWIPE_RIGHT
+        GestureEdge.RIGHT -> GestureTrigger.SWIPE_LEFT
+        GestureEdge.BOTTOM -> GestureTrigger.SWIPE_UP
+        GestureEdge.TOP -> GestureTrigger.SWIPE_DOWN
+    }
+
+    private fun inwardDistance(dx: Float, dy: Float): Float = when (zone.edge) {
+        GestureEdge.LEFT -> dx
+        GestureEdge.RIGHT -> -dx
+        GestureEdge.BOTTOM -> -dy
+        GestureEdge.TOP -> dy
+    }
+
+    private fun alongDistance(dx: Float, dy: Float): Float = when (zone.edge) {
+        GestureEdge.LEFT, GestureEdge.RIGHT -> dy
+        GestureEdge.BOTTOM, GestureEdge.TOP -> dx
+    }
+
+    private fun fire(trigger: GestureTrigger) {
+        if (trigger != GestureTrigger.TAP && trigger != GestureTrigger.DOUBLE_TAP) {
+            handler.removeCallbacks(pendingTapRunnable)
+            pendingTapAtMs = 0L
+        }
+        if (settings.vibration) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        EdgeGestureFeedback.showEdge(
+            context, zone.edge, downRawX, downRawY, accentColor, settings.animation
+        )
+        onGesture(zone, trigger)
+    }
+
+    companion object {
+        private const val TAP_MAX_MS = 300L
+        private const val TOUCH_SLOP_DP = 14f
+        private const val HOLD_STILL_DP = 30f
+    }
+}
+
+/**
+ * Retour visuel d'activation (0.9.0) : fenêtre plein écran non tactile,
+ * styles CLASSIC / HALO / BOUNCE, aperçu depuis les réglages inclus.
+ */
+object EdgeGestureFeedback {
+    private var currentView: View? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    fun showEdge(
+        context: Context,
+        edge: GestureEdge,
+        centerX: Float,
+        centerY: Float,
+        color: Int,
+        style: GestureAnimation
+    ) {
+        if (style == GestureAnimation.NONE) return
+        show(context) { canvas, progress, width, height, density ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            val eased = if (style == GestureAnimation.BOUNCE) {
+                progress + 0.35f * sin(progress * Math.PI).toFloat() * (1f - progress)
+            } else {
+                progress
+            }
+            val thickness = if (style == GestureAnimation.CLASSIC) {
+                14f * density
+            } else {
+                (10f + 26f * eased) * density
+            }
+            val length = if (style == GestureAnimation.CLASSIC) {
+                (90f + 150f * eased) * density
+            } else {
+                (120f + 180f * eased) * density
+            }
+            val alpha = ((1f - progress) * 235).toInt().coerceIn(0, 255)
+            val rect = when (edge) {
+                GestureEdge.LEFT -> RectF(0f, centerY - length / 2, thickness, centerY + length / 2)
+                GestureEdge.RIGHT -> RectF(
+                    width - thickness, centerY - length / 2,
+                    width.toFloat(), centerY + length / 2
+                )
+                GestureEdge.TOP -> RectF(centerX - length / 2, 0f, centerX + length / 2, thickness)
+                GestureEdge.BOTTOM -> RectF(
+                    centerX - length / 2, height - thickness,
+                    centerX + length / 2, height.toFloat()
+                )
+            }
+            paint.alpha = alpha
+            val radius = min(rect.width(), rect.height()) / 2f
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            when (style) {
+                GestureAnimation.HALO -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = max(2f, (6f - 3f * progress) * density)
+                    paint.alpha = min(255, alpha + 40)
+                    canvas.drawCircle(
+                        centerX, centerY, (16f + 34f * eased) * density, paint
+                    )
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(centerX, centerY, 7f * density, paint)
+                }
+                GestureAnimation.BOUNCE -> {
+                    paint.alpha = min(255, alpha + 40)
+                    for (i in 0 until 6) {
+                        val angle = i * Math.PI / 3
+                        val dist = (18f + 36f * eased) * density
+                        canvas.drawCircle(
+                            centerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                            centerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                            5f * density, paint
+                        )
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    /** BUG-007 : retour d'activation d'un bouton/barre, centré sur lui. */
+    fun showAt(context: Context, centerX: Float, centerY: Float, color: Int, style: GestureAnimation) {
+        if (style == GestureAnimation.NONE) return
+        show(context) { canvas, progress, _, _, density ->
+            drawRing(canvas, centerX, centerY, 30f * density, color, style, progress, density)
+        }
+    }
+
+    /** Aperçu depuis les réglages (correctif 0.8.0 : type de fenêtre selon la superposition). */
+    fun showPreview(context: Context, style: GestureAnimation, color: Int) {
+        if (style == GestureAnimation.NONE) return
+        val metrics = context.resources.displayMetrics
+        val type = if (Settings.canDrawOverlays(context)) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        }
+        show(context, type) { canvas, progress, _, _, density ->
+            drawRing(
+                canvas, metrics.widthPixels / 2f, metrics.heightPixels / 3f,
+                34f * density, color, style, progress, density
+            )
+        }
+    }
+
+    private fun drawRing(
+        canvas: Canvas,
+        centerX: Float,
+        centerY: Float,
+        startRadiusPx: Float,
+        color: Int,
+        style: GestureAnimation,
+        progress: Float,
+        density: Float
+    ) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        if (style == GestureAnimation.CLASSIC) {
+            val halfWidth = startRadiusPx + 34f * density * progress
+            val halfHeight = startRadiusPx * (1f - 0.25f * progress)
+            paint.alpha = ((1f - progress) * 200).toInt().coerceIn(0, 255)
+            canvas.drawRoundRect(
+                RectF(
+                    centerX - halfWidth, centerY - halfHeight,
+                    centerX + halfWidth, centerY + halfHeight
+                ),
+                halfHeight, halfHeight, paint
+            )
+        } else {
+            val eased = if (style == GestureAnimation.BOUNCE) {
+                progress + 0.45f * sin(progress * Math.PI).toFloat() * (1f - progress)
+            } else {
+                progress
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = max(2f, (5f - 3f * progress) * density)
+            paint.alpha = ((1f - progress) * 255).toInt().coerceIn(0, 255)
+            canvas.drawCircle(centerX, centerY, startRadiusPx + 46f * density * eased, paint)
+            paint.style = Paint.Style.FILL
+            paint.alpha = ((1f - progress) * 110).toInt().coerceIn(0, 255)
+            val innerScale = if (style == GestureAnimation.BOUNCE) {
+                1f + 0.25f * sin(progress * Math.PI).toFloat()
+            } else {
+                1f
+            }
+            canvas.drawCircle(centerX, centerY, startRadiusPx * innerScale, paint)
+            if (style == GestureAnimation.HALO) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = max(2f, 9f * density * (1f - progress))
+                paint.alpha = ((1f - progress) * 120).toInt().coerceIn(0, 255)
+                canvas.drawCircle(
+                    centerX, centerY,
+                    startRadiusPx + 30f * density * eased, paint
+                )
+            } else {
+                paint.style = Paint.Style.FILL
+                paint.alpha = ((1f - progress) * 230).toInt().coerceIn(0, 255)
+                for (i in 0 until 6) {
+                    val angle = i * Math.PI / 3
+                    val dist = startRadiusPx + 38f * density * eased
+                    canvas.drawCircle(
+                        centerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                        centerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                        5f * density * (1f - progress * 0.5f), paint
+                    )
+                }
+            }
+        }
+    }
+
+    private fun show(
+        context: Context,
+        windowType: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        draw: (Canvas, Float, Int, Int, Float) -> Unit
+    ) {
+        val appContext = context.applicationContext
+        val windowManager =
+            appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        dismiss(windowManager)
+        val view = object : View(appContext) {
+            var progress: Float = 0f
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                draw(canvas, progress, width, height, resources.displayMetrics.density)
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        if (!runCatching { windowManager.addView(view, params) }.isSuccess) return
+        currentView = view
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = DURATION_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                view.progress = it.animatedValue as Float
+                view.invalidate()
+            }
+        }.start()
+        handler.postDelayed({ dismiss(windowManager) }, DURATION_MS + 60)
+    }
+
+    private fun dismiss(windowManager: WindowManager) {
+        currentView?.let { runCatching { windowManager.removeView(it) } }
+        currentView = null
+    }
+
+    private const val DURATION_MS = 650L
+}

@@ -1,73 +1,255 @@
-// Attention : Code généré par IA
+/*
+ * Smart Island (2026)
+ * © Animesh Gupta — github.com/agupta07505
+ * Licensed under the GNU GPL v3 License
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ */
+
+import org.gradle.api.file.Directory
+import org.gradle.api.file.FileCollection
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.kapt")
+    id("com.google.dagger.hilt.android")
 }
 
+val signingStoreFile = providers.environmentVariable("SIGNING_STORE_FILE")
+val signingStorePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD")
+val signingKeyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS")
+val signingKeyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD")
+val hasReleaseSigning = signingStoreFile.isPresent &&
+    signingStorePassword.isPresent &&
+    signingKeyAlias.isPresent &&
+    signingKeyPassword.isPresent
+
 android {
-    namespace = "dev.miai.orbittouch"
-    compileSdk = 35
+    namespace = "com.agupta07505.smartisland"
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.miai.orbittouch"
-        minSdk = 29
-        targetSdk = 35
-        versionCode = 16
-        versionName = "0.9.0"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 32
+        versionName = "1.0.0-refonte.16"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Signature de débogage explicite : sans elle, Gradle peut générer sa
-    // propre clé au lieu d'utiliser celle restaurée en CI, et l'APK devient
-    // incompatible avec l'app déjà installée. Si le fichier est absent
-    // (poste de développement), le comportement par défaut est conservé.
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    // The app ships six languages; libraries bring dozens more strings files that nobody can pick.
+    // Add a language here when a values-<code> folder is added.
+    androidResources {
+        localeFilters += listOf("en", "es", "fr", "ja", "pt-rBR", "zh-rCN")
+    }
+
+    // No dependency list inside the APK
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json"
+            )
+        }
+    }
+
     signingConfigs {
+        // Ocelys refonte: reuse the pinned debug key restored by CI.
         getByName("debug") {
-            val keystorePath = System.getenv("ORBIT_DEBUG_KEYSTORE")
-                ?: "${System.getProperty("user.home")}/.android/debug.keystore"
-            if (File(keystorePath).isFile) {
-                storeFile = file(keystorePath)
+            val orbitKeystore = providers.environmentVariable("ORBIT_DEBUG_KEYSTORE")
+            if (orbitKeystore.isPresent) {
+                storeFile = file(orbitKeystore.get())
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
-                storeType = "JKS"
+            }
+        }
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(signingStoreFile.get())
+                storePassword = signingStorePassword.get()
+                keyAlias = signingKeyAlias.get()
+                keyPassword = signingKeyPassword.get()
             }
         }
     }
 
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
+                "proguard-rules.pro"
             )
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = true
+        warningsAsErrors = true
+        checkDependencies = true
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "ObsoleteSdkInt",
+            "InternalInsetResource",
+            "DiscouragedApi",
+            "OldTargetApi",
+            "UnusedAttribute",
+            "LocalContextResourcesRead",
+            "LocalContextGetResourceValueCall",
+            "PluralsCandidate",
+            "TypographyEllipsis",
+            "FrequentlyChangingValue",
+            "UnusedResources",
+            "IconLauncherShape",
+            "MonochromeLauncherIcon",
+            "UseKtx",
+            "IconXmlAndPng",
+            "BatteryLife",
+            "ConfigurationScreenWidthHeight",
+            "ModifierParameter",
+            "MissingTranslation",
+            "Typos"
+        )
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+            isIncludeAndroidResources = true
+        }
     }
-    buildFeatures {
-        compose = true
-    }
-    packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
 }
 
+
+// Resolve each Robolectric Android framework JAR in its own configuration so Gradle does not
+// collapse multiple versions of org.robolectric:android-all-instrumented to the highest one,
+// and unit tests run offline against Gradle's cache instead of Robolectric's network fetcher.
+val robolectricSdkDeps = listOf(
+    // Keep in sync with Robolectric 4.14.1 PREINSTRUMENTED_VERSION (7):
+    // SDK 34 for @Config(sdk = [34]) tests and SDK 35 (maxKnownSdk) for loadAppPackage.
+    "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7",
+    "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"
+)
+
+val robolectricSdkConfigurations = robolectricSdkDeps.mapIndexed { index, notation ->
+    configurations.create("robolectricSdk$index") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        isTransitive = false
+    }.also { config ->
+        dependencies.add(config.name, notation)
+    }
+}
+
+val robolectricSdkFiles: FileCollection = files(robolectricSdkConfigurations)
+
+val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
+val syncRobolectricSdk by tasks.registering(Sync::class) {
+    from(robolectricSdkFiles)
+    into(robolectricDepsDir)
+}
+
+class RobolectricOfflineArgs(
+    @get:Internal val sdkDir: Provider<Directory>,
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    val sdkFiles: FileCollection
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Drobolectric.offline=true",
+        "-Drobolectric.dependency.dir=${sdkDir.get().asFile.absolutePath}"
+    )
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(syncRobolectricSdk)
+    jvmArgumentProviders.add(
+        RobolectricOfflineArgs(
+            sdkDir = robolectricDepsDir,
+            sdkFiles = robolectricSdkFiles
+        )
+    )
+    testLogging {
+        events("failed")
+        exceptionFormat = TestExceptionFormat.FULL
+    }
+}
+
 dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.material3)
+    val composeBom = platform("androidx.compose:compose-bom:2026.02.01")
+
+    implementation(composeBom)
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-service:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    implementation("com.google.dagger:hilt-android:2.60.1")
+    kapt("com.google.dagger:hilt-compiler:2.60.1")
+
+
+    debugImplementation(composeBom)
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("io.mockk:mockk:1.13.10")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
+    testImplementation("app.cash.turbine:turbine:1.1.0")
+    testImplementation("org.json:json:20240303")
+
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }

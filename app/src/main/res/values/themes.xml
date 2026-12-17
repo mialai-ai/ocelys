@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Attention : Code généré par IA -->
-<resources>
-    <style name="Theme.OrbitTouch" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
-    </style>
-</resources>

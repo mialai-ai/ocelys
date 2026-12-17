@@ -1,17 +1,39 @@
-# Mentions tierces
+# Crédits open source
 
 > **Attention : Code généré par IA**
 
-Ce projet utilise des composants open source. Le détail des dépendances directes, de leur rôle et de leur licence figure dans [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+## Indépendance du projet
 
-- AndroidX et Jetpack Compose — The Android Open Source Project, licence Apache-2.0.
-- Kotlin — JetBrains, licence Apache-2.0.
-- Material Symbols (icônes vectorielles dérivées, sous-ensemble) — Google, licence Apache-2.0.
+**Ocelys est un projet indépendant, développé par Miai avec l'aide
+d'une IA. Il n'est ni affilié à Smart Island, Aura Island ou Side Dock,
+ni approuvé ou soutenu par ces projets ou leurs auteurs.** Les crédits
+ci-dessous sont une attribution de licence et d'inspiration, pas un
+soutien de ces projets envers Ocelys.
 
-Texte complet de la licence Apache-2.0 : https://www.apache.org/licenses/LICENSE-2.0
+## Crédits
 
-## Inspiration de design
+- **Smart Island** — © Animesh Gupta (agupta07505), GPL-3.0.
+  https://github.com/agupta07505/SmartIsland — le code dérivé de Smart
+  Island est utilisé sous licence GPL-3.0 : en-têtes d'origine
+  conservés, modifications marquées dans les fichiers touchés, licence
+  complète dans `LICENSE`.
+- **Aura Island** — pixelpulsegb, MIT. Idées reprises dans Orbit Touch
+  0.9.0 (devenu Ocelys) (pilule divisée, règles contextuelles, etc.), créditées comme
+  inspiration.
+- **Side Dock / Arc** — inspiration créditée pour le menu en arc et le
+  dock d'Orbit Touch, devenu Ocelys (aucun code repris).
+- **Breezy Weather** — LGPL-3.0. Intégration locale opt-in via son
+  partage de données Gadgetbridge ; aucun code repris, Ocelys indépendant
+  et non affilié.
+- **Tasks.org** — GPL-3.0. Lecture locale opt-in via son fournisseur de
+  contenu OpenTasks ; aucun code repris, Ocelys indépendant et non affilié.
+- **Kvaesitso** — inspiration pour ces intégrations locales ; aucun code
+  repris.
+- AndroidX / Jetpack Compose / Material 3 / Hilt / DataStore — Apache-2.0.
+- Polices Inter Display, Lora, Poppins — SIL OFL 1.1 (voir
+  `NOTICE.md` et `THIRD_PARTY_FONTS.md`).
 
-- Clone Smart Island (0.8.0) : les comportements de l'île reprennent fidèlement ceux de [Smart Island](https://github.com/agupta07505/SmartIsland) d'Animesh Gupta (agupta07505), licence GPL-3.0 (même licence qu'Orbit Touch). Aucun fichier source de Smart Island n'a été copié tel quel : le code récupéré a échoué à un contrôle de sécurité d'exécution, les comportements ont donc été réécrits dans l'architecture d'Orbit Touch. Éléments de Smart Island exclus : permission INTERNET, météo en ligne, vérification de mise à jour, Shizuku (API/provider), HiddenApiBypass, localisation, PACKAGE_USAGE_STATS, WRITE_SECURE_SETTINGS, polices Lora/Inter Display/Poppins (SIL OFL 1.1, non copiées), Hilt/DataStore/baseline profile. Aucun composant de Smart Island n'est embarqué comme dépendance.
-
-- Aura Island (0.9.0) : pilule divisée avec balayage, règles contextuelles (plein écran/jeux/paysage/verrouillé, Ne pas déranger, accent par application), batterie des écouteurs Bluetooth, sélecteur de sortie audio, intensité de torche réglable, anneau périmétrique de charge et protection anti-marquage sont inspirés de [Aura Island](https://github.com/pixelpulsegb/aura-island) de pixelpulsegb, licence MIT. Réécriture dans l'architecture d'Orbit Touch, aucun code copié. Éléments non repris : compagnon animal, API de cartes personnalisées, boutique/monnaie/mini-jeux, Health Connect.
+Aucune dépendance propriétaire, aucun Play Services, aucune analytics.
+Shizuku et HiddenApiBypass ont été entièrement retirés du code (aucun
+stub, aucune carte, aucune chaîne) ; ils ne sont mentionnés ici et dans
+le README qu'à titre historique, pour expliquer cette exclusion.

@@ -1,0 +1,465 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Menu Démonstrations (1.0.0-refonte.8) : les cartes d'exemple de l'île
+ * (héritées de Smart Island, autrefois cachées derrière les options
+ * développeur) redeviennent accessibles depuis Île et l'accueil.
+ * Île et Apparence restent des aperçus simulés ; Actions et Outils
+ * exécutent réellement, pour tester (confirmation pour le sensible).
+ * Onglets Gestes et Éléments retirés en refonte.11, sans intérêt.
+ * Seule la catégorie affichée est composée, pour ne pas alourdir le
+ * défilement des paramètres.
+ */
+
+package com.agupta07505.smartisland.ui.sections
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.SettingsDescription
+import com.agupta07505.smartisland.ui.SettingsGroupTitle
+import com.agupta07505.smartisland.ui.actions.ActionCatalogBrowser
+import com.agupta07505.smartisland.ui.actions.ActionPickerItem
+import com.agupta07505.smartisland.model.ActionCatalog
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.service.sendDemoAction
+import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
+import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
+import com.agupta07505.smartisland.ui.components.AppSwitchRow
+
+private enum class DemoCategory { Island, Actions, Tools, Appearance, Emergency }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DemosSection(
+    settings: SmartIslandSettings,
+    notificationRepository: INotificationRepository?
+) {
+    var categoryName by rememberSaveable { mutableStateOf(DemoCategory.Island.name) }
+    val category = DemoCategory.entries.firstOrNull { it.name == categoryName }
+        ?: DemoCategory.Island
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SettingsDescription(stringResource(R.string.demos_desc))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            DemoCategory.entries.forEach { entry ->
+                FilterChip(
+                    selected = entry == category,
+                    onClick = { categoryName = entry.name },
+                    label = {
+                        Text(
+                            stringResource(
+                                when (entry) {
+                                    DemoCategory.Island -> R.string.demos_cat_island
+                                    DemoCategory.Actions -> R.string.demos_cat_actions
+                                    DemoCategory.Tools -> R.string.demos_cat_tools
+                                    DemoCategory.Appearance -> R.string.demos_cat_appearance
+                                    DemoCategory.Emergency -> R.string.demos_cat_emergency
+                                }
+                            )
+                        )
+                    }
+                )
+            }
+        }
+        // Chargement paresseux : seule la démo affichée est composée.
+        when (category) {
+            DemoCategory.Island -> DemoSection(
+                settings = settings,
+                notificationRepository = notificationRepository
+            )
+            DemoCategory.Actions -> ActionDemoCard()
+            DemoCategory.Tools -> ToolsDemoCard()
+            DemoCategory.Appearance -> AppearanceDemoCard(settings)
+            // BUG-005 : test du raccourci d'urgence, touches en direct.
+            DemoCategory.Emergency -> EmergencyDiagnosticCard()
+        }
+    }
+}
+
+private val SENSITIVE_DEMO_ACTIONS = setOf(
+    GestureAction.LOCK_SCREEN,
+    GestureAction.POWER_MENU,
+    GestureAction.DO_NOT_DISTURB,
+    GestureAction.ROTATION_AUTO,
+    GestureAction.SCREENSHOT
+)
+
+@Composable
+private fun ActionDemoCard() {
+    val context = LocalContext.current
+    val entries = remember {
+        ActionCatalog.entries.filter {
+            it.gestureAction?.supported == true &&
+                it.gestureAction != GestureAction.NONE &&
+                it.gestureAction != GestureAction.OPEN_FILE
+        }
+    }
+    val items = rememberCatalogItems(entries)
+    var selected by remember { mutableStateOf<ActionPickerItem?>(null) }
+    var result by rememberSaveable { mutableStateOf("") }
+    var confirmChoice by remember { mutableStateOf<GestureActionChoice?>(null) }
+    var pendingTarget by remember { mutableStateOf<GestureAction?>(null) }
+    var pendingPicker by remember { mutableStateOf<GestureAction?>(null) }
+
+    fun execute(choice: GestureActionChoice) {
+        if (!context.isOverlayAccessibilityServiceEnabled()) {
+            result = context.getString(R.string.demos_execute_needs_service)
+            return
+        }
+        sendDemoAction(context, choice)
+        result = context.getString(
+            R.string.demos_execute_sent,
+            choice.label.ifBlank { selected?.label.orEmpty() }
+        )
+    }
+
+    fun requestExecute(choice: GestureActionChoice) {
+        if (choice.action in SENSITIVE_DEMO_ACTIONS) {
+            confirmChoice = choice
+        } else {
+            execute(choice)
+        }
+    }
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.demos_actions_title))
+            Text(
+                text = stringResource(R.string.demos_actions_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ActionCatalogBrowser(
+                items = items,
+                currentId = selected?.id,
+                onPick = {
+                    selected = it
+                    result = ""
+                },
+                listHeightDp = 320
+            )
+            Text(
+                text = when {
+                    result.isNotBlank() -> result
+                    selected == null -> stringResource(R.string.demos_actions_pick)
+                    else -> stringResource(
+                        R.string.demos_actions_selected, selected?.label.orEmpty()
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            FilledTonalButton(
+                onClick = {
+                    val action = selected?.entry?.gestureAction ?: return@FilledTonalButton
+                    when {
+                        actionNeedsToolTarget(action) -> pendingTarget = action
+                        action == GestureAction.OPEN_APP ||
+                            action == GestureAction.OPEN_SETTING -> pendingPicker = action
+                        else -> requestExecute(GestureActionChoice(action))
+                    }
+                },
+                enabled = selected != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.demos_execute))
+            }
+        }
+    }
+
+    confirmChoice?.let { choice ->
+        AlertDialog(
+            onDismissRequest = { confirmChoice = null },
+            title = { Text(stringResource(R.string.demos_execute_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.demos_execute_confirm_text,
+                        choice.label.ifBlank { selected?.label.orEmpty() }
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmChoice = null
+                    execute(choice)
+                }) { Text(stringResource(R.string.demos_execute)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmChoice = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
+    pendingTarget?.let { action ->
+        ToolTargetPickerDialog(
+            action = action,
+            onDismiss = { pendingTarget = null },
+            onSelect = { choice ->
+                pendingTarget = null
+                requestExecute(choice)
+            }
+        )
+    }
+    pendingPicker?.let { action ->
+        if (action == GestureAction.OPEN_APP) {
+            AppPickerDialog(
+                onDismiss = { pendingPicker = null },
+                onSelect = { app ->
+                    pendingPicker = null
+                    requestExecute(
+                        GestureActionChoice(action, app.packageName, app.label)
+                    )
+                }
+            )
+        } else {
+            SettingPickerDialog(
+                onDismiss = { pendingPicker = null },
+                onSelect = { key, label ->
+                    pendingPicker = null
+                    requestExecute(GestureActionChoice(action, key, label))
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToolsDemoCard() {
+    val context = LocalContext.current
+    var selectedAction by remember { mutableStateOf<GestureAction?>(null) }
+    var selectedName by rememberSaveable { mutableStateOf("") }
+    var result by rememberSaveable { mutableStateOf("") }
+    var pendingTarget by remember { mutableStateOf<GestureAction?>(null) }
+    val options = listOf(
+        GestureAction.RUN_MACRO to R.string.tools_macros_title,
+        GestureAction.CLIPBOARD_PANEL to R.string.tools_clipboard_title,
+        GestureAction.SWITCH_PROFILE to R.string.tools_profiles_title,
+        GestureAction.TASKS_PANEL to R.string.tools_panel_tasks,
+        GestureAction.NOTES_PANEL to R.string.tools_panel_notes,
+        GestureAction.VOLUME_PANEL to R.string.tools_panel_volume,
+        GestureAction.BRIGHTNESS_PANEL to R.string.tools_panel_brightness,
+        GestureAction.AGENDA_PANEL to R.string.tools_panel_agenda,
+        GestureAction.RECENTS_PANEL to R.string.tools_panel_recents,
+        GestureAction.BREEZY_PANEL to R.string.tools_panel_breezy,
+        GestureAction.TASKSORG_PANEL to R.string.tools_panel_tasksorg,
+        GestureAction.CAFFEINE to R.string.tools_caffeine_title
+    )
+
+    fun execute(choice: GestureActionChoice) {
+        if (!context.isOverlayAccessibilityServiceEnabled()) {
+            result = context.getString(R.string.demos_execute_needs_service)
+            return
+        }
+        sendDemoAction(context, choice)
+        result = context.getString(
+            R.string.tools_demo_sent,
+            choice.label.ifBlank { selectedName }
+        )
+    }
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.tools_demo_title))
+            Text(
+                text = stringResource(R.string.tools_demo_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { (action, labelRes) ->
+                    val label = stringResource(labelRes)
+                    FilterChip(
+                        selected = selectedAction == action,
+                        onClick = {
+                            selectedAction = action
+                            selectedName = label
+                            result = ""
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            if (result.isNotBlank()) {
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    val action = selectedAction ?: return@FilledTonalButton
+                    if (actionNeedsToolTarget(action)) {
+                        pendingTarget = action
+                    } else {
+                        execute(GestureActionChoice(action))
+                    }
+                },
+                enabled = selectedAction != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.tools_demo_execute))
+            }
+        }
+    }
+
+    pendingTarget?.let { action ->
+        ToolTargetPickerDialog(
+            action = action,
+            onDismiss = { pendingTarget = null },
+            onSelect = { choice ->
+                pendingTarget = null
+                execute(choice)
+            }
+        )
+    }
+}
+
+@Composable
+private fun AppearanceDemoCard(settings: SmartIslandSettings) {
+    // Aperçu local uniquement : l'interrupteur ne modifie pas le réglage réel.
+    var oledPreview by rememberSaveable { mutableStateOf(settings.oledOptionsTheme) }
+    val previewBackground = if (oledPreview) Color.Black
+        else MaterialTheme.colorScheme.surfaceContainerLow
+    val previewCard = if (oledPreview) Color.Black
+        else MaterialTheme.colorScheme.surfaceContainer
+    val previewText = if (oledPreview) Color.White
+        else MaterialTheme.colorScheme.onSurface
+    val previewMuted = if (oledPreview) Color(0xFFB8B8B8)
+        else MaterialTheme.colorScheme.onSurfaceVariant
+    val previewBorder = if (oledPreview) Color(0xFF5A5A5A)
+        else MaterialTheme.colorScheme.outlineVariant
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.demos_appearance_title))
+            Text(
+                text = stringResource(R.string.demos_appearance_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.demos_appearance_oled),
+                subtitle = stringResource(
+                    if (settings.oledOptionsTheme) {
+                        R.string.demos_appearance_current_on
+                    } else {
+                        R.string.demos_appearance_current_off
+                    }
+                ),
+                checked = oledPreview,
+                onCheckedChange = { oledPreview = it }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(previewBackground)
+                    .border(1.dp, previewBorder, RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.demos_appearance_sample_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = previewText
+                )
+                repeat(2) { index ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(previewCard)
+                            .border(1.dp, previewBorder, RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (index == 0) {
+                                    R.string.demos_appearance_sample_card
+                                } else {
+                                    R.string.demos_appearance_sample_card2
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = previewText
+                        )
+                        Text(
+                            text = stringResource(R.string.demos_appearance_sample_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = previewMuted
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

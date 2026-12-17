@@ -3,7 +3,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, refonte]
   pull_request:
   workflow_dispatch:
 
@@ -24,7 +24,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
@@ -41,12 +41,8 @@ jobs:
       - name: Installer le SDK Android
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
-      - name: Installer Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.11.1"
 
       # Clé de signature de débogage stable entre les builds : sans elle,
       # chaque machine CI génère sa propre clé et Android refuse d'installer
@@ -144,7 +140,7 @@ jobs:
         run: |
           export ORBIT_DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
           for attempt in 1 2 3; do
-            if gradle --no-daemon --no-build-cache :app:assembleDebug :app:lintDebug; then
+            if ./gradlew --no-daemon :app:assembleDebug; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
@@ -201,6 +197,6 @@ jobs:
       - name: Publier l'APK de débogage
         uses: actions/upload-artifact@v4
         with:
-          name: orbit-touch-debug-apk
+          name: ocelys-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14

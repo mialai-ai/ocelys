@@ -1,19 +1,35 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Attention : Code généré par IA. Orbite et planète, dessin original. -->
+<!--
+  Ocelys — logo « Pulsar » (1.0.0-refonte.6), recréé en vectoriel :
+  pilule noire horizontale, orbite cyan-violet inclinée, point satellite,
+  fond noir OLED. Attention : Code généré par IA.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,40a14,14 0 1,0 0.01,0zM54,46a8,8 0 1,1 -0.01,0z"
-        android:fillType="evenOdd" />
-    <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="4"
-        android:pathData="M22,70a38,16 -25 1,0 64,-32a38,16 -25 1,0 -64,32" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M84,32a7,7 0 1,0 0.01,0z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- halo doux de l'orbite -->
+    <group android:pivotX="54" android:pivotY="54" android:rotation="28">
+        <path android:pathData="M18,54 A36,21 0 0,1 90,54"
+            android:strokeColor="#3322D3EE" android:strokeWidth="7"
+            android:strokeLineCap="round" android:fillColor="#00000000" />
+        <path android:pathData="M90,54 A36,21 0 0,1 18,54"
+            android:strokeColor="#338B5CF6" android:strokeWidth="7"
+            android:strokeLineCap="round" android:fillColor="#00000000" />
+    </group>
+    <!-- pilule noire -->
+    <path android:pathData="M38,43 L70,43 A11,11 0 0,1 70,65 L38,65 A11,11 0 0,1 38,43 Z"
+        android:fillColor="#050505" android:strokeColor="#3A3A3A" android:strokeWidth="1.6" />
+    <!-- orbite -->
+    <group android:pivotX="54" android:pivotY="54" android:rotation="28">
+        <path android:pathData="M18,54 A36,21 0 0,1 90,54"
+            android:strokeColor="#22D3EE" android:strokeWidth="3.2"
+            android:strokeLineCap="round" android:fillColor="#00000000" />
+        <path android:pathData="M90,54 A36,21 0 0,1 18,54"
+            android:strokeColor="#8B5CF6" android:strokeWidth="3.2"
+            android:strokeLineCap="round" android:fillColor="#00000000" />
+        <!-- satellite lumineux, bas-droite de l'orbite -->
+        <path android:pathData="M85.2,64.5 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
+            android:fillColor="#4022D3EE" />
+        <path android:pathData="M85.2,64.5 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
+            android:fillColor="#E0FAFF" />
+    </group>
 </vector>

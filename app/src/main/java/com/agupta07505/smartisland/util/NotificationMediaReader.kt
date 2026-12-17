@@ -1,0 +1,198 @@
+/*
+ * Smart Island (2026)
+ * © Animesh Gupta — github.com/agupta07505
+ * Licensed under the GNU GPL v3 License
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ */
+
+package com.agupta07505.smartisland.util
+
+import android.app.Notification
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.LruCache
+import androidx.core.graphics.drawable.toBitmap
+import com.agupta07505.smartisland.model.NotificationMedia
+import java.nio.ByteBuffer
+import kotlin.math.max
+
+/**
+ * Reads the pictures a notification shows in the shade: a chat message's image (MessagingStyle data URI, how WhatsApp
+ * sends photos, stickers and animated stickers) and the big picture of picture-style notifications
+ */
+class NotificationMediaReader(private val context: Context) {
+    private val cache = LruCache<String, NotificationMedia>(24)
+
+    /** Only the normal open of the picture link: pictures an app refuses to share stay unread. */
+    fun read(
+        key: String, notification: Notification, shadeText: String
+    ): List<NotificationMedia> {
+        val extras = notification.extras ?: return emptyList()
+        val fromMessages = readMessages(key, extras, shadeText)
+        if (fromMessages.isNotEmpty()) return fromMessages
+        return listOfNotNull(readBigPicture(key, extras, shadeText))
+    }
+
+    /** Notification carries a picture link, a big picture, or only a picture label as text (see PictureRetryPlan). */
+    fun expectsPicture(notification: Notification, shadeText: String): Boolean {
+        val extras = notification.extras ?: return false
+        val hasLink = quietly { extras.getParcelableArray(Notification.EXTRA_MESSAGES) }
+            ?.filterIsInstance<Bundle>()?.takeLast(MAX_MESSAGES_LOOKED_AT)
+            ?.any { b ->
+                val mime = quietly { b.getString(MESSAGE_TYPE) }
+                messageUri(b) != null && (mime == null || mime.startsWith("image/"))
+            } == true
+        val hasBig = quietly(false) {
+            extras.containsKey(Notification.EXTRA_PICTURE) ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && extras.containsKey(Notification.EXTRA_PICTURE_ICON))
+        }
+        return PictureRetryPlan.expectsPicture(hasLink, hasBig, shadeText.isNotBlank() && isPictureLabel(shadeText))
+    }
+
+    private fun readMessages(
+        key: String, extras: Bundle, shadeText: String
+    ): List<NotificationMedia> {
+        val bundles = quietly { extras.getParcelableArray(Notification.EXTRA_MESSAGES) }
+            ?.filterIsInstance<Bundle>()
+            ?: return emptyList()
+        val result = mutableListOf<NotificationMedia>()
+        val newest = bundles.lastOrNull()
+        for (bundle in bundles.takeLast(MAX_MESSAGES_LOOKED_AT)) {
+            val uri = messageUri(bundle) ?: continue
+            val mime = quietly { bundle.getString(MESSAGE_TYPE) }
+            if (mime != null && !mime.startsWith("image/")) continue
+            val cacheKey = "$key|$uri"
+            val sticker = isStickerMessage(bundle, mime, shadeText)
+            val media = cache.get(cacheKey)
+                ?: loadUri(uri, mime, shadeText, sticker)
+                    ?.also { cache.put(cacheKey, it) }
+            if (media != null) result.add(media.inMessage(bundle === newest))
+        }
+        return result.takeLast(MAX_MEDIA)
+    }
+
+    private fun messageUri(bundle: Bundle): Uri? = quietly {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            bundle.getParcelable(MESSAGE_URI, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            bundle.getParcelable<Uri>(MESSAGE_URI)
+        }
+    }
+
+    private fun isStickerMessage(bundle: Bundle, mime: String?, shadeText: String): Boolean {
+        val own = quietly { bundle.getCharSequence(MESSAGE_TEXT)?.toString() }.orEmpty()
+        return StickerLabel.isLabel(own) ||
+            (own.isBlank() && StickerLabel.isLabel(shadeText)) ||
+            mime == "image/webp"
+    }
+
+    private fun loadUri(uri: Uri, mime: String?, shadeText: String, stickerHint: Boolean = false): NotificationMedia? {
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { readLimited(it) }
+        }.onFailure {
+            // Some apps do not let a notification listener open their picture links
+            AppLogRecorder.w(TAG, "Picture ${uri.scheme}://${uri.authority} could not be opened: ${it.javaClass.simpleName}")
+        }.getOrNull() ?: run {
+            AppLogRecorder.w(TAG, "Picture ${uri.scheme}://${uri.authority} gave no data (empty, or over ${MAX_BYTES / 1024 / 1024} MB)")
+            return null
+        }
+        val sticker = stickerHint || StickerLabel.isLabel(shadeText) || mime == "image/webp"
+        return decode(bytes, sticker) ?: run {
+            AppLogRecorder.w(TAG, "Picture ${uri.scheme}://${uri.authority} opened (${bytes.size} bytes) but could not be decoded")
+            null
+        }
+    }
+
+    private fun readLimited(input: java.io.InputStream): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+            if (out.size() > MAX_BYTES) return null
+        }
+        return out.toByteArray()
+    }
+
+    private fun readBigPicture(
+        key: String, extras: Bundle, shadeText: String
+    ): NotificationMedia? {
+        val cacheKey = "$key|big"
+        cache.get(cacheKey)?.let { return it }
+        val icons = mutableListOf<Icon>()
+        val picture: Bitmap? = quietly {
+            when (val raw = extras.get(Notification.EXTRA_PICTURE)) {
+                is Bitmap -> raw
+                is Icon -> { icons += raw; raw.loadDrawable(context)?.toBitmap() }
+                else -> null
+            }
+        } ?: quietly {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    extras.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    extras.getParcelable<Icon>(Notification.EXTRA_PICTURE_ICON)
+                }
+                if (icon != null) icons += icon
+                icon?.loadDrawable(context)?.toBitmap()
+            } else null
+        }
+        if (picture != null) return NotificationMedia(picture).also { cache.put(cacheKey, it) }
+        // The link may still open normally, as with a chat picture
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            for (icon in icons) {
+                val uri = quietly { if (icon.type == Icon.TYPE_URI
+                    || icon.type == Icon.TYPE_URI_ADAPTIVE_BITMAP) icon.uri else null } ?: continue
+                loadUri(uri, null, shadeText)?.let {
+                    cache.put(cacheKey, it)
+                    return it
+                }
+            }
+        }
+        return null
+    }
+
+    private fun decode(bytes: ByteArray, sticker: Boolean): NotificationMedia? = quietly {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                val longest = max(info.size.width, info.size.height)
+                if (longest > MAX_SIDE) {
+                    val scale = MAX_SIDE.toFloat() / longest
+                    decoder.setTargetSize(
+                        (info.size.width * scale).toInt().coerceAtLeast(1),
+                        (info.size.height * scale).toInt().coerceAtLeast(1)
+                    )
+                }
+            }
+            val animated = drawable is AnimatedImageDrawable
+            val still = (drawable as? BitmapDrawable)?.bitmap ?: drawable.toBitmap()
+            NotificationMedia(still, if (animated) bytes else null, sticker)
+        } else {
+            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { NotificationMedia(it, null, sticker) }
+        }
+    }
+
+    private companion object {
+        const val TAG = "NotificationMediaReader"
+        // Keys of Notification.MessagingStyle.Message.toBundle()
+        const val MESSAGE_URI = "uri"
+        const val MESSAGE_TYPE = "type"
+        const val MESSAGE_TEXT = "text"
+        const val MAX_MESSAGES_LOOKED_AT = 6
+        const val MAX_MEDIA = 4
+        const val MAX_BYTES = 4 * 1024 * 1024
+        const val MAX_SIDE = 1024
+    }
+}

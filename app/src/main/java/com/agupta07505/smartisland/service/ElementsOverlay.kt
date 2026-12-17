@@ -1,0 +1,1056 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Overlays des éléments flottants (1.0.0-refonte.9) : boutons/barres,
+ * menu en arc et dock, hébergés par le service d'accessibilité existant
+ * (un seul service). Chaque fenêtre est limitée aux bornes visibles de
+ * l'élément et FLAG_NOT_TOUCH_MODAL : rien n'intercepte les touches hors
+ * de l'élément (même exigence que BUG-001 pour l'île). Le menu ouvert est
+ * la seule fenêtre plein écran, temporaire, fermée au toucher extérieur.
+ * Aucun polling : masquage automatique par Handler, seulement si activé.
+ */
+
+package com.agupta07505.smartisland.service
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import com.agupta07505.smartisland.model.ElementEdge
+import com.agupta07505.smartisland.model.ElementIcon
+import com.agupta07505.smartisland.model.ElementMenuEntry
+import com.agupta07505.smartisland.model.ElementMenuStyle
+import com.agupta07505.smartisland.model.ElementMenuTrigger
+import com.agupta07505.smartisland.model.ElementShape
+import com.agupta07505.smartisland.model.ElementType
+import com.agupta07505.smartisland.model.ElementsSettings
+import com.agupta07505.smartisland.model.FloatingElement
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.ui.actions.gestureActionLabelRes
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+class ElementsOverlayController(
+    private val context: Context,
+    private val onAction: (GestureActionChoice) -> Unit,
+    private val onPositionChanged: (FloatingElement, Float, Float) -> Unit
+) {
+    private val windowManager =
+        context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val views = mutableListOf<View>()
+    private var menuView: ElementMenuView? = null
+    private var menuOffsetX = 0
+    private var menuOffsetY = 0
+    private val menuHandler = Handler(Looper.getMainLooper())
+    private val menuAutoClose = Runnable { closeMenu() }
+    private var activationAnimation = com.agupta07505.smartisland.model.GestureAnimation.HALO
+    private var lastState: String? = null
+    private var vibration: Boolean = true
+    private var magneticSnap: Boolean = false
+    private var doubleTapDelayMs: Float = 320f
+
+    fun update(settings: ElementsSettings, visible: Boolean) {
+        val metrics = context.resources.displayMetrics
+        val state = "$settings|$visible|${metrics.widthPixels}x${metrics.heightPixels}"
+        if (state == lastState) return
+        lastState = state
+        vibration = settings.vibration
+        magneticSnap = settings.magneticSnap
+        activationAnimation = settings.activationAnimation
+        doubleTapDelayMs = settings.doubleTapDelayMs
+        closeMenu()
+        removeElementViews()
+        if (!settings.enabled || !visible) return
+
+        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.maximumWindowMetrics.bounds
+        } else {
+            null
+        }
+        val screenWidth = bounds?.width() ?: metrics.widthPixels
+        val screenHeight = bounds?.height() ?: metrics.heightPixels
+        val density = metrics.density
+
+        settings.elements.filter { it.enabled }.forEach { element ->
+            val widthPx = (element.widthDp * density).toInt().coerceAtLeast(24)
+            val heightPx = (element.heightDp * density).toInt().coerceAtLeast(24)
+            val x = if (element.isHandle) {
+                if (element.edge == ElementEdge.Left) 0 else screenWidth - widthPx
+            } else {
+                (screenWidth * element.xPercent / 100f - widthPx / 2f).toInt()
+                    .coerceIn(0, max(0, screenWidth - widthPx))
+            }
+            val y = (screenHeight * element.yPercent / 100f - heightPx / 2f).toInt()
+                .coerceIn(0, max(0, screenHeight - heightPx))
+            val params = overlayParams(widthPx, heightPx, x, y)
+            val view = ElementView(
+                context = context,
+                element = element,
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                params = params,
+                windowManager = windowManager,
+                vibration = { vibration },
+                magneticSnap = { magneticSnap },
+                doubleTapDelayMs = { doubleTapDelayMs },
+                activationAnimation = { activationAnimation },
+                onAction = { choice ->
+                    if (vibration) {
+                        // Retour haptique déjà joué par la vue touchée.
+                    }
+                    onAction(choice)
+                },
+                onOpenMenu = { anchorX, anchorY, arcDrag ->
+                    openMenu(element, anchorX, anchorY, screenWidth, screenHeight, arcDrag)
+                },
+                onArcDrag = { rawX, rawY -> menuView?.arcDragTo(rawX, rawY) },
+                onArcRelease = { menuView?.arcRelease() },
+                onPositionChanged = onPositionChanged
+            )
+            runCatching { windowManager.addView(view, params) }
+                .onSuccess { views.add(view) }
+        }
+    }
+
+    fun invalidate() {
+        lastState = null
+    }
+
+    fun removeAll() {
+        closeMenu()
+        removeElementViews()
+        lastState = null
+    }
+
+    private fun removeElementViews() {
+        views.forEach { view -> runCatching { windowManager.removeView(view) } }
+        views.clear()
+    }
+
+    private fun closeMenu() {
+        menuHandler.removeCallbacks(menuAutoClose)
+        menuView?.let { view -> runCatching { windowManager.removeView(view) } }
+        menuView = null
+    }
+
+    private fun openMenu(
+        element: FloatingElement,
+        anchorX: Float,
+        anchorY: Float,
+        screenWidth: Int,
+        screenHeight: Int,
+        arcDrag: Boolean
+    ) {
+        if (element.menuEntries.isEmpty()) return
+        if (menuView != null && !arcDrag) {
+            closeMenu()
+            return
+        }
+        closeMenu()
+        // BUG-005 : fenêtre bornée autour de l'ancre (rayon du menu +
+        // marge), jamais plein écran tactile.
+        val density = context.resources.displayMetrics.density
+        val menuRadius = max(element.arcRadiusDp, 190f) * density
+        val menuWidth = min(screenWidth, (menuRadius * 2).toInt())
+        val menuHeight = min(screenHeight, (menuRadius * 2).toInt())
+        menuOffsetX = (anchorX - menuWidth / 2f).toInt()
+            .coerceIn(0, max(0, screenWidth - menuWidth))
+        menuOffsetY = (anchorY - menuHeight / 2f).toInt()
+            .coerceIn(0, max(0, screenHeight - menuHeight))
+        val view = ElementMenuView(
+            context = context,
+            element = element,
+            anchorX = anchorX - menuOffsetX,
+            anchorY = anchorY - menuOffsetY,
+            arcDrag = arcDrag,
+            onAction = { choice ->
+                closeMenu()
+                onAction(choice)
+            },
+            onClose = { closeMenu() }
+        )
+        val params = overlayParams(menuWidth, menuHeight, menuOffsetX, menuOffsetY)
+        params.flags = params.flags or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        runCatching { windowManager.addView(view, params) }
+            .onSuccess {
+                menuView = view
+                menuHandler.postDelayed(menuAutoClose, 20_000L)
+            }
+    }
+
+    private fun overlayParams(
+        width: Int,
+        height: Int,
+        x: Int,
+        y: Int
+    ): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        width,
+        height,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        this.x = x
+        this.y = y
+    }
+}
+
+private class ElementView(
+    context: Context,
+    private val element: FloatingElement,
+    private val screenWidth: Int,
+    private val screenHeight: Int,
+    private val params: WindowManager.LayoutParams,
+    private val windowManager: WindowManager,
+    private val vibration: () -> Boolean,
+    private val magneticSnap: () -> Boolean = { false },
+    private val doubleTapDelayMs: () -> Float = { 320f },
+    private val activationAnimation: () -> com.agupta07505.smartisland.model.GestureAnimation =
+        { com.agupta07505.smartisland.model.GestureAnimation.HALO },
+    private val onAction: (GestureActionChoice) -> Unit,
+    private val onOpenMenu: (Float, Float, Boolean) -> Unit,
+    private val onArcDrag: (Float, Float) -> Unit,
+    private val onArcRelease: () -> Unit,
+    private val onPositionChanged: (FloatingElement, Float, Float) -> Unit
+) : View(context) {
+
+    private val density = resources.displayMetrics.density
+    private val handler = Handler(Looper.getMainLooper())
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+        color = Color.WHITE
+    }
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.1f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.WHITE
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 13f * density
+        textAlign = Paint.Align.CENTER
+    }
+
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var downTime = 0L
+    private var startParamsX = 0
+    private var startParamsY = 0
+    private var dragging = false
+    private var longFired = false
+    private var swipeFired = false
+    private var arcOpened = false
+    private var snapped = false
+    private var pendingTapAtMs = 0L
+    private var swipeCandidate: GestureActionChoice? = null
+    private var swipeCandidateTrigger: ElementMenuTrigger? = null
+    private var swipeHoldArmed = false
+    private val swipeHoldRunnable = Runnable {
+        swipeHoldArmed = false
+        if (swipeFired || dragging) return@Runnable
+        swipeFired = true
+        handler.removeCallbacks(longPressRunnable)
+        haptic()
+        if (element.menuTrigger == ElementMenuTrigger.SwipeHold &&
+            element.menuEntries.isNotEmpty()
+        ) {
+            openMenu(arcDrag = false)
+        } else if (element.swipeHold.action != GestureAction.NONE) {
+            fireAction(element.swipeHold)
+        }
+    }
+    private val pendingTapRunnable = Runnable {
+        pendingTapAtMs = 0L
+        performTap()
+    }
+
+    private val longPressRunnable = Runnable {
+        if (dragging || swipeFired) return@Runnable
+        if (element.menuTrigger == ElementMenuTrigger.LongPress &&
+            element.menuEntries.isNotEmpty() && !element.isHandle
+        ) {
+            longFired = true
+            haptic()
+            openMenu(arcDrag = false)
+        } else if (element.movable && !element.isHandle) {
+            dragging = true
+            haptic()
+            invalidate()
+        } else if (element.longPress.action != GestureAction.NONE) {
+            longFired = true
+            haptic()
+            fireAction(element.longPress)
+        } else if (element.menuEntries.isNotEmpty()) {
+            longFired = true
+            haptic()
+            openMenu(arcDrag = false)
+        }
+    }
+
+    private var homeX: Int = -1
+    private val autoHideRunnable = Runnable {
+        // BUG-006 : rétractable au bord ET semi-transparent, combinables.
+        if (element.autoHideFade || element.autoHide) {
+            alpha = (element.autoHideOpacityPercent / 100f).coerceIn(0.05f, 0.9f)
+        }
+        if (element.autoHideEdge && !element.isHandle) {
+            if (homeX < 0) homeX = params.x
+            val peek = (14f * density).toInt()
+            params.x = if (params.x + width / 2 < screenWidth / 2) {
+                -(width - peek).coerceAtLeast(0)
+            } else {
+                screenWidth - peek
+            }
+            runCatching { windowManager.updateViewLayout(this, params) }
+        }
+    }
+
+    private fun wakeFromAutoHide() {
+        alpha = 1f
+        if (homeX >= 0 && params.x != homeX) {
+            params.x = homeX
+            runCatching { windowManager.updateViewLayout(this, params) }
+        }
+    }
+
+    init {
+        alpha = 1f
+        scheduleAutoHide()
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(autoHideRunnable)
+        handler.removeCallbacks(pendingTapRunnable)
+        handler.removeCallbacks(swipeHoldRunnable)
+        super.onDetachedFromWindow()
+    }
+
+    private fun scheduleAutoHide() {
+        handler.removeCallbacks(autoHideRunnable)
+        if (element.autoHide || element.autoHideEdge || element.autoHideFade) {
+            handler.postDelayed(
+                autoHideRunnable,
+                (element.autoHideDelaySec * 1000f).toLong().coerceIn(2_000L, 60_000L)
+            )
+        }
+    }
+
+    private fun haptic() {
+        if (vibration()) {
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+    }
+
+    private fun openMenu(arcDrag: Boolean) {
+        onOpenMenu(
+            params.x + width / 2f,
+            params.y + height / 2f,
+            arcDrag
+        )
+    }
+
+    private fun fireAction(choice: GestureActionChoice) {
+        EdgeGestureFeedback.showAt(
+            context,
+            params.x + width / 2f,
+            params.y + height / 2f,
+            element.colorArgb.toInt(),
+            activationAnimation()
+        )
+        onAction(choice)
+    }
+
+    private fun performTap() {
+        when {
+            element.isHandle -> openMenu(arcDrag = false)
+            element.menuTrigger == ElementMenuTrigger.Tap &&
+                element.menuEntries.isNotEmpty() -> openMenu(arcDrag = false)
+            element.tap.action != GestureAction.NONE -> fireAction(element.tap)
+            element.menuTrigger == ElementMenuTrigger.Auto &&
+                element.menuEntries.isNotEmpty() &&
+                element.menuStyle != ElementMenuStyle.None -> openMenu(arcDrag = false)
+            else -> Unit
+        }
+    }
+
+    private fun directionTrigger(dx: Float, dy: Float): ElementMenuTrigger = when {
+        abs(dx) > abs(dy) && dx > 0 -> ElementMenuTrigger.SwipeRight
+        abs(dx) > abs(dy) -> ElementMenuTrigger.SwipeLeft
+        dy > 0 -> ElementMenuTrigger.SwipeDown
+        else -> ElementMenuTrigger.SwipeUp
+    }
+
+    private fun directionChoice(trigger: ElementMenuTrigger): GestureActionChoice =
+        when (trigger) {
+            ElementMenuTrigger.SwipeRight -> element.swipeRight
+            ElementMenuTrigger.SwipeLeft -> element.swipeLeft
+            ElementMenuTrigger.SwipeDown -> element.swipeDown
+            else -> element.swipeUp
+        }
+
+    private fun hasLongSwipe(): Boolean =
+        element.swipeLong.action != GestureAction.NONE ||
+            element.swipeHold.action != GestureAction.NONE ||
+            element.menuTrigger == ElementMenuTrigger.SwipeLong ||
+            element.menuTrigger == ElementMenuTrigger.SwipeHold
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val opacity = (element.opacityPercent / 100f).coerceIn(0.15f, 1f)
+        fillPaint.color = element.colorArgb.toInt()
+        fillPaint.alpha = (255 * opacity).toInt()
+        strokePaint.alpha = (140 * opacity).toInt()
+        val rect = RectF(
+            strokePaint.strokeWidth,
+            strokePaint.strokeWidth,
+            width - strokePaint.strokeWidth,
+            height - strokePaint.strokeWidth
+        )
+        val radius = when (element.shape) {
+            ElementShape.Circle -> min(width, height) / 2f
+            ElementShape.Pill -> min(width, height) / 2f
+            ElementShape.Rounded -> 16f * density
+            ElementShape.Square -> 6f * density
+        }
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        if (snapped) {
+            val snapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.4f * density
+                color = Color.rgb(64, 224, 255)
+            }
+            canvas.drawRoundRect(rect, radius, radius, snapPaint)
+        } else {
+            canvas.drawRoundRect(rect, radius, radius, strokePaint)
+        }
+        glyphPaint.alpha = (255 * opacity).toInt()
+        textPaint.alpha = (255 * opacity).toInt()
+
+        if (element.isHandle) {
+            drawChevron(canvas)
+            return
+        }
+        val showLabel = element.type == ElementType.FloatingBar && element.name.isNotBlank()
+        val iconCx = if (showLabel) 26f * density else width / 2f
+        drawGlyph(canvas, element.icon, iconCx, height / 2f, min(width, height) * 0.30f)
+        if (showLabel) {
+            val labelX = (width + 34f * density) / 2f
+            val baseline = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(element.name.take(18), labelX, baseline, textPaint)
+        }
+    }
+
+    private fun drawChevron(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val s = min(width, height) * 0.26f
+        val direction = if (element.edge == ElementEdge.Left) 1f else -1f
+        val path = Path().apply {
+            moveTo(cx - direction * s * 0.5f, cy - s)
+            lineTo(cx + direction * s * 0.5f, cy)
+            lineTo(cx - direction * s * 0.5f, cy + s)
+        }
+        canvas.drawPath(path, glyphPaint)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                wakeFromAutoHide()
+                handler.removeCallbacks(autoHideRunnable)
+                downRawX = event.rawX
+                downRawY = event.rawY
+                downTime = event.eventTime
+                startParamsX = params.x
+                startParamsY = params.y
+                dragging = false
+                longFired = false
+                swipeFired = false
+                arcOpened = false
+                swipeCandidate = null
+                swipeCandidateTrigger = null
+                handler.removeCallbacks(swipeHoldRunnable)
+                swipeHoldArmed = false
+                handler.postDelayed(longPressRunnable, 420L)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - downRawX
+                val dy = event.rawY - downRawY
+                val distance = hypot(dx, dy)
+                if (element.type == ElementType.ArcMenu) {
+                    val inward = if (element.edge == ElementEdge.Left) dx else -dx
+                    if (!arcOpened && inward > 18f * density) {
+                        arcOpened = true
+                        handler.removeCallbacks(longPressRunnable)
+                        haptic()
+                        openMenu(arcDrag = true)
+                    }
+                    if (arcOpened) onArcDrag(event.rawX, event.rawY)
+                    return true
+                }
+                if (dragging) {
+                    var nextX = (startParamsX + dx.toInt())
+                        .coerceIn(0, max(0, screenWidth - width))
+                    var nextY = (startParamsY + dy.toInt())
+                        .coerceIn(0, max(0, screenHeight - height))
+                    snapped = false
+                    if (magneticSnap()) {
+                        val threshold = (14f * density).toInt()
+                        val grid = max(8, (24f * density).toInt())
+                        fun snapAxis(value: Int, size: Int, screen: Int): Int {
+                            val targets = mutableListOf(0, screen - size, (screen - size) / 2)
+                            var gridTarget = 0
+                            while (gridTarget <= screen - size) {
+                                targets += gridTarget
+                                gridTarget += grid
+                            }
+                            val best = targets.minByOrNull { abs(it - value) }
+                            return if (best != null && abs(best - value) <= threshold) {
+                                snapped = true
+                                best
+                            } else {
+                                value
+                            }
+                        }
+                        nextX = snapAxis(nextX, width, screenWidth)
+                        nextY = snapAxis(nextY, height, screenHeight)
+                    }
+                    params.x = nextX
+                    params.y = nextY
+                    runCatching { windowManager.updateViewLayout(this, params) }
+                    invalidate()
+                    return true
+                }
+                if (!swipeFired && distance > 48f * density) {
+                    val trigger = directionTrigger(dx, dy)
+                    swipeCandidateTrigger = trigger
+                    swipeCandidate = directionChoice(trigger)
+                    // Glissement long (distance) : environ 120 dp.
+                    if (distance > 120f * density &&
+                        (element.swipeLong.action != GestureAction.NONE ||
+                            element.menuTrigger == ElementMenuTrigger.SwipeLong)
+                    ) {
+                        swipeFired = true
+                        handler.removeCallbacks(longPressRunnable)
+                        handler.removeCallbacks(swipeHoldRunnable)
+                        haptic()
+                        if (element.menuTrigger == ElementMenuTrigger.SwipeLong &&
+                            element.menuEntries.isNotEmpty()
+                        ) {
+                            openMenu(arcDrag = false)
+                        } else {
+                            fireAction(element.swipeLong)
+                        }
+                        return true
+                    }
+                    // Glissé long (temps) : glisser puis maintenir.
+                    if (element.swipeHold.action != GestureAction.NONE ||
+                        element.menuTrigger == ElementMenuTrigger.SwipeHold
+                    ) {
+                        if (swipeCandidate != null && !swipeHoldArmed) {
+                            swipeHoldArmed = true
+                            handler.postDelayed(swipeHoldRunnable, 600L)
+                        }
+                    } else if (!hasLongSwipe() &&
+                        event.eventTime - downTime < 450L
+                    ) {
+                        // Comportement historique sans glisser long configuré.
+                        val choice = swipeCandidate
+                        if (element.menuTrigger == trigger &&
+                            element.menuEntries.isNotEmpty()
+                        ) {
+                            swipeFired = true
+                            handler.removeCallbacks(longPressRunnable)
+                            haptic()
+                            openMenu(arcDrag = false)
+                        } else if (choice != null &&
+                            choice.action != GestureAction.NONE
+                        ) {
+                            swipeFired = true
+                            handler.removeCallbacks(longPressRunnable)
+                            haptic()
+                            fireAction(choice)
+                        }
+                    }
+                } else if (distance <= 32f * density) {
+                    handler.removeCallbacks(swipeHoldRunnable)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longPressRunnable)
+                handler.removeCallbacks(swipeHoldRunnable)
+                scheduleAutoHide()
+                if (event.actionMasked == MotionEvent.ACTION_CANCEL) return true
+                if (element.type == ElementType.ArcMenu && arcOpened) {
+                    onArcRelease()
+                    return true
+                }
+                if (dragging) {
+                    dragging = false
+                    snapped = false
+                    val xPercent = (params.x + width / 2f) / screenWidth * 100f
+                    val yPercent = (params.y + height / 2f) / screenHeight * 100f
+                    onPositionChanged(element, xPercent, yPercent)
+                    invalidate()
+                    return true
+                }
+                if (longFired || swipeFired) return true
+                val distance = hypot(event.rawX - downRawX, event.rawY - downRawY)
+                // Glisser normal différé quand un glisser long est
+                // configuré : il part au relâchement, sous le seuil long.
+                if (hasLongSwipe() && distance > 48f * density &&
+                    distance <= 120f * density && !element.isHandle
+                ) {
+                    haptic()
+                    val trigger = swipeCandidateTrigger
+                        ?: directionTrigger(event.rawX - downRawX, event.rawY - downRawY)
+                    val choice = swipeCandidate ?: directionChoice(trigger)
+                    if (element.menuTrigger == trigger &&
+                        element.menuEntries.isNotEmpty()
+                    ) {
+                        openMenu(arcDrag = false)
+                    } else if (choice.action != GestureAction.NONE) {
+                        fireAction(choice)
+                    }
+                    return true
+                }
+                if (distance > 64f * density && element.type == ElementType.Dock) {
+                    val inward = if (element.edge == ElementEdge.Left) {
+                        event.rawX - downRawX
+                    } else {
+                        downRawX - event.rawX
+                    }
+                    if (inward > 24f * density) {
+                        haptic()
+                        openMenu(arcDrag = false)
+                        return true
+                    }
+                }
+                if (distance <= 24f * density) {
+                    haptic()
+                    val delayMs = doubleTapDelayMs().toLong().coerceIn(180L, 600L)
+                    val doubleTapConfigured = !element.isHandle &&
+                        (element.doubleTap.action != GestureAction.NONE ||
+                            (element.menuTrigger == ElementMenuTrigger.DoubleTap &&
+                                element.menuEntries.isNotEmpty()))
+                    if (doubleTapConfigured &&
+                        pendingTapAtMs > 0L &&
+                        event.eventTime - pendingTapAtMs <= delayMs
+                    ) {
+                        handler.removeCallbacks(pendingTapRunnable)
+                        pendingTapAtMs = 0L
+                        if (element.menuTrigger == ElementMenuTrigger.DoubleTap &&
+                            element.menuEntries.isNotEmpty()
+                        ) {
+                            openMenu(arcDrag = false)
+                        } else {
+                            fireAction(element.doubleTap)
+                        }
+                    } else if (doubleTapConfigured) {
+                        pendingTapAtMs = event.eventTime
+                        handler.removeCallbacks(pendingTapRunnable)
+                        handler.postDelayed(pendingTapRunnable, delayMs)
+                    } else {
+                        performTap()
+                    }
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+}
+
+private class ElementMenuView(
+    context: Context,
+    private val element: FloatingElement,
+    private val anchorX: Float,
+    private val anchorY: Float,
+    private val arcDrag: Boolean,
+    private val onAction: (GestureActionChoice) -> Unit,
+    private val onClose: () -> Unit
+) : View(context) {
+
+    private val density = resources.displayMetrics.density
+    private var entries: List<ElementMenuEntry> = element.menuEntries
+    private var parentEntries: List<ElementMenuEntry>? = null
+    private var highlighted: Int = -1
+
+    private val scrimPaint = Paint().apply { color = Color.argb(70, 0, 0, 0) }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = element.colorArgb.toInt()
+    }
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.rgb(38, 132, 255)
+    }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+        color = Color.argb(160, 255, 255, 255)
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 12f * density
+        textAlign = Paint.Align.CENTER
+    }
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.WHITE
+    }
+
+    private data class Slot(val entry: ElementMenuEntry?, val cx: Float, val cy: Float, val r: Float)
+
+    private fun slots(): List<Slot> {
+        val style = when (element.type) {
+            ElementType.ArcMenu -> ElementMenuStyle.Radial
+            ElementType.Dock -> ElementMenuStyle.Grid
+            else -> element.menuStyle
+        }
+        val visible = entries.take(12)
+        val backSlot = if (parentEntries != null) 1 else 0
+        val count = visible.size + backSlot
+        if (count == 0) return emptyList()
+        return when (style) {
+            ElementMenuStyle.Radial, ElementMenuStyle.None -> {
+                val radius = element.arcRadiusDp * density
+                val direction = when {
+                    element.type == ElementType.ArcMenu && element.edge == ElementEdge.Left -> 0f
+                    element.type == ElementType.ArcMenu -> Math.PI.toFloat()
+                    else -> -Math.PI.toFloat() / 2f
+                }
+                val spread = if (element.type == ElementType.ArcMenu) {
+                    Math.PI.toFloat() * 0.92f
+                } else {
+                    Math.PI.toFloat() * 1.5f
+                }
+                (0 until count).map { index ->
+                    val entry = if (index < backSlot) null else visible[index - backSlot]
+                    val fraction = if (count == 1) 0.5f else index.toFloat() / (count - 1)
+                    val angle = direction - spread / 2f + spread * fraction
+                    Slot(
+                        entry = entry,
+                        cx = anchorX + cos(angle) * radius,
+                        cy = anchorY + sin(angle) * radius,
+                        r = 30f * density
+                    )
+                }
+            }
+            ElementMenuStyle.Grid -> {
+                val columns = min(4, max(1, count))
+                val cell = 76f * density
+                val rows = (count + columns - 1) / columns
+                val panelW = columns * cell
+                val panelH = rows * cell
+                val left = when {
+                    element.type == ElementType.Dock && element.edge == ElementEdge.Left ->
+                        34f * density
+                    element.type == ElementType.Dock -> width - panelW - 34f * density
+                    else -> (anchorX - panelW / 2f).coerceIn(8f * density, width - panelW - 8f * density)
+                }
+                val top = (anchorY - panelH / 2f)
+                    .coerceIn(24f * density, max(24f * density, height - panelH - 24f * density))
+                (0 until count).map { index ->
+                    val entry = if (index < backSlot) null else visible[index - backSlot]
+                    Slot(
+                        entry = entry,
+                        cx = left + (index % columns + 0.5f) * cell,
+                        cy = top + (index / columns + 0.5f) * cell,
+                        r = 30f * density
+                    )
+                }
+            }
+            ElementMenuStyle.List -> {
+                val rowH = 56f * density
+                val panelW = min(width - 32f * density, 300f * density)
+                val left = (anchorX - panelW / 2f)
+                    .coerceIn(16f * density, width - panelW - 16f * density)
+                val top = (anchorY - count * rowH / 2f)
+                    .coerceIn(24f * density, max(24f * density, height - count * rowH - 24f * density))
+                (0 until count).map { index ->
+                    val entry = if (index < backSlot) null else visible[index - backSlot]
+                    Slot(
+                        entry = entry,
+                        cx = left + panelW / 2f,
+                        cy = top + (index + 0.5f) * rowH,
+                        r = rowH / 2f
+                    )
+                }
+            }
+        }
+    }
+
+    private fun labelOf(entry: ElementMenuEntry?): String = when {
+        entry == null -> "‹"
+        entry.label.isNotBlank() -> entry.label
+        entry.choice.label.isNotBlank() -> entry.choice.label
+        else -> context.getString(gestureActionLabelRes(entry.choice.action))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
+        val isList = element.type != ElementType.ArcMenu &&
+            element.type != ElementType.Dock &&
+            element.menuStyle == ElementMenuStyle.List
+        slots().forEachIndexed { index, slot ->
+            val paint = if (index == highlighted) highlightPaint else fillPaint
+            if (isList) {
+                val rect = RectF(
+                    slot.cx - 150f * density, slot.cy - slot.r + 4f * density,
+                    slot.cx + 150f * density, slot.cy + slot.r - 4f * density
+                )
+                canvas.drawRoundRect(rect, 18f * density, 18f * density, paint)
+                canvas.drawRoundRect(rect, 18f * density, 18f * density, strokePaint)
+                textPaint.textAlign = Paint.Align.LEFT
+                textPaint.textSize = 15f * density
+                canvas.drawText(
+                    labelOf(slot.entry).take(28),
+                    rect.left + 18f * density,
+                    slot.cy - (textPaint.descent() + textPaint.ascent()) / 2f,
+                    textPaint
+                )
+                if (slot.entry?.children?.isNotEmpty() == true) {
+                    textPaint.textAlign = Paint.Align.RIGHT
+                    canvas.drawText("›", rect.right - 16f * density, slot.cy + 6f * density, textPaint)
+                }
+            } else {
+                canvas.drawCircle(slot.cx, slot.cy, slot.r, paint)
+                canvas.drawCircle(slot.cx, slot.cy, slot.r, strokePaint)
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = 11f * density
+                val label = labelOf(slot.entry)
+                val baseline = slot.cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(label.take(10), slot.cx, baseline, textPaint)
+                if (slot.entry?.children?.isNotEmpty() == true) {
+                    canvas.drawText("›", slot.cx + slot.r * 0.62f, slot.cy - slot.r * 0.45f, textPaint)
+                }
+            }
+        }
+    }
+
+    fun arcDragTo(rawX: Float, rawY: Float) {
+        val slots = slots()
+        var best = -1
+        var bestDistance = Float.MAX_VALUE
+        slots.forEachIndexed { index, slot ->
+            val distance = hypot(rawX - slot.cx, rawY - slot.cy)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                best = index
+            }
+        }
+        highlighted = if (bestDistance <= 72f * density) best else -1
+        invalidate()
+    }
+
+    fun arcRelease() {
+        val slot = slots().getOrNull(highlighted)
+        if (slot == null) {
+            onClose()
+        } else {
+            activate(slot)
+        }
+    }
+
+    private fun activate(slot: Slot) {
+        val entry = slot.entry
+        when {
+            entry == null -> {
+                entries = parentEntries ?: element.menuEntries
+                parentEntries = null
+                highlighted = -1
+                invalidate()
+            }
+            entry.children.isNotEmpty() -> {
+                parentEntries = entries
+                entries = entry.children
+                highlighted = -1
+                invalidate()
+            }
+            entry.choice.action != GestureAction.NONE -> onAction(entry.choice)
+            else -> onClose()
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onClose()
+            return true
+        }
+        if (arcDrag) return true
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val isList = element.type != ElementType.ArcMenu &&
+                element.type != ElementType.Dock &&
+                element.menuStyle == ElementMenuStyle.List
+            val slot = slots().firstOrNull { candidate ->
+                if (isList) {
+                    abs(event.x - candidate.cx) <= 150f * density &&
+                        abs(event.y - candidate.cy) <= candidate.r
+                } else {
+                    hypot(event.x - candidate.cx, event.y - candidate.cy) <= candidate.r + 8f * density
+                }
+            }
+            if (slot == null) onClose() else activate(slot)
+            return true
+        }
+        return true
+    }
+}
+
+/** Dessine une icône vectorielle simple, centrée en (cx, cy). */
+private fun View.drawGlyph(canvas: Canvas, icon: ElementIcon, cx: Float, cy: Float, s: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(2f, s * 0.16f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.WHITE
+    }
+    val path = Path()
+    when (icon) {
+        ElementIcon.Bolt -> {
+            path.moveTo(cx + s * 0.25f, cy - s)
+            path.lineTo(cx - s * 0.45f, cy + s * 0.15f)
+            path.lineTo(cx - s * 0.02f, cy + s * 0.15f)
+            path.lineTo(cx - s * 0.25f, cy + s)
+            path.lineTo(cx + s * 0.5f, cy - s * 0.2f)
+            path.lineTo(cx + s * 0.05f, cy - s * 0.2f)
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        ElementIcon.Home -> {
+            path.moveTo(cx - s, cy)
+            path.lineTo(cx, cy - s)
+            path.lineTo(cx + s, cy)
+            path.moveTo(cx - s * 0.7f, cy - s * 0.25f)
+            path.lineTo(cx - s * 0.7f, cy + s)
+            path.lineTo(cx + s * 0.7f, cy + s)
+            path.lineTo(cx + s * 0.7f, cy - s * 0.25f)
+            canvas.drawPath(path, paint)
+        }
+        ElementIcon.Apps -> {
+            for (row in -1..1) for (col in -1..1) {
+                canvas.drawCircle(cx + col * s * 0.65f, cy + row * s * 0.65f, s * 0.16f, paint)
+            }
+        }
+        ElementIcon.Flashlight -> {
+            path.moveTo(cx - s * 0.35f, cy - s)
+            path.lineTo(cx + s * 0.35f, cy - s)
+            path.lineTo(cx + s * 0.22f, cy - s * 0.25f)
+            path.lineTo(cx + s * 0.22f, cy + s)
+            path.lineTo(cx - s * 0.22f, cy + s)
+            path.lineTo(cx - s * 0.22f, cy - s * 0.25f)
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        ElementIcon.Volume -> {
+            path.moveTo(cx - s, cy - s * 0.35f)
+            path.lineTo(cx - s * 0.35f, cy - s * 0.35f)
+            path.lineTo(cx + s * 0.25f, cy - s)
+            path.lineTo(cx + s * 0.25f, cy + s)
+            path.lineTo(cx - s * 0.35f, cy + s * 0.35f)
+            path.lineTo(cx - s, cy + s * 0.35f)
+            path.close()
+            canvas.drawPath(path, paint)
+            canvas.drawArc(
+                RectF(cx + s * 0.35f, cy - s * 0.55f, cx + s * 1.05f, cy + s * 0.55f),
+                -55f, 110f, false, paint
+            )
+        }
+        ElementIcon.Play -> {
+            path.moveTo(cx - s * 0.55f, cy - s)
+            path.lineTo(cx + s, cy)
+            path.lineTo(cx - s * 0.55f, cy + s)
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        ElementIcon.Back -> {
+            path.moveTo(cx + s * 0.65f, cy - s)
+            path.lineTo(cx - s * 0.65f, cy)
+            path.lineTo(cx + s * 0.65f, cy + s)
+            canvas.drawPath(path, paint)
+        }
+        ElementIcon.Notifications -> {
+            path.moveTo(cx - s * 0.75f, cy + s * 0.65f)
+            path.lineTo(cx + s * 0.75f, cy + s * 0.65f)
+            path.moveTo(cx - s * 0.55f, cy + s * 0.65f)
+            path.cubicTo(cx - s * 0.55f, cy - s * 0.2f, cx - s * 0.45f, cy - s, cx, cy - s)
+            path.cubicTo(cx + s * 0.45f, cy - s, cx + s * 0.55f, cy - s * 0.2f, cx + s * 0.55f, cy + s * 0.65f)
+            canvas.drawPath(path, paint)
+            canvas.drawCircle(cx, cy + s * 0.95f, s * 0.14f, paint)
+        }
+        ElementIcon.Settings -> {
+            canvas.drawCircle(cx, cy, s * 0.42f, paint)
+            for (i in 0 until 8) {
+                val angle = i * Math.PI.toFloat() / 4f
+                canvas.drawLine(
+                    cx + cos(angle) * s * 0.62f, cy + sin(angle) * s * 0.62f,
+                    cx + cos(angle) * s, cy + sin(angle) * s, paint
+                )
+            }
+        }
+        ElementIcon.Star -> {
+            for (i in 0 until 10) {
+                val angle = -Math.PI.toFloat() / 2f + i * Math.PI.toFloat() / 5f
+                val radius = if (i % 2 == 0) s else s * 0.45f
+                val x = cx + cos(angle) * radius
+                val y = cy + sin(angle) * radius
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        ElementIcon.Camera -> {
+            canvas.drawRoundRect(
+                RectF(cx - s, cy - s * 0.65f, cx + s, cy + s * 0.8f),
+                s * 0.25f, s * 0.25f, paint
+            )
+            canvas.drawCircle(cx, cy + s * 0.05f, s * 0.42f, paint)
+        }
+        ElementIcon.Lock -> {
+            canvas.drawRoundRect(
+                RectF(cx - s * 0.75f, cy - s * 0.1f, cx + s * 0.75f, cy + s),
+                s * 0.2f, s * 0.2f, paint
+            )
+            canvas.drawArc(
+                RectF(cx - s * 0.45f, cy - s, cx + s * 0.45f, cy + s * 0.25f),
+                180f, 180f, false, paint
+            )
+        }
+    }
+}

@@ -1,0 +1,413 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Macros, presse-papiers, profils, panneaux et caféine
+ * (1.0.0-refonte.11, idées 3 à 7 et 59). Tout est optionnel et
+ * désactivé par défaut quand c'est cohérent. Format JSON propre à
+ * Ocelys, tolérant à la lecture, borné partout.
+ */
+
+package com.agupta07505.smartisland.model
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class MacroStep(
+    val id: String = UUID.randomUUID().toString(),
+    val choice: GestureActionChoice = GestureActionChoice(),
+    val delayAfterMs: Float = 400f
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("choice", choice.toJson())
+        put("delayAfterMs", delayAfterMs.toDouble())
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?): MacroStep? {
+            if (json == null) return null
+            val choice = GestureActionChoice.fromJson(json.optJSONObject("choice"))
+            // Garde-fou : pas de macro dans une macro, pas d'action inconnue.
+            if (!choice.action.supported || choice.action == GestureAction.RUN_MACRO) {
+                return null
+            }
+            return MacroStep(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                choice = choice,
+                delayAfterMs = json.floatOr("delayAfterMs", 400f, 0f, 10_000f)
+            )
+        }
+    }
+}
+
+data class OcelysMacro(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val enabled: Boolean = true,
+    val steps: List<MacroStep> = emptyList()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("enabled", enabled)
+        put("steps", JSONArray().apply { steps.forEach { put(it.toJson()) } })
+    }
+
+    companion object {
+        const val MAX_STEPS = 24
+
+        fun fromJson(json: JSONObject?): OcelysMacro? {
+            if (json == null) return null
+            val array = json.optJSONArray("steps")
+            val steps = if (array == null) emptyList() else
+                (0 until minOf(array.length(), MAX_STEPS))
+                    .mapNotNull { MacroStep.fromJson(array.optJSONObject(it)) }
+            return OcelysMacro(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                name = json.optString("name", "").take(80),
+                enabled = json.boolOr("enabled", true),
+                steps = steps
+            )
+        }
+    }
+}
+
+data class SavedText(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val text: String = "",
+    val createdAtMs: Long = System.currentTimeMillis()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("text", text)
+        put("createdAtMs", createdAtMs)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?): SavedText? {
+            if (json == null) return null
+            val text = json.optString("text", "").take(4_000)
+            if (text.isBlank()) return null
+            return SavedText(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                title = json.optString("title", "").take(80),
+                text = text,
+                createdAtMs = json.optLong("createdAtMs", 0L)
+            )
+        }
+    }
+}
+
+enum class ProfileCondition { Manual, Time, App, Orientation }
+
+enum class ProfileOrientation { Portrait, Landscape }
+
+/**
+ * Profil : quand sa condition est remplie, il peut forcer l'état des
+ * gestes et des éléments (null = ne touche à rien). Priorité explicite :
+ * à condition égale, la priorité la plus haute gagne. Aucun réglage
+ * existant n'est écrasé, l'effet est calculé à l'affichage des overlays.
+ */
+data class OcelysProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val enabled: Boolean = false,
+    val priority: Int = 0,
+    val condition: ProfileCondition = ProfileCondition.Manual,
+    val startMinute: Int = 22 * 60,
+    val endMinute: Int = 7 * 60,
+    val packageName: String = "",
+    val appLabel: String = "",
+    val orientation: ProfileOrientation = ProfileOrientation.Landscape,
+    val gesturesOverride: Boolean? = null,
+    val elementsOverride: Boolean? = null
+) {
+    fun matches(
+        minuteOfDay: Int,
+        foregroundPackage: String?,
+        landscape: Boolean,
+        manualProfileId: String?
+    ): Boolean {
+        if (!enabled) return false
+        return when (condition) {
+            ProfileCondition.Manual -> id == manualProfileId
+            ProfileCondition.Time -> if (startMinute <= endMinute) {
+                minuteOfDay in startMinute until endMinute
+            } else {
+                minuteOfDay >= startMinute || minuteOfDay < endMinute
+            }
+            ProfileCondition.App ->
+                packageName.isNotBlank() && packageName == foregroundPackage
+            ProfileCondition.Orientation ->
+                landscape == (orientation == ProfileOrientation.Landscape)
+        }
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("enabled", enabled)
+        put("priority", priority)
+        put("condition", condition.name)
+        put("startMinute", startMinute)
+        put("endMinute", endMinute)
+        put("packageName", packageName)
+        put("appLabel", appLabel)
+        put("orientation", orientation.name)
+        gesturesOverride?.let { put("gesturesOverride", it) }
+        elementsOverride?.let { put("elementsOverride", it) }
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?): OcelysProfile? {
+            if (json == null) return null
+            fun overrideOrNull(key: String): Boolean? =
+                json.opt(key) as? Boolean
+            return OcelysProfile(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                name = json.optString("name", "").take(80),
+                enabled = json.boolOr("enabled", false),
+                priority = json.optInt("priority", 0).coerceIn(-10, 10),
+                condition = ProfileCondition.entries.firstOrNull {
+                    it.name == json.optString("condition", "")
+                } ?: ProfileCondition.Manual,
+                startMinute = json.optInt("startMinute", 22 * 60).coerceIn(0, 1439),
+                endMinute = json.optInt("endMinute", 7 * 60).coerceIn(0, 1439),
+                packageName = json.optString("packageName", "").take(200),
+                appLabel = json.optString("appLabel", "").take(120),
+                orientation = ProfileOrientation.entries.firstOrNull {
+                    it.name == json.optString("orientation", "")
+                } ?: ProfileOrientation.Landscape,
+                gesturesOverride = overrideOrNull("gesturesOverride"),
+                elementsOverride = overrideOrNull("elementsOverride")
+            )
+        }
+    }
+}
+
+data class TaskItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val done: Boolean = false
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("done", done)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?): TaskItem? {
+            if (json == null) return null
+            val title = json.optString("title", "").take(200)
+            if (title.isBlank()) return null
+            return TaskItem(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                title = title,
+                done = json.boolOr("done", false)
+            )
+        }
+    }
+}
+
+data class NoteItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val body: String = ""
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("body", body)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?): NoteItem? {
+            if (json == null) return null
+            val title = json.optString("title", "").take(120)
+            val body = json.optString("body", "").take(4_000)
+            if (title.isBlank() && body.isBlank()) return null
+            return NoteItem(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                title = title,
+                body = body
+            )
+        }
+    }
+}
+
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg }
+
+data class ToolsSettings(
+    val macrosEnabled: Boolean = false,
+    val macros: List<OcelysMacro> = emptyList(),
+    val clipboardEnabled: Boolean = false,
+    /** Historique local : opt-in strict, rien n'est capturé sans lui. */
+    val clipboardHistoryEnabled: Boolean = false,
+    val savedTexts: List<SavedText> = emptyList(),
+    val clipboardHistory: List<SavedText> = emptyList(),
+    val profilesEnabled: Boolean = false,
+    val profiles: List<OcelysProfile> = emptyList(),
+    val manualProfileId: String = "",
+    val tasksPanelEnabled: Boolean = false,
+    val notesPanelEnabled: Boolean = false,
+    val volumePanelEnabled: Boolean = false,
+    val brightnessPanelEnabled: Boolean = false,
+    val agendaPanelEnabled: Boolean = false,
+    val recentsPanelEnabled: Boolean = false,
+    /** Suivi local des applications récentes : opt-in strict, aucun usage-stats. */
+    val recentsTrackingEnabled: Boolean = false,
+    val breezyPanelEnabled: Boolean = false,
+    val tasksOrgPanelEnabled: Boolean = false,
+    /** Opacité du fond par panneau, en pour cent (40 à 100). */
+    val panelOpacityPercent: Map<String, Float> = emptyMap(),
+    /** Fond noir pur OLED pour les panneaux. */
+    val panelOledBlack: Boolean = false,
+    val tasks: List<TaskItem> = emptyList(),
+    val notes: List<NoteItem> = emptyList(),
+    val caffeineEnabled: Boolean = false,
+    val caffeineMinutes: Float = 30f,
+    val caffeineIndicator: Boolean = true
+) {
+    fun panelEnabled(kind: PanelKind): Boolean = when (kind) {
+        PanelKind.Clipboard -> clipboardEnabled
+        PanelKind.Tasks -> tasksPanelEnabled
+        PanelKind.Notes -> notesPanelEnabled
+        PanelKind.Volume -> volumePanelEnabled
+        PanelKind.Brightness -> brightnessPanelEnabled
+        PanelKind.Agenda -> agendaPanelEnabled
+        PanelKind.Recents -> recentsPanelEnabled
+        PanelKind.Breezy -> breezyPanelEnabled
+        PanelKind.TasksOrg -> tasksOrgPanelEnabled
+    }
+
+    fun opacityFor(kind: PanelKind): Float =
+        (panelOpacityPercent[kind.name] ?: 96f).coerceIn(40f, 100f)
+
+    /** Profil gagnant : condition remplie, priorité la plus haute. */
+    fun activeProfile(
+        minuteOfDay: Int,
+        foregroundPackage: String?,
+        landscape: Boolean
+    ): OcelysProfile? {
+        if (!profilesEnabled) return null
+        return profiles
+            .filter { it.matches(minuteOfDay, foregroundPackage, landscape, manualProfileId) }
+            .maxWithOrNull(compareBy({ it.priority }, { it.name }))
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("macrosEnabled", macrosEnabled)
+        put("macros", JSONArray().apply { macros.forEach { put(it.toJson()) } })
+        put("clipboardEnabled", clipboardEnabled)
+        put("clipboardHistoryEnabled", clipboardHistoryEnabled)
+        put("savedTexts", JSONArray().apply { savedTexts.forEach { put(it.toJson()) } })
+        put(
+            "clipboardHistory",
+            JSONArray().apply { clipboardHistory.forEach { put(it.toJson()) } }
+        )
+        put("profilesEnabled", profilesEnabled)
+        put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
+        put("manualProfileId", manualProfileId)
+        put("tasksPanelEnabled", tasksPanelEnabled)
+        put("notesPanelEnabled", notesPanelEnabled)
+        put("volumePanelEnabled", volumePanelEnabled)
+        put("brightnessPanelEnabled", brightnessPanelEnabled)
+        put("agendaPanelEnabled", agendaPanelEnabled)
+        put("recentsPanelEnabled", recentsPanelEnabled)
+        put("recentsTrackingEnabled", recentsTrackingEnabled)
+        put("breezyPanelEnabled", breezyPanelEnabled)
+        put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
+        put("panelOpacityPercent", JSONObject().apply {
+            panelOpacityPercent.forEach { (k, v) -> put(k, v.toDouble()) }
+        })
+        put("panelOledBlack", panelOledBlack)
+        put("tasks", JSONArray().apply { tasks.forEach { put(it.toJson()) } })
+        put("notes", JSONArray().apply { notes.forEach { put(it.toJson()) } })
+        put("caffeineEnabled", caffeineEnabled)
+        put("caffeineMinutes", caffeineMinutes.toDouble())
+        put("caffeineIndicator", caffeineIndicator)
+    }
+
+    companion object {
+        val Default = ToolsSettings()
+        const val MAX_MACROS = 32
+        const val MAX_SAVED_TEXTS = 64
+        const val MAX_HISTORY = 32
+        const val MAX_PROFILES = 24
+        const val MAX_TASKS = 128
+        const val MAX_NOTES = 64
+
+        fun fromJson(json: JSONObject?): ToolsSettings {
+            if (json == null) return Default
+            fun <T> list(key: String, max: Int, parse: (JSONObject?) -> T?): List<T> {
+                val array = json.optJSONArray(key) ?: return emptyList()
+                return (0 until minOf(array.length(), max))
+                    .mapNotNull { parse(array.optJSONObject(it)) }
+            }
+            return ToolsSettings(
+                macrosEnabled = json.boolOr("macrosEnabled", false),
+                macros = list("macros", MAX_MACROS) { OcelysMacro.fromJson(it) }
+                    .distinctBy { it.id },
+                clipboardEnabled = json.boolOr("clipboardEnabled", false),
+                clipboardHistoryEnabled = json.boolOr("clipboardHistoryEnabled", false),
+                savedTexts = list("savedTexts", MAX_SAVED_TEXTS) { SavedText.fromJson(it) }
+                    .distinctBy { it.id },
+                clipboardHistory = list("clipboardHistory", MAX_HISTORY) {
+                    SavedText.fromJson(it)
+                }.distinctBy { it.id },
+                profilesEnabled = json.boolOr("profilesEnabled", false),
+                profiles = list("profiles", MAX_PROFILES) { OcelysProfile.fromJson(it) }
+                    .distinctBy { it.id },
+                manualProfileId = json.optString("manualProfileId", "").take(64),
+                tasksPanelEnabled = json.boolOr("tasksPanelEnabled", false),
+                notesPanelEnabled = json.boolOr("notesPanelEnabled", false),
+                volumePanelEnabled = json.boolOr("volumePanelEnabled", false),
+                brightnessPanelEnabled = json.boolOr("brightnessPanelEnabled", false),
+                agendaPanelEnabled = json.boolOr("agendaPanelEnabled", false),
+                recentsPanelEnabled = json.boolOr("recentsPanelEnabled", false),
+                recentsTrackingEnabled = json.boolOr("recentsTrackingEnabled", false),
+                breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
+                tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
+                panelOpacityPercent = run {
+                    val obj = json.optJSONObject("panelOpacityPercent")
+                    if (obj == null) emptyMap() else PanelKind.entries.mapNotNull { kind ->
+                        val raw = obj.opt(kind.name) as? Number ?: return@mapNotNull null
+                        kind.name to raw.toFloat().coerceIn(40f, 100f)
+                    }.toMap()
+                },
+                panelOledBlack = json.boolOr("panelOledBlack", false),
+                tasks = list("tasks", MAX_TASKS) { TaskItem.fromJson(it) }
+                    .distinctBy { it.id },
+                notes = list("notes", MAX_NOTES) { NoteItem.fromJson(it) }
+                    .distinctBy { it.id },
+                caffeineEnabled = json.boolOr("caffeineEnabled", false),
+                caffeineMinutes = json.floatOr("caffeineMinutes", 30f, 1f, 240f),
+                caffeineIndicator = json.boolOr("caffeineIndicator", true)
+            )
+        }
+    }
+}
+
+private fun JSONObject.boolOr(key: String, default: Boolean): Boolean =
+    opt(key) as? Boolean ?: default
+
+private fun JSONObject.floatOr(key: String, default: Float, min: Float, max: Float): Float {
+    val value = when (val raw = opt(key)) {
+        is Number -> raw.toFloat()
+        is String -> raw.toFloatOrNull()
+        else -> null
+    } ?: return default
+    return if (value.isFinite()) value.coerceIn(min, max) else default
+}

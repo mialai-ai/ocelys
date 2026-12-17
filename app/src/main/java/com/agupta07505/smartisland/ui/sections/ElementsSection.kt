@@ -1,0 +1,797 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * Écran Éléments (1.0.0-refonte.9) : boutons/barres flottants, menu en
+ * arc et dock comme types d'éléments, plusieurs exemplaires, tout
+ * désactivé par défaut. Déclencheurs et entrées de menu (sous-menus
+ * inclus) assignés via le sélecteur d'actions mutualisé.
+ */
+
+package com.agupta07505.smartisland.ui.sections
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.ElementsStore
+import com.agupta07505.smartisland.model.ActionCatalog
+import com.agupta07505.smartisland.model.ElementEdge
+import com.agupta07505.smartisland.model.ElementIcon
+import com.agupta07505.smartisland.model.ElementMenuEntry
+import com.agupta07505.smartisland.model.ElementMenuStyle
+import com.agupta07505.smartisland.model.ElementMenuTrigger
+import com.agupta07505.smartisland.model.ElementShape
+import com.agupta07505.smartisland.model.ElementType
+import com.agupta07505.smartisland.model.ElementsSettings
+import com.agupta07505.smartisland.model.FloatingElement
+import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.SettingsDescription
+import com.agupta07505.smartisland.ui.SettingsGroupTitle
+import com.agupta07505.smartisland.ui.SliderSettingItem
+import com.agupta07505.smartisland.ui.actions.SharedActionPickerDialog
+import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
+import com.agupta07505.smartisland.ui.components.AppSwitchRow
+import com.agupta07505.smartisland.ui.search.searchAnchor
+
+private val ELEMENT_COLORS = listOf(
+    0xFF101418L, 0xFF000000L, 0xFF1D4ED8L, 0xFF0E7490L, 0xFF15803DL,
+    0xFFB45309L, 0xFFB91C1CL, 0xFF7C3AEDL, 0xFFDB2777L, 0xFFF8FAFCL
+)
+
+internal fun elementIconVector(icon: ElementIcon): ImageVector = when (icon) {
+    ElementIcon.Bolt -> Icons.Rounded.Bolt
+    ElementIcon.Home -> Icons.Rounded.Home
+    ElementIcon.Apps -> Icons.Rounded.Apps
+    ElementIcon.Flashlight -> Icons.Rounded.FlashlightOn
+    ElementIcon.Volume -> Icons.Rounded.VolumeUp
+    ElementIcon.Play -> Icons.Rounded.PlayCircle
+    ElementIcon.Back -> Icons.AutoMirrored.Rounded.ArrowBack
+    ElementIcon.Notifications -> Icons.Rounded.Notifications
+    ElementIcon.Settings -> Icons.Rounded.Settings
+    ElementIcon.Star -> Icons.Rounded.Star
+    ElementIcon.Camera -> Icons.Rounded.CameraAlt
+    ElementIcon.Lock -> Icons.Rounded.Lock
+}
+
+@Composable
+internal fun elementTypeLabel(type: ElementType): String = stringResource(
+    when (type) {
+        ElementType.FloatingButton -> R.string.elements_type_button
+        ElementType.FloatingBar -> R.string.elements_type_bar
+        ElementType.ArcMenu -> R.string.elements_type_arc
+        ElementType.Dock -> R.string.elements_type_dock
+    }
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ElementsSection() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { ElementsStore.load(context) }
+    val settings by ElementsStore.settings.collectAsStateWithLifecycle()
+    fun update(updated: ElementsSettings) = ElementsStore.save(context, updated)
+    fun updateElement(element: FloatingElement) = update(settings.withElement(element))
+
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var pickerCallback by remember { mutableStateOf<((GestureActionChoice) -> Unit)?>(null) }
+    var pickerCurrent by remember { mutableStateOf<GestureActionChoice?>(null) }
+    var pendingAction by remember { mutableStateOf<GestureAction?>(null) }
+    var pendingCallback by remember { mutableStateOf<((GestureActionChoice) -> Unit)?>(null) }
+
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val callback = pendingCallback
+        pendingCallback = null
+        if (uri != null && callback != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            callback(
+                GestureActionChoice(
+                    GestureAction.OPEN_FILE,
+                    uri.toString(),
+                    documentDisplayName(context, uri)
+                )
+            )
+        }
+    }
+
+    fun pickAction(current: GestureActionChoice, callback: (GestureActionChoice) -> Unit) {
+        pickerCurrent = current
+        pickerCallback = callback
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SettingsDescription(stringResource(R.string.elements_desc))
+
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_enable),
+                    subtitle = stringResource(R.string.elements_enable_desc),
+                    checked = settings.enabled,
+                    onCheckedChange = { update(settings.copy(enabled = it)) },
+                    searchKey = "elements.enable"
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_active_in_app),
+                    checked = settings.activeInApp,
+                    onCheckedChange = { update(settings.copy(activeInApp = it)) }
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_vibration),
+                    checked = settings.vibration,
+                    onCheckedChange = { update(settings.copy(vibration = it)) }
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_magnetic),
+                    subtitle = stringResource(R.string.elements_magnetic_desc),
+                    checked = settings.magneticSnap,
+                    onCheckedChange = { update(settings.copy(magneticSnap = it)) }
+                )
+                SliderSettingItem(
+                    label = stringResource(R.string.elements_double_tap_delay),
+                    value = settings.doubleTapDelayMs,
+                    range = 180f..600f,
+                    onValueChange = { update(settings.copy(doubleTapDelayMs = it)) },
+                    suffix = "ms",
+                    step = 10f
+                )
+            }
+        }
+
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.elements_add_title))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        ElementType.FloatingButton to R.string.elements_add_button,
+                        ElementType.FloatingBar to R.string.elements_add_bar,
+                        ElementType.ArcMenu to R.string.elements_add_arc,
+                        ElementType.Dock to R.string.elements_add_dock
+                    ).forEach { (type, labelRes) ->
+                        OutlinedButton(
+                            onClick = {
+                                if (settings.elements.size < ElementsSettings.MAX_ELEMENTS) {
+                                    val created = FloatingElement.newOfType(type)
+                                    update(settings.copy(elements = settings.elements + created))
+                                    selectedId = created.id
+                                }
+                            },
+                            enabled = settings.elements.size < ElementsSettings.MAX_ELEMENTS
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(stringResource(labelRes))
+                        }
+                    }
+                }
+                if (settings.elements.size >= ElementsSettings.MAX_ELEMENTS) {
+                    SettingsDescription(stringResource(R.string.elements_max_reached))
+                }
+                if (settings.elements.isEmpty()) {
+                    SettingsDescription(stringResource(R.string.elements_empty))
+                }
+            }
+        }
+
+        settings.elements.forEachIndexed { index, element ->
+            ElementCard(
+                element = element,
+                index = index,
+                expanded = selectedId == element.id,
+                onToggleExpanded = {
+                    selectedId = if (selectedId == element.id) null else element.id
+                },
+                onUpdate = ::updateElement,
+                onDelete = {
+                    update(settings.copy(elements = settings.elements.filterNot { it.id == element.id }))
+                    if (selectedId == element.id) selectedId = null
+                },
+                onPickAction = ::pickAction
+            )
+        }
+
+        SettingsDescription(stringResource(R.string.elements_perm_note))
+    }
+
+    val callback = pickerCallback
+    if (callback != null) {
+        val entries = ActionCatalog.entries.filter { it.gestureAction?.supported == true }
+        SharedActionPickerDialog(
+            title = stringResource(R.string.gesture_action_picker_title),
+            items = rememberCatalogItems(entries),
+            currentId = pickerCurrent?.let { ActionCatalog.idOf(it.action) },
+            onDismiss = { pickerCallback = null },
+            onSelect = { item ->
+                pickerCallback = null
+                val action = item.entry.gestureAction ?: GestureAction.NONE
+                when (action) {
+                    GestureAction.OPEN_FILE -> {
+                        pendingCallback = callback
+                        filePicker.launch(arrayOf("*/*"))
+                    }
+                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
+                    GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
+                    GestureAction.PASTE_TEXT -> {
+                        pendingCallback = callback
+                        pendingAction = action
+                    }
+                    else -> callback(GestureActionChoice(action))
+                }
+            }
+        )
+    }
+
+    pendingAction?.let { action ->
+        if (actionNeedsToolTarget(action)) {
+            ToolTargetPickerDialog(
+                action = action,
+                onDismiss = { pendingAction = null; pendingCallback = null },
+                onSelect = { choice ->
+                    pendingAction = null
+                    pendingCallback?.invoke(choice)
+                    pendingCallback = null
+                }
+            )
+        } else if (action == GestureAction.OPEN_APP) {
+            AppPickerDialog(
+                onDismiss = { pendingAction = null; pendingCallback = null },
+                onSelect = { app ->
+                    pendingAction = null
+                    pendingCallback?.invoke(
+                        GestureActionChoice(action, app.packageName, app.label)
+                    )
+                    pendingCallback = null
+                }
+            )
+        } else {
+            SettingPickerDialog(
+                onDismiss = { pendingAction = null; pendingCallback = null },
+                onSelect = { key, label ->
+                    pendingAction = null
+                    pendingCallback?.invoke(GestureActionChoice(action, key, label))
+                    pendingCallback = null
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ElementCard(
+    element: FloatingElement,
+    index: Int,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onUpdate: (FloatingElement) -> Unit,
+    onDelete: () -> Unit,
+    onPickAction: (GestureActionChoice, (GestureActionChoice) -> Unit) -> Unit
+) {
+    val title = element.name.ifBlank {
+        stringResource(R.string.elements_unnamed, elementTypeLabel(element.type), index + 1)
+    }
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(
+                            when (element.shape) {
+                                ElementShape.Circle, ElementShape.Pill -> CircleShape
+                                else -> RoundedCornerShape(12.dp)
+                            }
+                        )
+                        .background(Color(element.colorArgb))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = elementIconVector(element.icon),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = elementTypeLabel(element.type),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(onClick = onToggleExpanded) {
+                    Text(stringResource(R.string.elements_edit))
+                }
+            }
+            AppSwitchRow(
+                title = stringResource(R.string.elements_enabled),
+                checked = element.enabled,
+                onCheckedChange = { onUpdate(element.copy(enabled = it)) }
+            )
+
+            if (expanded) {
+                OutlinedTextField(
+                    value = element.name,
+                    onValueChange = { onUpdate(element.copy(name = it.take(80))) },
+                    label = { Text(stringResource(R.string.elements_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                SettingsGroupTitle(stringResource(R.string.elements_icon_title))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ElementIcon.entries.forEach { icon ->
+                        FilterChip(
+                            selected = element.icon == icon,
+                            onClick = { onUpdate(element.copy(icon = icon)) },
+                            label = {
+                                Icon(
+                                    imageVector = elementIconVector(icon),
+                                    contentDescription = icon.name,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
+                    }
+                }
+
+                SettingsGroupTitle(stringResource(R.string.elements_shape_title))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        ElementShape.Circle to R.string.elements_shape_circle,
+                        ElementShape.Rounded to R.string.elements_shape_rounded,
+                        ElementShape.Pill to R.string.elements_shape_pill,
+                        ElementShape.Square to R.string.elements_shape_square
+                    ).forEach { (shape, labelRes) ->
+                        FilterChip(
+                            selected = element.shape == shape,
+                            onClick = { onUpdate(element.copy(shape = shape)) },
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
+
+                SettingsGroupTitle(stringResource(R.string.elements_color_title))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ELEMENT_COLORS.forEach { color ->
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(color))
+                                .border(
+                                    width = if (element.colorArgb == color) 3.dp else 1.dp,
+                                    color = if (element.colorArgb == color) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape
+                                )
+                                .clickable { onUpdate(element.copy(colorArgb = color)) }
+                        )
+                    }
+                }
+
+                SliderSettingItem(
+                    label = stringResource(R.string.elements_slider_width),
+                    value = element.widthDp, range = 20f..320f,
+                    onValueChange = { onUpdate(element.copy(widthDp = it)) }
+                )
+                SliderSettingItem(
+                    label = stringResource(R.string.elements_slider_height),
+                    value = element.heightDp, range = 20f..320f,
+                    onValueChange = { onUpdate(element.copy(heightDp = it)) }
+                )
+                SliderSettingItem(
+                    label = stringResource(R.string.elements_slider_opacity),
+                    value = element.opacityPercent, range = 15f..100f, suffix = "%",
+                    onValueChange = { onUpdate(element.copy(opacityPercent = it)) }
+                )
+                if (!element.isHandle) {
+                    SliderSettingItem(
+                        label = stringResource(R.string.elements_slider_x),
+                        value = element.xPercent, range = 0f..100f, suffix = "%",
+                        onValueChange = { onUpdate(element.copy(xPercent = it)) }
+                    )
+                }
+                SliderSettingItem(
+                    label = stringResource(R.string.elements_slider_y),
+                    value = element.yPercent, range = 0f..100f, suffix = "%",
+                    onValueChange = { onUpdate(element.copy(yPercent = it)) }
+                )
+                if (element.type == ElementType.ArcMenu) {
+                    SliderSettingItem(
+                        label = stringResource(R.string.elements_slider_arc_radius),
+                        value = element.arcRadiusDp, range = 72f..220f,
+                        onValueChange = { onUpdate(element.copy(arcRadiusDp = it)) }
+                    )
+                }
+                if (element.isHandle) {
+                    SettingsGroupTitle(stringResource(R.string.elements_edge_title))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = element.edge == ElementEdge.Left,
+                            onClick = { onUpdate(element.copy(edge = ElementEdge.Left)) },
+                            label = { Text(stringResource(R.string.elements_edge_left)) }
+                        )
+                        FilterChip(
+                            selected = element.edge == ElementEdge.Right,
+                            onClick = { onUpdate(element.copy(edge = ElementEdge.Right)) },
+                            label = { Text(stringResource(R.string.elements_edge_right)) }
+                        )
+                    }
+                }
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_movable),
+                    checked = element.movable,
+                    onCheckedChange = { onUpdate(element.copy(movable = it)) }
+                )
+                // BUG-006 : les deux effets d'origine, combinables.
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_autohide_edge),
+                    checked = element.autoHideEdge,
+                    onCheckedChange = { onUpdate(element.copy(autoHideEdge = it)) }
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_autohide_fade),
+                    checked = element.autoHideFade || element.autoHide,
+                    onCheckedChange = {
+                        onUpdate(element.copy(autoHideFade = it, autoHide = false))
+                    }
+                )
+                if (element.autoHideEdge || element.autoHideFade || element.autoHide) {
+                    SliderSettingItem(
+                        label = stringResource(R.string.elements_slider_autohide_delay),
+                        value = element.autoHideDelaySec, range = 2f..60f, suffix = "s",
+                        onValueChange = { onUpdate(element.copy(autoHideDelaySec = it)) }
+                    )
+                }
+                if (element.autoHideFade || element.autoHide) {
+                    SliderSettingItem(
+                        label = stringResource(R.string.elements_slider_autohide_opacity),
+                        value = element.autoHideOpacityPercent, range = 5f..90f,
+                        suffix = " %",
+                        onValueChange = {
+                            onUpdate(element.copy(autoHideOpacityPercent = it))
+                        }
+                    )
+                }
+
+                if (!element.isHandle) {
+                    SettingsGroupTitle(stringResource(R.string.elements_triggers_title))
+                    TriggerRow(R.string.elements_trigger_tap, element.tap, onPickAction) {
+                        onUpdate(element.copy(tap = it))
+                    }
+                    TriggerRow(R.string.elements_trigger_double_tap, element.doubleTap, onPickAction) {
+                        onUpdate(element.copy(doubleTap = it))
+                    }
+                    TriggerRow(R.string.elements_trigger_long, element.longPress, onPickAction) {
+                        onUpdate(element.copy(longPress = it))
+                    }
+                    TriggerRow(R.string.elements_trigger_up, element.swipeUp, onPickAction) {
+                        onUpdate(element.copy(swipeUp = it))
+                    }
+                    TriggerRow(R.string.elements_trigger_down, element.swipeDown, onPickAction) {
+                        onUpdate(element.copy(swipeDown = it))
+                    }
+                    TriggerRow(R.string.elements_trigger_left, element.swipeLeft, onPickAction) {
+                        onUpdate(element.copy(swipeLeft = it))
+                    }
+                    TriggerRow(R.string.elements_trigger_right, element.swipeRight, onPickAction) {
+                        onUpdate(element.copy(swipeRight = it))
+                    }
+                    TriggerRow(
+                        R.string.elements_trigger_swipe_long, element.swipeLong, onPickAction
+                    ) {
+                        onUpdate(element.copy(swipeLong = it))
+                    }
+                    TriggerRow(
+                        R.string.elements_trigger_swipe_hold, element.swipeHold, onPickAction
+                    ) {
+                        onUpdate(element.copy(swipeHold = it))
+                    }
+                    SettingsDescription(
+                        stringResource(R.string.elements_long_swipe_desc)
+                    )
+                }
+
+                SettingsGroupTitle(stringResource(R.string.elements_menu_title))
+                SettingsDescription(stringResource(R.string.elements_menu_desc))
+                if (!element.isHandle) {
+                    SettingsGroupTitle(
+                        stringResource(R.string.elements_menu_trigger_title)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            ElementMenuTrigger.Auto to R.string.elements_menu_trigger_auto,
+                            ElementMenuTrigger.Tap to R.string.elements_trigger_tap,
+                            ElementMenuTrigger.DoubleTap to
+                                R.string.elements_trigger_double_tap,
+                            ElementMenuTrigger.LongPress to R.string.elements_trigger_long,
+                            ElementMenuTrigger.SwipeUp to R.string.elements_trigger_up,
+                            ElementMenuTrigger.SwipeDown to R.string.elements_trigger_down,
+                            ElementMenuTrigger.SwipeLeft to R.string.elements_trigger_left,
+                            ElementMenuTrigger.SwipeRight to R.string.elements_trigger_right,
+                            ElementMenuTrigger.SwipeLong to
+                                R.string.elements_trigger_swipe_long,
+                            ElementMenuTrigger.SwipeHold to
+                                R.string.elements_trigger_swipe_hold
+                        ).forEach { (trigger, labelRes) ->
+                            FilterChip(
+                                selected = element.menuTrigger == trigger,
+                                onClick = {
+                                    onUpdate(element.copy(menuTrigger = trigger))
+                                },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                }
+                if (element.type == ElementType.FloatingButton ||
+                    element.type == ElementType.FloatingBar
+                ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ElementMenuStyle.None to R.string.elements_menu_style_none,
+                            ElementMenuStyle.Radial to R.string.elements_menu_style_radial,
+                            ElementMenuStyle.Grid to R.string.elements_menu_style_grid,
+                            ElementMenuStyle.List to R.string.elements_menu_style_list
+                        ).forEach { (style, labelRes) ->
+                            FilterChip(
+                                selected = element.menuStyle == style,
+                                onClick = { onUpdate(element.copy(menuStyle = style)) },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                }
+                element.menuEntries.forEach { entry ->
+                    MenuEntryEditor(
+                        entry = entry,
+                        depth = 0,
+                        onUpdate = { updated ->
+                            onUpdate(
+                                element.copy(
+                                    menuEntries = element.menuEntries.map {
+                                        if (it.id == entry.id) updated else it
+                                    }
+                                )
+                            )
+                        },
+                        onDelete = {
+                            onUpdate(
+                                element.copy(
+                                    menuEntries = element.menuEntries.filterNot { it.id == entry.id }
+                                )
+                            )
+                        },
+                        onPickAction = onPickAction
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (element.menuEntries.size < 16) {
+                            onUpdate(
+                                element.copy(
+                                    menuEntries = element.menuEntries + ElementMenuEntry()
+                                )
+                            )
+                        }
+                    },
+                    enabled = element.menuEntries.size < 16,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.elements_menu_add_entry))
+                }
+
+                OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.elements_delete))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriggerRow(
+    labelRes: Int,
+    choice: GestureActionChoice,
+    onPickAction: (GestureActionChoice, (GestureActionChoice) -> Unit) -> Unit,
+    onChosen: (GestureActionChoice) -> Unit
+) {
+    Button(
+        onClick = { onPickAction(choice, onChosen) },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("${stringResource(labelRes)} : ${choiceLabel(choice)}")
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MenuEntryEditor(
+    entry: ElementMenuEntry,
+    depth: Int,
+    onUpdate: (ElementMenuEntry) -> Unit,
+    onDelete: () -> Unit,
+    onPickAction: (GestureActionChoice, (GestureActionChoice) -> Unit) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = entry.label,
+                onValueChange = { onUpdate(entry.copy(label = it.take(80))) },
+                label = { Text(stringResource(R.string.elements_menu_entry_label)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Rounded.Delete,
+                    contentDescription = stringResource(R.string.elements_menu_delete_entry)
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                onPickAction(entry.choice) { choice -> onUpdate(entry.copy(choice = choice)) }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                stringResource(
+                    R.string.elements_menu_entry_action,
+                    choiceLabel(entry.choice)
+                )
+            )
+        }
+        if (depth == 0) {
+            if (entry.children.isNotEmpty()) {
+                SettingsGroupTitle(stringResource(R.string.elements_menu_sub_title))
+            }
+            entry.children.forEach { child ->
+                MenuEntryEditor(
+                    entry = child,
+                    depth = 1,
+                    onUpdate = { updated ->
+                        onUpdate(
+                            entry.copy(
+                                children = entry.children.map {
+                                    if (it.id == child.id) updated else it
+                                }
+                            )
+                        )
+                    },
+                    onDelete = {
+                        onUpdate(
+                            entry.copy(
+                                children = entry.children.filterNot { it.id == child.id }
+                            )
+                        )
+                    },
+                    onPickAction = onPickAction
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    if (entry.children.size < 12) {
+                        onUpdate(entry.copy(children = entry.children + ElementMenuEntry()))
+                    }
+                },
+                enabled = entry.children.size < 12,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.elements_menu_add_sub))
+            }
+        }
+    }
+}
