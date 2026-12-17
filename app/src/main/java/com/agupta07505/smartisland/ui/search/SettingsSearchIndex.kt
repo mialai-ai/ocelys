@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Settings
@@ -800,6 +801,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.Pins), str(R.string.home_pins_title),
         Icons.Rounded.PushPin, str(R.string.home_pins_desc),
         listOf("epingles", "pins", "epingler", "pin", "flottant", "floating", "texte ecran", "screen text")
+    )
+    add(
+        "home.gravity", str(R.string.gravity_title),
+        detail(FeatureDetailSection.Gravity), str(R.string.home_gravity_title),
+        Icons.Rounded.AutoAwesome, str(R.string.home_gravity_desc),
+        listOf("gravite", "gravity", "animations", "secouer", "shake", "rebond", "bounce", "tomber", "fall")
     )
     add(
         "home.visual_automation", str(R.string.visual_title),

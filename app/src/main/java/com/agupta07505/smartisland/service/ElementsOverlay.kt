@@ -56,7 +56,8 @@ class ElementsOverlayController(
 ) {
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val views = mutableListOf<View>()
+    private val views = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
+    private val gravityAnimator = GravityAnimator(windowManager)
     private var menuView: ElementMenuView? = null
     private var menuOffsetX = 0
     private var menuOffsetY = 0
@@ -82,6 +83,7 @@ class ElementsOverlayController(
         val state = "$settings|$visible|${metrics.widthPixels}x${metrics.heightPixels}"
         if (state == lastState) return
         lastState = state
+        gravityAnimator.cancel(restore = false)
         vibration = settings.vibration
         magneticSnap = settings.magneticSnap
         activationAnimation = settings.activationAnimation
@@ -137,7 +139,7 @@ class ElementsOverlayController(
                 onPositionChanged = onPositionChanged
             )
             runCatching { windowManager.addView(view, params) }
-                .onSuccess { views.add(view) }
+                .onSuccess { views.add(view to params) }
         }
     }
 
@@ -152,9 +154,43 @@ class ElementsOverlayController(
     }
 
     private fun removeElementViews() {
-        views.forEach { view -> runCatching { windowManager.removeView(view) } }
+        gravityAnimator.cancel(restore = false)
+        views.forEach { (view, _) ->
+            view.rotation = 0f
+            runCatching { windowManager.removeView(view) }
+        }
         views.clear()
     }
+
+    /**
+     * Gravité (1.3.0) : les éléments visibles tombent, rebondissent
+     * puis reviennent se ranger. Aucune fenêtre nouvelle ; les
+     * positions enregistrées ne changent pas.
+     */
+    fun playGravity(
+        style: com.agupta07505.smartisland.model.GravityStyle,
+        intensityPercent: Float
+    ) {
+        val metrics = context.resources.displayMetrics
+        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.maximumWindowMetrics.bounds
+        } else null
+        val screenWidth = bounds?.width() ?: metrics.widthPixels
+        val screenHeight = bounds?.height() ?: metrics.heightPixels
+        val targets = views.mapNotNull { (view, params) ->
+            if (view.parent == null) null else GravityTarget(
+                view = view,
+                params = params,
+                originX = params.x,
+                originY = params.y,
+                width = if (view.width > 0) view.width else params.width,
+                height = if (view.height > 0) view.height else params.height
+            )
+        }
+        gravityAnimator.play(targets, style, intensityPercent, screenWidth, screenHeight)
+    }
+
+    fun cancelGravity() = gravityAnimator.cancel(restore = true)
 
     private fun closeMenu() {
         menuHandler.removeCallbacks(menuAutoClose)

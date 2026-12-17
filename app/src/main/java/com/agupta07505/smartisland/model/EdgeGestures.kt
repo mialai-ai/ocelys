@@ -75,7 +75,8 @@ enum class GestureAction(val supported: Boolean = true) {
     PINS_PANEL,
     PIN_SCREEN_TEXT,
     COPY_SCREEN_TEXT,
-    ONE_HAND_TOGGLE;
+    ONE_HAND_TOGGLE,
+    GRAVITY_TRIGGER;
 
     companion object {
         fun fromName(name: String?): GestureAction =

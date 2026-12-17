@@ -315,7 +315,8 @@ private fun ToolsDemoCard() {
         GestureAction.CAFFEINE to R.string.tools_caffeine_title,
         GestureAction.PINS_PANEL to R.string.pins_title,
         GestureAction.PIN_SCREEN_TEXT to R.string.gesture_action_pin_screen_text,
-        GestureAction.ONE_HAND_TOGGLE to R.string.one_hand_title
+        GestureAction.ONE_HAND_TOGGLE to R.string.one_hand_title,
+        GestureAction.GRAVITY_TRIGGER to R.string.gravity_title
     )
 
     fun execute(choice: GestureActionChoice) {

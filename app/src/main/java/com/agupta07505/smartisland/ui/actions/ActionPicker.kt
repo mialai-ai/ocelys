@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Checklist
@@ -168,6 +169,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.PIN_SCREEN_TEXT -> R.string.gesture_action_pin_screen_text
     GestureAction.COPY_SCREEN_TEXT -> R.string.gesture_action_copy_screen_text
     GestureAction.ONE_HAND_TOGGLE -> R.string.gesture_action_one_hand
+    GestureAction.GRAVITY_TRIGGER -> R.string.gesture_action_gravity
     else -> R.string.gesture_action_unavailable
 }
 
@@ -213,6 +215,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.TextFields
     GestureAction.COPY_SCREEN_TEXT -> Icons.Rounded.ContentCopy
     GestureAction.ONE_HAND_TOGGLE -> Icons.Rounded.TouchApp
+    GestureAction.GRAVITY_TRIGGER -> Icons.Rounded.AutoAwesome
     else -> Icons.Rounded.Block
 }
 

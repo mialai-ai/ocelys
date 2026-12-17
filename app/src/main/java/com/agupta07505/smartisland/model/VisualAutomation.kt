@@ -269,7 +269,10 @@ object VisualAutomationPolicy {
         GestureAction.COPY_SCREEN_TEXT,
         // Le pointeur une main est un geste manuel : jamais ouvert
         // par une règle automatique.
-        GestureAction.ONE_HAND_TOGGLE
+        GestureAction.ONE_HAND_TOGGLE,
+        // La gravité est un effet ludique manuel : jamais déclenché
+        // par une règle automatique.
+        GestureAction.GRAVITY_TRIGGER
     )
 
     /**

@@ -64,6 +64,7 @@ class PinsOverlayController(
     )
 
     private val windows = mutableMapOf<String, PinWindow>()
+    private val gravityAnimator = GravityAnimator(windowManager)
     private var lastKey: String? = null
 
     /**
@@ -93,6 +94,7 @@ class PinsOverlayController(
             return
         }
         lastKey = key
+        gravityAnimator.cancel(restore = false)
         removeAllWindows()
         floating.forEach { pin -> addWindow(pin, opacityPercent, oledBlack) }
     }
@@ -101,6 +103,33 @@ class PinsOverlayController(
         lastKey = null
     }
 
+    /**
+     * Gravité (1.3.0) : les épingles flottantes tombent,
+     * rebondissent puis reviennent se ranger. Aucune fenêtre
+     * nouvelle ; les positions enregistrées ne changent pas.
+     */
+    fun playGravity(
+        style: com.agupta07505.smartisland.model.GravityStyle,
+        intensityPercent: Float
+    ) {
+        val (screenWidth, screenHeight) = screenSize()
+        val targets = windows.values.mapNotNull { window ->
+            if (window.view.parent == null) null else GravityTarget(
+                view = window.view,
+                params = window.params,
+                originX = window.params.x,
+                originY = window.params.y,
+                width = if (window.view.width > 0) window.view.width
+                else window.params.width,
+                height = if (window.view.height > 0) window.view.height
+                else dp(if (window.pin.collapsed) COLLAPSED_DP else EXPANDED_ESTIMATE_DP)
+            )
+        }
+        gravityAnimator.play(targets, style, intensityPercent, screenWidth, screenHeight)
+    }
+
+    fun cancelGravity() = gravityAnimator.cancel(restore = true)
+
     /** Retrait immédiat de toutes les fenêtres (urgence, arrêt, désactivation). */
     fun removeAll() {
         lastKey = null
@@ -108,7 +137,9 @@ class PinsOverlayController(
     }
 
     private fun removeAllWindows() {
+        gravityAnimator.cancel(restore = false)
         windows.values.forEach { window ->
+            window.view.rotation = 0f
             window.view.animate().cancel()
             if (window.view.parent != null) {
                 runCatching { windowManager.removeView(window.view) }

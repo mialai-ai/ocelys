@@ -21,10 +21,12 @@ import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.GravityStore
 import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.data.VisualAutomationStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.PanelKind
+import com.agupta07505.smartisland.model.GravitySettings
 import com.agupta07505.smartisland.model.PinsSettings
 import com.agupta07505.smartisland.model.ProfileCondition
 import com.agupta07505.smartisland.model.ToolsSettings
@@ -63,7 +65,8 @@ class EdgeGestureHost(
         foregroundPackageProvider = {
             if (inApp) service.packageName else foregroundPackage
         },
-        oneHandToggle = { oneHand.toggle() }
+        oneHandToggle = { oneHand.toggle() },
+        gravityTrigger = { triggerGravity() }
     )
     private val overlay = EdgeGestureOverlayController(service) { zone, trigger ->
         executor.execute(zone.choiceFor(trigger))
@@ -79,6 +82,10 @@ class EdgeGestureHost(
     private var elementsSettings: ElementsSettings = ElementsSettings.Default
     private var toolsSettings: ToolsSettings = ToolsSettings.Default
     private var pinsSettings: PinsSettings = PinsSettings.Default
+    private var gravitySettings: GravitySettings = GravitySettings.Default
+    // Secousse opt-in : le capteur n'écoute que si gravité + secousse
+    // sont activées ; sinon aucun coût permanent.
+    private val shakeDetector = ShakeDetector(service) { triggerGravity() }
     // Épingles flottantes (phase 2) : fenêtres bornées, survivent au
     // changement d'app, coupées par l'arrêt d'urgence comme le reste.
     private val pins = PinsOverlayController(service) { pin ->
@@ -142,6 +149,8 @@ class EdgeGestureHost(
         elementsSettings = ElementsStore.load(service)
         toolsSettings = ToolsStore.load(service)
         pinsSettings = PinsStore.load(service)
+        gravitySettings = GravityStore.load(service)
+        updateShakeDetector()
         AppProfilesStore.load(service)
         visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
         refresh()
@@ -180,6 +189,16 @@ class EdgeGestureHost(
                 }
             },
             scope.launch {
+                GravityStore.settings.collect { updated ->
+                    gravitySettings = updated
+                    updateShakeDetector()
+                    if (!updated.enabled) {
+                        elements.cancelGravity()
+                        pins.cancelGravity()
+                    }
+                }
+            },
+            scope.launch {
                 VisualAutomationStore.settings.collect { updated ->
                     visualAutomation.onSettingsChanged(updated)
                 }
@@ -188,6 +207,9 @@ class EdgeGestureHost(
     }
 
     fun stop() {
+        shakeDetector.stop()
+        elements.cancelGravity()
+        pins.cancelGravity()
         runCatching { service.unregisterReceiver(demoActionReceiver) }
         profileTimerJob?.cancel()
         profileTimerJob = null
@@ -265,7 +287,11 @@ class EdgeGestureHost(
     }
 
     fun emergencyStop() {
-        // Urgence Haut-Bas-Haut-Bas : confirmation visuelle coupée aussi.
+        // Urgence Haut-Bas-Haut-Bas prioritaire : gravité annulée et
+        // capteur coupé, comme tous les overlays.
+        shakeDetector.stop()
+        elements.cancelGravity()
+        pins.cancelGravity()
         visualAutomation.stop()
         executor.shutdown()
         overlay.removeAll()
@@ -276,10 +302,40 @@ class EdgeGestureHost(
         oneHand.removeAll()
     }
 
+    private fun updateShakeDetector() {
+        if (gravitySettings.enabled && gravitySettings.shakeEnabled &&
+            !EmergencyStop.isStopped(service)
+        ) {
+            shakeDetector.start()
+        } else {
+            shakeDetector.stop()
+        }
+    }
+
+    /**
+     * Déclenche la gravité (secousse opt-in, action dédiée ou démo).
+     * Désactivée par défaut : sans l'interrupteur, rien ne bouge.
+     * Les animations réduites du système sont respectées dans
+     * l'animateur. Aucune fenêtre nouvelle, aucun plein écran.
+     */
+    fun triggerGravity() {
+        if (EmergencyStop.isStopped(service)) return
+        val settings = GravityStore.load(service)
+        gravitySettings = settings
+        if (!settings.enabled) return
+        if (settings.applyToElements) {
+            elements.playGravity(settings.elementsStyle, settings.intensityPercent)
+        }
+        if (settings.applyToPins) {
+            pins.playGravity(settings.pinsStyle, settings.intensityPercent)
+        }
+    }
+
     fun refreshNow() = refresh()
 
     private fun refresh() {
         if (EmergencyStop.isStopped(service)) {
+            shakeDetector.stop()
             overlay.removeAll()
             elements.removeAll()
             pins.removeAll()

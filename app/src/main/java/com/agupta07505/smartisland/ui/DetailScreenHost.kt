@@ -71,6 +71,7 @@ import com.agupta07505.smartisland.ui.sections.NetSpeedSettingsCard
 import com.agupta07505.smartisland.ui.sections.NotificationHistorySection
 import com.agupta07505.smartisland.ui.sections.NotificationsAndPrivacySection
 import com.agupta07505.smartisland.ui.sections.PermissionsSection
+import com.agupta07505.smartisland.ui.sections.GravitySection
 import com.agupta07505.smartisland.ui.sections.PinsSection
 import com.agupta07505.smartisland.ui.sections.VisualAutomationSection
 import com.agupta07505.smartisland.ui.sections.StatusBarHideSection
@@ -170,6 +171,7 @@ private fun DetailHeader(
         FeatureDetailSection.Tools -> stringResource(R.string.detail_title_tools)
         FeatureDetailSection.AppProfiles -> stringResource(R.string.detail_title_app_profiles)
         FeatureDetailSection.Pins -> stringResource(R.string.pins_title)
+        FeatureDetailSection.Gravity -> stringResource(R.string.gravity_title)
         FeatureDetailSection.VisualAutomation -> stringResource(R.string.visual_title)
         FeatureDetailSection.BackupRestore -> stringResource(R.string.detail_title_backup_restore)
         FeatureDetailSection.Diagnostics -> stringResource(R.string.detail_title_diagnostics)
@@ -336,6 +338,9 @@ private fun ColumnScope.DetailBody(
         }
         FeatureDetailSection.Pins -> {
             PinsSection()
+        }
+        FeatureDetailSection.Gravity -> {
+            GravitySection()
         }
         FeatureDetailSection.VisualAutomation -> {
             VisualAutomationSection()

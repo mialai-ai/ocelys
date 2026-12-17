@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Gesture
@@ -80,6 +81,10 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.Pins,
         R.string.home_pins_title, R.string.home_pins_desc, Icons.Rounded.PushPin
+    ),
+    HomeSection(
+        FeatureDetailSection.Gravity,
+        R.string.home_gravity_title, R.string.home_gravity_desc, Icons.Rounded.AutoAwesome
     ),
     HomeSection(
         FeatureDetailSection.VisualAutomation,

@@ -195,6 +195,15 @@ fun BackupRestoreSection(
                                             )
                                     )
                             }
+                            val gravity = org.json.JSONObject(json)
+                                .optJSONObject("ocelysGravity")
+                            if (gravity != null) {
+                                com.agupta07505.smartisland.data.GravityStore.save(
+                                    context,
+                                    com.agupta07505.smartisland.model
+                                        .GravitySettings.fromJson(gravity)
+                                )
+                            }
                             val pins = org.json.JSONObject(json)
                                 .optJSONObject("ocelysPins")
                             if (pins != null) {
@@ -276,6 +285,10 @@ private fun launchBackupExport(
                 "ocelysVisualAutomation",
                 com.agupta07505.smartisland.data.VisualAutomationStore
                     .load(context).toBackupJson()
+            )
+            root.put(
+                "ocelysGravity",
+                com.agupta07505.smartisland.data.GravityStore.load(context).toJson()
             )
             root.put(
                 "ocelysPins",

@@ -104,7 +104,8 @@ object ActionCatalog {
         gesture(GestureAction.PINS_PANEL, ActionCategory.Tools),
         gesture(GestureAction.PIN_SCREEN_TEXT, ActionCategory.Tools),
         gesture(GestureAction.COPY_SCREEN_TEXT, ActionCategory.Tools),
-        gesture(GestureAction.ONE_HAND_TOGGLE, ActionCategory.Tools)
+        gesture(GestureAction.ONE_HAND_TOGGLE, ActionCategory.Tools),
+        gesture(GestureAction.GRAVITY_TRIGGER, ActionCategory.Tools)
     ) + SwipeAction.entries.map(::swipe)
 
     fun byId(id: String): ActionCatalogEntry? = entries.firstOrNull { it.id == id }

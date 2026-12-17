@@ -42,6 +42,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -54,17 +55,20 @@ import android.widget.TextView
 import android.widget.Toast
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.AppProfilesStore
+import com.agupta07505.smartisland.data.GravityStore
 import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.NoteItem
 import com.agupta07505.smartisland.model.PinItem
 import com.agupta07505.smartisland.model.PinSource
 import com.agupta07505.smartisland.model.PinsSettings
+import com.agupta07505.smartisland.model.GravityStyle
 import com.agupta07505.smartisland.model.PanelKind
 import com.agupta07505.smartisland.model.SavedText
 import com.agupta07505.smartisland.model.TaskItem
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.util.CalendarReader
+import com.agupta07505.smartisland.util.SystemAnimScale
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -159,11 +163,22 @@ class ToolsPanelController(
             dp(cardWidthDp) + dp(OUTER_PADDING_DP * 2)
         )
         val view = buildPanel(kind)
-        if (animateOpen) {
+        // Animation d'ouverture enrichie (1.3.0) : si la gravité est
+        // activée, son style global donne le caractère du panneau
+        // (doux, rebond, joueur). Animations réduites du système :
+        // aucun déplacement, simple apparition.
+        val gravity = GravityStore.load(context)
+        val reducedMotion = SystemAnimScale.animationsOff()
+        if (animateOpen && !reducedMotion) {
             view.alpha = 0f
-            view.scaleX = 0.93f
-            view.scaleY = 0.93f
-            view.translationY = dp(20).toFloat()
+            val playful = gravity.enabled && gravity.style == GravityStyle.Playful
+            val bouncy = gravity.enabled && gravity.style == GravityStyle.Bounce
+            view.scaleX = if (playful) 0.88f else 0.93f
+            view.scaleY = if (playful) 0.88f else 0.93f
+            view.translationY = dp(if (playful || bouncy) 34 else 20).toFloat()
+            if (playful) view.rotation = -1.6f
+        } else if (animateOpen) {
+            view.alpha = 1f
         } else {
             // Refresh après action : simple fondu court, pas de saut.
             view.alpha = 0.35f
@@ -194,13 +209,28 @@ class ToolsPanelController(
                         view.pivotX = view.width / 2f
                         view.pivotY = view.height * 0.82f
                     }
+                    val gravityNow = GravityStore.load(context)
+                    val bouncyOpen = animateOpen && gravityNow.enabled &&
+                        gravityNow.style != GravityStyle.Gentle &&
+                        !SystemAnimScale.animationsOff()
                     view.animate()
                         .alpha(1f)
                         .scaleX(1f)
                         .scaleY(1f)
                         .translationY(0f)
-                        .setDuration(if (animateOpen) 260L else 140L)
-                        .setInterpolator(DecelerateInterpolator(1.4f))
+                        .rotation(0f)
+                        .setDuration(
+                            when {
+                                SystemAnimScale.animationsOff() -> 1L
+                                bouncyOpen -> 380L
+                                animateOpen -> 260L
+                                else -> 140L
+                            }
+                        )
+                        .setInterpolator(
+                            if (bouncyOpen) OvershootInterpolator(1.35f)
+                            else DecelerateInterpolator(1.4f)
+                        )
                         .start()
                 }
             }
