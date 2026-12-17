@@ -66,7 +66,7 @@ data class RoadmapItem(
     val state: RoadmapState
 )
 
-/** Liste d'idées du 2026-12-16, états à jour au 2026-12-17. */
+/** Liste d'idées du 2026-12-16, états à jour au 2026-12-18 (1.3.0). */
 val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(1, "A. Réintégrer ou finir l'existant", "Boutons et barres flottants comme types d'éléments, avec menus radial/grille/liste et sous-menus", RoadmapState.Done),
     RoadmapItem(2, "A. Réintégrer ou finir l'existant", "Menu en arc et dock escamotable comme types d'éléments, plusieurs exemplaires possibles", RoadmapState.Done),
@@ -183,8 +183,14 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(113, "Écartées", "IA cloud et sauvegarde automatique ou cloud", RoadmapState.Discarded),
     // Idées révolutionnaires retenues le 2026-12-17, livrées en 1.2.0.
     RoadmapItem(114, "I. Idées révolutionnaires (1.2.0)", "Personnalisation par application (essentiel) : exceptions par app, global avec exceptions, panneaux/gestes/éléments par app au premier plan", RoadmapState.Done),
-    RoadmapItem(115, "I. Idées révolutionnaires (1.2.0)", "Épingler n'importe quoi, sans autorisation en plus : texte visible ou sélectionné, presse-papiers, notes, tâches, lien. Limite franche : pas de capture d'image d'une zone d'écran, elle exigerait un consentement système nouveau ou une capacité sensible nouvelle", RoadmapState.Done),
-    RoadmapItem(116, "I. Idées révolutionnaires (1.2.0)", "Automatisation visuelle (grand oui) : quand je vois ce bouton, appuie dessus. Règles locales, confirmation du sensible, anti-boucle, journal local jamais exporté, désactivé par défaut", RoadmapState.Done)
+    RoadmapItem(115, "I. Idées révolutionnaires (1.2.0)", "Épingler : la variante texte seul de la 1.2.0 a été retirée en 1.3.0 à la demande de Miai, remplacée par le vrai concept capture d'écran (voir 120)", RoadmapState.Done),
+    RoadmapItem(116, "I. Idées révolutionnaires (1.2.0)", "Automatisation visuelle (grand oui) : quand je vois ce bouton, appuie dessus. Règles locales, confirmation du sensible, anti-boucle, journal local jamais exporté, désactivé par défaut", RoadmapState.Done),
+    // Chantier 1.3.0, livré le 2026-12-18.
+    RoadmapItem(117, "J. Chantier 1.3.0", "Copier n'importe quel texte visible (app légère, sans OCR) : sélection multiple, tout copier, lecture en mémoire effacée à la fermeture, désactivé par défaut", RoadmapState.Done),
+    RoadmapItem(118, "J. Chantier 1.3.0", "Mode une main : pavé flottant + curseur, clic sur le nœud sous le curseur (pas de gestes dispatchés, limite dite dans l'app), désactivé par défaut", RoadmapState.Done),
+    RoadmapItem(119, "J. Chantier 1.3.0", "Gravité et animations : éléments et épingles tombent, rebondissent, puis se rangent ; secousse opt-in séparée, action démo sans secouer, style global + exceptions, animations réduites du système respectées, désactivé par défaut", RoadmapState.Done),
+    RoadmapItem(120, "J. Chantier 1.3.0", "Épingles capture d'écran, le concept de base : capturer le premier plan, choisir une zone, miniature flottante déplaçable. Consentement explicite, capacité déclarée mais dormante, image locale, écrans protégés refusés ou noirs, ancienne variante texte retirée", RoadmapState.Done),
+    RoadmapItem(121, "J. Chantier 1.3.0", "Correctifs : Ocelys présent dans les listes d'applications à ouvrir ; glissé long réglable dès 80 ms, défaut plus réactif", RoadmapState.Done)
 )
 
 /**
@@ -197,7 +203,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
  */
 fun roadmapPriority(item: RoadmapItem): Int = when {
     item.state == RoadmapState.Discarded -> 5
-    item.number in 1..10 || item.number in 14..28 || item.number in 114..116 -> 1
+    item.number in 1..10 || item.number in 14..28 || item.number in 114..121 -> 1
     item.number in 11..12 || item.number in 29..58 -> 2
     item.number in 59..90 -> 3
     else -> 4

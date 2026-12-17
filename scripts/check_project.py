@@ -49,6 +49,22 @@ for doc in ["README.md","THIRD_PARTY_NOTICES.md"]:
     t=(ROOT/doc).read_text()
     if "Animesh Gupta" not in t or "Attention : Code généré par IA" not in t:
         errors.append(f"Crédits/mention manquants dans {doc}")
+# Épingles capture (1.3.0) : capacité déclarée mais dormante.
+# Le consentement doit rester faux par défaut et la capture doit le
+# vérifier ; sinon la CI échoue plutôt que de livrer une capture
+# silencieuse. Gravité : désactivée par défaut, secousse opt-in.
+acc_config=(ROOT/"app/src/main/res/xml/accessibility_service_config.xml").read_text()
+if 'android:canTakeScreenshot="true"' not in acc_config:
+    errors.append("canTakeScreenshot absent de la config d'accessibilité (épingles capture)")
+pins_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Pins.kt").read_text()
+if "val consentGiven: Boolean = false" not in pins_model:
+    errors.append("Consentement épingles capture non désactivé par défaut")
+capture_code=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ScreenshotPinCapture.kt").read_text()
+if "consentGiven" not in capture_code or "captureAllowed" not in pins_model:
+    errors.append("Capture épingles sans vérification du consentement")
+gravity_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Gravity.kt").read_text()
+if "val enabled: Boolean = false" not in gravity_model or "val shakeEnabled: Boolean = false" not in gravity_model:
+    errors.append("Gravité ou secousse non désactivée par défaut")
 for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:
