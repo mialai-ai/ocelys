@@ -149,10 +149,24 @@ internal fun rememberPeakPulse(peak: PulseWidth.Fit?, baseWidthDp: Float, animSp
     val shift = remember { Animatable(0f) }
     val on = peak != null
     LaunchedEffect(on) {
-        progress.animateTo(
-            if (on) 1f else 0f,
-            spring(dampingRatio = PULSE_PEAK_DAMPING, stiffness = animSpeed.stiffness(PULSE_PEAK_STIFFNESS))
+        val spec = spring<Float>(
+            dampingRatio = PULSE_PEAK_DAMPING, stiffness = animSpeed.stiffness(PULSE_PEAK_STIFFNESS)
         )
+        if (on) {
+            progress.animateTo(1f, spec)
+        } else {
+            // BUG-012 (dérive à gauche qui reste, retour Miai du
+            // 2026-12-17 : « Parfois, l'île se déplace à gauche (et y
+            // reste...) ») : recentrage garanti à la fin du pulse. Le
+            // décalage de centre est ramené explicitement à 0 sur le
+            // même ressort, pas seulement masqué par progress -> 0 :
+            // aucune animation interrompue ne laisse de décalage
+            // résiduel, la pilule revient toujours à sa place au repos.
+            coroutineScope {
+                launch { progress.animateTo(0f, spec) }
+                launch { shift.animateTo(0f, spec) }
+            }
+        }
     }
     LaunchedEffect(peak?.widthDp, peak?.centreShiftDp) {
         val fit = peak ?: return@LaunchedEffect
