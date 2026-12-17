@@ -3,21 +3,31 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Épingles (1.2.0, phase 2) : épingler du contenu réel sans aucune
- * autorisation en plus. Pas de MediaProjection, pas de capture d'image :
- * la capture d'une zone d'écran exigerait soit un consentement système
- * nouveau (MediaProjection), soit d'activer canTakeScreenshot, une
- * capacité sensible nouvelle du service d'accessibilité. Ni l'un ni
- * l'autre n'est fait ici. Le contenu vient de sources déjà accordées :
- * texte visible ou sélectionné lu dans les nœuds d'accessibilité
- * (canRetrieveWindowContent déjà actif pour l'île), presse-papiers lu
- * depuis le panneau focalisé, notes et tâches Ocelys, texte libre, lien.
+ * Épingles capture d'écran (1.3.0) : le concept de base demandé par
+ * Miai — capturer l'écran au premier plan, choisir une zone, garder
+ * la miniature flottante déplaçable. L'ancienne variante texte seul
+ * (1.2.0) est retirée : les épingles sans image sont abandonnées à
+ * la lecture, sans migration silencieuse du contenu.
  *
- * Tout est optionnel et désactivé par défaut. Plafonds : 24 épingles
- * conservées, 6 flottantes visibles en même temps (chaque fenêtre est
- * bornée à sa surface, voir service/PinsOverlay.kt). L'export de
- * sauvegarde ne contient jamais le contenu des épingles (voir
- * [PinsSettings.toBackupJson]) : seulement l'interrupteur.
+ * Capacité et consentement, en toute transparence : la capture passe
+ * par AccessibilityService.takeScreenshot (Android 11+), qui exige
+ * android:canTakeScreenshot="true" dans la configuration du service
+ * d'accessibilité. Cette capacité est donc déclarée pour le service
+ * entier, pour tous les utilisateurs, dès l'installation — elle ne
+ * peut pas être déclarée au cas par cas. En contrepartie, elle est
+ * dormante : désactivée par défaut ici, aucun code ne capture tant
+ * que l'utilisateur n'a pas donné son consentement explicite dans
+ * l'écran Épingles (consentGiven, faux par défaut) ET déclenché
+ * lui-même l'action de capture. Aucune permission réseau, image
+ * locale uniquement (fichiers privés de l'app), jamais exportée par
+ * la sauvegarde. Les fenêtres sécurisées (FLAG_SECURE) sont
+ * refusées ou noires par Android : Ocelys ne contourne rien.
+ * Après une mise à jour qui change la configuration du service,
+ * Android/MIUI peut exiger de désactiver puis réactiver le service
+ * d'accessibilité pour reconnaître la nouvelle capacité ; l'app le
+ * dit dans l'écran de consentement et en cas d'échec de capture.
+ *
+ * Plafonds : 24 épingles conservées, 6 flottantes visibles.
  */
 
 package com.agupta07505.smartisland.model
@@ -26,36 +36,30 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Origine d'une épingle, affichée telle quelle (transparence). */
-enum class PinSource { ScreenText, Selection, Clipboard, Note, Task, Manual, Link }
-
 data class PinItem(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",
-    val text: String = "",
-    val source: PinSource = PinSource.Manual,
-    /** Paquet de l'app d'origine si connu (texte d'écran), sinon vide. */
+    /** Nom de fichier image local (dossier privé pins/), jamais un chemin. */
+    val imageFile: String = "",
+    val imageWidthPx: Int = 0,
+    val imageHeightPx: Int = 0,
+    /** Paquet de l'app au premier plan lors de la capture, si connu. */
     val sourcePackage: String = "",
     val createdAtMs: Long = System.currentTimeMillis(),
     /** Position du centre, en pour cent de l'écran. */
     val xPercent: Float = 78f,
     val yPercent: Float = 30f,
-    /** Réduite en icône discrète (miniature), ou déployée en carte. */
+    /** Réduite en icône discrète, ou déployée en miniature. */
     val collapsed: Boolean = false,
     /** Affichée en flottant ; sinon seulement dans la liste. */
     val floating: Boolean = true
 ) {
-    val isLink: Boolean
-        get() = text.trim().let {
-            it.startsWith("https://", ignoreCase = true) ||
-                it.startsWith("http://", ignoreCase = true)
-        } && !text.trim().contains(' ') && !text.trim().contains('\n')
-
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("title", title)
-        put("text", text)
-        put("source", source.name)
+        put("imageFile", imageFile)
+        put("imageWidthPx", imageWidthPx)
+        put("imageHeightPx", imageHeightPx)
         put("sourcePackage", sourcePackage)
         put("createdAtMs", createdAtMs)
         put("xPercent", xPercent.toDouble())
@@ -65,12 +69,18 @@ data class PinItem(
     }
 
     companion object {
-        const val MAX_TEXT = 4_000
+        private val SAFE_FILE_NAME = Regex("[A-Za-z0-9._-]{1,80}")
+
+        fun isSafeImageFile(name: String): Boolean =
+            name.isNotBlank() && SAFE_FILE_NAME.matches(name) &&
+                !name.contains("..")
 
         fun fromJson(json: JSONObject?): PinItem? {
             if (json == null) return null
-            val text = json.optString("text", "").take(MAX_TEXT)
-            if (text.isBlank()) return null
+            // Anciennes épingles texte seul (1.2.0) : retirées, pas
+            // conservées en variante dégradée (décision de Miai).
+            val imageFile = json.optString("imageFile", "")
+            if (!isSafeImageFile(imageFile)) return null
             fun percent(key: String, default: Float): Float {
                 val raw = (json.opt(key) as? Number)?.toFloat() ?: default
                 return if (raw.isFinite()) raw.coerceIn(0f, 100f) else default
@@ -79,10 +89,9 @@ data class PinItem(
                 id = json.optString("id", "").take(64)
                     .ifBlank { UUID.randomUUID().toString() },
                 title = json.optString("title", "").take(120),
-                text = text,
-                source = PinSource.entries.firstOrNull {
-                    it.name == json.optString("source", "")
-                } ?: PinSource.Manual,
+                imageFile = imageFile,
+                imageWidthPx = json.optInt("imageWidthPx", 0).coerceIn(0, 8192),
+                imageHeightPx = json.optInt("imageHeightPx", 0).coerceIn(0, 8192),
                 sourcePackage = json.optString("sourcePackage", "").take(200),
                 createdAtMs = json.optLong("createdAtMs", 0L),
                 xPercent = percent("xPercent", 78f),
@@ -91,32 +100,30 @@ data class PinItem(
                 floating = json.opt("floating") as? Boolean ?: true
             )
         }
-
-        /** Titre par défaut : première ligne, bornée. */
-        fun titleFrom(text: String): String =
-            text.lineSequence().firstOrNull().orEmpty().trim().take(60)
     }
 }
 
 data class PinsSettings(
-    /** Interrupteur général : désactivé par défaut, épingles conservées si éteint. */
+    /** Interrupteur général : désactivé par défaut. */
     val enabled: Boolean = false,
+    /**
+     * Consentement explicite à la capture d'écran, donné dans
+     * l'écran Épingles après explication. Faux par défaut, jamais
+     * accordé par une sauvegarde importée, révocable à tout moment.
+     * Sans lui, aucune capture n'est possible, même si [enabled].
+     */
+    val consentGiven: Boolean = false,
     val pins: List<PinItem> = emptyList()
 ) {
+    /** Capture possible seulement avec interrupteur ET consentement. */
+    val captureAllowed: Boolean get() = enabled && consentGiven
+
     val floatingPins: List<PinItem>
         get() = if (!enabled) emptyList()
         else pins.filter { it.floating }.take(MAX_FLOATING)
 
-    /**
-     * Ajoute une épingle en tête. Au-delà de [MAX_PINS], les plus
-     * anciennes non flottantes partent d'abord ; si tout flotte, la plus
-     * ancienne part. Jamais d'échec silencieux côté appelant : il
-     * compare les tailles s'il veut prévenir.
-     */
     fun withPin(pin: PinItem): PinsSettings {
         var next = listOf(pin) + pins.filterNot { it.id == pin.id }
-        // Plafond flottant : la nouvelle épingle peut flotter, les
-        // flottantes au-delà du plafond repassent en liste seulement.
         var floatingSeen = 0
         next = next.map { item ->
             if (!item.floating) item else {
@@ -142,17 +149,20 @@ data class PinsSettings(
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
+        put("consentGiven", consentGiven)
         put("pins", JSONArray().apply { pins.forEach { put(it.toJson()) } })
     }
 
     /**
-     * Export de sauvegarde : aucun contenu d'épingle (texte, titre,
-     * origine) ne quitte l'appareil par défaut. Seul l'interrupteur
-     * voyage ; à l'import, les épingles locales sont préservées.
+     * Export de sauvegarde : aucune image, aucun contenu d'épingle,
+     * et le consentement ne voyage pas. Seul l'interrupteur est
+     * noté ; à l'import il ne s'applique que si le consentement a
+     * déjà été donné sur cet appareil.
      */
     fun toBackupJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
         put("pinsExcluded", true)
+        put("imagesExcluded", true)
     }
 
     companion object {
@@ -169,22 +179,23 @@ data class PinsSettings(
                     .distinctBy { it.id }
             return PinsSettings(
                 enabled = json.opt("enabled") as? Boolean ?: false,
+                consentGiven = json.opt("consentGiven") as? Boolean ?: false,
                 pins = pins
             )
         }
 
-        /** Import de sauvegarde : interrupteur seulement, épingles locales gardées. */
+        /**
+         * Import de sauvegarde : épingles et images locales
+         * préservées, consentement local préservé (jamais accordé
+         * par l'import), interrupteur appliqué seulement si le
+         * consentement local existe déjà.
+         */
         fun fromBackupJson(json: JSONObject?, current: PinsSettings): PinsSettings {
             if (json == null) return current
-            // Une sauvegarde complète (pins présents) n'est acceptée que si
-            // elle vient d'un export qui les contenait explicitement ;
-            // notre export ne les contient jamais.
-            val array = json.optJSONArray("pins")
-            if (array != null && json.opt("pinsExcluded") != true) {
-                return fromJson(json)
-            }
+            val importedEnabled = json.opt("enabled") as? Boolean
+                ?: current.enabled
             return current.copy(
-                enabled = json.opt("enabled") as? Boolean ?: current.enabled
+                enabled = importedEnabled && current.consentGiven
             )
         }
     }

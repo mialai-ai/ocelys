@@ -3,7 +3,8 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Fenêtres flottantes des épingles (1.2.0, phase 2). Garde-fous
+ * Fenêtres flottantes des épingles capture d'écran (1.3.0) :
+ * miniatures d'images locales, déplaçables, réductibles, fermables. Garde-fous
  * tactiles (BUG-005, tactile totalement bloqué) : chaque fenêtre est
  * bornée à la surface visible de son épingle (carte déployée ou icône
  * réduite), FLAG_NOT_FOCUSABLE + FLAG_NOT_TOUCH_MODAL en permanence —
@@ -18,19 +19,13 @@
 
 package com.agupta07505.smartisland.service
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -40,8 +35,8 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.PinImages
 import com.agupta07505.smartisland.model.PinItem
 import com.agupta07505.smartisland.model.PinsSettings
 import kotlin.math.abs
@@ -55,7 +50,6 @@ class PinsOverlayController(
 ) {
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val handler = Handler(Looper.getMainLooper())
 
     private class PinWindow(
         var pin: PinItem,
@@ -86,7 +80,7 @@ class PinsOverlayController(
             append(metrics.widthPixels).append('x').append(metrics.heightPixels)
             floating.forEach { pin ->
                 append('|').append(pin.id).append(':').append(pin.collapsed)
-                    .append(':').append(pin.title).append(':').append(pin.text.hashCode())
+                    .append(':').append(pin.title).append(':').append(pin.imageFile)
             }
         }
         if (key == lastKey) {
@@ -204,8 +198,7 @@ class PinsOverlayController(
     }
 
     /**
-     * Glisser pour déplacer, toucher l'icône réduite pour déployer,
-     * appui long pour copier. Le toucher n'est consommé que sur la
+     * Glisser pour déplacer, toucher l'icône réduite pour déployer. Le toucher n'est consommé que sur la
      * surface de l'épingle elle-même (fenêtre bornée).
      */
     private fun attachDrag(window: PinWindow) {
@@ -214,11 +207,6 @@ class PinsOverlayController(
         var startX = 0
         var startY = 0
         var dragging = false
-        var longPressed = false
-        val longPress = Runnable {
-            longPressed = true
-            copy(window.pin)
-        }
         window.view.setOnTouchListener { _, event ->
             val (screenWidth, screenHeight) = screenSize()
             when (event.actionMasked) {
@@ -228,8 +216,6 @@ class PinsOverlayController(
                     startX = window.params.x
                     startY = window.params.y
                     dragging = false
-                    longPressed = false
-                    handler.postDelayed(longPress, LONG_PRESS_MS)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -237,7 +223,6 @@ class PinsOverlayController(
                     val dy = event.rawY - downRawY
                     if (!dragging && (abs(dx) > dp(8) || abs(dy) > dp(8))) {
                         dragging = true
-                        handler.removeCallbacks(longPress)
                     }
                     if (dragging) {
                         val width = window.view.width.coerceAtLeast(window.params.width)
@@ -253,7 +238,6 @@ class PinsOverlayController(
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPress)
                     if (dragging && event.actionMasked == MotionEvent.ACTION_UP) {
                         val width = window.view.width.coerceAtLeast(window.params.width)
                         val height = window.view.height
@@ -269,8 +253,7 @@ class PinsOverlayController(
                         )
                         window.pin = moved
                         onPinChanged(moved)
-                    } else if (!longPressed &&
-                        event.actionMasked == MotionEvent.ACTION_UP &&
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP &&
                         window.pin.collapsed
                     ) {
                         onPinChanged(window.pin.copy(collapsed = false))
@@ -281,27 +264,6 @@ class PinsOverlayController(
                 else -> false
             }
         }
-    }
-
-    private fun copy(pin: PinItem) {
-        val manager = context.getSystemService(ClipboardManager::class.java)
-        manager?.setPrimaryClip(ClipData.newPlainText("Ocelys", pin.text))
-        Toast.makeText(
-            context, context.getString(R.string.tools_copied), Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    private fun openLink(pin: PinItem) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(pin.text.trim()))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }
-            .onFailure {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.pins_link_unavailable),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
     }
 
     private fun cardBackground(opacityPercent: Float, oledBlack: Boolean, radiusDp: Int) =
@@ -323,16 +285,18 @@ class PinsOverlayController(
                 elevation = dp(10).toFloat()
                 contentDescription = context.getString(
                     R.string.pins_collapsed_cd,
-                    pin.title.ifBlank { PinItem.titleFrom(pin.text) }
+                    pin.title.ifBlank { context.getString(R.string.pins_title) }
                 )
             }
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(11), dp(14), dp(10))
+            setPadding(dp(10), dp(9), dp(10), dp(9))
             background = cardBackground(opacityPercent, oledBlack, 24)
             elevation = dp(14).toFloat()
-            contentDescription = pin.title.ifBlank { PinItem.titleFrom(pin.text) }
+            contentDescription = pin.title.ifBlank {
+                context.getString(R.string.pins_title)
+            }
         }
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -347,7 +311,9 @@ class PinsOverlayController(
         )
         header.addView(
             TextView(context).apply {
-                text = pin.title.ifBlank { PinItem.titleFrom(pin.text) }
+                text = pin.title.ifBlank {
+                    context.getString(R.string.pins_title)
+                }
                 setTextColor(Color.WHITE)
                 textSize = 13.5f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -356,69 +322,43 @@ class PinsOverlayController(
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        card.addView(header)
-        card.addView(
-            TextView(context).apply {
-                text = pin.text
-                setTextColor(Color.argb(235, 255, 255, 255))
-                textSize = 13.5f
-                maxLines = 7
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(0, dp(6), 0, dp(2))
-            }
-        )
-        val actions = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, 0)
-        }
-        actions.addView(smallButton(R.string.tools_copy) { copy(pin) })
-        if (pin.isLink) {
-            actions.addView(smallButton(R.string.pins_open_link) { openLink(pin) })
-        }
-        actions.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        actions.addView(glyphButton("−", R.string.pins_collapse) {
+        header.addView(glyphButton("−", R.string.pins_collapse) {
             onPinChanged(pin.copy(collapsed = true))
         })
-        actions.addView(glyphButton("✕", R.string.pins_hide) {
+        header.addView(glyphButton("✕", R.string.pins_hide) {
             onPinChanged(pin.copy(floating = false))
         })
-        card.addView(actions)
-        return card
-    }
-
-    private fun smallButton(textRes: Int, onClick: () -> Unit): Button =
-        Button(context).apply {
-            text = context.getString(textRes)
-            isAllCaps = false
-            textSize = 12.5f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            stateListAnimator = null
-            elevation = 0f
-            backgroundTintList = null
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            setTextColor(Color.argb(238, 255, 255, 255))
-            background = RippleDrawable(
-                ColorStateList.valueOf(Color.argb(72, 255, 255, 255)),
-                GradientDrawable().apply {
-                    cornerRadius = dp(999).toFloat()
-                    setColor(Color.argb(36, 255, 255, 255))
+        card.addView(header)
+        // Miniature de la capture, décodée en échantillonnant.
+        val bitmap = PinImages.decodeSampled(
+            context, pin.imageFile, dp(EXPANDED_DP)
+        )
+        if (bitmap != null) {
+            card.addView(
+                ImageView(context).apply {
+                    setImageBitmap(bitmap)
+                    adjustViewBounds = true
+                    maxHeight = dp(340)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = pin.title
                 },
-                GradientDrawable().apply {
-                    cornerRadius = dp(999).toFloat()
-                    setColor(Color.WHITE)
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            )
+        } else {
+            card.addView(
+                TextView(context).apply {
+                    text = context.getString(R.string.pins_image_missing)
+                    setTextColor(Color.argb(220, 255, 255, 255))
+                    textSize = 13f
+                    setPadding(0, dp(8), 0, dp(4))
                 }
             )
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(6) }
-            setOnClickListener { onClick() }
         }
+        return card
+    }
 
     private fun glyphButton(glyph: String, descriptionRes: Int, onClick: () -> Unit): Button =
         Button(context).apply {
@@ -457,6 +397,5 @@ class PinsOverlayController(
         const val COLLAPSED_DP = 52
         const val EXPANDED_DP = 248
         const val EXPANDED_ESTIMATE_DP = 170
-        const val LONG_PRESS_MS = 450L
     }
 }

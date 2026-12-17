@@ -800,7 +800,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         "home.pins", str(R.string.pins_title),
         detail(FeatureDetailSection.Pins), str(R.string.home_pins_title),
         Icons.Rounded.PushPin, str(R.string.home_pins_desc),
-        listOf("epingles", "pins", "epingler", "pin", "flottant", "floating", "texte ecran", "screen text")
+        listOf("epingles", "pins", "epingler", "pin", "flottant", "floating", "capture ecran", "screenshot", "miniature", "thumbnail")
     )
     add(
         "home.gravity", str(R.string.gravity_title),

@@ -3,19 +3,21 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Lecture du texte de l'écran pour les épingles, sans autorisation en
- * plus : seuls les nœuds d'accessibilité déjà accessibles au service
+ * Lecture du texte de l'écran pour « Copier le texte de l'écran »
+ * (1.3.0), sans autorisation en plus : seuls les nœuds
+ * d'accessibilité déjà accessibles au service
  * (canRetrieveWindowContent, actif depuis le clone pour l'île) sont
- * lus, et seulement au moment où Miai déclenche « Épingler le texte de
- * l'écran ». Aucune capture d'image : pas de MediaProjection (nouveau
- * consentement système), pas de canTakeScreenshot (capacité sensible
- * nouvelle du service). Conséquence franche, dite dans l'app : les
- * images, vidéos et textes dessinés sans nœud (certains jeux, canvas)
- * ne peuvent pas être épinglés ainsi.
+ * lus, et seulement au moment où Miai déclenche l'action. Aucune
+ * image ici : les épingles capture d'écran vivent dans
+ * ScreenshotPinCapture.kt, avec leur consentement propre.
+ * Conséquence franche, dite dans l'app : les images, vidéos et
+ * textes dessinés sans nœud (certains jeux, canvas) ne sont pas
+ * copiables ainsi.
  *
  * Garde-fous : champs mot de passe jamais lus, notre propre paquet
  * ignoré, parcours borné (nœuds, profondeur, candidats, longueur),
- * rien n'est conservé sur disque avant le choix explicite d'épingler.
+ * rien n'est conservé sur disque : la lecture reste en mémoire et
+ * est effacée à la fermeture du panneau.
  */
 
 package com.agupta07505.smartisland.service
@@ -23,7 +25,6 @@ package com.agupta07505.smartisland.service
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
-import com.agupta07505.smartisland.model.PinItem
 
 /** Résultat d'une lecture, en mémoire seulement jusqu'au choix de l'épingle. */
 data class ScreenTextCapture(
@@ -34,10 +35,7 @@ data class ScreenTextCapture(
     val candidates: List<String> = emptyList(),
     val capturedAtMs: Long = 0L
 ) {
-    val allText: String
-        get() = candidates.joinToString("\n").take(PinItem.MAX_TEXT)
-
-    /** Tout copier : plafond plus large que celui d'une épingle. */
+    /** Tout copier : plafond borné comme le reste. */
     val allTextForCopy: String
         get() = candidates.joinToString("\n").take(MAX_COPY_CHARS)
 

@@ -91,6 +91,20 @@ class EdgeGestureHost(
     private val pins = PinsOverlayController(service) { pin ->
         PinsStore.save(service, PinsStore.load(service).withUpdated(pin))
     }
+    // Épingles capture (1.3.0) : consentement + déclenchement manuel
+    // seulement ; éléments/épingles masqués le temps de la prise
+    // pour ne pas se photographier eux-mêmes, puis restaurés.
+    private val screenshotPins = ScreenshotPinController(
+        service = service,
+        foregroundPackageProvider = { foregroundPackage },
+        onBeforeCapture = {
+            elements.invalidate()
+            elements.removeAll()
+            pins.invalidate()
+            pins.removeAll()
+        },
+        onAfterCapture = { refresh() }
+    )
     private var profileTimerJob: Job? = null
 
     /** Exécution réelle depuis l'onglet Actions des démonstrations. */
@@ -134,6 +148,7 @@ class EdgeGestureHost(
     val activeZoneCount: Int get() = overlay.activeZoneCount
 
     fun start() {
+        executor.pinScreenshotHandler = { screenshotPins.start() }
         runCatching {
             val filter = IntentFilter(ACTION_DEMO_EXECUTE).apply { addAction(ACTION_VISUAL_TEST) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -207,6 +222,7 @@ class EdgeGestureHost(
     }
 
     fun stop() {
+        screenshotPins.cancel()
         shakeDetector.stop()
         elements.cancelGravity()
         pins.cancelGravity()
@@ -289,6 +305,7 @@ class EdgeGestureHost(
     fun emergencyStop() {
         // Urgence Haut-Bas-Haut-Bas prioritaire : gravité annulée et
         // capteur coupé, comme tous les overlays.
+        screenshotPins.cancel()
         shakeDetector.stop()
         elements.cancelGravity()
         pins.cancelGravity()
@@ -335,6 +352,7 @@ class EdgeGestureHost(
 
     private fun refresh() {
         if (EmergencyStop.isStopped(service)) {
+            screenshotPins.cancel()
             shakeDetector.stop()
             overlay.removeAll()
             elements.removeAll()

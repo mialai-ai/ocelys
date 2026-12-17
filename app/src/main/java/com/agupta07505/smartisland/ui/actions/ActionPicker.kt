@@ -41,7 +41,7 @@ import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -212,7 +212,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.SWITCH_PROFILE -> Icons.Rounded.Person
     GestureAction.CAFFEINE -> Icons.Rounded.Coffee
     GestureAction.PINS_PANEL -> Icons.Rounded.PushPin
-    GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.TextFields
+    GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.Screenshot
     GestureAction.COPY_SCREEN_TEXT -> Icons.Rounded.ContentCopy
     GestureAction.ONE_HAND_TOGGLE -> Icons.Rounded.TouchApp
     GestureAction.GRAVITY_TRIGGER -> Icons.Rounded.AutoAwesome

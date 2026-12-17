@@ -257,7 +257,8 @@ object VisualAutomationPolicy {
     /**
      * Actions du catalogue exclues des règles : « Aucune » n'a pas de
      * sens, ouvrir un fichier exige une URI choisie au cas par cas, et
-     * épingler le texte de l'écran lirait l'écran en boucle. Tout le
+     * épingler une capture photographierait l'écran en boucle et
+     * exige un déclenchement manuel consenti. Tout le
      * reste du catalogue mutualisé est proposable.
      */
     val EXCLUDED_ACTIONS: Set<GestureAction> = setOf(

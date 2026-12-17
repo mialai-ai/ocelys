@@ -44,6 +44,12 @@ object PinsStore {
                         quietly { PinsSettings.fromJson(JSONObject(raw)) }
                             ?.let { state.value = it }
                     }
+                    // Images orphelines (anciennes épingles retirées,
+                    // suppression interrompue) : nettoyées localement.
+                    PinImages.prune(
+                        context,
+                        state.value.pins.map { it.imageFile }.toSet()
+                    )
                     loaded = true
                 }
             }
@@ -59,5 +65,6 @@ object PinsStore {
             .edit()
             .putString(KEY_JSON, settings.toJson().toString())
             .apply()
+        PinImages.prune(context, settings.pins.map { it.imageFile }.toSet())
     }
 }

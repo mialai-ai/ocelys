@@ -73,6 +73,8 @@ enum class GestureAction(val supported: Boolean = true) {
     CAFFEINE,
     INPUT_METHOD,
     PINS_PANEL,
+    // Nom historique conservé pour les gestes enregistrés :
+    // épingle désormais une capture d'écran (consentie), plus du texte.
     PIN_SCREEN_TEXT,
     COPY_SCREEN_TEXT,
     ONE_HAND_TOGGLE,

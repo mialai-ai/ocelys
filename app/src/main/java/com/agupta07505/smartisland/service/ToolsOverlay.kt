@@ -56,11 +56,11 @@ import android.widget.Toast
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.data.GravityStore
+import com.agupta07505.smartisland.data.PinImages
 import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.NoteItem
 import com.agupta07505.smartisland.model.PinItem
-import com.agupta07505.smartisland.model.PinSource
 import com.agupta07505.smartisland.model.PinsSettings
 import com.agupta07505.smartisland.model.GravityStyle
 import com.agupta07505.smartisland.model.PanelKind
@@ -1324,126 +1324,17 @@ class ToolsPanelController(
     }
 
 
-    // ---------- Épingles (phase 2, sans autorisation en plus) ----------
-
-    private fun addPin(text: String, source: PinSource, sourcePackage: String = "") {
-        val clean = text.trim().take(PinItem.MAX_TEXT)
-        if (clean.isBlank()) {
-            toast(context.getString(R.string.pins_empty_text))
-            return
-        }
-        val current = PinsStore.load(context)
-        // Positions décalées pour ne pas empiler les cartes au même endroit.
-        val slot = current.pins.count { it.floating } % PinsSettings.MAX_FLOATING
-        val pin = PinItem(
-            title = PinItem.titleFrom(clean),
-            text = clean,
-            source = source,
-            sourcePackage = sourcePackage,
-            xPercent = 72f,
-            yPercent = (26f + slot * 11f).coerceAtMost(78f)
-        )
-        PinsStore.save(context, current.withPin(pin))
-        toast(context.getString(R.string.pins_added))
-        refresh()
-    }
-
-    private fun pinSourceLabel(source: PinSource): String = context.getString(
-        when (source) {
-            PinSource.ScreenText -> R.string.pins_source_screen
-            PinSource.Selection -> R.string.pins_source_selection
-            PinSource.Clipboard -> R.string.pins_source_clipboard
-            PinSource.Note -> R.string.pins_source_note
-            PinSource.Task -> R.string.pins_source_task
-            PinSource.Manual -> R.string.pins_source_manual
-            PinSource.Link -> R.string.pins_source_link
-        }
-    )
+    // ---------- Épingles capture d'écran (1.3.0) ----------
 
     private fun buildPins(content: LinearLayout) {
         val pins = PinsStore.load(context)
-        val tools = ToolsStore.load(context)
-        // Limite dite franchement, dans l'app comme dans le rapport.
+        // Concept réel seulement : capture au premier plan + zone,
+        // déclenchée par l'action dédiée dans l'autre application
+        // (capturer depuis ce panneau photographierait le panneau).
         content.addView(label(context.getString(R.string.pins_panel_intro)))
-
-        // Texte de l'écran lu par l'action dédiée, avant l'ouverture du
-        // panneau : sélection d'abord, sinon éléments visibles à choisir.
-        val capture = ScreenTextCaptureStore.last
-        if (capture != null) {
-            content.addView(sectionLabel(context.getString(R.string.pins_capture_title)))
-            if (capture.isEmpty) {
-                content.addView(label(context.getString(R.string.pins_screen_empty)))
-            }
-            capture.selection?.takeIf { it.isNotBlank() }?.let { selection ->
-                content.addView(candidateRow(selection, primary = true) {
-                    addPin(selection, PinSource.Selection, capture.packageName)
-                })
-            }
-            capture.candidates.forEach { candidate ->
-                content.addView(candidateRow(candidate, primary = false) {
-                    addPin(candidate, PinSource.ScreenText, capture.packageName)
-                })
-            }
-            if (capture.candidates.size > 1) {
-                content.addView(smallButton(R.string.pins_pin_all_text, primary = true) {
-                    addPin(capture.allText, PinSource.ScreenText, capture.packageName)
-                })
-            }
-            content.addView(smallButton(R.string.pins_capture_clear) {
-                ScreenTextCaptureStore.clear()
-                refresh()
-            })
-        } else {
-            content.addView(label(context.getString(R.string.pins_capture_hint)))
+        if (!pins.consentGiven) {
+            content.addView(label(context.getString(R.string.pins_consent_needed)))
         }
-
-        content.addView(sectionLabel(context.getString(R.string.pins_create_title)))
-        content.addView(smallButton(R.string.pins_from_clipboard, primary = true) {
-            val manager = context.getSystemService(ClipboardManager::class.java)
-            val text = manager?.primaryClip
-                ?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-            if (text.isBlank()) {
-                toast(context.getString(R.string.tools_capture_empty))
-            } else {
-                val isLink = PinItem(text = text.trim()).isLink
-                addPin(
-                    text,
-                    if (isLink) PinSource.Link else PinSource.Clipboard
-                )
-            }
-        })
-        val input = editText(R.string.pins_manual_hint)
-        val addRow = row()
-        addRow.addView(
-            input,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { marginEnd = dp(2) }
-        )
-        addRow.addView(smallButton(R.string.pins_pin_action, primary = true) {
-            val text = input.text.toString()
-            val isLink = PinItem(text = text.trim()).isLink
-            addPin(text, if (isLink) PinSource.Link else PinSource.Manual)
-        })
-        content.addView(addRow)
-
-        // Notes et tâches Ocelys existantes, réutilisées telles quelles.
-        if (tools.notes.isNotEmpty() || tools.tasks.isNotEmpty()) {
-            content.addView(sectionLabel(context.getString(R.string.pins_from_tools_title)))
-            tools.notes.take(8).forEach { note ->
-                val text = listOf(note.title, note.body)
-                    .filter { it.isNotBlank() }.joinToString("\n")
-                content.addView(candidateRow(text, primary = false) {
-                    addPin(text, PinSource.Note)
-                })
-            }
-            tools.tasks.filterNot { it.done }.take(8).forEach { task ->
-                content.addView(candidateRow(task.title, primary = false) {
-                    addPin(task.title, PinSource.Task)
-                })
-            }
-        }
-
         content.addView(sectionLabel(context.getString(R.string.pins_list_title)))
         if (pins.pins.isEmpty()) {
             content.addView(label(context.getString(R.string.pins_list_empty)))
@@ -1459,8 +1350,7 @@ class ToolsPanelController(
     /**
      * Copier le texte de l'écran (1.3.0) : liste des textes visibles
      * lus avant l'ouverture (ordre de lecture), copie unitaire,
-     * sélection multiple ou tout copier. Épingler reste possible par
-     * élément si les épingles sont activées. La lecture vit en
+     * sélection multiple ou tout copier. La lecture vit en
      * mémoire seulement et est effacée à la fermeture du panneau.
      */
     private fun buildScreenTextCopy(content: LinearLayout) {
@@ -1475,7 +1365,6 @@ class ToolsPanelController(
             content.addView(label(context.getString(R.string.copy_screen_empty)))
             return
         }
-        val pinsEnabled = PinsStore.load(context).enabled
         val selected = mutableSetOf<Int>()
         var copySelectedButton: Button? = null
         fun refreshSelectionButton() {
@@ -1495,9 +1384,6 @@ class ToolsPanelController(
             content.addView(copyTextRow(
                 text = selection,
                 primary = true,
-                pinsEnabled = pinsEnabled,
-                source = PinSource.Selection,
-                sourcePackage = capture.packageName,
                 onCheckedChange = null
             ))
         }
@@ -1510,9 +1396,6 @@ class ToolsPanelController(
                 content.addView(copyTextRow(
                     text = candidate,
                     primary = false,
-                    pinsEnabled = pinsEnabled,
-                    source = PinSource.ScreenText,
-                    sourcePackage = capture.packageName,
                     onCheckedChange = { checked ->
                         if (checked) selected += index else selected -= index
                         refreshSelectionButton()
@@ -1551,13 +1434,10 @@ class ToolsPanelController(
         }
     }
 
-    /** Une ligne copiable : case de sélection, texte, Copier, Épingler. */
+    /** Une ligne copiable : case de sélection, texte, Copier. */
     private fun copyTextRow(
         text: String,
         primary: Boolean,
-        pinsEnabled: Boolean,
-        source: PinSource,
-        sourcePackage: String,
         onCheckedChange: ((Boolean) -> Unit)?
     ): View {
         val row = row(card = true)
@@ -1580,11 +1460,6 @@ class ToolsPanelController(
             copyToClipboard(text.take(ScreenTextCapture.MAX_COPY_CHARS))
             close()
         })
-        if (pinsEnabled) {
-            actions.addView(smallButton(R.string.pins_pin_action) {
-                addPin(text, source, sourcePackage)
-            })
-        }
         column.addView(actions)
         row.addView(
             column,
@@ -1593,24 +1468,30 @@ class ToolsPanelController(
         return row
     }
 
-    private fun candidateRow(text: String, primary: Boolean, onPin: () -> Unit): View {
-        val row = row(card = true)
-        row.addView(
-            bodyText(text).apply { maxLines = 3 },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        row.addView(smallButton(R.string.pins_pin_action, primary = primary) { onPin() })
-        return row
-    }
-
     private fun pinRow(pin: PinItem): View {
         val row = row(card = true)
+        val bitmap = PinImages.decodeSampled(context, pin.imageFile, dp(112))
+        if (bitmap != null) {
+            row.addView(
+                ImageView(context).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = pin.title
+                },
+                LinearLayout.LayoutParams(dp(56), dp(56)).apply {
+                    marginEnd = dp(10)
+                }
+            )
+        }
         val texts = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
-        texts.addView(bodyText(pin.title.ifBlank { PinItem.titleFrom(pin.text) })
-            .apply { maxLines = 2 })
-        texts.addView(label(pinSourceLabel(pin.source)).apply {
+        texts.addView(bodyText(
+            pin.title.ifBlank { context.getString(R.string.pins_title) }
+        ).apply { maxLines = 2 })
+        texts.addView(label(
+            context.getString(R.string.pins_source_screenshot)
+        ).apply {
             textSize = 12f
             setPadding(0, dp(2), 0, 0)
         })
@@ -1636,9 +1517,9 @@ class ToolsPanelController(
                 refresh()
             }
         })
-        row.addView(smallButton(R.string.tools_copy) { copyToClipboard(pin.text) })
         row.addView(glyphButton("✕", R.string.tools_delete) {
             val current = PinsStore.load(context)
+            // La sauvegarde nettoie aussi le fichier image local.
             PinsStore.save(context, current.without(pin.id))
             refresh()
         })
