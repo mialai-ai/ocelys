@@ -1811,4 +1811,6 @@
     <string name="integrations_open_panels">Réglages des panneaux</string>
     <string name="integrations_breezy_status">%1$s °C · %2$s</string>
     <string name="integrations_tasks_status">%1$d tâches ouvertes sur %2$d</string>
+    <string name="demo_pulse_long_text">Texte long, sans ouverture</string>
+    <string name="demo_pulse_long_text_hint">Nom de téléchargement long, ouverture en grand désactivée : le pulse réduit doit garder ses coins arrondis et tronquer avec une ellipse</string>
 </resources>

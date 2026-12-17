@@ -169,6 +169,7 @@ private fun PulseScenarioCard(
                                     PulseScenario.BURST -> R.string.demo_pulse_burst
                                     PulseScenario.CALL_OVER_MUSIC -> R.string.demo_pulse_call
                                     PulseScenario.RULES -> R.string.demo_pulse_rules
+                                    PulseScenario.LONG_TEXT_NO_EXPAND -> R.string.demo_pulse_long_text
                                 }
                             ),
                             style = MaterialTheme.typography.bodyMedium,
@@ -184,6 +185,7 @@ private fun PulseScenarioCard(
                                 PulseScenario.BURST -> R.string.demo_pulse_burst
                                 PulseScenario.CALL_OVER_MUSIC -> R.string.demo_pulse_call
                                 PulseScenario.RULES -> R.string.demo_pulse_rules
+                                PulseScenario.LONG_TEXT_NO_EXPAND -> R.string.demo_pulse_long_text
                             }
                         ),
                         description = stringResource(
@@ -191,6 +193,7 @@ private fun PulseScenarioCard(
                                 PulseScenario.BURST -> R.string.demo_pulse_burst_hint
                                 PulseScenario.CALL_OVER_MUSIC -> R.string.demo_pulse_call_hint
                                 PulseScenario.RULES -> R.string.demo_pulse_rules_hint
+                                PulseScenario.LONG_TEXT_NO_EXPAND -> R.string.demo_pulse_long_text_hint
                             }
                         )
                     )

@@ -51,6 +51,11 @@ internal object AutoExpandDecision {
         timerJustFinished: Boolean,
         shouldIslandOnly: Boolean,
         autoExpandOnNotification: Boolean,
+        // BUG-012 : réglage d'ouverture en grand propre à l'événement.
+        // La branche MIUI l'ignorait : la carte était annoncée comme
+        // devant s'ouvrir (pulse retenu), puis le ViewModel refusait
+        // l'ouverture, état incohérent à l'arrivée.
+        eventMayAutoExpand: Boolean = true,
         mayAutoExpand: () -> Boolean,
         claimSlot: () -> Boolean,
         quietedByDnd: () -> Boolean = { false }
@@ -59,7 +64,7 @@ internal object AutoExpandDecision {
             when {
                 isInitialSync -> false
                 mode == IslandMode.Timer || mode == IslandMode.Stopwatch -> true
-                shouldIslandOnly && autoExpandOnNotification -> !quietedByDnd() && claimSlot()
+                shouldIslandOnly && autoExpandOnNotification && eventMayAutoExpand && mayAutoExpand() -> !quietedByDnd() && claimSlot()
                 else -> false
             }
         } else {

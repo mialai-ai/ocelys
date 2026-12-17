@@ -1327,11 +1327,17 @@ class SmartIslandOverlayService : AccessibilityService() {
                 dotRect?.bottom ?: 0
             )
         }
-        val w = if (fullWindow || isTouchableRegionSupported.value) {
-            WindowManager.LayoutParams.MATCH_PARENT
-        } else {
-            (groupWidthPx + 32f * density).toInt()
-        }
+        // BUG-012 (île réduite, coins arrondis perdus, texte coupé) :
+        // la fenêtre réduite était bornée à la largeur du groupe au
+        // repos (+ 32 dp) quand la région tactile par réflexion est
+        // indisponible (retrait du contournement d'API cachée à la
+        // refonte). Le pulse d'une nouvelle activité élargit la
+        // coquille bien au-delà (texte long, ouverture en grand
+        // désactivée donc pas de fenêtre pleine largeur) : la fenêtre
+        // la rognait au carré, textes tronqués des deux côtés.
+        // Largeur pleine donc, hauteur toujours bornée à la bande de
+        // la pilule en réduit : aucun risque tactile plein écran.
+        val w = WindowManager.LayoutParams.MATCH_PARENT
         val isInput = viewModel.isInputActive.value && expanded
         val passiveOpen = viewModel.autoExpanded.value
         // BUG-001 rouvert : un état développé ordinaire ne prend jamais le
@@ -1355,7 +1361,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 
-        val currentX = if (fullWindow || isTouchableRegionSupported.value) 0 else windowXPx
+        val currentX = 0
         val currentY = if (settings.enableNotchMode || isLandscape) 0 else settings.yOffset.dpToPx()
         val currentSoftInputMode = if (isInput) {
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
@@ -1417,11 +1423,10 @@ class SmartIslandOverlayService : AccessibilityService() {
         val groupWidthPx = group.groupWidthPx
         val windowXPx = group.windowXPx
 
-        val w = if (isTouchableRegionSupported.value) {
-            WindowManager.LayoutParams.MATCH_PARENT
-        } else {
-            (groupWidthPx + 32f * density).toInt()
-        }
+        // BUG-012 : pleine largeur dès la création, voir
+        // updateWindowLayoutParams (le pulse élargi ne doit jamais
+        // être rogné par la fenêtre réduite).
+        val w = WindowManager.LayoutParams.MATCH_PARENT
         val currentFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -1432,7 +1437,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             w,
             ((settings.height + 16f + topShiftDp) * density).toInt(),
             currentFlags,
-            x = if (isTouchableRegionSupported.value) 0 else windowXPx,
+            x = 0,
             y = if (settings.enableNotchMode || isLandscapeNow) 0 else settings.yOffset.dpToPx()
         ).also {
             lastParams = it

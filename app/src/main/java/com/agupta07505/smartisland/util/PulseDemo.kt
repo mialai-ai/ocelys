@@ -21,7 +21,11 @@ import kotlinx.coroutines.launch
 enum class PulseScenario(val title: String, val hint: String) {
     BURST("Burst", "Five events in a second: the queue keeps the best two behind the first"),
     CALL_OVER_MUSIC("Call over music", "Music pulses, then a ringing call cuts it and opens the island"),
-    RULES("Rules", "A live event, then a message, and pairs that replace each other in the queue")
+    RULES("Rules", "A live event, then a message, and pairs that replace each other in the queue"),
+    // BUG-012 : nouvelle activité à texte long, ouverture en grand
+    // désactivée (autoExpand = false) : le pulse réduit doit rester
+    // propre, coins arrondis entiers, texte tronqué avec ellipse.
+    LONG_TEXT_NO_EXPAND("Long text, no expand", "Long download name, island stays collapsed")
 }
 
 object PulseDemo {
@@ -41,6 +45,9 @@ object PulseDemo {
         PulseScenario.CALL_OVER_MUSIC -> listOf(
             Step(IslandEvent.MUSIC, 0L),
             Step(IslandEvent.CALL, 2_500L, autoExpand = true)
+        )
+        PulseScenario.LONG_TEXT_NO_EXPAND -> listOf(
+            Step(IslandEvent.DOWNLOAD, 0L, autoExpand = false)
         )
         PulseScenario.RULES -> listOf(
             Step(IslandEvent.MUSIC, 0L),

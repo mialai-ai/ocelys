@@ -287,7 +287,7 @@ private class DemoCards(private val key: String, private val now: Long, private 
     fun transfers(event: IslandEvent): IslandNotification? = when (event) {
         IslandEvent.DOWNLOAD -> transfer(
             TransferKind.DOWNLOAD, "com.android.chrome", "Chrome",
-            "holiday-video.mp4", "62% • 4,2 Mo/s", 62, "encore 3 min"
+            "requirements-nicholas-holiday-video-tres-long-nom-de-fichier.mp4", "62% • 4,2 Mo/s", 62, "encore 3 min"
         )
         IslandEvent.UPLOAD -> transfer(
             TransferKind.UPLOAD, "com.google.android.apps.photos", "Photos",

@@ -1811,4 +1811,6 @@
     <string name="integrations_open_panels">Panel settings</string>
     <string name="integrations_breezy_status">%1$s °C · %2$s</string>
     <string name="integrations_tasks_status">%1$d open tasks of %2$d</string>
+    <string name="demo_pulse_long_text">Long text, no expand</string>
+    <string name="demo_pulse_long_text_hint">Long download name with auto-expand off: the collapsed pulse must keep rounded corners and ellipsize</string>
 </resources>

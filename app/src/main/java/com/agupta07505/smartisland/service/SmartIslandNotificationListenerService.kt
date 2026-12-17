@@ -892,7 +892,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             cardToPost,
             autoExpand = shouldAutoExpand(
                 sbn, settings, mode, isMiuiRom, isInitialSync, repostOfShownPost, shouldIslandOnly,
-                timerJustFinished, capturedRanking
+                timerJustFinished, capturedRanking, cardToPost
             )
         )
 
@@ -1199,7 +1199,8 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         repostOfShownPost: Boolean,
         shouldIslandOnly: Boolean,
         timerJustFinished: Boolean = false,
-        capturedRanking: CapturedNotificationRanking? = null
+        capturedRanking: CapturedNotificationRanking? = null,
+        card: IslandNotification? = null
     ): Boolean = AutoExpandDecision.shouldAutoExpand(
         isMiuiRom = isMiuiRom,
         isInitialSync = isInitialSync,
@@ -1208,6 +1209,11 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         timerJustFinished = timerJustFinished,
         shouldIslandOnly = shouldIslandOnly,
         autoExpandOnNotification = settings.autoExpandOnNotification,
+        eventMayAutoExpand = card?.let {
+            val event = IslandEvent.forNotification(it)
+            event == null || !event.canSwitchAutoExpand ||
+                settings.isEventAutoExpand(event.id)
+        } ?: true,
         mayAutoExpand = {
             AppEventRules.mayAutoExpand(
                 globalAutoExpand = settings.autoExpandOnNotification,
