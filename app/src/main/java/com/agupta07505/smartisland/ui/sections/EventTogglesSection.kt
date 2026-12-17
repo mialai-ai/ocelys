@@ -234,9 +234,9 @@ private fun EventGroupCard(
 
     val onCount = events.count { isOn(it) }
     CollapsibleCard(
-        title = group,
+        title = stringResource(eventGroupTitleRes(group)),
         stateKey = "events_${if (landscape) "land" else "port"}_$group",
-        summary = "$onCount of ${events.size} on",
+        summary = stringResource(R.string.island_events_on_count, onCount, events.size),
         icon = iconFor(events.first()),
         initiallyExpanded = groupIndex == 0,
         searchKeyPrefix = "event.$group.",
@@ -555,4 +555,13 @@ private fun isLocationServiceOn(context: Context): Boolean {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         ?: return true
     return manager.isLocationEnabled
+}
+
+/** Titre traduit d'un groupe d'événements (clé interne anglaise). */
+private fun eventGroupTitleRes(group: String): Int = when (group) {
+    "Power" -> R.string.island_group_power
+    "Connectivity" -> R.string.island_group_connectivity
+    "Modes" -> R.string.island_group_modes
+    "Activities" -> R.string.island_group_activities
+    else -> R.string.island_group_activities
 }

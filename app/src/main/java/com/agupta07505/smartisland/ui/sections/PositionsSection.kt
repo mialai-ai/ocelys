@@ -162,9 +162,9 @@ fun PositionsSection(
         )
 
         CollapsibleCard(
-            title = "Quick presets",
+            title = stringResource(R.string.pos_quick_presets),
             stateKey = "pos_presets_${if (settings.enableNotchMode) "notch" else "pill"}",
-            summary = "One-tap layouts for common camera cutouts",
+            summary = stringResource(R.string.pos_quick_presets_summary),
             initiallyExpanded = false,
             framed = false
         ) {
@@ -198,9 +198,9 @@ fun PositionsSection(
         }
 
         CollapsibleCard(
-            title = "Size and position",
+            title = stringResource(R.string.pos_size_position),
             stateKey = "pos_tuning_${if (settings.enableNotchMode) "notch" else "pill"}",
-            summary = "Width, height, position, and corner roundness",
+            summary = stringResource(R.string.pos_size_position_summary),
             initiallyExpanded = false,
             framed = false
         ) {
@@ -247,9 +247,9 @@ fun PositionsSection(
         }
 
         CollapsibleCard(
-            title = "Shadow",
+            title = stringResource(R.string.pos_shadow),
             stateKey = "pos_look_${if (settings.enableNotchMode) "notch" else "pill"}",
-            summary = "Soft shadow behind the island (colors are in Colors & Opacity)",
+            summary = stringResource(R.string.pos_shadow_summary),
             initiallyExpanded = false,
             framed = false
         ) {

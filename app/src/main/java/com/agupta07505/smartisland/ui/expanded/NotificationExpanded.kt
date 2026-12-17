@@ -69,6 +69,7 @@ import com.agupta07505.smartisland.model.OtpCodes
 import com.agupta07505.smartisland.model.opensReplyBox
 import com.agupta07505.smartisland.ui.LocalSwapActionsAlpha
 import com.agupta07505.smartisland.ui.bounceClick
+import com.agupta07505.smartisland.ui.integrationIcon
 import com.agupta07505.smartisland.util.LinkOpener
 import com.agupta07505.smartisland.util.formatNotificationTime
 import com.agupta07505.smartisland.util.lastReaderLine
@@ -380,8 +381,14 @@ private fun NotificationAppIcon(notification: IslandNotification?, settings: Sma
                 .background(Color(settings.notificationDotColor)),
             contentAlignment = Alignment.Center
         ) {
-            Text(notification?.appName?.firstOrNull()?.uppercase() ?: "S", color = Color.White,
-                fontWeight = FontWeight.Bold)
+            val integration = integrationIcon(notification?.packageName)
+            if (integration != null) {
+                Icon(integration, contentDescription = notification?.appName,
+                    tint = Color.White, modifier = Modifier.size(24.dp))
+            } else {
+                Text(notification?.appName?.firstOrNull()?.uppercase() ?: "S", color = Color.White,
+                    fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.agupta07505.smartisland.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,10 +96,20 @@ fun LayoutModeTabs(
 ) {
     val modes = LayoutMode.listFor(foldableMode)
     SegmentedOptionBar(
-        options = modes.map { it to it.label },
+        options = modes.map { it to stringResource(it.labelRes()) },
         selected = selected,
         onSelect = onSelected,
         modifier = modifier,
         maxLines = if (foldableMode) 2 else 1
     )
+}
+
+/** Libellé traduit du mode d'orientation (Portrait / Paysage…). */
+private fun LayoutMode.labelRes(): Int = when (this) {
+    LayoutMode.Portrait -> R.string.orientation_portrait
+    LayoutMode.Landscape -> R.string.orientation_landscape
+    LayoutMode.FoldedPortrait -> R.string.orientation_folded_portrait
+    LayoutMode.FoldedLandscape -> R.string.orientation_folded_landscape
+    LayoutMode.UnfoldedPortrait -> R.string.orientation_unfolded_portrait
+    LayoutMode.UnfoldedLandscape -> R.string.orientation_unfolded_landscape
 }

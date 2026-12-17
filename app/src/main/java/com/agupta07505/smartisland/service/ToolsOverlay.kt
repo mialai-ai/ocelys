@@ -289,29 +289,50 @@ class ToolsPanelController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(
-            TextView(context).apply {
-                text = when (kind) {
-                    PanelKind.Clipboard -> "▤"
-                    PanelKind.Tasks -> "✓"
-                    PanelKind.Notes -> "✎"
-                    PanelKind.Volume -> "♪"
-                    PanelKind.Brightness -> "☀"
-                    PanelKind.Agenda -> "◷"
-                    PanelKind.Recents -> "▦"
-                    PanelKind.Breezy -> "☁"
-                    PanelKind.TasksOrg -> "☑"
-                }
-                gravity = Gravity.CENTER
-                setTextColor(ACCENT)
-                textSize = 15f
-                background = oval(
-                    Color.argb(34, 103, 232, 249),
-                    Color.argb(80, 103, 232, 249)
-                )
-            },
-            LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) }
-        )
+        // Intégrations locales : icônes vectorielles (soleil/nuage,
+        // liste avec coches) plutôt qu'un glyphe ou une lettre.
+        val integrationDrawable = when (kind) {
+            PanelKind.Breezy -> R.drawable.ic_integration_breezy
+            PanelKind.TasksOrg -> R.drawable.ic_integration_tasks
+            else -> null
+        }
+        if (integrationDrawable != null) {
+            header.addView(
+                ImageView(context).apply {
+                    setImageResource(integrationDrawable)
+                    imageTintList = ColorStateList.valueOf(ACCENT)
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    background = oval(
+                        Color.argb(34, 103, 232, 249),
+                        Color.argb(80, 103, 232, 249)
+                    )
+                },
+                LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) }
+            )
+        } else {
+            header.addView(
+                TextView(context).apply {
+                    text = when (kind) {
+                        PanelKind.Clipboard -> "▤"
+                        PanelKind.Tasks -> "✓"
+                        PanelKind.Notes -> "✎"
+                        PanelKind.Volume -> "♪"
+                        PanelKind.Brightness -> "☀"
+                        PanelKind.Agenda -> "◷"
+                        PanelKind.Recents -> "▦"
+                        PanelKind.Breezy, PanelKind.TasksOrg -> ""
+                    }
+                    gravity = Gravity.CENTER
+                    setTextColor(ACCENT)
+                    textSize = 15f
+                    background = oval(
+                        Color.argb(34, 103, 232, 249),
+                        Color.argb(80, 103, 232, 249)
+                    )
+                },
+                LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) }
+            )
+        }
         header.addView(
             TextView(context).apply {
                 text = context.getString(

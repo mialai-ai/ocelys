@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.ui.bounceClick
+import com.agupta07505.smartisland.ui.integrationIcon
 import com.agupta07505.smartisland.util.LiveActivityParser
 import java.util.regex.Pattern
 import com.agupta07505.smartisland.ui.IslandText as Text
@@ -147,12 +148,21 @@ private fun LiveActivityIcon(notification: IslandNotification?, brandColor: Colo
                 .background(brandColor),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = notification?.appName?.firstOrNull()?.uppercase() ?: "L",
-                color = LocalIslandPalette.current.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
-            )
+            val integration = integrationIcon(notification?.packageName)
+            if (integration != null) {
+                Icon(
+                    integration, contentDescription = notification?.appName,
+                    tint = LocalIslandPalette.current.text,
+                    modifier = Modifier.size(24.dp)
+                )
+            } else {
+                Text(
+                    text = notification?.appName?.firstOrNull()?.uppercase() ?: "L",
+                    color = LocalIslandPalette.current.text,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            }
         }
     }
 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.agupta07505.smartisland.data.NotificationHistoryEntry
 import com.agupta07505.smartisland.ui.glass.Card
+import com.agupta07505.smartisland.ui.integrationIcon
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -161,12 +162,21 @@ private fun HistoryItemHeader(
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = entry.appName.firstOrNull()?.uppercase() ?: "A",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                val integration = integrationIcon(entry.packageName)
+                if (integration != null) {
+                    Icon(
+                        integration, contentDescription = entry.appName,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else {
+                    Text(
+                        text = entry.appName.firstOrNull()?.uppercase() ?: "A",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
         }
 

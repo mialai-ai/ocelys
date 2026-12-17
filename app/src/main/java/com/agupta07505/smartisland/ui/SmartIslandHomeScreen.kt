@@ -90,6 +90,7 @@ import com.agupta07505.smartisland.ui.sections.AnimationSpeedSection
 import com.agupta07505.smartisland.ui.sections.DemoSection
 import com.agupta07505.smartisland.ui.sections.EditingProfile
 import com.agupta07505.smartisland.ui.sections.EventTogglesSection
+import com.agupta07505.smartisland.ui.sections.LocalIntegrationsSection
 import com.agupta07505.smartisland.ui.sections.IdleWidgetsSection
 import com.agupta07505.smartisland.ui.sections.LandscapeSection
 import com.agupta07505.smartisland.ui.sections.LayoutMode
@@ -581,6 +582,12 @@ internal fun IslandSectionContent(
         onOpenFaceIdSettings = {
             onNavigateTo(FeatureDetailSection.FaceIdSettings)
         }
+    )
+    LocalIntegrationsSection(
+        settings = editing.settings,
+        repository = editing.repository,
+        onOpenExtras = { onNavigateTo(FeatureDetailSection.IslandExtras) },
+        onOpenPanels = { onNavigateTo(FeatureDetailSection.Tools) }
     )
     PositionTab(
         settings, editing, resolvedRepository, onLayoutModeChange, onNavigateTo

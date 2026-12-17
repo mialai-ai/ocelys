@@ -60,6 +60,7 @@ import com.agupta07505.smartisland.model.TransferKind
 import com.agupta07505.smartisland.model.TransferState
 import com.agupta07505.smartisland.model.classifyAction
 import com.agupta07505.smartisland.ui.bounceClick
+import com.agupta07505.smartisland.ui.integrationIcon
 import com.agupta07505.smartisland.ui.IslandText as Text
 
 @Composable
@@ -204,12 +205,20 @@ private fun DownloadAppColumn(notification: IslandNotification, accentColor: Col
                     .background(accentColor),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = notification.appName.firstOrNull()?.uppercase() ?: "D",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
+                val integration = integrationIcon(notification.packageName)
+                if (integration != null) {
+                    Icon(
+                        integration, contentDescription = notification.appName,
+                        tint = Color.White, modifier = Modifier.size(24.dp)
+                    )
+                } else {
+                    Text(
+                        text = notification.appName.firstOrNull()?.uppercase() ?: "D",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
             }
         }
         Text(
