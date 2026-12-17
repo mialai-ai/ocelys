@@ -59,6 +59,7 @@ import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.model.MacroStep
 import com.agupta07505.smartisland.model.OcelysMacro
+import com.agupta07505.smartisland.model.OneHandSide
 import com.agupta07505.smartisland.model.OcelysProfile
 import com.agupta07505.smartisland.model.ProfileCondition
 import com.agupta07505.smartisland.model.ProfileOrientation
@@ -74,6 +75,8 @@ import com.agupta07505.smartisland.ui.actions.gestureActionLabel
 import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.ui.search.searchAnchor
+import com.agupta07505.smartisland.service.sendDemoAction
+import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -154,6 +157,7 @@ fun ToolsSection() {
         EmergencyCard()
         MacrosCard(tools, ::update)
         ClipboardCard(tools, ::update)
+        OneHandCard(tools, ::update)
         ProfilesCard(tools, ::update)
         PanelsCard(tools, ::update)
         CaffeineCard(tools, ::update)
@@ -571,6 +575,163 @@ private fun copyText(context: Context, text: String) {
     Toast.makeText(
         context, context.getString(R.string.tools_copied), Toast.LENGTH_SHORT
     ).show()
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OneHandCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    val context = LocalContext.current
+    var result by remember { mutableStateOf("") }
+    val opacityOverride = tools.panelOpacityPercent[ToolsSettings.ONE_HAND_OPACITY_KEY]
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.one_hand_title))
+            AppSwitchRow(
+                title = stringResource(R.string.one_hand_enable),
+                subtitle = stringResource(R.string.one_hand_desc),
+                checked = tools.oneHandEnabled,
+                onCheckedChange = { update(tools.copy(oneHandEnabled = it)) },
+                searchKey = "tools.oneHand"
+            )
+            SettingsDescription(stringResource(R.string.one_hand_limit))
+            Text(
+                text = stringResource(R.string.one_hand_side),
+                style = MaterialTheme.typography.labelLarge
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OneHandSide.entries.forEach { side ->
+                    FilterChip(
+                        selected = tools.oneHandSide == side,
+                        onClick = {
+                            // Changer de côté replace le pavé de ce
+                            // côté : la position manuelle est oubliée.
+                            update(
+                                tools.copy(
+                                    oneHandSide = side,
+                                    oneHandPadXPercent = -1f,
+                                    oneHandPadYPercent = -1f
+                                )
+                            )
+                        },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (side == OneHandSide.Left) {
+                                        R.string.one_hand_side_left
+                                    } else {
+                                        R.string.one_hand_side_right
+                                    }
+                                )
+                            )
+                        }
+                    )
+                }
+            }
+            SliderSettingItem(
+                label = stringResource(R.string.one_hand_sensitivity),
+                value = tools.oneHandSensitivity,
+                range = 0.8f..3f,
+                onValueChange = { update(tools.copy(oneHandSensitivity = it)) },
+                suffix = "",
+                step = 0.1f,
+                valueText = {
+                    String.format(Locale.getDefault(), "%.1f \u00d7", it)
+                }
+            )
+            SliderSettingItem(
+                label = stringResource(R.string.one_hand_size),
+                value = tools.oneHandSizeDp,
+                range = 104f..176f,
+                onValueChange = { update(tools.copy(oneHandSizeDp = it)) },
+                suffix = "dp",
+                step = 4f
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.one_hand_title) + " \u2014 " +
+                    stringResource(R.string.like_global),
+                subtitle = if (opacityOverride == null) {
+                    stringResource(
+                        R.string.tools_panels_opacity_follows,
+                        tools.oneHandOpacityPercent().toInt()
+                    )
+                } else {
+                    stringResource(
+                        R.string.tools_panels_opacity_exception,
+                        opacityOverride.toInt()
+                    )
+                },
+                checked = opacityOverride == null,
+                onCheckedChange = { likeGlobal ->
+                    update(
+                        tools.copy(
+                            panelOpacityPercent = if (likeGlobal) {
+                                tools.panelOpacityPercent -
+                                    ToolsSettings.ONE_HAND_OPACITY_KEY
+                            } else {
+                                tools.panelOpacityPercent +
+                                    (ToolsSettings.ONE_HAND_OPACITY_KEY to
+                                        tools.oneHandOpacityPercent())
+                            }
+                        )
+                    )
+                }
+            )
+            if (opacityOverride != null) {
+                ScopeBadge(
+                    isException = true,
+                    effectiveValue = "${opacityOverride.toInt()} %"
+                )
+                SliderSettingItem(
+                    label = stringResource(R.string.one_hand_title) + " \u2014 " +
+                        stringResource(R.string.scope_exception_badge),
+                    value = opacityOverride,
+                    range = 40f..100f,
+                    onValueChange = { value ->
+                        update(
+                            tools.copy(
+                                panelOpacityPercent = tools.panelOpacityPercent +
+                                    (ToolsSettings.ONE_HAND_OPACITY_KEY to value)
+                            )
+                        )
+                    },
+                    suffix = "%",
+                    step = 1f
+                )
+            }
+            AppSwitchRow(
+                title = stringResource(R.string.one_hand_keep_open),
+                subtitle = stringResource(R.string.one_hand_keep_open_desc),
+                checked = tools.oneHandKeepOpen,
+                onCheckedChange = { update(tools.copy(oneHandKeepOpen = it)) }
+            )
+            SettingsDescription(stringResource(R.string.one_hand_try_desc))
+            Button(
+                onClick = {
+                    if (!context.isOverlayAccessibilityServiceEnabled()) {
+                        result = context.getString(R.string.one_hand_needs_service)
+                    } else {
+                        result = ""
+                        sendDemoAction(
+                            context,
+                            GestureActionChoice(GestureAction.ONE_HAND_TOGGLE)
+                        )
+                    }
+                },
+                enabled = tools.oneHandEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.one_hand_try))
+            }
+            if (result.isNotBlank()) {
+                SettingsDescription(result)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

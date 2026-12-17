@@ -249,6 +249,9 @@ data class NoteItem(
 
 enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy }
 
+/** Côté du pouce pour le pavé du mode une main (1.3.0). */
+enum class OneHandSide { Left, Right }
+
 data class ToolsSettings(
     val macrosEnabled: Boolean = false,
     val macros: List<OcelysMacro> = emptyList(),
@@ -272,6 +275,18 @@ data class ToolsSettings(
     val tasksOrgPanelEnabled: Boolean = false,
     /** Copier le texte de l'écran (1.3.0) : opt-in, désactivé par défaut. */
     val copyScreenTextEnabled: Boolean = false,
+    /** Mode une main (1.3.0) : prototype opt-in, désactivé par défaut. */
+    val oneHandEnabled: Boolean = false,
+    val oneHandSide: OneHandSide = OneHandSide.Right,
+    /** Sensibilité du pavé : déplacement du curseur par rapport au pouce. */
+    val oneHandSensitivity: Float = 1.6f,
+    /** Largeur du pavé en dp ; la hauteur suit proportionnellement. */
+    val oneHandSizeDp: Float = 136f,
+    /** Persistance opt-in : sinon fermeture auto après inactivité. */
+    val oneHandKeepOpen: Boolean = false,
+    /** Position du pavé en % du centre ; -1 = position par défaut du côté choisi. */
+    val oneHandPadXPercent: Float = -1f,
+    val oneHandPadYPercent: Float = -1f,
     /** Opacité globale des panneaux, en pour cent (40 à 100). */
     val globalPanelOpacityPercent: Float = 96f,
     /** Surcharges d'opacité par panneau ; absent = comme le global. */
@@ -302,6 +317,11 @@ data class ToolsSettings(
 
     fun opacityFor(kind: PanelKind): Float =
         (panelOpacityPercent[kind.name] ?: globalPanelOpacityPercent).coerceIn(40f, 100f)
+
+    /** Opacité du pavé une main : exception éventuelle, sinon le global. */
+    fun oneHandOpacityPercent(): Float =
+        (panelOpacityPercent[ONE_HAND_OPACITY_KEY] ?: globalPanelOpacityPercent)
+            .coerceIn(40f, 100f)
 
     /** Profil gagnant : condition remplie, priorité la plus haute. */
     fun activeProfile(
@@ -338,6 +358,13 @@ data class ToolsSettings(
         put("breezyPanelEnabled", breezyPanelEnabled)
         put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
         put("copyScreenTextEnabled", copyScreenTextEnabled)
+        put("oneHandEnabled", oneHandEnabled)
+        put("oneHandSide", oneHandSide.name)
+        put("oneHandSensitivity", oneHandSensitivity.toDouble())
+        put("oneHandSizeDp", oneHandSizeDp.toDouble())
+        put("oneHandKeepOpen", oneHandKeepOpen)
+        put("oneHandPadXPercent", oneHandPadXPercent.toDouble())
+        put("oneHandPadYPercent", oneHandPadYPercent.toDouble())
         put("globalPanelOpacityPercent", globalPanelOpacityPercent.toDouble())
         put("panelOpacityPercent", JSONObject().apply {
             panelOpacityPercent.forEach { (k, v) -> put(k, v.toDouble()) }
@@ -352,6 +379,7 @@ data class ToolsSettings(
 
     companion object {
         val Default = ToolsSettings()
+        const val ONE_HAND_OPACITY_KEY = "OneHand"
         const val MAX_MACROS = 32
         const val MAX_SAVED_TEXTS = 64
         const val MAX_HISTORY = 32
@@ -391,14 +419,26 @@ data class ToolsSettings(
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
                 tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
                 copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
+                oneHandEnabled = json.boolOr("oneHandEnabled", false),
+                oneHandSide = OneHandSide.entries.firstOrNull {
+                    it.name == json.optString("oneHandSide", "")
+                } ?: OneHandSide.Right,
+                oneHandSensitivity = json.floatOr("oneHandSensitivity", 1.6f, 0.8f, 3f),
+                oneHandSizeDp = json.floatOr("oneHandSizeDp", 136f, 104f, 176f),
+                oneHandKeepOpen = json.boolOr("oneHandKeepOpen", false),
+                oneHandPadXPercent = json.floatOr("oneHandPadXPercent", -1f, -1f, 100f),
+                oneHandPadYPercent = json.floatOr("oneHandPadYPercent", -1f, -1f, 100f),
                 globalPanelOpacityPercent =
                     json.floatOr("globalPanelOpacityPercent", 96f, 40f, 100f),
                 panelOpacityPercent = run {
                     val obj = json.optJSONObject("panelOpacityPercent")
-                    if (obj == null) emptyMap() else PanelKind.entries.mapNotNull { kind ->
-                        val raw = obj.opt(kind.name) as? Number ?: return@mapNotNull null
-                        kind.name to raw.toFloat().coerceIn(40f, 100f)
-                    }.toMap()
+                    if (obj == null) emptyMap() else
+                        (PanelKind.entries.map { it.name } + ONE_HAND_OPACITY_KEY)
+                            .mapNotNull { key ->
+                                val raw = obj.opt(key) as? Number
+                                    ?: return@mapNotNull null
+                                key to raw.toFloat().coerceIn(40f, 100f)
+                            }.toMap()
                 },
                 panelOledBlack = json.boolOr("panelOledBlack", false),
                 tasks = list("tasks", MAX_TASKS) { TaskItem.fromJson(it) }

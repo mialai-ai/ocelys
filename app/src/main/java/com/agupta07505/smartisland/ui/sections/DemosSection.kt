@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.data.VisualAutomationStore
 import com.agupta07505.smartisland.model.VisualActionKind
 import com.agupta07505.smartisland.model.VisualAutomationPolicy
@@ -125,7 +126,12 @@ fun DemosSection(
                 notificationRepository = notificationRepository
             )
             DemoCategory.Actions -> ActionDemoCard()
-            DemoCategory.Tools -> ToolsDemoCard()
+            DemoCategory.Tools -> Column(
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ToolsDemoCard()
+                OneHandDemoCard()
+            }
             DemoCategory.Automation -> VisualAutomationDemoCard()
             DemoCategory.Appearance -> AppearanceDemoCard(settings)
             // BUG-005 : test du raccourci d'urgence, touches en direct.
@@ -308,7 +314,8 @@ private fun ToolsDemoCard() {
         GestureAction.TASKSORG_PANEL to R.string.tools_panel_tasksorg,
         GestureAction.CAFFEINE to R.string.tools_caffeine_title,
         GestureAction.PINS_PANEL to R.string.pins_title,
-        GestureAction.PIN_SCREEN_TEXT to R.string.gesture_action_pin_screen_text
+        GestureAction.PIN_SCREEN_TEXT to R.string.gesture_action_pin_screen_text,
+        GestureAction.ONE_HAND_TOGGLE to R.string.one_hand_title
     )
 
     fun execute(choice: GestureActionChoice) {
@@ -384,6 +391,72 @@ private fun ToolsDemoCard() {
                 execute(choice)
             }
         )
+    }
+}
+
+
+/**
+ * Démo mode une main (1.3.0) : activation explicite puis ouverture
+ * réelle du pavé, pour juger le prototype sur place, ici puis dans
+ * une autre application. Refermer par le bouton ci-dessous, le
+ * bouton fermer du pavé, ou la fermeture automatique.
+ */
+@Composable
+private fun OneHandDemoCard() {
+    val context = LocalContext.current
+    var result by rememberSaveable { mutableStateOf("") }
+
+    fun toggle() {
+        if (!context.isOverlayAccessibilityServiceEnabled()) {
+            result = context.getString(R.string.one_hand_needs_service)
+            return
+        }
+        result = ""
+        sendDemoAction(
+            context,
+            GestureActionChoice(GestureAction.ONE_HAND_TOGGLE)
+        )
+    }
+
+    SettingsCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SettingsGroupTitle(stringResource(R.string.one_hand_demo_title))
+            Text(
+                text = stringResource(R.string.one_hand_demo_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilledTonalButton(
+                onClick = {
+                    val current = ToolsStore.load(context)
+                    if (!current.oneHandEnabled) {
+                        ToolsStore.save(
+                            context, current.copy(oneHandEnabled = true)
+                        )
+                    }
+                    toggle()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.one_hand_demo_enable_try))
+            }
+            TextButton(
+                onClick = { toggle() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.one_hand_demo_close))
+            }
+            if (result.isNotBlank()) {
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 

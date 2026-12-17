@@ -54,11 +54,16 @@ class EdgeGestureHost(
     private val accentColor: StateFlow<Long>,
     notificationRepository: INotificationRepository? = null
 ) {
+    // Mode une main (1.3.0) : pavé + curseur, même service, coupé
+    // par l'urgence et par les exceptions « panneaux interdits ».
+    private val oneHand = OneHandOverlayController(service)
+    private var oneHandAllowed: Boolean = true
     private val executor = EdgeGestureExecutor(
         service, { previousPackage }, notificationRepository,
         foregroundPackageProvider = {
             if (inApp) service.packageName else foregroundPackage
-        }
+        },
+        oneHandToggle = { oneHand.toggle() }
     )
     private val overlay = EdgeGestureOverlayController(service) { zone, trigger ->
         executor.execute(zone.choiceFor(trigger))
@@ -187,6 +192,7 @@ class EdgeGestureHost(
         profileTimerJob?.cancel()
         profileTimerJob = null
         visualAutomation.stop()
+        oneHand.removeAll()
         executor.shutdown()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
@@ -199,6 +205,7 @@ class EdgeGestureHost(
         overlay.invalidate()
         elements.invalidate()
         pins.invalidate()
+        oneHand.invalidate()
         refresh()
     }
 
@@ -265,6 +272,8 @@ class EdgeGestureHost(
         elements.removeAll()
         // Urgence Haut-Bas-Haut-Bas : les épingles sont coupées aussi.
         pins.removeAll()
+        // Urgence Haut-Bas-Haut-Bas : le mode une main est coupé aussi.
+        oneHand.removeAll()
     }
 
     fun refreshNow() = refresh()
@@ -274,6 +283,7 @@ class EdgeGestureHost(
             overlay.removeAll()
             elements.removeAll()
             pins.removeAll()
+            oneHand.removeAll()
             return
         }
         val calendar = Calendar.getInstance()
@@ -306,6 +316,10 @@ class EdgeGestureHost(
             opacityPercent = toolsSettings.opacityFor(PanelKind.Pins),
             oledBlack = toolsSettings.panelOledBlack
         )
+        // Mode une main : même exception « panneaux interdits » que
+        // les épingles ; réglages appliqués à chaud s'il est ouvert.
+        oneHandAllowed = appOverride?.panels != false
+        oneHand.onSettingsChanged(toolsSettings, oneHandAllowed)
     }
 }
 

@@ -44,7 +44,8 @@ class EdgeGestureExecutor(
     private val service: AccessibilityService,
     private val previousPackageProvider: () -> String? = { null },
     private val notificationRepository: INotificationRepository? = null,
-    foregroundPackageProvider: () -> String? = { null }
+    foregroundPackageProvider: () -> String? = { null },
+    private val oneHandToggle: () -> Unit = {}
 ) {
     private val macroScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var macroJob: Job? = null
@@ -140,6 +141,7 @@ class EdgeGestureExecutor(
             GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)
             GestureAction.PIN_SCREEN_TEXT -> pinScreenText()
             GestureAction.COPY_SCREEN_TEXT -> copyScreenText()
+            GestureAction.ONE_HAND_TOGGLE -> oneHandToggle()
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }

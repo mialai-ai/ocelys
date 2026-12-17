@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Settings
@@ -758,6 +759,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.copy_screen_desc),
         listOf("copier", "copy", "texte ecran", "screen text", "copier texte"), "tools.copyScreenText"
+    )
+    add(
+        "tools.oneHand", str(R.string.one_hand_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.TouchApp, str(R.string.one_hand_desc),
+        listOf("une main", "one hand", "pointeur", "pointer", "curseur", "cursor", "pave", "trackpad", "pouce", "thumb"), "tools.oneHand"
     )
     add(
         "tools.profiles", str(R.string.tools_profiles_title),

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Brightness6
@@ -166,6 +167,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.PINS_PANEL -> R.string.gesture_action_pins_panel
     GestureAction.PIN_SCREEN_TEXT -> R.string.gesture_action_pin_screen_text
     GestureAction.COPY_SCREEN_TEXT -> R.string.gesture_action_copy_screen_text
+    GestureAction.ONE_HAND_TOGGLE -> R.string.gesture_action_one_hand
     else -> R.string.gesture_action_unavailable
 }
 
@@ -210,6 +212,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.PINS_PANEL -> Icons.Rounded.PushPin
     GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.TextFields
     GestureAction.COPY_SCREEN_TEXT -> Icons.Rounded.ContentCopy
+    GestureAction.ONE_HAND_TOGGLE -> Icons.Rounded.TouchApp
     else -> Icons.Rounded.Block
 }
 
