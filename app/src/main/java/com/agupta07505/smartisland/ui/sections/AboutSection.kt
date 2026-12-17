@@ -153,9 +153,8 @@ fun AboutSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
 private fun AboutRepoCard(
     context: Context,
     currentVersion: String,
