@@ -37,7 +37,6 @@ import com.agupta07505.smartisland.model.ElementMenuTrigger
 import com.agupta07505.smartisland.model.ElementShape
 import com.agupta07505.smartisland.model.ElementType
 import com.agupta07505.smartisland.model.ElementsSettings
-import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505/smartisland.data.ElementsStore
 import com.agupta07505.smartisland.model.FloatingElement
 import com.agupta07505.smartisland.model.GestureAction
@@ -289,7 +288,8 @@ private class ElementView(
         swipeHoldAnchorY = rawY
         swipeHoldArmed = true
         handler.removeCallbacks(swipeHoldRunnable)
-        val durationMs = EdgeGestureStore.load(context).swipeHoldMs
+        val durationMs = com.agupta07505.smartisland.data.EdgeGestureStore
+            .load(context).swipeHoldMs
             .toLong().coerceIn(80L, 2000L)
         handler.postDelayed(swipeHoldRunnable, durationMs)
     }
