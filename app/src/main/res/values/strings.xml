@@ -1158,6 +1158,7 @@
     <string name="gesture_action_picker_title">Choose an action</string>
     <string name="gesture_action_chosen">Chosen</string>
     <string name="gesture_app_picker_title">Open which app?</string>
+    <string name="gesture_app_picker_own_excluded">Ocelys does not appear in this list: this scope cannot target Ocelys itself, its engine never observes its own window.</string>
     <string name="gesture_app_search">Search</string>
     <string name="gesture_apps_loading">Loading apps…</string>
     <string name="gesture_apps_none">No app found</string>
@@ -1620,7 +1621,7 @@
     <string name="emergency_reactivate">Reactivate overlays</string>
     <string name="emergency_stopped">Les overlays sont actuellement coupés par la séquence d\'urgence.</string>
     <string name="demos_cat_emergency">Urgence</string>
-    <string name="elements_long_swipe_desc">Glissement long (distance) : glisser loin, environ 120 dp. Glissé long (temps) : glisser puis maintenir le doigt environ 0,6 s ; relâcher trop tôt laisse le glisser normal partir au relâchement.</string>
+    <string name="elements_long_swipe_desc">Long swipe (distance): swipe far, about 120 dp. Long swipe (time): swipe then hold the finger almost still, duration adjustable in Edge gestures, Sensitivity (80 ms to 2 s, 350 ms by default); releasing too early lets the normal swipe fire on release.</string>
     <string name="elements_menu_trigger_auto">Automatique</string>
     <string name="elements_menu_trigger_title">Déclencheur qui ouvre le menu</string>
     <string name="elements_trigger_swipe_hold">Glissé long (temps)</string>

@@ -199,7 +199,9 @@ data class EdgeGestureSettings(
     val thresholdDp: Float = 56f,
     val longSwipeThresholdDp: Float = 140f,
     val longPressMs: Float = 450f,
-    val swipeHoldMs: Float = 650f,
+    // BUG-019 (glissé long, 300 ms déjà trop long) : défaut plus
+    // réactif, plage descendant nettement sous 300 ms.
+    val swipeHoldMs: Float = SWIPE_HOLD_DEFAULT_MS,
     val vibration: Boolean = true,
     val animation: GestureAnimation = GestureAnimation.HALO,
     val showZones: Boolean = false,
@@ -242,6 +244,10 @@ data class EdgeGestureSettings(
     }
 
     companion object {
+        const val SWIPE_HOLD_MIN_MS = 80f
+        const val SWIPE_HOLD_MAX_MS = 2000f
+        const val SWIPE_HOLD_DEFAULT_MS = 350f
+
         val Default = EdgeGestureSettings()
 
         fun defaultZones(): List<GestureZone> {
@@ -312,7 +318,12 @@ data class EdgeGestureSettings(
                     "longSwipeThresholdDp", defaults.longSwipeThresholdDp, 80f, 260f
                 ),
                 longPressMs = json.floatOr("longPressMs", defaults.longPressMs, 250f, 900f),
-                swipeHoldMs = json.floatOr("swipeHoldMs", defaults.swipeHoldMs, 250f, 2000f),
+                // Réglage existant préservé tel quel (300 ms reste
+                // 300 ms) ; seule la borne basse descend à 80 ms.
+                swipeHoldMs = json.floatOr(
+                    "swipeHoldMs", defaults.swipeHoldMs,
+                    SWIPE_HOLD_MIN_MS, SWIPE_HOLD_MAX_MS
+                ),
                 vibration = json.boolOr("vibration", defaults.vibration),
                 animation = GestureAnimation.entries.firstOrNull {
                     it.name == json.optString("activationAnimation", "")

@@ -85,8 +85,9 @@ fun AppProfilesSection(settings: SmartIslandSettings) {
             EdgeGestureStore.load(context)
             ElementsStore.load(context)
             ToolsStore.load(context)
+            // Ocelys compris (BUG-018) : on peut personnaliser
+            // Ocelys lui-même, l'hôte applique déjà son exception.
             AppShortcutProvider.installedApps(context)
-                .filter { it.packageName != context.packageName }
         }
     }
     // Les apps avec exception ou exclusion restent visibles même si
@@ -96,7 +97,7 @@ fun AppProfilesSection(settings: SmartIslandSettings) {
         val extra = (profiles.overrides.map { it.packageName } +
             settings.islandExemptApps + settings.islandExemptAppsStatic +
             settings.islandExemptAppsLandscape)
-            .filter { it !in known && it != context.packageName }
+            .filter { it !in known }
             .distinct()
             .map { LaunchableApp(packageName = it, label = it) }
         (installed + extra).sortedWith(

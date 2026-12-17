@@ -314,6 +314,8 @@ private fun UtilityGridItem(
     var dragDelta by dragDeltaState
     val isSelected = item.key == selectedKey
     val isLifted = item.key == draggedKey
+    // Capturé hors pointerInput, où `context` désigne autre chose.
+    val appContext = LocalContext.current
     Box(
         Modifier
             .offset(x = (cellWidth + EDITOR_CELL_GAP) * item.col,
@@ -347,7 +349,7 @@ private fun UtilityGridItem(
                     onDragStart = {
                         draggedKey = item.key
                         dragDelta = Offset.Zero
-                        if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
+                        if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(appContext)) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                     },

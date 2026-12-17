@@ -219,7 +219,7 @@ private class GestureZoneView(
         override fun run() {
             if (triggered || !holdArmed) return
             val elapsed = System.currentTimeMillis() - holdStartTime
-            val duration = settings.swipeHoldMs.toLong().coerceIn(250L, 2000L)
+            val duration = settings.swipeHoldMs.toLong().coerceIn(80L, 2000L)
             progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
             progressLong = true
             showFollowFeedback()
@@ -229,7 +229,11 @@ private class GestureZoneView(
                 handler.removeCallbacks(longPressRunnable)
                 fire(GestureTrigger.SWIPE_HOLD)
             } else {
-                handler.postDelayed(this, 50L)
+                // Retour visuel adapté aux durées courtes (BUG-019) :
+                // environ huit pas de progression, 10 à 50 ms.
+                handler.postDelayed(
+                    this, (duration / 8L).coerceIn(10L, 50L)
+                )
             }
         }
     }
@@ -241,7 +245,10 @@ private class GestureZoneView(
         if (!holdArmed) {
             holdArmed = true
             handler.removeCallbacks(holdRunnable)
-            handler.postDelayed(holdRunnable, 50L)
+            val duration = settings.swipeHoldMs.toLong().coerceIn(80L, 2000L)
+            handler.postDelayed(
+                holdRunnable, (duration / 8L).coerceIn(10L, 50L)
+            )
         }
     }
 

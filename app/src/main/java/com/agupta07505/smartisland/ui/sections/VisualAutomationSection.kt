@@ -771,13 +771,18 @@ private fun VisualRuleEditor(
         )
     }
     if (showAppPicker) {
+        // Portée de la règle : Ocelys est exclu délibérément, le
+        // moteur n'observe jamais notre propre fenêtre (expliqué
+        // dans le dialogue). L'action « ouvrir une application »
+        // ci-dessous, elle, propose Ocelys comme les autres.
         AppPickerDialog(
             onDismiss = { showAppPicker = false },
             onSelect = { app ->
                 showAppPicker = false
                 packageName = app.packageName
                 packageLabel = app.label
-            }
+            },
+            excludeOwnPackage = true
         )
     }
     pendingToolTarget?.let { action ->

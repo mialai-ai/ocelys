@@ -363,7 +363,9 @@ fun EdgeGesturesSection() {
                 GestureSlider(
                     label = stringResource(R.string.gesture_slider_swipe_hold),
                     value = settings.swipeHoldMs, default = defaults.swipeHoldMs,
-                    range = 300f..2000f, suffix = "ms", step = 10f,
+                    // BUG-019 : 80 ms minimum, pas de 5 ms pour
+                    // régler finement la zone courte.
+                    range = 80f..2000f, suffix = "ms", step = 5f,
                     anchorKey = "edge.swipe_hold"
                 ) { update(settings.copy(swipeHoldMs = it)) }
                 GestureSlider(
@@ -899,24 +901,43 @@ private fun AnimationRow(
 @Composable
 internal fun AppPickerDialog(
     onDismiss: () -> Unit,
-    onSelect: (LaunchableApp) -> Unit
+    onSelect: (LaunchableApp) -> Unit,
+    // Exclusion délibérée et expliquée dans le dialogue, réservée
+    // aux listes où Ocelys n'aurait aucun effet (portée d'une règle
+    // d'automatisation visuelle : le moteur ignore notre fenêtre).
+    excludeOwnPackage: Boolean = false
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) {
-            AppShortcutProvider.installedApps(context)
+            val all = AppShortcutProvider.installedApps(context)
+            if (excludeOwnPackage) {
+                all.filter { it.packageName != context.packageName }
+            } else {
+                all
+            }
         }
     }
     val filtered = (apps ?: emptyList()).filter {
-        query.isBlank() || it.label.contains(query, ignoreCase = true)
+        query.isBlank() || it.label.contains(query, ignoreCase = true) ||
+            it.packageName.contains(query, ignoreCase = true)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.gesture_app_picker_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (excludeOwnPackage) {
+                    Text(
+                        text = stringResource(
+                            R.string.gesture_app_picker_own_excluded
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },

@@ -37,7 +37,8 @@ import com.agupta07505.smartisland.model.ElementMenuTrigger
 import com.agupta07505.smartisland.model.ElementShape
 import com.agupta07505.smartisland.model.ElementType
 import com.agupta07505.smartisland.model.ElementsSettings
-import com.agupta07505.smartisland.data.ElementsStore
+import com.agupta07505.smartisland.data.EdgeGestureStore
+import com.agupta07505/smartisland.data.ElementsStore
 import com.agupta07505.smartisland.model.FloatingElement
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
@@ -273,6 +274,25 @@ private class ElementView(
     private var swipeCandidate: GestureActionChoice? = null
     private var swipeCandidateTrigger: ElementMenuTrigger? = null
     private var swipeHoldArmed = false
+    private var swipeHoldAnchorX = 0f
+    private var swipeHoldAnchorY = 0f
+
+    /**
+     * Glissé long (temps) des boutons : même durée réglable que les
+     * gestes de bord (BUG-019), relue à l'armement, 80 à 2000 ms.
+     * Le doigt doit rester quasi immobile autour de l'ancre ; bouger
+     * de plus de 30 dp réarme, pour ne pas déclencher en pleine
+     * course, surtout aux durées courtes.
+     */
+    private fun armSwipeHold(rawX: Float, rawY: Float) {
+        swipeHoldAnchorX = rawX
+        swipeHoldAnchorY = rawY
+        swipeHoldArmed = true
+        handler.removeCallbacks(swipeHoldRunnable)
+        val durationMs = EdgeGestureStore.load(context).swipeHoldMs
+            .toLong().coerceIn(80L, 2000L)
+        handler.postDelayed(swipeHoldRunnable, durationMs)
+    }
     private val swipeHoldRunnable = Runnable {
         swipeHoldArmed = false
         if (swipeFired || dragging) return@Runnable
@@ -581,8 +601,14 @@ private class ElementView(
                         element.menuTrigger == ElementMenuTrigger.SwipeHold
                     ) {
                         if (swipeCandidate != null && !swipeHoldArmed) {
-                            swipeHoldArmed = true
-                            handler.postDelayed(swipeHoldRunnable, 600L)
+                            armSwipeHold(event.rawX, event.rawY)
+                        } else if (swipeHoldArmed &&
+                            hypot(
+                                event.rawX - swipeHoldAnchorX,
+                                event.rawY - swipeHoldAnchorY
+                            ) > 30f * density
+                        ) {
+                            armSwipeHold(event.rawX, event.rawY)
                         }
                     } else if (!hasLongSwipe() &&
                         event.eventTime - downTime < 450L
@@ -607,12 +633,14 @@ private class ElementView(
                     }
                 } else if (distance <= 32f * density) {
                     handler.removeCallbacks(swipeHoldRunnable)
+                    swipeHoldArmed = false
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressRunnable)
                 handler.removeCallbacks(swipeHoldRunnable)
+                swipeHoldArmed = false
                 scheduleAutoHide()
                 if (event.actionMasked == MotionEvent.ACTION_CANCEL) return true
                 if (element.type == ElementType.ArcMenu && arcOpened) {

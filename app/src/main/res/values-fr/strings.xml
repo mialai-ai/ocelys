@@ -1158,6 +1158,7 @@
     <string name="gesture_action_picker_title">Choisir une action</string>
     <string name="gesture_action_chosen">Choisi</string>
     <string name="gesture_app_picker_title">Ouvrir quelle application ?</string>
+    <string name="gesture_app_picker_own_excluded">Ocelys n\'apparaît pas dans cette liste : cette portée ne peut pas viser Ocelys lui-même, son moteur n\'observe jamais sa propre fenêtre.</string>
     <string name="gesture_app_search">Rechercher</string>
     <string name="gesture_apps_loading">Chargement des applications…</string>
     <string name="gesture_apps_none">Aucune application trouvée</string>
@@ -1620,7 +1621,7 @@
     <string name="emergency_reactivate">Réactiver les overlays</string>
     <string name="emergency_stopped">Les overlays sont actuellement coupés par la séquence d\'urgence.</string>
     <string name="demos_cat_emergency">Urgence</string>
-    <string name="elements_long_swipe_desc">Glissement long (distance) : glisser loin, environ 120 dp. Glissé long (temps) : glisser puis maintenir le doigt environ 0,6 s ; relâcher trop tôt laisse le glisser normal partir au relâchement.</string>
+    <string name="elements_long_swipe_desc">Glissement long (distance) : glisser loin, environ 120 dp. Glissé long (temps) : glisser puis maintenir le doigt quasi immobile, durée réglable dans Gestes de bord, Sensibilité (80 ms à 2 s, 350 ms par défaut) ; relâcher trop tôt laisse le glisser normal partir au relâchement.</string>
     <string name="elements_menu_trigger_auto">Automatique</string>
     <string name="elements_menu_trigger_title">Déclencheur qui ouvre le menu</string>
     <string name="elements_trigger_swipe_hold">Glissé long (temps)</string>

@@ -31,6 +31,18 @@ object AppShortcutProvider {
         context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(packageName, 0)).toString()
     }
 
+    /**
+     * Toutes les applications lançables, Ocelys compris
+     * (BUG-018, Ocelys absent de la liste des apps à ouvrir) :
+     * l'action « ouvrir une application », les raccourcis, les
+     * profils et la personnalisation par application doivent
+     * pouvoir choisir Ocelys lui-même. Aucune auto-exclusion ici ;
+     * les rares exclusions délibérées (portée d'une règle
+     * d'automatisation visuelle, calculatrice) sont appliquées et
+     * expliquées à leur point d'usage. Visibilité Android 13 :
+     * l'intent MAIN/LAUNCHER est déclaré dans <queries> du
+     * manifeste, et notre propre package nous est toujours visible.
+     */
     fun installedApps(context: Context): List<LaunchableApp> {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return context.packageManager.queryIntentActivities(launcherIntent, 0)
@@ -41,7 +53,6 @@ object AppShortcutProvider {
                     label = info.loadLabel(context.packageManager).toString()
                 )
             }
-            .filter { it.packageName != context.packageName }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
             .toList()
