@@ -139,6 +139,7 @@ class EdgeGestureExecutor(
             GestureAction.CAFFEINE -> toggleCaffeine()
             GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)
             GestureAction.PIN_SCREEN_TEXT -> pinScreenText()
+            GestureAction.COPY_SCREEN_TEXT -> copyScreenText()
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }
@@ -163,6 +164,33 @@ class EdgeGestureExecutor(
             toast(service.getString(R.string.pins_screen_empty))
         }
         panels.show(PanelKind.Pins)
+    }
+
+    /**
+     * Copier le texte de l'écran (1.3.0), app légère : aucun OCR, seuls
+     * les nœuds d'accessibilité déjà accordés sont lus, avant
+     * l'ouverture du panneau (sinon la fenêtre active devient la
+     * nôtre). Re-déclencher pendant que le panneau est ouvert le
+     * ferme, sans relire notre propre fenêtre. Rien n'est écrit sur
+     * disque : la lecture reste en mémoire et est effacée à la
+     * fermeture du panneau ; seul le choix explicite copie (presse-
+     * papiers) ou épingle.
+     */
+    private fun copyScreenText() {
+        if (panels.isShowing(PanelKind.ScreenTextCopy)) {
+            panels.close()
+            return
+        }
+        if (!ToolsStore.load(service).copyScreenTextEnabled) {
+            toast(service.getString(R.string.copy_screen_disabled))
+            return
+        }
+        val capture = ScreenTextReader.capture(service)
+        ScreenTextCaptureStore.last = capture
+        if (capture.isEmpty) {
+            toast(service.getString(R.string.copy_screen_empty))
+        }
+        panels.show(PanelKind.ScreenTextCopy)
     }
 
     private fun runMacro(macroId: String) {

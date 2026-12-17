@@ -73,7 +73,8 @@ enum class GestureAction(val supported: Boolean = true) {
     CAFFEINE,
     INPUT_METHOD,
     PINS_PANEL,
-    PIN_SCREEN_TEXT;
+    PIN_SCREEN_TEXT,
+    COPY_SCREEN_TEXT;
 
     companion object {
         fun fromName(name: String?): GestureAction =

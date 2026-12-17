@@ -95,6 +95,9 @@ class ToolsPanelController(
         show(kind, animateOpen = true)
     }
 
+    fun isShowing(kind: PanelKind): Boolean =
+        panelView != null && currentKind == kind
+
     /** Exception par application de l'app au premier plan, si elle existe. */
     private fun appOverride() = AppProfilesStore.load(context)
         .activeOverrideFor(foregroundPackageProvider())
@@ -147,7 +150,8 @@ class ToolsPanelController(
             PanelKind.Volume, PanelKind.Brightness -> 320
             PanelKind.Breezy, PanelKind.Agenda,
             PanelKind.Recents, PanelKind.TasksOrg -> 340
-            PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins -> 380
+            PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins,
+            PanelKind.ScreenTextCopy -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
         val width = min(
@@ -219,6 +223,11 @@ class ToolsPanelController(
      */
     fun close() {
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
+        // Copier le texte de l'écran : la lecture ne survit pas au
+        // panneau (fermeture manuelle, automatique ou d'urgence).
+        if (currentKind == PanelKind.ScreenTextCopy) {
+            ScreenTextCaptureStore.clear()
+        }
         val view = panelView ?: return
         val params = panelParams
         panelView = null
@@ -337,6 +346,7 @@ class ToolsPanelController(
             PanelKind.Breezy -> R.drawable.ic_integration_breezy
             PanelKind.TasksOrg -> R.drawable.ic_integration_tasks
             PanelKind.Pins -> R.drawable.ic_pin
+            PanelKind.ScreenTextCopy -> R.drawable.ic_copy_text
             else -> null
         }
         if (integrationDrawable != null) {
@@ -363,7 +373,8 @@ class ToolsPanelController(
                         PanelKind.Brightness -> "☀"
                         PanelKind.Agenda -> "◷"
                         PanelKind.Recents -> "▦"
-                        PanelKind.Breezy, PanelKind.TasksOrg, PanelKind.Pins -> ""
+                        PanelKind.Breezy, PanelKind.TasksOrg, PanelKind.Pins,
+                        PanelKind.ScreenTextCopy -> ""
                     }
                     gravity = Gravity.CENTER
                     setTextColor(ACCENT)
@@ -390,6 +401,7 @@ class ToolsPanelController(
                         PanelKind.Breezy -> R.string.tools_panel_breezy
                         PanelKind.TasksOrg -> R.string.tools_panel_tasksorg
                         PanelKind.Pins -> R.string.pins_title
+                        PanelKind.ScreenTextCopy -> R.string.copy_screen_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -416,6 +428,7 @@ class ToolsPanelController(
             PanelKind.Breezy -> buildBreezy(content)
             PanelKind.TasksOrg -> buildTasksOrg(content)
             PanelKind.Pins -> buildPins(content)
+            PanelKind.ScreenTextCopy -> buildScreenTextCopy(content)
         }
         if (compact) {
             card.addView(content)
@@ -1411,6 +1424,143 @@ class ToolsPanelController(
                 R.string.pins_floating_cap, PinsSettings.MAX_FLOATING
             )))
         }
+    }
+
+    /**
+     * Copier le texte de l'écran (1.3.0) : liste des textes visibles
+     * lus avant l'ouverture (ordre de lecture), copie unitaire,
+     * sélection multiple ou tout copier. Épingler reste possible par
+     * élément si les épingles sont activées. La lecture vit en
+     * mémoire seulement et est effacée à la fermeture du panneau.
+     */
+    private fun buildScreenTextCopy(content: LinearLayout) {
+        // Limite dite franchement, dans l'app comme dans le rapport.
+        content.addView(label(context.getString(R.string.copy_screen_intro)))
+        val capture = ScreenTextCaptureStore.last
+        if (capture == null) {
+            content.addView(label(context.getString(R.string.copy_screen_hint)))
+            return
+        }
+        if (capture.isEmpty) {
+            content.addView(label(context.getString(R.string.copy_screen_empty)))
+            return
+        }
+        val pinsEnabled = PinsStore.load(context).enabled
+        val selected = mutableSetOf<Int>()
+        var copySelectedButton: Button? = null
+        fun refreshSelectionButton() {
+            copySelectedButton?.apply {
+                text = context.getString(
+                    R.string.copy_screen_copy_selected, selected.size
+                )
+                isEnabled = selected.isNotEmpty()
+                alpha = if (selected.isEmpty()) 0.45f else 1f
+            }
+        }
+
+        capture.selection?.takeIf { it.isNotBlank() }?.let { selection ->
+            content.addView(
+                sectionLabel(context.getString(R.string.copy_screen_selection_title))
+            )
+            content.addView(copyTextRow(
+                text = selection,
+                primary = true,
+                pinsEnabled = pinsEnabled,
+                source = PinSource.Selection,
+                sourcePackage = capture.packageName,
+                onCheckedChange = null
+            ))
+        }
+
+        if (capture.candidates.isNotEmpty()) {
+            content.addView(
+                sectionLabel(context.getString(R.string.copy_screen_visible_title))
+            )
+            capture.candidates.forEachIndexed { index, candidate ->
+                content.addView(copyTextRow(
+                    text = candidate,
+                    primary = false,
+                    pinsEnabled = pinsEnabled,
+                    source = PinSource.ScreenText,
+                    sourcePackage = capture.packageName,
+                    onCheckedChange = { checked ->
+                        if (checked) selected += index else selected -= index
+                        refreshSelectionButton()
+                    }
+                ))
+            }
+            val footer = row()
+            footer.addView(
+                smallButton(R.string.copy_screen_copy_all, primary = true) {
+                    copyToClipboard(capture.allTextForCopy)
+                    close()
+                },
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = dp(6) }
+            )
+            val selectedButton = smallButton(R.string.copy_screen_copy_selected) {
+                val text = capture.candidates
+                    .filterIndexed { index, _ -> index in selected }
+                    .joinToString("\n")
+                    .take(ScreenTextCapture.MAX_COPY_CHARS)
+                if (text.isNotBlank()) {
+                    copyToClipboard(text)
+                    close()
+                }
+            }
+            copySelectedButton = selectedButton
+            footer.addView(
+                selectedButton,
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            )
+            content.addView(footer)
+            refreshSelectionButton()
+        }
+    }
+
+    /** Une ligne copiable : case de sélection, texte, Copier, Épingler. */
+    private fun copyTextRow(
+        text: String,
+        primary: Boolean,
+        pinsEnabled: Boolean,
+        source: PinSource,
+        sourcePackage: String,
+        onCheckedChange: ((Boolean) -> Unit)?
+    ): View {
+        val row = row(card = true)
+        if (onCheckedChange != null) {
+            row.addView(CheckBox(context).apply {
+                buttonTintList = ColorStateList.valueOf(ACCENT)
+                contentDescription =
+                    context.getString(R.string.copy_screen_select_cd)
+                setOnCheckedChangeListener { _, checked ->
+                    onCheckedChange(checked)
+                }
+            })
+        }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        column.addView(bodyText(text).apply { maxLines = 3 })
+        val actions = row()
+        actions.addView(smallButton(R.string.tools_copy, primary = primary) {
+            copyToClipboard(text.take(ScreenTextCapture.MAX_COPY_CHARS))
+            close()
+        })
+        if (pinsEnabled) {
+            actions.addView(smallButton(R.string.pins_pin_action) {
+                addPin(text, source, sourcePackage)
+            })
+        }
+        column.addView(actions)
+        row.addView(
+            column,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        return row
     }
 
     private fun candidateRow(text: String, primary: Boolean, onPin: () -> Unit): View {

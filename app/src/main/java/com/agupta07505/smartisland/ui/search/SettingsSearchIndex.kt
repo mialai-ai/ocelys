@@ -754,6 +754,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("presse-papiers", "clipboard", "historique", "history", "coller", "paste"), "tools.clipboard"
     )
     add(
+        "tools.copyScreenText", str(R.string.copy_screen_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.copy_screen_desc),
+        listOf("copier", "copy", "texte ecran", "screen text", "copier texte"), "tools.copyScreenText"
+    )
+    add(
         "tools.profiles", str(R.string.tools_profiles_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.tools_profiles_desc),

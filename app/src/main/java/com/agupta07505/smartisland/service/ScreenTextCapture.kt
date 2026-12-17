@@ -37,6 +37,15 @@ data class ScreenTextCapture(
     val allText: String
         get() = candidates.joinToString("\n").take(PinItem.MAX_TEXT)
 
+    /** Tout copier : plafond plus large que celui d'une épingle. */
+    val allTextForCopy: String
+        get() = candidates.joinToString("\n").take(MAX_COPY_CHARS)
+
+    companion object {
+        /** Plafond d'une copie groupée, borné comme le reste. */
+        const val MAX_COPY_CHARS = 20_000
+    }
+
     val isEmpty: Boolean
         get() = selection.isNullOrBlank() && candidates.isEmpty()
 }
@@ -55,8 +64,8 @@ object ScreenTextReader {
 
     private const val MAX_NODES = 600
     private const val MAX_DEPTH = 40
-    private const val MAX_CANDIDATES = 30
-    private const val MAX_CANDIDATE_CHARS = 1_000
+    private const val MAX_CANDIDATES = 50
+    private const val MAX_CANDIDATE_CHARS = 2_000
 
     private data class Found(val text: String, val top: Int, val left: Int)
 
@@ -97,7 +106,7 @@ object ScreenTextReader {
                     val end = node.textSelectionEnd
                     if (start in 0 until text.length && end > start) {
                         selection = text.substring(start, minOf(end, text.length))
-                            .trim().take(PinItem.MAX_TEXT)
+                            .trim().take(ScreenTextCapture.MAX_COPY_CHARS)
                             .ifBlank { null }
                     }
                 }
@@ -124,10 +133,16 @@ object ScreenTextReader {
                 }
             }
         }
+        // Déduplication des seuls doublons consécutifs (même texte
+        // exposé par un parent et son enfant) : un texte répété à
+        // deux endroits de l'écran reste copiable aux deux endroits.
         val candidates = found
             .sortedWith(compareBy({ it.top }, { it.left }))
             .map { it.text }
-            .distinct()
+            .fold(mutableListOf<String>()) { acc, text ->
+                if (acc.lastOrNull() != text) acc += text
+                acc
+            }
             .take(MAX_CANDIDATES)
         return ScreenTextCapture(
             packageName = rootPackage,

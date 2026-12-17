@@ -247,7 +247,7 @@ data class NoteItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins }
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy }
 
 data class ToolsSettings(
     val macrosEnabled: Boolean = false,
@@ -270,6 +270,8 @@ data class ToolsSettings(
     val recentsTrackingEnabled: Boolean = false,
     val breezyPanelEnabled: Boolean = false,
     val tasksOrgPanelEnabled: Boolean = false,
+    /** Copier le texte de l'écran (1.3.0) : opt-in, désactivé par défaut. */
+    val copyScreenTextEnabled: Boolean = false,
     /** Opacité globale des panneaux, en pour cent (40 à 100). */
     val globalPanelOpacityPercent: Float = 96f,
     /** Surcharges d'opacité par panneau ; absent = comme le global. */
@@ -295,6 +297,7 @@ data class ToolsSettings(
         // Épingles : interrupteur propre (PinsSettings), vérifié par le
         // contrôleur de panneaux ; pas de second interrupteur ici.
         PanelKind.Pins -> false
+        PanelKind.ScreenTextCopy -> copyScreenTextEnabled
     }
 
     fun opacityFor(kind: PanelKind): Float =
@@ -334,6 +337,7 @@ data class ToolsSettings(
         put("recentsTrackingEnabled", recentsTrackingEnabled)
         put("breezyPanelEnabled", breezyPanelEnabled)
         put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
+        put("copyScreenTextEnabled", copyScreenTextEnabled)
         put("globalPanelOpacityPercent", globalPanelOpacityPercent.toDouble())
         put("panelOpacityPercent", JSONObject().apply {
             panelOpacityPercent.forEach { (k, v) -> put(k, v.toDouble()) }
@@ -386,6 +390,7 @@ data class ToolsSettings(
                 recentsTrackingEnabled = json.boolOr("recentsTrackingEnabled", false),
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
                 tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
+                copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
                 globalPanelOpacityPercent =
                     json.floatOr("globalPanelOpacityPercent", 96f, 40f, 100f),
                 panelOpacityPercent = run {

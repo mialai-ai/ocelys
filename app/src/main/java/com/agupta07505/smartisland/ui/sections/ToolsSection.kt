@@ -438,6 +438,15 @@ private fun ClipboardCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit)
                 searchKey = "tools.clipboard"
             )
             AppSwitchRow(
+                title = stringResource(R.string.copy_screen_enable),
+                subtitle = stringResource(R.string.copy_screen_desc),
+                checked = tools.copyScreenTextEnabled,
+                onCheckedChange = {
+                    update(tools.copy(copyScreenTextEnabled = it))
+                },
+                searchKey = "tools.copyScreenText"
+            )
+            AppSwitchRow(
                 title = stringResource(R.string.tools_clipboard_history_enable),
                 subtitle = stringResource(R.string.tools_clipboard_history_desc),
                 checked = tools.clipboardHistoryEnabled,
@@ -973,7 +982,9 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.TasksOrg to
                     R.string.tools_panel_tasksorg,
                 com.agupta07505.smartisland.model.PanelKind.Pins to
-                    R.string.pins_title
+                    R.string.pins_title,
+                com.agupta07505.smartisland.model.PanelKind.ScreenTextCopy to
+                    R.string.copy_screen_title
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(

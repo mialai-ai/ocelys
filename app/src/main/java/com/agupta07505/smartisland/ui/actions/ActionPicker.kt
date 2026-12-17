@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Person
@@ -164,6 +165,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.CAFFEINE -> R.string.gesture_action_caffeine
     GestureAction.PINS_PANEL -> R.string.gesture_action_pins_panel
     GestureAction.PIN_SCREEN_TEXT -> R.string.gesture_action_pin_screen_text
+    GestureAction.COPY_SCREEN_TEXT -> R.string.gesture_action_copy_screen_text
     else -> R.string.gesture_action_unavailable
 }
 
@@ -207,6 +209,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.CAFFEINE -> Icons.Rounded.Coffee
     GestureAction.PINS_PANEL -> Icons.Rounded.PushPin
     GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.TextFields
+    GestureAction.COPY_SCREEN_TEXT -> Icons.Rounded.ContentCopy
     else -> Icons.Rounded.Block
 }
 
