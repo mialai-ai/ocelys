@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.ElementsStore
-import com.agupta07505/smartisland.data.EmergencyStop
+import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.GravityStore
 import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.model.GestureAction
