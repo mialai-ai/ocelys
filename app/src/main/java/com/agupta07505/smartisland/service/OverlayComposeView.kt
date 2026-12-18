@@ -52,7 +52,53 @@ internal class OverlayComposeView(
     /** Decided once per gesture at its first touch, a gesture that began on the island is not cut in the middle. */
     private var swallowing = false
 
+    // BUG-021 (volet de notifications impossible à descendre) : en état
+    // déployé/modale, la fenêtre visuelle pleine largeur capte le
+    // glissement parti du bord haut. Un glissement franc vers le bas
+    // commencé dans les 20 premiers dp de l'écran ouvre donc le volet
+    // système (action globale) au lieu d'être avalé par l'île. Les
+    // gestes de l'île commencent sur la pilule, plus bas : intacts.
+    var onShadeSwipe: (() -> Unit)? = null
+    private var shadeDownRawX = 0f
+    private var shadeDownRawY = 0f
+    private var shadeCandidate = false
+    private var shadeSwallowing = false
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val density = resources.displayMetrics.density
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                shadeCandidate = onShadeSwipe != null && ev.rawY <= 20f * density
+                shadeDownRawX = ev.rawX
+                shadeDownRawY = ev.rawY
+                shadeSwallowing = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (shadeCandidate && !shadeSwallowing) {
+                    val dy = ev.rawY - shadeDownRawY
+                    val dx = kotlin.math.abs(ev.rawX - shadeDownRawX)
+                    if (dy >= 56f * density && dy > dx * 1.5f) {
+                        shadeSwallowing = true
+                        shadeCandidate = false
+                        val cancel = MotionEvent.obtain(ev).apply {
+                            action = MotionEvent.ACTION_CANCEL
+                        }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        onShadeSwipe?.invoke()
+                        return true
+                    }
+                    if (dy < -12f * density || dx > 40f * density) shadeCandidate = false
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasSwallowing = shadeSwallowing
+                shadeCandidate = false
+                shadeSwallowing = false
+                if (wasSwallowing) return true
+            }
+        }
+        if (shadeSwallowing) return true
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) swallowing = hiddenTouch != null && hiddenNow()
         if (swallowing) {
             hiddenTouch?.invoke(ev)

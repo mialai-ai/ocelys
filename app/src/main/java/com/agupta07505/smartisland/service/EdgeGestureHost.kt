@@ -106,6 +106,30 @@ class EdgeGestureHost(
         onAfterCapture = { refresh() }
     )
     private var profileTimerJob: Job? = null
+    // BUG-020 (batterie) : l'accéléromètre de secousse est désenregistré
+    // écran éteint et réenregistré à l'allumage si toujours activé.
+    private var screenOn = true
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn = false
+                    shakeDetector.stop()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOn = true
+                    updateShakeDetector()
+                }
+            }
+        }
+    }
+
+    /** BUG-020 : les événements de contenu ne sont demandés au système
+     *  que si l'automatisation visuelle est armée ou le point d'accès
+     *  actif (voir le service, eventTypes dynamiques). */
+    fun needsContentEvents(): Boolean =
+        visualAutomation.isArmedNow() ||
+            com.agupta07505.smartisland.util.HotspotSettingsAutomation.hotspotOn
 
     /** Exécution réelle depuis l'onglet Actions des démonstrations. */
     private val demoActionReceiver = object : BroadcastReceiver() {
@@ -159,6 +183,12 @@ class EdgeGestureHost(
                 @Suppress("UnspecifiedRegisterReceiverFlag")
                 service.registerReceiver(demoActionReceiver, filter)
             }
+        }
+        runCatching {
+            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            service.registerReceiver(screenReceiver, filter)
         }
         settings = EdgeGestureStore.load(service)
         elementsSettings = ElementsStore.load(service)
@@ -227,6 +257,7 @@ class EdgeGestureHost(
         elements.cancelGravity()
         pins.cancelGravity()
         runCatching { service.unregisterReceiver(demoActionReceiver) }
+        runCatching { service.unregisterReceiver(screenReceiver) }
         profileTimerJob?.cancel()
         profileTimerJob = null
         visualAutomation.stop()
@@ -320,7 +351,7 @@ class EdgeGestureHost(
     }
 
     private fun updateShakeDetector() {
-        if (gravitySettings.enabled && gravitySettings.shakeEnabled &&
+        if (screenOn && gravitySettings.enabled && gravitySettings.shakeEnabled &&
             !EmergencyStop.isStopped(service)
         ) {
             shakeDetector.start()

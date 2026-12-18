@@ -225,7 +225,7 @@ class TransferSpeedMonitor(
         const val KEY_DOWNLOAD = "system_net_download"
         const val KEY_UPLOAD = "system_net_upload"
         private const val SAMPLE_MS = 1_000L
-        private const val IDLE_EXTRA_MS = 2_000L
+        private const val IDLE_EXTRA_MS = 9_000L
         private const val POST_EVERY_MS = 2_000L
     }
 }

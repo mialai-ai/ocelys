@@ -118,6 +118,17 @@ class SmartIslandOverlayService : AccessibilityService() {
     private var widgetWindowJob: Job? = null
     private var collapseJob: Job? = null
     private var lastParams: WindowManager.LayoutParams? = null
+    // BUG-021 (volet de notifications impossible à descendre) : en état
+    // réduit, la fenêtre visuelle pleine largeur est NON tactile et un
+    // relais tactile borné à la pilule transmet les touches au contenu.
+    // Le bord haut reste ainsi libre pour le glissement système.
+    private var touchRelayView: View? = null
+    private var lastRelayRect: Rect? = null
+    private var relayScreenX = 0
+    private var relayScreenY = 0
+    private var visualWindowY = 0
+    private var lastEventTypesCheckMs = 0L
+    private var contentEventsWanted: Boolean? = null
 
     private var eventMonitors: OverlayEventMonitors? = null
 
@@ -189,7 +200,32 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     // Fallback sync: check if keyguard locked state changed on window changes
+    /**
+     * BUG-020 (batterie) : TYPE_WINDOW_CONTENT_CHANGED est le flux le
+     * plus coûteux (chaque scroll/animation de chaque app). Il n'est
+     * demandé au système que si l'automatisation visuelle est armée ou
+     * le point d'accès actif ; sinon seuls état et liste de fenêtres
+     * arrivent, regroupés à 200 ms par notificationTimeout.
+     */
+    private fun updateAccessibilityEventTypes(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastEventTypesCheckMs < 5_000L) return
+        lastEventTypesCheckMs = now
+        val wanted = edgeGestures?.needsContentEvents() == true
+        if (!force && contentEventsWanted == wanted) return
+        contentEventsWanted = wanted
+        runCatchingLogged(TAG, "eventTypes update failed") {
+            val info = serviceInfo ?: return@runCatchingLogged
+            info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_WINDOWS_CHANGED or
+                if (wanted) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
+            info.notificationTimeout = 200L
+            serviceInfo = info
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        updateAccessibilityEventTypes()
         // Edge gestures first: its anti-loop filter ignores our overlay
         // windows and only tracks real foreground changes.
         runCatchingLogged(TAG, "Edge gesture event failed") {
@@ -449,7 +485,8 @@ class SmartIslandOverlayService : AccessibilityService() {
                                 EmergencySequenceDetector.HOLD_MS
                             )
                         }
-                        EmergencyStop.updateDiagnostic { diag ->
+                        updateAccessibilityEventTypes(force = true)
+        EmergencyStop.updateDiagnostic { diag ->
                             diag.copy(
                                 volumeUpPressed = if (isUp) true else diag.volumeUpPressed,
                                 volumeDownPressed = if (!isUp) true else diag.volumeDownPressed,
@@ -1142,6 +1179,10 @@ class SmartIslandOverlayService : AccessibilityService() {
 
                 // hidden by a fullscreen app: only the cutout is touchable, and a tap there shows the island. The view
                 // takes these touches itself, the content would answer them as taps on the island otherwise
+                onShadeSwipe = {
+                    performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                    viewModel.collapse()
+                }
                 hiddenNow = { viewModel.fullscreenHidden.value }
                 hiddenTouch = { event -> fullscreenHide?.onHiddenTouch(this, event) }
 
@@ -1282,12 +1323,10 @@ class SmartIslandOverlayService : AccessibilityService() {
             (settings.height + 16f + topShiftDp) * density, density, screenWidthPx.toInt(),
             isLandscape = isLandscape
         )
-        // the landscape edge layout needs the tall window for the cutout target, also while a fullscreen app hides it
-        val fullscreenEdgeTarget = isLandscape && viewModel.fullscreenHidden.value &&
-            geometry.fullscreenCutoutTouchRectPx(settings, true) != null
-        val edgeNow = isTouchableRegionSupported.value &&
-            (geometry.edgeTouchRectPx(settings, isLandscape, visibleCount) != null || fullscreenEdgeTarget)
-        val preGrown = isTouchableRegionSupported.value && (visibleCount > 0 || edgeNow) && !isHidden && !isStatic
+        // BUG-020/BUG-021 : plus de fenêtre pré-grandie plein écran
+        // (preGrown) qui s'appuyait sur la région tactile par réflexion :
+        // composition plein écran permanente et risque tactile si la
+        // région n'est pas honorée. Hauteur bornée à la bande réduite.
         // the square scan is taller than the collapsed window
         val faceIdState = FaceIdController.state.value
         val fullWindow = expanded || widgetWindowOpen || viewModel.rotationMorphActive.value ||
@@ -1319,15 +1358,11 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         val h = if (boundedExpandedHeight != null) {
             boundedExpandedHeight
-        } else if (fullWindow || preGrown) {
+        } else if (fullWindow) {
             // BUG-005 : jamais de fenêtre tactile plein écran durable.
             // Même modale/widget, la fenêtre est plafonnée à 85 % de la
             // hauteur : une bande tactile libre subsiste toujours en bas.
-            if (preGrown && !fullWindow) {
-                WindowManager.LayoutParams.MATCH_PARENT
-            } else {
-                (screenHeightPx * 0.85f).toInt().coerceAtLeast(1)
-            }
+            (screenHeightPx * 0.85f).toInt().coerceAtLeast(1)
         } else {
             maxOf(
                 ((settings.height + 16f + topShiftDp) * density).toInt(),
@@ -1361,7 +1396,14 @@ class SmartIslandOverlayService : AccessibilityService() {
         } else 0
         val decorativeDot = settings.idleCutout && !settings.enableAppShortcuts && !fullWindow &&
             geometry.edgeHiddenTouchRectPx(settings, isLandscape, visibleCount) == null
-        val noTouch = if (isStatic || decorativeDot) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
+        // BUG-021 : réduit/pulse/activité = fenêtre visuelle non tactile,
+        // relais borné à la pilule (voir updateTouchRelay). Déployée,
+        // modale, widget, rotation, FaceId : fenêtre tactile directe,
+        // avec interception du glissement de bord haut vers le volet.
+        val relayMode = !fullWindow && !isHidden && !isStatic && !decorativeDot
+        val noTouch = if (isStatic || decorativeDot || relayMode) {
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else 0
         val currentFlags = focusFlags or watchOutside or noTouch or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -1376,6 +1418,11 @@ class SmartIslandOverlayService : AccessibilityService() {
         } else {
             0
         }
+
+        visualWindowY = currentY
+        updateTouchRelay(
+            if (relayMode) relayRect(settings, isLandscape, visibleCount, dotRect, currentY) else null
+        )
 
         val lp = lastParams
         if (lp != null &&
@@ -1396,7 +1443,112 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
     }
 
+
+    /**
+     * BUG-021 (volet de notifications impossible à descendre) : rectangle
+     * écran du relais tactile réduit. Borné au groupe pilule (+ point au
+     * repos et cible encoche éventuels), et surtout son haut commence
+     * sous la zone du glissement système (24 dp) : le bord haut entier
+     * reste libre, le volet descend normalement partout, centre compris.
+     */
+    private fun relayRect(
+        settings: SmartIslandSettings,
+        isLandscape: Boolean,
+        visibleCount: Int,
+        dotRect: Rect?,
+        visualY: Int
+    ): Rect? {
+        val density = resources.displayMetrics.density
+        val base: Rect = when {
+            viewModel.fullscreenHidden.value ->
+                geometry.fullscreenCutoutTouchRectPx(settings, isLandscape)
+                    ?: geometry.collapsedGroupTouchRect(settings, isLandscape).rect
+            else -> {
+                val group = geometry.collapsedGroupTouchRect(settings, isLandscape)
+                val rect = Rect(
+                    geometry.edgeTouchRectPx(settings, isLandscape, visibleCount)
+                        ?: group.rect
+                )
+                dotRect?.let { rect.union(it) }
+                geometry.cutoutTouchRect(
+                    settings, isLandscape, group.rect.bottom, group.mainLeftPx
+                )?.let { rect.union(it) }
+                rect
+            }
+        }
+        val screenRect = Rect(base).apply { offset(0, visualY) }
+        val shadeZonePx = (24f * density).toInt()
+        if (screenRect.top < shadeZonePx) screenRect.top = shadeZonePx
+        if (screenRect.bottom <= screenRect.top) {
+            screenRect.bottom = screenRect.top + (16f * density).toInt()
+        }
+        return if (screenRect.width() > 0 && screenRect.height() > 0) screenRect else null
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun updateTouchRelay(rect: Rect?) {
+        if (rect == null || EmergencyStop.isStopped(this) || destroyed ||
+            !::windowManager.isInitialized
+        ) {
+            removeTouchRelay()
+            return
+        }
+        relayScreenX = rect.left
+        relayScreenY = rect.top
+        val existing = touchRelayView
+        if (existing != null && lastRelayRect == rect) return
+        lastRelayRect = Rect(rect)
+        val params = WindowManager.LayoutParams(
+            rect.width(),
+            rect.height(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = rect.left
+            y = rect.top
+        }
+        if (existing == null) {
+            val relay = View(this).apply {
+                setOnTouchListener { _, event ->
+                    val target = islandView ?: return@setOnTouchListener false
+                    val copy = MotionEvent.obtain(event)
+                    copy.offsetLocation(
+                        relayScreenX.toFloat(),
+                        (relayScreenY - visualWindowY).toFloat()
+                    )
+                    val handled = target.dispatchTouchEvent(copy)
+                    copy.recycle()
+                    handled
+                }
+            }
+            touchRelayView = relay
+            runCatchingLogged(TAG, "touch relay addView failed") {
+                windowManager.addView(relay, params)
+            } ?: run { touchRelayView = null; lastRelayRect = null }
+        } else {
+            runCatchingLogged(TAG, "touch relay updateViewLayout failed") {
+                windowManager.updateViewLayout(existing, params)
+            }
+        }
+    }
+
+    private fun removeTouchRelay() {
+        val relay = touchRelayView ?: return
+        touchRelayView = null
+        lastRelayRect = null
+        if (!::windowManager.isInitialized) return
+        runCatchingLogged(TAG, "touch relay removeView failed") {
+            if (relay.isAttachedToWindow) windowManager.removeViewImmediate(relay)
+        }
+    }
+
     private fun removeCollapsedWindow() {
+        removeTouchRelay()
         val view = islandView ?: return
         // Clear the reference before removal so repeated teardown calls are harmless,
         // even when an OEM WindowManager throws while detaching an already-removed view.
@@ -1434,7 +1586,10 @@ class SmartIslandOverlayService : AccessibilityService() {
         // updateWindowLayoutParams (le pulse élargi ne doit jamais
         // être rogné par la fenêtre réduite).
         val w = WindowManager.LayoutParams.MATCH_PARENT
+        // BUG-021 : non tactile dès la création, le relais borné prend
+        // les touches de la pilule au premier updateWindowLayoutParams.
         val currentFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or

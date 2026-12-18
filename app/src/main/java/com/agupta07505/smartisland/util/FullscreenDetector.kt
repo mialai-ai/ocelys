@@ -45,11 +45,22 @@ class FullscreenDetector(
 
     private val exitCheck = Runnable { refresh() }
 
+    // BUG-020 (batterie) : plus de boucle permanente. Le sondage ne
+    // tourne que si le masquage plein écran est voulu ET éligible
+    // (écran allumé, déverrouillé) ; sinon aucun réveil, refresh()
+    // appelé par les événements de fenêtre relance le sondage quand
+    // l'état redevient éligible.
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
             refresh()
-            handler.postDelayed(this, if (wanted() && eligible()) FullscreenRules.POLL_MS else IDLE_POLL_MS)
+        }
+    }
+
+    private fun scheduleTick() {
+        handler.removeCallbacks(tick)
+        if (running && wanted() && eligible()) {
+            handler.postDelayed(tick, FullscreenRules.POLL_MS)
         }
     }
 
@@ -76,10 +87,12 @@ class FullscreenDetector(
     fun refresh() {
         if (!running) return
         if (!wanted() || !eligible()) {
+            handler.removeCallbacks(tick)
             tracker.reset()
             report(false)
             return
         }
+        scheduleTick()
         appKey = null
         panelPresent = false
         val present = runCatchingLogged(TAG, "Status bar could not be read") { readStatusBarPresent() }
@@ -115,7 +128,6 @@ class FullscreenDetector(
 
     private companion object {
         const val TAG = "FullscreenDetector"
-        const val IDLE_POLL_MS = 2000L
     }
 }
 

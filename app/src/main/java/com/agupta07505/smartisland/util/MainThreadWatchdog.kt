@@ -13,8 +13,9 @@ import android.os.SystemClock
 
 /** Diagnostic only, and only while the in-app log records. */
 object MainThreadWatchdog {
-    private const val CHECK_INTERVAL_MS = 50L
-    private const val STALL_MS = 250L
+    // BUG-020 (batterie) : 250 ms au lieu de 50, le diagnostic reste utile.
+    private const val CHECK_INTERVAL_MS = 250L
+    private const val STALL_MS = 500L
     private const val STACK_FRAMES = 30
 
     @Volatile private var running = false

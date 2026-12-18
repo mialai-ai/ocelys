@@ -29,7 +29,7 @@ object FullscreenRules {
 
     const val PANEL_GRACE_MS = 800L
 
-    const val POLL_MS = 400L
+    const val POLL_MS = 1000L
 
     fun isStatusBar(window: SystemWindowBounds, screenWidth: Int, screenHeight: Int): Boolean =
         window.top <= 1 &&

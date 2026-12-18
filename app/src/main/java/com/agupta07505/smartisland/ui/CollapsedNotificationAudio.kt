@@ -149,13 +149,31 @@ internal fun AudioVisualizer(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val infiniteTransition = rememberInfiniteTransition(label = "audio_visualizer")
         val heights = listOf(0.3f to 0.9f, 0.5f to 1.0f, 0.2f to 0.7f)
+        // BUG-020 (batterie) : en pause, aucune transition infinie —
+        // avant, elle demandait une frame à chaque vsync même musique
+        // arrêtée. Barres statiques, même rendu.
+        if (!isPlaying) {
+            heights.forEach { (min, _) ->
+                Box(
+                    modifier = Modifier
+                        .size(width = 3.dp, height = 14.dp)
+                        .graphicsLayer {
+                            scaleY = min
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+                        }
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(color)
+                )
+            }
+            return@Row
+        }
+        val infiniteTransition = rememberInfiniteTransition(label = "audio_visualizer")
 
         heights.forEachIndexed { index, (min, max) ->
             val heightFraction by infiniteTransition.animateFloat(
                 initialValue = min,
-                targetValue = if (isPlaying) max else min,
+                targetValue = max,
                 animationSpec = infiniteRepeatable(
                     animation = tween(durationMillis = 350 + index * 80, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse
@@ -167,7 +185,7 @@ internal fun AudioVisualizer(
                 modifier = Modifier
                     .size(width = 3.dp, height = 14.dp)
                     .graphicsLayer {
-                        scaleY = if (isPlaying) heightFraction else min
+                        scaleY = heightFraction
                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                     }
                     .clip(RoundedCornerShape(1.dp))

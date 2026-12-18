@@ -398,6 +398,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     private val tracer = NotificationTracer()
     private var recordingWatchdog: Job? = null
     private var transferExpiryJob: Job? = null
+    private var watchdogArmingJob: Job? = null
     private val replyGraceUntil = ConcurrentHashMap<String, Long>()
     private val repliedCards = RepliedCards(REPLY_GRACE_MS)
     private val replyReader by lazy {
@@ -413,7 +414,12 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     private fun startTransferExpirySweep() {
         if (transferExpiryJob?.isActive == true) return
         transferExpiryJob = serviceScope.launch {
-            while (true) {
+            // BUG-020 (batterie) : balayage seulement tant qu'une carte
+            // de transfert réelle existe ; relancé par le collecteur
+            // de cartes à l'apparition d'une telle carte.
+            while (notificationRepository.notifications.value.any {
+                    it.mode == IslandMode.DownloadUpload && !it.isEstimatedTransfer
+                }) {
                 delay(30_000L)
                 val minutes = currentSettings.transferExpiryMinutes
                 val keys = TransferExpiry.keysToExpire(
@@ -431,7 +437,14 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     private fun startRecordingWatchdog() {
         if (recordingWatchdog?.isActive == true) return
         recordingWatchdog = serviceScope.launch {
-            while (true) {
+            // BUG-020 (batterie) : 120 réveils/min en permanence avant,
+            // même sans enregistrement. La boucle ne tourne que tant
+            // qu'une carte d'enregistrement réelle existe.
+            while (notificationRepository.notifications.value.any {
+                    (it.mode == IslandMode.ScreenRecording ||
+                        it.mode == IslandMode.AudioRecording) &&
+                        !DemoEvents.isDemoKey(it.key)
+                }) {
                 delay(500L)
                 // Sample cards from the Demo tab have no notification behind them on purpose
                 val cards = notificationRepository.notifications.value.filter {
@@ -440,7 +453,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 }
                 if (cards.isEmpty()) {
                     clocks.clearRecordings()
-                    continue
+                    break
                 }
                 val active = runCatchingLogged(TAG, "Recording watchdog could not read notifications") {
                     activeNotifications?.toList()
@@ -702,8 +715,20 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 EnvironmentDiagnostics.snapshot(this)
         )
         voip.start()
-        startRecordingWatchdog()
-        startTransferExpirySweep()
+        // BUG-020 (batterie) : les watchdogs ne sont armés que lorsque
+        // la carte qui les justifie apparaît, et s'arrêtent avec elle.
+        if (watchdogArmingJob?.isActive != true) watchdogArmingJob = serviceScope.launch {
+            notificationRepository.notifications.collect { cards ->
+                if (cards.any {
+                        (it.mode == IslandMode.ScreenRecording ||
+                            it.mode == IslandMode.AudioRecording) &&
+                            !DemoEvents.isDemoKey(it.key)
+                    }) startRecordingWatchdog()
+                if (cards.any {
+                        it.mode == IslandMode.DownloadUpload && !it.isEstimatedTransfer
+                    }) startTransferExpirySweep()
+            }
+        }
         startMediaWatcher()
         try {
             serviceScope.launch {

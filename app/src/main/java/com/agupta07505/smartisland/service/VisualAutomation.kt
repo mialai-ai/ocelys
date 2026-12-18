@@ -124,6 +124,8 @@ class VisualAutomationEngine(
         scheduleScan()
     }
 
+    fun isArmedNow(): Boolean = isArmed()
+
     private fun isArmed(): Boolean =
         settings.activeRules.isNotEmpty() || testRuleId != null
 

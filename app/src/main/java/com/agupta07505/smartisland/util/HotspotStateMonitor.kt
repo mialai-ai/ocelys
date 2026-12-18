@@ -172,7 +172,7 @@ class HotspotStateMonitor(
         private const val AP_DISABLED = 11
         private const val AP_ENABLED = 13
         private const val AP_FAILED = 14
-        private const val POLL_MS = 8_000L
+        private const val POLL_MS = 30_000L
         private const val TOGGLE_RECHECK_MS = 1_200L
         private val TETHER_PREFIXES = listOf("ap", "swlan", "softap", "wlan1", "wlan2", "rndis", "ncm", "bt-pan")
 
