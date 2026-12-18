@@ -9,6 +9,10 @@ historique `orbit-touch` ; l'application s'installe par-dessus les
 versions précédentes (même `applicationId` `dev.miai.orbittouch`, même
 signature épinglée, réglages conservés).
 
+Règle permanente de Miai : dans tout le code, toujours faire
+attention à la **fluidité, la sécurité et la batterie**
+(voir `docs/PRINCIPES.md`).
+
 ## Projet indépendant
 
 **Ocelys est un projet indépendant, développé par Miai avec l'aide

@@ -145,6 +145,7 @@ class EdgeGestureExecutor(
             GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)
             GestureAction.PIN_SCREEN_TEXT -> pinScreenshotHandler()
             GestureAction.COPY_SCREEN_TEXT -> copyScreenText()
+            GestureAction.TRANSLATE_SCREEN_TEXT -> translateScreenText()
             GestureAction.ONE_HAND_TOGGLE -> oneHandToggle()
             GestureAction.GRAVITY_TRIGGER -> gravityTrigger()
             // Filet de sécurité pour les actions non réintégrées.
@@ -178,6 +179,30 @@ class EdgeGestureExecutor(
             toast(service.getString(R.string.copy_screen_empty))
         }
         panels.show(PanelKind.ScreenTextCopy)
+    }
+
+    /**
+     * Traduction assistée locale (1.4.0) : même lecture bornée que
+     * copier le texte, avant l'ouverture du panneau, en mémoire
+     * seulement, effacée à la fermeture. Aucun réseau, aucun
+     * moteur neuronal promis : dictionnaire embarqué dans le
+     * panneau, ouverture externe seulement sur appui explicite.
+     */
+    private fun translateScreenText() {
+        if (panels.isShowing(PanelKind.ScreenTranslate)) {
+            panels.close()
+            return
+        }
+        if (!ToolsStore.load(service).translateScreenEnabled) {
+            toast(service.getString(R.string.translate_screen_disabled))
+            return
+        }
+        val capture = ScreenTextReader.capture(service)
+        ScreenTextCaptureStore.last = capture
+        if (capture.isEmpty) {
+            toast(service.getString(R.string.translate_screen_empty))
+        }
+        panels.show(PanelKind.ScreenTranslate)
     }
 
     private fun runMacro(macroId: String) {

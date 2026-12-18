@@ -1213,7 +1213,6 @@ class SmartIslandOverlayService : AccessibilityService() {
                     OverlayIslandContent(
                         context = this@SmartIslandOverlayService,
                         viewModel = viewModel,
-                        isTouchableRegionSupported = isTouchableRegionSupported,
                         statusBarHeight = { statusBarHeight },
                         launcher = launcher,
                         onReorderPinnedApps = { order ->

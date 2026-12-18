@@ -33,7 +33,6 @@ import com.agupta07505.smartisland.ui.expanded.LocalReorderPinnedApps
 import com.agupta07505.smartisland.ui.islandTextFamily
 import com.agupta07505.smartisland.util.CameraCutoutDetector
 import com.agupta07505.smartisland.util.CutoutAdjust
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Compose content of the island window: the island's font, the fade and ring shown while a cutout slider is dragged
@@ -45,13 +44,11 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun OverlayIslandContent(
     context: Context,
     viewModel: IslandViewModel,
-    isTouchableRegionSupported: StateFlow<Boolean>,
     statusBarHeight: () -> Float,
     launcher: OverlayAppLauncher,
     onReorderPinnedApps: (List<String>) -> Unit,
     onOpenNotificationShade: () -> Unit,
 ) {
-    val fullWidth by isTouchableRegionSupported.collectAsState()
     val fontSettings by viewModel.settings.collectAsState()
     val islandFont = remember(
         fontSettings.islandFont, fontSettings.fontMixEnabled,
@@ -104,7 +101,22 @@ internal fun OverlayIslandContent(
                     onAppAction = { packageName, action -> launcher.launchAppAction(packageName, action) },
                     onOpenFloatingWindow = { launcher.openCurrentNotificationInFloatingWindow() },
                     onOpenNotificationShade = onOpenNotificationShade,
-                    isFullWidth = fullWidth
+                    // BUG-023 (île toujours décalée vers la droite,
+                    // fusion de 2 activités suspectée) : la fenêtre
+                    // visuelle est pleine largeur depuis la 1.1.4
+                    // (correctif BUG-012 île réduite coupée), donc
+                    // les offsets sont toujours relatifs au centre
+                    // de l'écran. Avant, ils restaient relatifs au
+                    // centre du groupe pilule + bulle quand la
+                    // région tactile par réflexion était
+                    // indisponible : dès qu'une seconde activité
+                    // ajoutait la bulle, la pilule principale se
+                    // décalait de (écart + cercle) / 2 à l'opposé
+                    // de la bulle, fusionnée ou non, et le décalage
+                    // x réglé était ignoré. La région tactile ne
+                    // concerne plus que le relais borné (BUG-021),
+                    // pas la géométrie dessinée.
+                    isFullWidth = true
                 )
             }
         }

@@ -2057,4 +2057,21 @@
     <string name="pins_source_screenshot">Capture d\'écran</string>
     <string name="pins_image_missing">Image introuvable sur l\'appareil.</string>
     <string name="pins_delete_all">Supprimer toutes les épingles</string>
+    <string name="gesture_action_translate_screen_text">Traduire l\'écran (dictionnaire local)</string>
+    <!-- Traduction assistée locale (1.4.0) : dictionnaire embarqué, aucun réseau, pas de promesse neuronale. -->
+    <string name="translate_screen_title">Traduire l\'écran</string>
+    <string name="translate_screen_enable">Traduire l\'écran (dictionnaire local)</string>
+    <string name="translate_screen_desc">Désactivé par défaut. Assignez l\'action « Traduire l\'écran » à un geste de bord, un élément ou une macro, déclenchez-la dans l\'autre application, puis lisez le panneau. Limite franche : aucun moteur neuronal local léger n\'existe sans réseau ni modèle lourd, c\'est donc une traduction assistée par dictionnaire embarqué anglais-français de mots courants et de vocabulaire d\'interface, pas une traduction complète. Les mots inconnus restent tels quels et la couverture est affichée. Aucune autorisation nouvelle, aucun réseau, mots de passe jamais lus, rien n\'est conservé après la fermeture du panneau. Sur appui explicite seulement, le texte peut s\'ouvrir dans une app de traduction déjà installée ; cette app reçoit alors le texte.</string>
+    <string name="translate_screen_intro">Traduction assistée locale par le dictionnaire embarqué, pas une traduction neuronale : les mots inconnus restent inchangés. Rien n\'est conservé : la lecture est effacée à la fermeture de ce panneau.</string>
+    <string name="translate_screen_hint">Aucun texte d\'écran lu pour l\'instant : déclenchez l\'action « Traduire l\'écran » dans une autre application.</string>
+    <string name="translate_screen_empty">Aucun texte lisible sur cet écran. Certaines applications dessinent leur texte sans nœuds d\'accessibilité.</string>
+    <string name="translate_screen_disabled">Traduire l\'écran est désactivé : activez-le dans la section Outils, carte Presse-papiers.</string>
+    <string name="translate_screen_en_fr">Anglais vers français</string>
+    <string name="translate_screen_fr_en">Français vers anglais</string>
+    <string name="translate_screen_coverage">Couverture du dictionnaire : %1$d %% (%2$d mots connus sur %3$d)</string>
+    <string name="translate_screen_copy">Copier la traduction</string>
+    <string name="translate_screen_copy_all">Tout copier traduit</string>
+    <string name="translate_screen_open_external">Ouvrir dans une app de traduction</string>
+    <string name="translate_screen_external_note">Seulement si vous appuyez : le texte original est envoyé à l\'app de traduction choisie. Ocelys n\'a aucun réseau et n\'envoie rien elle-même.</string>
+    <string name="translate_screen_no_external">Aucune app de traduction trouvée sur cet appareil.</string>
 </resources>

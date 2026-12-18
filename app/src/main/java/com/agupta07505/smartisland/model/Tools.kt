@@ -247,7 +247,7 @@ data class NoteItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy }
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate }
 
 /** Côté du pouce pour le pavé du mode une main (1.3.0). */
 enum class OneHandSide { Left, Right }
@@ -275,6 +275,10 @@ data class ToolsSettings(
     val tasksOrgPanelEnabled: Boolean = false,
     /** Copier le texte de l'écran (1.3.0) : opt-in, désactivé par défaut. */
     val copyScreenTextEnabled: Boolean = false,
+    /** Traduction assistée locale (1.4.0) : opt-in, désactivé par défaut. */
+    val translateScreenEnabled: Boolean = false,
+    /** Sens par défaut : true = anglais vers français. */
+    val translateEnToFr: Boolean = true,
     /**
      * Pas de vibration en mode silencieux (1.3.0) : activé par
      * défaut à la demande de Miai, désactivable dans Gestes.
@@ -318,6 +322,7 @@ data class ToolsSettings(
         // contrôleur de panneaux ; pas de second interrupteur ici.
         PanelKind.Pins -> false
         PanelKind.ScreenTextCopy -> copyScreenTextEnabled
+        PanelKind.ScreenTranslate -> translateScreenEnabled
     }
 
     fun opacityFor(kind: PanelKind): Float =
@@ -363,6 +368,8 @@ data class ToolsSettings(
         put("breezyPanelEnabled", breezyPanelEnabled)
         put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
         put("copyScreenTextEnabled", copyScreenTextEnabled)
+        put("translateScreenEnabled", translateScreenEnabled)
+        put("translateEnToFr", translateEnToFr)
         put("noVibrationInSilentMode", noVibrationInSilentMode)
         put("oneHandEnabled", oneHandEnabled)
         put("oneHandSide", oneHandSide.name)
@@ -425,6 +432,8 @@ data class ToolsSettings(
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
                 tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
                 copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
+                translateScreenEnabled = json.boolOr("translateScreenEnabled", false),
+                translateEnToFr = json.boolOr("translateEnToFr", true),
                 noVibrationInSilentMode =
                     json.boolOr("noVibrationInSilentMode", true),
                 oneHandEnabled = json.boolOr("oneHandEnabled", false),

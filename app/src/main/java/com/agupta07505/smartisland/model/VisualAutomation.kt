@@ -268,6 +268,8 @@ object VisualAutomationPolicy {
         // Même raison : copier le texte de l'écran lit l'écran et
         // ouvre un panneau ; jamais depuis une règle automatique.
         GestureAction.COPY_SCREEN_TEXT,
+        // Même raison : traduire lit l'écran et ouvre un panneau.
+        GestureAction.TRANSLATE_SCREEN_TEXT,
         // Le pointeur une main est un geste manuel : jamais ouvert
         // par une règle automatique.
         GestureAction.ONE_HAND_TOGGLE,

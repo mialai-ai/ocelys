@@ -77,6 +77,7 @@ enum class GestureAction(val supported: Boolean = true) {
     // épingle désormais une capture d'écran (consentie), plus du texte.
     PIN_SCREEN_TEXT,
     COPY_SCREEN_TEXT,
+    TRANSLATE_SCREEN_TEXT,
     ONE_HAND_TOGGLE,
     GRAVITY_TRIGGER;
 

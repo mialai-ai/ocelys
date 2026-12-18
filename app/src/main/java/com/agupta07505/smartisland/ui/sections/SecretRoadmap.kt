@@ -206,7 +206,9 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(118, "J. Chantier 1.3.0", "Mode une main : pavé flottant + curseur, clic sur le nœud sous le curseur (pas de gestes dispatchés, limite dite dans l'app), désactivé par défaut", RoadmapState.Done),
     RoadmapItem(119, "J. Chantier 1.3.0", "Gravité et animations : éléments et épingles tombent, rebondissent, puis se rangent ; secousse opt-in séparée, action démo sans secouer, style global + exceptions, animations réduites du système respectées, désactivé par défaut", RoadmapState.Done),
     RoadmapItem(120, "J. Chantier 1.3.0", "Épingles capture d'écran, le concept de base : capturer le premier plan, choisir une zone, miniature flottante déplaçable. Consentement explicite, capacité déclarée mais dormante, image locale, écrans protégés refusés ou noirs, ancienne variante texte retirée", RoadmapState.Done),
-    RoadmapItem(121, "J. Chantier 1.3.0", "Correctifs : Ocelys présent dans les listes d'applications à ouvrir ; glissé long réglable dès 80 ms, défaut plus réactif", RoadmapState.Done)
+    RoadmapItem(121, "J. Chantier 1.3.0", "Correctifs : Ocelys présent dans les listes d'applications à ouvrir ; glissé long réglable dès 80 ms, défaut plus réactif", RoadmapState.Done),
+    // Chantier 1.4.0, livré le 2026-12-18.
+    RoadmapItem(122, "K. Chantier 1.4.0", "Traduction d'écran légère : aucun moteur neuronal local léger sans réseau ni modèle lourd, donc traduction assistée par dictionnaire embarqué anglais-français, couverture affichée, ouverture dans une app de traduction installée sur appui explicite seulement, désactivé par défaut", RoadmapState.Done)
 )
 
 /**
@@ -219,7 +221,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
  */
 fun roadmapPriority(item: RoadmapItem): Int = when {
     item.state == RoadmapState.Discarded -> 5
-    item.number in 1..10 || item.number in 14..28 || item.number in 114..121 -> 1
+    item.number in 1..10 || item.number in 14..28 || item.number in 114..122 -> 1
     item.number in 11..12 || item.number in 29..58 -> 2
     item.number in 59..90 -> 3
     else -> 4
