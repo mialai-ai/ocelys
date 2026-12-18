@@ -271,6 +271,9 @@ object VisualAutomationPolicy {
         GestureAction.COPY_SCREEN_TEXT,
         // Même raison : traduire lit l'écran et ouvre un panneau.
         GestureAction.TRANSLATE_SCREEN_TEXT,
+        // L'historique des notifications est sensible : son panneau
+        // ne s'ouvre que manuellement, jamais par une règle.
+        GestureAction.HISTORY_PANEL,
         // Le pointeur une main est un geste manuel : jamais ouvert
         // par une règle automatique.
         GestureAction.ONE_HAND_TOGGLE,

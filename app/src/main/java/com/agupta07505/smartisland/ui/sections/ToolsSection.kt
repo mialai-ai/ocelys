@@ -54,6 +54,7 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.service.RecentAppsStore
+import com.agupta07505.smartisland.service.ReminderNotifications
 import com.agupta07505.smartisland.service.TasksOrgReader
 import com.agupta07505.smartisland.service.TasksOrgWriteState
 import com.agupta07505.smartisland.service.TasksOrgWriter
@@ -1043,6 +1044,7 @@ private fun OverrideRow(label: String, value: Boolean?, onChange: (Boolean?) -> 
 @Composable
 private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
     val context = LocalContext.current
+    var favoritePickerOpen by remember { mutableStateOf(false) }
     SettingsCard {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1110,6 +1112,124 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 onClick = { RecentAppsStore.clear(context) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.tools_recents_clear)) }
+            // Applications favorites (BUG-041) : en tête du panneau,
+            // indépendantes du suivi ; ajout ici ou par l'étoile du
+            // panneau, retrait ici ou dans le panneau.
+            SettingsGroupTitle(stringResource(R.string.tools_favorites_title))
+            SettingsDescription(stringResource(R.string.tools_favorites_desc))
+            if (tools.favoriteApps.isEmpty()) {
+                SettingsDescription(stringResource(R.string.tools_favorites_empty))
+            }
+            val favoriteLabels = remember(tools.favoriteApps) {
+                tools.favoriteApps.map { pkg ->
+                    pkg to (runCatching {
+                        context.packageManager.getApplicationLabel(
+                            context.packageManager.getApplicationInfo(pkg, 0)
+                        ).toString()
+                    }.getOrNull() ?: pkg)
+                }
+            }
+            favoriteLabels.forEach { (pkg, appLabel) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = appLabel,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    IconButton(
+                        onClick = {
+                            update(
+                                tools.copy(
+                                    favoriteApps = tools.favoriteApps - pkg
+                                )
+                            )
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = stringResource(
+                                R.string.tools_recents_favorite_remove, appLabel
+                            )
+                        )
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { favoritePickerOpen = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.tools_favorites_add)) }
+            if (favoritePickerOpen) {
+                AppPickerDialog(
+                    onDismiss = { favoritePickerOpen = false },
+                    onSelect = { app ->
+                        favoritePickerOpen = false
+                        when {
+                            app.packageName in tools.favoriteApps -> Unit
+                            tools.favoriteApps.size >=
+                                ToolsSettings.MAX_FAVORITE_APPS ->
+                                Toast.makeText(
+                                    context,
+                                    R.string.tools_favorites_full,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            else -> update(
+                                tools.copy(
+                                    favoriteApps =
+                                        tools.favoriteApps + app.packageName
+                                )
+                            )
+                        }
+                    }
+                )
+            }
+            // Pense-bête par geste (BUG-034) : opt-in, explication
+            // avant le choix, permission notifications déjà existante
+            // demandée seulement sur appui explicite ci-dessous.
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_reminder),
+                subtitle = stringResource(R.string.tools_panel_reminder_desc),
+                checked = tools.reminderEnabled,
+                onCheckedChange = { enabled ->
+                    update(tools.copy(reminderEnabled = enabled))
+                    // Activer ré-épingle les pense-bêtes gardés ;
+                    // désactiver retire les notifications sans
+                    // effacer les pense-bêtes (jamais de perte).
+                    if (enabled) ReminderNotifications.postAll(context)
+                    else ReminderNotifications.cancelAll(context)
+                },
+                searchKey = "tools.reminder"
+            )
+            SettingsDescription(stringResource(R.string.tools_reminder_how))
+            if (tools.reminderEnabled &&
+                !ReminderNotifications.canPost(context)
+            ) {
+                SettingsDescription(
+                    stringResource(R.string.tools_reminder_permission_missing)
+                )
+                Button(
+                    onClick = {
+                        (context as? android.app.Activity)?.requestPermissions(
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            4219
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.tools_reminder_grant)) }
+            }
+            // Historique des notifications (BUG-037) : panneau
+            // opt-in, l'enregistrement garde son propre réglage.
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_history),
+                subtitle = stringResource(R.string.tools_panel_history_desc),
+                checked = tools.historyPanelEnabled,
+                onCheckedChange = {
+                    update(tools.copy(historyPanelEnabled = it))
+                },
+                searchKey = "tools.historyPanel"
+            )
             AppSwitchRow(
                 title = stringResource(R.string.tools_panel_breezy),
                 subtitle = stringResource(R.string.tools_panel_breezy_desc),
@@ -1211,7 +1331,11 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.ScreenTextCopy to
                     R.string.copy_screen_title,
                 com.agupta07505.smartisland.model.PanelKind.ScreenTranslate to
-                    R.string.translate_screen_title
+                    R.string.translate_screen_title,
+                com.agupta07505.smartisland.model.PanelKind.Reminder to
+                    R.string.tools_reminder_title,
+                com.agupta07505.smartisland.model.PanelKind.History to
+                    R.string.tools_history_title
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(

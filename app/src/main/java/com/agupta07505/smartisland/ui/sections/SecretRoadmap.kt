@@ -163,7 +163,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(77, "F. Panneaux et outils locaux", "Calculatrice et convertisseur d'unités hors ligne", RoadmapState.Upcoming),
     RoadmapItem(78, "F. Panneaux et outils locaux", "Panneau minuteur, chronomètre et Pomodoro indépendant de l'île", RoadmapState.Upcoming),
     RoadmapItem(79, "F. Panneaux et outils locaux", "Tâches et notes enrichies : épingles, rappels locaux, listes multiples", RoadmapState.Upcoming),
-    RoadmapItem(80, "F. Panneaux et outils locaux", "Agenda semaine et prochain événement en panneau flottant", RoadmapState.Upcoming),
+    RoadmapItem(80, "F. Panneaux et outils locaux", "Agenda : aujourd'hui puis prochains événements des 14 jours en panneau flottant (pas de vue semaine complète)", RoadmapState.Done),
     RoadmapItem(81, "F. Panneaux et outils locaux", "Fichiers récents choisis et dossier Téléchargements via le sélecteur système", RoadmapState.Upcoming),
     RoadmapItem(82, "F. Panneaux et outils locaux", "Batterie détaillée : température, tension, santé estimée et historique local optionnel", RoadmapState.Upcoming),
     RoadmapItem(83, "F. Panneaux et outils locaux", "Tableau de bord local : débit réseau, données, stockage, mémoire, informations appareil", RoadmapState.Upcoming),
@@ -210,7 +210,9 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     // Chantier 1.4.0, livré le 2026-12-18.
     RoadmapItem(122, "K. Chantier 1.4.0", "Traduction d'écran légère : aucun moteur neuronal local léger sans réseau ni modèle lourd, donc traduction assistée par dictionnaire embarqué anglais-français, couverture affichée, ouverture dans une app de traduction installée sur appui explicite seulement, désactivé par défaut", RoadmapState.Done),
     // Grand chantier phase 1/4, après 1.4.2.
-    RoadmapItem(123, "L. Grand chantier phase 1", "Écriture Tasks.org opt-in strict (cocher, ajouter, modifier une tâche à la fois, aucune suppression, confirmation et annulation quand sûre), texte des paramètres copiable, écran partagé honnête sur MIUI, raccourci vers un dossier", RoadmapState.Done)
+    RoadmapItem(123, "L. Grand chantier phase 1", "Écriture Tasks.org opt-in strict (cocher, ajouter, modifier une tâche à la fois, aucune suppression, confirmation et annulation quand sûre), texte des paramètres copiable, écran partagé honnête sur MIUI, raccourci vers un dossier", RoadmapState.Done),
+    // Grand chantier phase 2/3, après 1.4.2.
+    RoadmapItem(124, "M. Grand chantier phase 2", "Pense-bête par geste épinglé en notification locale, intégré aux panneaux tâches/notes/Tasks.org, terminé seulement sur action explicite, texte jamais exporté ; agenda prochains événements ; panneau historique des notifications avec recherche et effacement confirmé, rien exporté ; applications favorites en tête du panneau récentes", RoadmapState.Done)
 )
 
 /**
@@ -223,7 +225,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
  */
 fun roadmapPriority(item: RoadmapItem): Int = when {
     item.state == RoadmapState.Discarded -> 5
-    item.number in 1..10 || item.number in 14..28 || item.number in 114..123 -> 1
+    item.number in 1..10 || item.number in 14..28 || item.number in 114..124 -> 1
     item.number in 11..12 || item.number in 29..58 -> 2
     item.number in 59..90 -> 3
     else -> 4

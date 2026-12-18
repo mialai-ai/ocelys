@@ -78,6 +78,14 @@ if "contentResolver.delete" in integrations or ".delete(" in integrations:
     errors.append("Suppression Tasks.org interdite détectée dans Integrations.kt")
 if "tasksOrgWriteEnabled" not in integrations:
     errors.append("Écriture Tasks.org sans vérification de l'opt-in")
+# Phase 2 : pense-bête et panneau historique opt-in désactivés par
+# défaut, et sauvegarde des outils sans contenu sensible.
+if "val reminderEnabled: Boolean = false" not in tools_model:
+    errors.append("Pense-bête non désactivé par défaut")
+if "val historyPanelEnabled: Boolean = false" not in tools_model:
+    errors.append("Panneau historique non désactivé par défaut")
+if "fun toBackupJson" not in tools_model or "fromBackupJson" not in tools_model:
+    errors.append("Sauvegarde outils sans exclusion du contenu sensible")
 for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:

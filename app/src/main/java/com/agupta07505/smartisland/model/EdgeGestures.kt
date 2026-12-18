@@ -82,7 +82,11 @@ enum class GestureAction(val supported: Boolean = true) {
     GRAVITY_TRIGGER,
     // BUG-033 : raccourci vers un dossier (URI d'arbre SAF choisie
     // explicitement, permission persistante en lecture seule).
-    OPEN_FOLDER;
+    OPEN_FOLDER,
+    // BUG-034 : saisie rapide d'un pense-bête épinglé en notification.
+    REMINDER_PANEL,
+    // BUG-037 : panneau historique des notifications (local, opt-in).
+    HISTORY_PANEL;
 
     companion object {
         fun fromName(name: String?): GestureAction =

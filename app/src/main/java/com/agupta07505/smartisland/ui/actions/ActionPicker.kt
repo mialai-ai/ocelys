@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DoNotDisturb
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Keyboard
@@ -173,6 +174,8 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.PIN_SCREEN_TEXT -> R.string.gesture_action_pin_screen_text
     GestureAction.COPY_SCREEN_TEXT -> R.string.gesture_action_copy_screen_text
     GestureAction.TRANSLATE_SCREEN_TEXT -> R.string.gesture_action_translate_screen_text
+    GestureAction.REMINDER_PANEL -> R.string.gesture_action_reminder_panel
+    GestureAction.HISTORY_PANEL -> R.string.gesture_action_history_panel
     GestureAction.ONE_HAND_TOGGLE -> R.string.gesture_action_one_hand
     GestureAction.GRAVITY_TRIGGER -> R.string.gesture_action_gravity
     else -> R.string.gesture_action_unavailable
@@ -221,6 +224,8 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.Screenshot
     GestureAction.COPY_SCREEN_TEXT -> Icons.Rounded.ContentCopy
     GestureAction.TRANSLATE_SCREEN_TEXT -> Icons.Rounded.Translate
+    GestureAction.REMINDER_PANEL -> Icons.Rounded.PushPin
+    GestureAction.HISTORY_PANEL -> Icons.Rounded.History
     GestureAction.ONE_HAND_TOGGLE -> Icons.Rounded.TouchApp
     GestureAction.GRAVITY_TRIGGER -> Icons.Rounded.AutoAwesome
     else -> Icons.Rounded.Block

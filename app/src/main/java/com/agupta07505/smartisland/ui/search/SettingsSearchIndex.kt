@@ -789,7 +789,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         "tools.panels", str(R.string.tools_panels_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.tools_panels_desc),
-        listOf("panneau", "panel", "taches", "tasks", "notes", "volume", "luminosite", "brightness", "agenda", "recents", "applications recentes", "breezy", "meteo", "tasks.org", "opacite", "oled"), "tools.panels"
+        listOf("panneau", "panel", "taches", "tasks", "notes", "volume", "luminosite", "brightness", "agenda", "prochains evenements", "recents", "applications recentes", "favorites", "favoris", "pense-bete", "pense bete", "rappel", "historique des notifications", "breezy", "meteo", "tasks.org", "opacite", "oled"), "tools.panels"
     )
     add(
         "tools.caffeine", str(R.string.tools_caffeine_title),

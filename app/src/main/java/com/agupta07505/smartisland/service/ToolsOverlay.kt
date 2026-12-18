@@ -37,6 +37,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
+import android.text.InputFilter
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
@@ -58,11 +59,14 @@ import android.widget.TextView
 import android.widget.Toast
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.AppProfilesStore
+import com.agupta07505.smartisland.data.NotificationHistoryDbHelper
+import com.agupta07505.smartisland.data.NotificationHistoryEntry
 import com.agupta07505.smartisland.data.GravityStore
 import com.agupta07505.smartisland.data.PinImages
 import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.NoteItem
+import com.agupta07505.smartisland.model.ReminderItem
 import com.agupta07505.smartisland.model.PinItem
 import com.agupta07505.smartisland.model.PinsSettings
 import com.agupta07505.smartisland.model.GravityStyle
@@ -126,6 +130,17 @@ class ToolsPanelController(
     )
 
     private var tasksOrgDraft: TasksOrgDraft? = null
+
+    /**
+     * Panneau historique (BUG-037) : recherche et résultats en
+     * mémoire seulement, effacés à la fermeture du panneau.
+     * Lecture bornée hors fil principal, à l'ouverture/recherche.
+     */
+    private var historyQuery: String = ""
+    private var historyEntries: List<NotificationHistoryEntry>? = null
+    private var historyLoading: Boolean = false
+    private var historyPendingDeleteId: Long? = null
+    private var historyClearPending: Boolean = false
     private var tasksOrgPendingToggle: TasksOrgPendingToggle? = null
     private var tasksOrgBanner: TasksOrgBanner? = null
     private var tasksOrgBusy: Boolean = false
@@ -206,7 +221,8 @@ class ToolsPanelController(
             PanelKind.Breezy, PanelKind.Agenda,
             PanelKind.Recents, PanelKind.TasksOrg -> 340
             PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins,
-            PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate -> 380
+            PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
+            PanelKind.Reminder, PanelKind.History -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
         val width = min(
@@ -240,6 +256,7 @@ class ToolsPanelController(
         // de redimensionnement clavier à la fermeture, qui faisaient
         // sauter la carte pendant son animation.
         val needsFocus = kind == PanelKind.Tasks || kind == PanelKind.Notes ||
+            kind == PanelKind.Reminder || kind == PanelKind.History ||
             (kind == PanelKind.TasksOrg && tasksOrgDraft != null)
         val params = WindowManager.LayoutParams(
             width,
@@ -326,6 +343,12 @@ class ToolsPanelController(
         ) {
             ScreenTextCaptureStore.clear()
         }
+        if (currentKind == PanelKind.History) {
+            historyEntries = null
+            historyQuery = ""
+            historyPendingDeleteId = null
+            historyClearPending = false
+        }
         val view = panelView ?: return
         val params = panelParams
         val closingKind = currentKind
@@ -350,6 +373,8 @@ class ToolsPanelController(
         // suite, pour que le clavier revienne à l'app d'origine.
         if (params != null &&
             (closingKind == PanelKind.Tasks || closingKind == PanelKind.Notes ||
+                closingKind == PanelKind.Reminder ||
+                closingKind == PanelKind.History ||
                 closingKind == PanelKind.TasksOrg)
         ) {
             params.flags = params.flags or
@@ -471,6 +496,8 @@ class ToolsPanelController(
             PanelKind.Pins -> R.drawable.ic_pin
             PanelKind.ScreenTextCopy -> R.drawable.ic_copy_text
             PanelKind.ScreenTranslate -> R.drawable.ic_translate
+            PanelKind.Reminder -> R.drawable.ic_reminder
+            PanelKind.History -> R.drawable.ic_history
             else -> null
         }
         if (integrationDrawable != null) {
@@ -498,7 +525,8 @@ class ToolsPanelController(
                         PanelKind.Agenda -> "◷"
                         PanelKind.Recents -> "▦"
                         PanelKind.Breezy, PanelKind.TasksOrg, PanelKind.Pins,
-                        PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate -> ""
+                        PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
+                        PanelKind.Reminder, PanelKind.History -> ""
                     }
                     gravity = Gravity.CENTER
                     setTextColor(ACCENT)
@@ -527,6 +555,8 @@ class ToolsPanelController(
                         PanelKind.Pins -> R.string.pins_title
                         PanelKind.ScreenTextCopy -> R.string.copy_screen_title
                         PanelKind.ScreenTranslate -> R.string.translate_screen_title
+                        PanelKind.Reminder -> R.string.tools_reminder_title
+                        PanelKind.History -> R.string.tools_history_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -555,6 +585,10 @@ class ToolsPanelController(
             PanelKind.Pins -> buildPins(content)
             PanelKind.ScreenTextCopy -> buildScreenTextCopy(content)
             PanelKind.ScreenTranslate -> buildScreenTranslate(content)
+            PanelKind.Reminder -> buildRemindersSection(
+                content, withInput = true, standalone = true
+            )
+            PanelKind.History -> buildHistory(content)
         }
         if (compact) {
             card.addView(content)
@@ -921,6 +955,111 @@ class ToolsPanelController(
         return row
     }
 
+    /**
+     * Pense-bêtes (BUG-034), intégrés aux panneaux tâches et notes
+     * (saisie rapide) et Tasks.org (liste seule, pour ne pas voler
+     * le focus à ce panneau), plus panneau dédié par geste.
+     * Enregistrement local d'abord, notification épinglée ensuite :
+     * si la permission manque, le texte reste, et l'écran le dit.
+     * Retrait seulement par « Terminer », jamais en silence.
+     */
+    private fun buildRemindersSection(
+        content: LinearLayout,
+        withInput: Boolean,
+        standalone: Boolean = false
+    ) {
+        val settings = ToolsStore.load(context)
+        if (!settings.reminderEnabled) return
+        if (!standalone) {
+            content.addView(
+                sectionLabel(context.getString(R.string.tools_reminder_section))
+            )
+        }
+        if (withInput) {
+            val input = editText(R.string.tools_reminder_hint).apply {
+                filters = arrayOf(
+                    InputFilter.LengthFilter(ReminderItem.MAX_TEXT)
+                )
+                maxLines = 2
+            }
+            val addRow = row()
+            addRow.addView(
+                input,
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = dp(2) }
+            )
+            addRow.addView(smallButton(R.string.tools_reminder_add, primary = true) {
+                val text = input.text.toString().trim()
+                if (text.isBlank()) return@smallButton
+                val current = ToolsStore.load(context)
+                if (current.reminders.size >= ToolsSettings.MAX_REMINDERS) {
+                    toast(context.getString(R.string.tools_reminder_full))
+                    return@smallButton
+                }
+                val reminder = ReminderItem(text = text)
+                ToolsStore.save(
+                    context,
+                    current.copy(reminders = listOf(reminder) + current.reminders)
+                )
+                val posted = ReminderNotifications.post(context, reminder)
+                toast(
+                    context.getString(
+                        if (posted) R.string.tools_reminder_posted
+                        else R.string.tools_reminder_no_permission
+                    )
+                )
+                refresh()
+            })
+            content.addView(addRow)
+        }
+        if (settings.reminders.isEmpty()) {
+            content.addView(label(context.getString(R.string.tools_reminder_empty)))
+        }
+        val dateFormat = SimpleDateFormat("dd/MM HH:mm", Locale.FRENCH)
+        settings.reminders.forEach { reminder ->
+            val row = row(card = true)
+            row.addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.ic_reminder)
+                    imageTintList = ColorStateList.valueOf(ACCENT)
+                    setPadding(dp(5), dp(5), dp(5), dp(5))
+                    background = oval(
+                        Color.argb(34, 103, 232, 249),
+                        Color.argb(80, 103, 232, 249)
+                    )
+                },
+                LinearLayout.LayoutParams(dp(30), dp(30))
+                    .apply { marginEnd = dp(10) }
+            )
+            val texts = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            texts.addView(bodyText(reminder.text).apply { maxLines = 3 })
+            if (reminder.createdAtMs > 0L) {
+                texts.addView(label(dateFormat.format(Date(reminder.createdAtMs))).apply {
+                    textSize = 12f
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            row.addView(
+                texts,
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            )
+            row.addView(smallButton(R.string.tools_reminder_done) {
+                ReminderNotifications.finish(context, reminder.id)
+                refresh()
+            }.apply {
+                contentDescription = context.getString(
+                    R.string.tools_reminder_done_desc, reminder.text
+                )
+            })
+            content.addView(row)
+        }
+    }
+
     private fun buildTasks(content: LinearLayout) {
         val settings = ToolsStore.load(context)
         val input = editText(R.string.tools_task_hint)
@@ -1000,6 +1139,7 @@ class ToolsPanelController(
             })
             content.addView(row)
         }
+        buildRemindersSection(content, withInput = true)
     }
 
     private fun buildNotes(content: LinearLayout) {
@@ -1050,6 +1190,7 @@ class ToolsPanelController(
             })
             content.addView(row)
         }
+        buildRemindersSection(content, withInput = true)
     }
 
     private fun buildVolume(content: LinearLayout) {
@@ -1139,19 +1280,29 @@ class ToolsPanelController(
         content.addView(sliderRow)
     }
 
+    /**
+     * Agenda (BUG-035) : aujourd'hui, puis les prochains événements
+     * des 14 jours à venir, même s'ils ne sont pas aujourd'hui.
+     * Lecture locale à l'ouverture seulement, aucun polling, dates
+     * en français, états vides et permission expliqués séparément.
+     */
     private fun buildAgenda(content: LinearLayout) {
-        val events = CalendarReader.todayEvents(context, System.currentTimeMillis())
-        if (events.isEmpty()) {
-            content.addView(label(context.getString(R.string.tools_agenda_empty)))
+        if (!CalendarReader.hasPermission(context)) {
+            content.addView(
+                label(context.getString(R.string.tools_agenda_no_permission))
+            )
             return
         }
-        val format = SimpleDateFormat("HH:mm", Locale.getDefault())
-        events.forEach { event ->
+        val now = System.currentTimeMillis()
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.FRENCH)
+        val dayFormat = SimpleDateFormat("EEEE d MMMM", Locale.FRENCH)
+        fun eventRow(event: com.agupta07505.smartisland.model.NextEvent): View {
             val allDay = event.endMs - event.beginMs >= 23L * 60L * 60L * 1000L
             val whenText = if (allDay) {
                 context.getString(R.string.tools_agenda_all_day)
             } else {
-                "${format.format(Date(event.beginMs))} – ${format.format(Date(event.endMs))}"
+                "${timeFormat.format(Date(event.beginMs))} – " +
+                    timeFormat.format(Date(event.endMs))
             }
             val row = row(card = true)
             row.addView(
@@ -1164,19 +1315,223 @@ class ToolsPanelController(
                 }
             )
             row.addView(
-                bodyText(event.title),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { marginStart = dp(10) }
+                bodyText(
+                    event.title.ifBlank {
+                        context.getString(R.string.tools_tasksorg_untitled)
+                    }
+                ),
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginStart = dp(10) }
             )
-            content.addView(row)
+            return row
+        }
+        fun startOfDay(offsetDays: Int): Long =
+            Calendar.getInstance().apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_YEAR, offsetDays)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+
+        content.addView(sectionLabel(
+            context.getString(R.string.tools_agenda_today_section) +
+                " — " + dayFormat.format(Date(now))
+        ))
+        val today = CalendarReader.todayEvents(context, now)
+        if (today.isEmpty()) {
+            content.addView(
+                label(context.getString(R.string.tools_agenda_empty_today))
+            )
+        } else {
+            today.forEach { content.addView(eventRow(it)) }
+        }
+
+        content.addView(sectionLabel(
+            context.getString(R.string.tools_agenda_upcoming_section)
+        ))
+        val tomorrowStart = startOfDay(1)
+        val dayAfterTomorrowStart = startOfDay(2)
+        // Après aujourd'hui seulement : pas de doublon avec la
+        // section du jour, tri chronologique garanti par la lecture.
+        val upcoming = CalendarReader.upcomingEvents(context, now, days = 14, limit = 200)
+            .filter { it.beginMs >= tomorrowStart }
+        if (upcoming.isEmpty()) {
+            content.addView(
+                label(context.getString(R.string.tools_agenda_empty_upcoming))
+            )
+            return
+        }
+        var lastDayStart = -1L
+        upcoming.take(MAX_UPCOMING_SHOWN).forEach { event ->
+            val dayStart = Calendar.getInstance().apply {
+                timeInMillis = event.beginMs
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            if (dayStart != lastDayStart) {
+                lastDayStart = dayStart
+                val dateText = dayFormat.format(Date(event.beginMs))
+                    .replaceFirstChar { it.uppercase(Locale.FRENCH) }
+                content.addView(sectionLabel(
+                    if (dayStart < dayAfterTomorrowStart) {
+                        context.getString(R.string.tools_agenda_tomorrow) +
+                            " — " + dateText
+                    } else {
+                        dateText
+                    }
+                ))
+            }
+            content.addView(eventRow(event))
+        }
+        val remaining = upcoming.size - MAX_UPCOMING_SHOWN
+        if (remaining > 0) {
+            content.addView(label(
+                context.getString(R.string.tools_agenda_more, remaining)
+            ))
         }
     }
 
+    /** Étoile favorite (vectorielle), description parlée. */
+    private fun favoriteStar(
+        packageName: String,
+        appLabel: String,
+        favorite: Boolean
+    ): View = ImageView(context).apply {
+        setImageResource(
+            if (favorite) R.drawable.ic_star else R.drawable.ic_star_outline
+        )
+        imageTintList = ColorStateList.valueOf(
+            if (favorite) ACCENT else Color.argb(160, 255, 255, 255)
+        )
+        setPadding(dp(7), dp(7), dp(7), dp(7))
+        background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(72, 255, 255, 255)),
+            oval(Color.argb(26, 255, 255, 255)),
+            oval(Color.WHITE)
+        )
+        contentDescription = context.getString(
+            if (favorite) R.string.tools_recents_favorite_remove
+            else R.string.tools_recents_favorite_add,
+            appLabel
+        )
+        isClickable = true
+        isFocusable = true
+        layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            marginStart = dp(6)
+        }
+        setOnClickListener {
+            val current = ToolsStore.load(context)
+            if (favorite) {
+                ToolsStore.save(
+                    context,
+                    current.copy(
+                        favoriteApps = current.favoriteApps - packageName
+                    )
+                )
+            } else if (current.favoriteApps.size >=
+                ToolsSettings.MAX_FAVORITE_APPS
+            ) {
+                toast(context.getString(R.string.tools_favorites_full))
+                return@setOnClickListener
+            } else {
+                ToolsStore.save(
+                    context,
+                    current.copy(
+                        favoriteApps = current.favoriteApps + packageName
+                    )
+                )
+            }
+            refresh()
+        }
+    }
+
+    /** Ligne d'application ouvrable, favorite ou récente. */
+    private fun appRow(
+        packageName: String,
+        appLabel: String,
+        subtitle: String?,
+        favorite: Boolean
+    ): View {
+        val pm = context.packageManager
+        val row = row(card = true)
+        row.isClickable = true
+        row.isFocusable = true
+        runCatching { pm.getApplicationIcon(packageName) }.getOrNull()?.let { icon ->
+            row.addView(
+                ImageView(context).apply {
+                    setImageDrawable(icon)
+                    background = pill(Color.argb(26, 255, 255, 255), radiusDp = 12)
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                },
+                LinearLayout.LayoutParams(dp(40), dp(40))
+                    .apply { marginEnd = dp(12) }
+            )
+        }
+        val texts = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        texts.addView(bodyText(appLabel).apply { textSize = 15f })
+        if (subtitle != null) {
+            texts.addView(label(subtitle).apply {
+                textSize = 12f
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        row.addView(
+            texts,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(favoriteStar(packageName, appLabel, favorite))
+        row.setOnClickListener {
+            val launch = pm.getLaunchIntentForPackage(packageName)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(launch) }
+            }
+            close()
+        }
+        return row
+    }
+
+    /**
+     * Applications récentes et favorites (BUG-041). Les favorites
+     * sont en tête, indépendantes du suivi des récentes (elles
+     * restent visibles suivi éteint) ; étoile pour ajouter/retirer.
+     * Méthode des récentes inchangée et expliquée (BUG-017/036).
+     */
     private fun buildRecents(content: LinearLayout) {
         val tools = ToolsStore.load(context)
+        val pm = context.packageManager
+        fun labelOf(packageName: String): String? = runCatching {
+            pm.getApplicationLabel(
+                pm.getApplicationInfo(packageName, 0)
+            ).toString()
+        }.getOrNull()
+
+        val favorites = tools.favoriteApps.mapNotNull { pkg ->
+            labelOf(pkg)?.let { pkg to it }
+        }
+        if (favorites.isNotEmpty()) {
+            content.addView(sectionLabel(
+                context.getString(R.string.tools_recents_favorites_section)
+            ))
+            favorites.forEach { (pkg, appLabel) ->
+                content.addView(appRow(pkg, appLabel, null, favorite = true))
+            }
+        }
+
         if (!tools.recentsTrackingEnabled) {
             // État vide expliqué, activation possible sur place (tap =
             // opt-in explicite), pas seulement un renvoi aux réglages.
+            content.addView(sectionLabel(
+                context.getString(R.string.tools_recents_section)
+            ))
             content.addView(label(context.getString(R.string.tools_recents_tracking_off)))
             content.addView(smallButton(R.string.tools_recents_enable, primary = true) {
                 ToolsStore.save(
@@ -1186,10 +1541,18 @@ class ToolsPanelController(
                 RecentAppsStore.onTrackingChanged(context, enabled = true)
                 refresh()
             })
+            if (favorites.isEmpty()) {
+                content.addView(label(
+                    context.getString(R.string.tools_favorites_desc)
+                ))
+            }
             return
         }
-        // BUG-036 : la date du jour, en toutes lettres, en tête du
-        // panneau — avant, seules des heures dd/MM discrètes
+        content.addView(sectionLabel(
+            context.getString(R.string.tools_recents_section)
+        ))
+        // BUG-036 : la date du jour, en toutes lettres, en tête de la
+        // section récentes — avant, seules des heures dd/MM discrètes
         // existaient, et rien du tout pour les entrées anciennes.
         val todayFormat = SimpleDateFormat("EEEE d MMMM yyyy", Locale.getDefault())
         content.addView(label(context.getString(
@@ -1202,14 +1565,10 @@ class ToolsPanelController(
                 R.string.tools_recents_since, format.format(Date(since))
             )).apply { textSize = 12f })
         }
-        val pm = context.packageManager
         // Lignes réellement affichables d'abord : une entrée périmée
         // (application désinstallée) ne doit pas masquer l'état vide.
         val entries = RecentAppsStore.entries(context).mapNotNull { entry ->
-            val appLabel = runCatching {
-                pm.getApplicationLabel(pm.getApplicationInfo(entry.packageName, 0)).toString()
-            }.getOrNull() ?: return@mapNotNull null
-            entry to appLabel
+            labelOf(entry.packageName)?.let { entry to it }
         }
         if (entries.isEmpty()) {
             content.addView(label(context.getString(R.string.tools_recents_empty)))
@@ -1245,49 +1604,243 @@ class ToolsPanelController(
             }
         }
         entries.forEach { (entry, appLabel) ->
-            val row = row(card = true)
-            row.isClickable = true
-            row.isFocusable = true
-            runCatching { pm.getApplicationIcon(entry.packageName) }.getOrNull()?.let { icon ->
-                row.addView(
-                    ImageView(context).apply {
-                        setImageDrawable(icon)
-                        background = pill(Color.argb(26, 255, 255, 255), radiusDp = 12)
-                        setPadding(dp(6), dp(6), dp(6), dp(6))
-                    },
-                    LinearLayout.LayoutParams(dp(40), dp(40))
-                        .apply { marginEnd = dp(12) }
+            content.addView(
+                appRow(
+                    entry.packageName,
+                    appLabel,
+                    seenLabel(entry.lastSeenMs),
+                    favorite = tools.isFavoriteApp(entry.packageName)
                 )
-            }
-            val texts = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-            texts.addView(bodyText(appLabel).apply { textSize = 15f })
-            texts.addView(label(seenLabel(entry.lastSeenMs)).apply {
-                textSize = 12f
-                setPadding(0, dp(2), 0, 0)
-            })
-            row.addView(
-                texts,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
-            row.setOnClickListener {
-                val launch = pm.getLaunchIntentForPackage(entry.packageName)
-                if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { context.startActivity(launch) }
-                }
-                close()
-            }
-            content.addView(row)
         }
         content.addView(label(context.getString(R.string.tools_recents_hint)))
+        content.addView(label(
+            context.getString(R.string.tools_recents_favorite_hint)
+        ))
         if (entries.isNotEmpty()) {
             content.addView(smallButton(R.string.tools_recents_clear) {
                 RecentAppsStore.clear(context)
                 refresh()
             })
         }
+    }
+
+    /**
+     * Historique des notifications (BUG-037) : réutilise
+     * l'historique local existant (opt-in d'enregistrement séparé,
+     * durée de conservation existante), lu à l'ouverture et à la
+     * recherche seulement, hors fil principal, borné. Effacement
+     * seulement explicite, avec confirmation, une entrée ou tout.
+     * Aucune donnée exportée, rien ne survit en mémoire à la
+     * fermeture du panneau.
+     */
+    private fun buildHistory(content: LinearLayout) {
+        content.addView(label(
+            context.getString(R.string.tools_history_privacy)
+        ).apply { textSize = 12.5f })
+
+        val searchInput = editText(R.string.tools_history_search_hint).apply {
+            filters = arrayOf(InputFilter.LengthFilter(80))
+            maxLines = 1
+            setText(historyQuery)
+            setSelection(text.length)
+        }
+        val searchRow = row()
+        searchRow.addView(
+            searchInput,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(2) }
+        )
+        searchRow.addView(smallButton(R.string.tools_history_search, primary = true) {
+            historyQuery = searchInput.text.toString().trim()
+            historyEntries = null
+            historyPendingDeleteId = null
+            historyClearPending = false
+            refresh()
+        })
+        content.addView(searchRow)
+        if (historyQuery.isNotBlank()) {
+            content.addView(smallButton(R.string.tools_history_all) {
+                historyQuery = ""
+                historyEntries = null
+                historyPendingDeleteId = null
+                historyClearPending = false
+                refresh()
+            })
+        }
+
+        val entries = historyEntries
+        if (entries == null) {
+            content.addView(label(
+                context.getString(R.string.tools_history_loading)
+            ))
+            loadHistoryAsync()
+            return
+        }
+        if (entries.isEmpty()) {
+            content.addView(label(context.getString(
+                if (historyQuery.isBlank()) R.string.tools_history_panel_empty
+                else R.string.tools_history_no_result
+            )))
+            return
+        }
+
+        val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRENCH)
+        entries.take(MAX_HISTORY_SHOWN).forEach { entry ->
+            val row = row(card = true)
+            val texts = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            texts.addView(label(
+                entry.appName.ifBlank { entry.packageName } + " · " +
+                    dateFormat.format(Date(entry.postTimeMillis))
+            ).apply {
+                textSize = 12f
+                setPadding(0, 0, 0, dp(2))
+            })
+            if (entry.title.isNotBlank()) {
+                texts.addView(bodyText(entry.title).apply {
+                    textSize = 14.5f
+                    maxLines = 2
+                    typeface = Typeface.create(
+                        "sans-serif-medium", Typeface.NORMAL
+                    )
+                })
+            }
+            if (entry.text.isNotBlank()) {
+                texts.addView(bodyText(entry.text).apply {
+                    textSize = 13.5f
+                    maxLines = 3
+                    setTextColor(Color.argb(205, 255, 255, 255))
+                })
+            }
+            row.addView(
+                texts,
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            )
+            row.addView(glyphButton("✕", R.string.tools_history_delete_entry) {
+                historyPendingDeleteId = entry.id
+                historyClearPending = false
+                refresh()
+            })
+            content.addView(row)
+            if (historyPendingDeleteId == entry.id) {
+                val confirmRow = row()
+                confirmRow.addView(
+                    bodyText(context.getString(
+                        R.string.tools_history_delete_confirm
+                    )),
+                    LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                )
+                confirmRow.addView(
+                    smallButton(R.string.tools_history_confirm_yes, primary = true) {
+                        historyPendingDeleteId = null
+                        deleteHistoryAsync(entry.id)
+                    }
+                )
+                confirmRow.addView(smallButton(R.string.tools_history_cancel) {
+                    historyPendingDeleteId = null
+                    refresh()
+                })
+                content.addView(confirmRow)
+            }
+        }
+        if (entries.size > MAX_HISTORY_SHOWN) {
+            content.addView(label(context.getString(
+                R.string.tools_history_more, MAX_HISTORY_SHOWN
+            )))
+        }
+        if (historyClearPending) {
+            content.addView(bodyText(
+                context.getString(R.string.tools_history_clear_confirm)
+            ))
+            val confirmRow = row()
+            confirmRow.addView(
+                smallButton(R.string.tools_history_confirm_yes, primary = true) {
+                    historyClearPending = false
+                    clearHistoryAsync()
+                }
+            )
+            confirmRow.addView(smallButton(R.string.tools_history_cancel) {
+                historyClearPending = false
+                refresh()
+            })
+            content.addView(confirmRow)
+        } else {
+            content.addView(smallButton(R.string.tools_history_clear_all) {
+                historyClearPending = true
+                historyPendingDeleteId = null
+                refresh()
+            })
+        }
+    }
+
+    /** Lecture bornée hors fil principal, résultat posté au panneau. */
+    private fun loadHistoryAsync() {
+        if (historyLoading) return
+        historyLoading = true
+        val query = historyQuery
+        Thread {
+            val entries = runCatching {
+                val db = NotificationHistoryDbHelper(context.applicationContext)
+                try {
+                    if (query.isBlank()) {
+                        db.getAllEntries(MAX_HISTORY_SHOWN + 1)
+                    } else {
+                        db.searchEntries(query, MAX_HISTORY_SHOWN + 1)
+                    }
+                } finally {
+                    db.close()
+                }
+            }.getOrDefault(emptyList())
+            handler.post {
+                historyLoading = false
+                // Recherche remplacée ou panneau fermé entre-temps :
+                // ne rien garder en mémoire, ne pas rouvrir.
+                if (query == historyQuery && isShowing(PanelKind.History)) {
+                    historyEntries = entries
+                    refresh()
+                }
+            }
+        }.start()
+    }
+
+    private fun deleteHistoryAsync(id: Long) {
+        Thread {
+            runCatching {
+                val db = NotificationHistoryDbHelper(context.applicationContext)
+                try {
+                    db.deleteById(id)
+                } finally {
+                    db.close()
+                }
+            }
+            handler.post {
+                historyEntries = null
+                if (isShowing(PanelKind.History)) refresh()
+            }
+        }.start()
+    }
+
+    private fun clearHistoryAsync() {
+        Thread {
+            runCatching {
+                val db = NotificationHistoryDbHelper(context.applicationContext)
+                try {
+                    db.deleteAll()
+                } finally {
+                    db.close()
+                }
+            }
+            handler.post {
+                historyEntries = null
+                if (isShowing(PanelKind.History)) refresh()
+            }
+        }.start()
     }
 
     private fun buildBreezy(content: LinearLayout) {
@@ -1366,11 +1919,13 @@ class ToolsPanelController(
         }
         if (!TasksOrgReader.installed(context)) {
             content.addView(label(context.getString(R.string.tools_tasksorg_absent)))
+            buildRemindersSection(content, withInput = false)
             return
         }
         if (!TasksOrgReader.hasPermission(context)) {
             content.addView(label(context.getString(R.string.tools_tasksorg_permission)))
             content.addView(tasksOrgOpenButton(primary = true))
+            buildRemindersSection(content, withInput = false)
             return
         }
         // Toutes les tâches, toutes listes, terminées comprises :
@@ -1585,6 +2140,7 @@ class ToolsPanelController(
         actions.addView(tasksOrgAddButton())
         actions.addView(tasksOrgOpenButton(primary = false))
         content.addView(actions)
+        buildRemindersSection(content, withInput = false)
     }
 
     /** Ouvre Tasks.org (cocher, ajouter, modifier) et ferme le panneau. */
@@ -2621,6 +3177,12 @@ class ToolsPanelController(
 
         /** Lignes Tasks.org affichées au plus, reste annoncé. */
         const val MAX_TASKS_SHOWN = 100
+
+        /** Entrées d'historique affichées au plus, reste annoncé. */
+        const val MAX_HISTORY_SHOWN = 60
+
+        /** Événements à venir affichés au plus, reste annoncé. */
+        const val MAX_UPCOMING_SHOWN = 20
 
         /** Étiquette du compteur dépliant les sous-tâches (BUG-044). */
         const val TASKSORG_TOGGLE_TAG = "tasksorg_subtasks_toggle"

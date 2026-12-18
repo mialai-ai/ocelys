@@ -228,6 +228,12 @@
             android:name=".receiver.TimerActionReceiver"
             android:exported="false" />
 
+        <!-- Pense-bête (BUG-034) : bouton Terminer de notre propre
+             notification épinglée, jamais exporté. -->
+        <receiver
+            android:name=".receiver.ReminderActionReceiver"
+            android:exported="false" />
+
         <!-- Partage de données Breezy Weather (format Gadgetbridge), opt-in. -->
         <receiver
             android:name=".service.BreezyWeatherReceiver"

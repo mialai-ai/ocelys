@@ -247,7 +247,42 @@ data class NoteItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate }
+/**
+ * Pense-bête (BUG-034) : texte court gardé localement et épinglé en
+ * notification discrète. Il ne disparaît que sur action explicite
+ * « Terminer » de l'utilisateur (notification ou panneau) : aucune
+ * expiration, aucun effacement silencieux. Son texte n'est jamais
+ * inclus dans la sauvegarde des réglages (voir toBackupJson).
+ */
+data class ReminderItem(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String = "",
+    val createdAtMs: Long = System.currentTimeMillis()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("text", text)
+        put("createdAtMs", createdAtMs)
+    }
+
+    companion object {
+        const val MAX_TEXT = 200
+
+        fun fromJson(json: JSONObject?): ReminderItem? {
+            if (json == null) return null
+            val text = json.optString("text", "").trim().take(MAX_TEXT)
+            if (text.isBlank()) return null
+            return ReminderItem(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                text = text,
+                createdAtMs = json.optLong("createdAtMs", 0L)
+            )
+        }
+    }
+}
+
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History }
 
 /** Côté du pouce pour le pavé du mode une main (1.3.0). */
 enum class OneHandSide { Left, Right }
@@ -307,6 +342,16 @@ data class ToolsSettings(
     val panelOledBlack: Boolean = false,
     val tasks: List<TaskItem> = emptyList(),
     val notes: List<NoteItem> = emptyList(),
+    /** Pense-bête par geste (BUG-034) : opt-in, désactivé par défaut. */
+    val reminderEnabled: Boolean = false,
+    val reminders: List<ReminderItem> = emptyList(),
+    /** Panneau historique des notifications (BUG-037) : opt-in,
+     *  désactivé par défaut ; ne change pas l'enregistrement
+     *  existant, il ne fait qu'afficher l'historique local. */
+    val historyPanelEnabled: Boolean = false,
+    /** Applications favorites du panneau récentes (BUG-041) :
+     *  noms de paquets, ordre d'ajout, persistées localement. */
+    val favoriteApps: List<String> = emptyList(),
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
@@ -326,7 +371,12 @@ data class ToolsSettings(
         PanelKind.Pins -> false
         PanelKind.ScreenTextCopy -> copyScreenTextEnabled
         PanelKind.ScreenTranslate -> translateScreenEnabled
+        PanelKind.Reminder -> reminderEnabled
+        PanelKind.History -> historyPanelEnabled
     }
+
+    fun isFavoriteApp(packageName: String): Boolean =
+        packageName in favoriteApps
 
     fun opacityFor(kind: PanelKind): Float =
         (panelOpacityPercent[kind.name] ?: globalPanelOpacityPercent).coerceIn(40f, 100f)
@@ -389,9 +439,25 @@ data class ToolsSettings(
         put("panelOledBlack", panelOledBlack)
         put("tasks", JSONArray().apply { tasks.forEach { put(it.toJson()) } })
         put("notes", JSONArray().apply { notes.forEach { put(it.toJson()) } })
+        put("reminderEnabled", reminderEnabled)
+        put("reminders", JSONArray().apply { reminders.forEach { put(it.toJson()) } })
+        put("historyPanelEnabled", historyPanelEnabled)
+        put("favoriteApps", JSONArray().apply { favoriteApps.forEach { put(it) } })
         put("caffeineEnabled", caffeineEnabled)
         put("caffeineMinutes", caffeineMinutes.toDouble())
         put("caffeineIndicator", caffeineIndicator)
+    }
+
+    /**
+     * Sauvegarde des réglages : les interrupteurs et les favoris
+     * voyagent, jamais le contenu sensible — ni le texte des
+     * pense-bêtes, ni l'historique du presse-papiers. L'historique
+     * des notifications n'est de toute façon jamais exporté (il vit
+     * dans sa base locale, hors réglages).
+     */
+    fun toBackupJson(): JSONObject = toJson().apply {
+        put("reminders", JSONArray())
+        put("clipboardHistory", JSONArray())
     }
 
     companion object {
@@ -403,6 +469,21 @@ data class ToolsSettings(
         const val MAX_PROFILES = 24
         const val MAX_TASKS = 128
         const val MAX_NOTES = 64
+        const val MAX_REMINDERS = 32
+        const val MAX_FAVORITE_APPS = 24
+
+        /**
+         * Import de sauvegarde : les réglages importés s'appliquent,
+         * mais les pense-bêtes et l'historique du presse-papiers
+         * locaux sont préservés tels quels (ils ne sont pas dans la
+         * sauvegarde, donc l'import ne doit jamais les effacer en
+         * silence). Même principe que les épingles.
+         */
+        fun fromBackupJson(json: JSONObject?, current: ToolsSettings): ToolsSettings =
+            fromJson(json).copy(
+                reminders = current.reminders,
+                clipboardHistory = current.clipboardHistory
+            )
 
         fun fromJson(json: JSONObject?): ToolsSettings {
             if (json == null) return Default
@@ -467,6 +548,24 @@ data class ToolsSettings(
                     .distinctBy { it.id },
                 notes = list("notes", MAX_NOTES) { NoteItem.fromJson(it) }
                     .distinctBy { it.id },
+                reminderEnabled = json.boolOr("reminderEnabled", false),
+                reminders = list("reminders", MAX_REMINDERS) {
+                    ReminderItem.fromJson(it)
+                }.distinctBy { it.id },
+                historyPanelEnabled = json.boolOr("historyPanelEnabled", false),
+                favoriteApps = run {
+                    val array = json.optJSONArray("favoriteApps")
+                    if (array == null) emptyList() else
+                        (0 until minOf(array.length(), MAX_FAVORITE_APPS))
+                            .mapNotNull { index ->
+                                array.optString(index, "").trim().take(200)
+                                    .takeIf { pkg ->
+                                        pkg.isNotBlank() &&
+                                            pkg.none { it.isWhitespace() }
+                                    }
+                            }
+                            .distinct()
+                },
                 caffeineEnabled = json.boolOr("caffeineEnabled", false),
                 caffeineMinutes = json.floatOr("caffeineMinutes", 30f, 1f, 240f),
                 caffeineIndicator = json.boolOr("caffeineIndicator", true)

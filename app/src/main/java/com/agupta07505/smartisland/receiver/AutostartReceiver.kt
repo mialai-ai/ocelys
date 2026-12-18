@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.service.ReminderNotifications
 import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.util.runSuspendCatchingLogged
 import dagger.hilt.android.AndroidEntryPoint
@@ -41,6 +42,14 @@ class AutostartReceiver : BroadcastReceiver() {
                         "AutostartReceiver",
                         "Failed handling autostart broadcast"
                     ) {
+                        // Pense-bêtes (BUG-034) : ré-épinglés après
+                        // redémarrage ou mise à jour, seulement si
+                        // l'option est active ; aucun travail sinon.
+                        if (action == Intent.ACTION_BOOT_COMPLETED ||
+                            action == Intent.ACTION_MY_PACKAGE_REPLACED
+                        ) {
+                            ReminderNotifications.postAll(context)
+                        }
                         val settings = settingsRepository.settings.first()
                         // Status bar hiding is unavailable in Ocelys: a non-persistent
                         // setting left on by a restored backup is switched off at boot,

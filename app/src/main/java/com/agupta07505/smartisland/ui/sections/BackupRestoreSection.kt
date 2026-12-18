@@ -160,10 +160,20 @@ fun BackupRestoreSection(
                             val tools = org.json.JSONObject(json)
                                 .optJSONObject("ocelysTools")
                             if (tools != null) {
+                                // Pense-bêtes et historique du
+                                // presse-papiers : jamais dans la
+                                // sauvegarde, donc préservés tels
+                                // quels à l'import (aucune perte
+                                // silencieuse). Historique des
+                                // notifications : jamais exporté.
                                 com.agupta07505.smartisland.data.ToolsStore.save(
                                     context,
                                     com.agupta07505.smartisland.model
-                                        .ToolsSettings.fromJson(tools)
+                                        .ToolsSettings.fromBackupJson(
+                                            tools,
+                                            com.agupta07505.smartisland.data
+                                                .ToolsStore.load(context)
+                                        )
                                 )
                             }
                             val appProfiles = org.json.JSONObject(json)
@@ -269,9 +279,13 @@ private fun launchBackupExport(
                 "ocelysElements",
                 ElementsStore.load(context).toJson()
             )
+            // Outils sans contenu sensible : interrupteurs, favoris
+            // et réglages voyagent ; texte des pense-bêtes et
+            // historique du presse-papiers restent sur l'appareil.
             root.put(
                 "ocelysTools",
-                com.agupta07505.smartisland.data.ToolsStore.load(context).toJson()
+                com.agupta07505.smartisland.data.ToolsStore.load(context)
+                    .toBackupJson()
             )
             root.put(
                 "ocelysAppProfiles",

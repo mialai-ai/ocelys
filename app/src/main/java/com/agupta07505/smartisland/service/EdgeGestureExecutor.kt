@@ -145,6 +145,8 @@ class EdgeGestureExecutor(
             GestureAction.PASTE_TEXT -> pasteSavedText(choice.target)
             GestureAction.SWITCH_PROFILE -> switchProfile(choice.target)
             GestureAction.CAFFEINE -> toggleCaffeine()
+            GestureAction.REMINDER_PANEL -> panels.toggle(PanelKind.Reminder)
+            GestureAction.HISTORY_PANEL -> panels.toggle(PanelKind.History)
             GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)
             GestureAction.PIN_SCREEN_TEXT -> pinScreenshotHandler()
             GestureAction.COPY_SCREEN_TEXT -> copyScreenText()

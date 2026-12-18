@@ -102,4 +102,56 @@ internal object CalendarReader {
         }
         return events
     }
+
+    /**
+     * Prochains événements (BUG-035) : de maintenant à [days] jours,
+     * triés chronologiquement, journée entière comprise, annulés et
+     * refusés exclus. Lecture à l'ouverture du panneau seulement,
+     * aucun polling, plafond [limit] lu puis annoncé par le panneau.
+     * Le panneau sépare lui-même « aujourd'hui » et « prochains ».
+     */
+    fun upcomingEvents(
+        context: Context,
+        nowMs: Long,
+        days: Int = 14,
+        limit: Int = 64
+    ): List<NextEvent> {
+        if (!hasPermission(context)) return emptyList()
+        val endMs = nowMs + days.coerceIn(1, 31).toLong() * 24L * 60L * 60L * 1000L
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            ContentUris.appendId(it, nowMs)
+            ContentUris.appendId(it, endMs)
+        }.build()
+        val projection = arrayOf(
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Events.STATUS,
+            CalendarContract.Events.SELF_ATTENDEE_STATUS
+        )
+        val events = ArrayList<NextEvent>()
+        try {
+            context.contentResolver.query(
+                uri, projection, null, null,
+                "${CalendarContract.Instances.BEGIN} ASC"
+            )?.use { c ->
+                while (c.moveToNext() && events.size < limit) {
+                    val cancelled = !c.isNull(4) &&
+                        c.getInt(4) == CalendarContract.Events.STATUS_CANCELED
+                    val declined = !c.isNull(5) &&
+                        c.getInt(5) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
+                    if (cancelled || declined) continue
+                    events += NextEvent(
+                        title = c.getString(0).orEmpty(),
+                        beginMs = c.getLong(1),
+                        endMs = c.getLong(2)
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            AppLogRecorder.e("CalendarReader", "Could not read upcoming events", e)
+        }
+        return events.sortedBy { it.beginMs }
+    }
 }
