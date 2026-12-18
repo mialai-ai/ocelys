@@ -93,11 +93,11 @@ fun GravitySection() {
     LaunchedEffect(Unit) {
         ElementsStore.load(context)
         PinsStore.load(context)
-        EmergencyStop.isStopped(context)
+        com.agupta07505.smartisland.data.EmergencyStop.isStopped(context)
     }
     val elements by ElementsStore.settings.collectAsStateWithLifecycle()
     val pins by PinsStore.settings.collectAsStateWithLifecycle()
-    val emergencyStopped by EmergencyStop.stopped.collectAsStateWithLifecycle()
+    val emergencyStopped by com.agupta07505.smartisland.data.EmergencyStop.stopped.collectAsStateWithLifecycle()
     val hasFloatingTargets = (gravity.applyToElements && elements.enabled &&
         elements.elements.any { it.enabled }) ||
         (gravity.applyToPins && pins.enabled && pins.floatingPins.isNotEmpty())
