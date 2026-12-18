@@ -898,6 +898,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         R.string.gesture_action_media_play_pause, R.string.gesture_action_media_next,
         R.string.gesture_action_media_previous, R.string.gesture_action_open_app,
         R.string.gesture_action_previous_app, R.string.gesture_action_open_file,
+        R.string.gesture_action_open_folder,
         R.string.gesture_action_rotation_auto, R.string.gesture_action_do_not_disturb,
         R.string.gesture_action_open_setting, R.string.gesture_action_input_method
     )

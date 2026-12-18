@@ -54,6 +54,9 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.service.RecentAppsStore
+import com.agupta07505.smartisland.service.TasksOrgReader
+import com.agupta07505.smartisland.service.TasksOrgWriteState
+import com.agupta07505.smartisland.service.TasksOrgWriter
 import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
@@ -380,6 +383,7 @@ private fun MacrosCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 action != GestureAction.RUN_MACRO &&
                 action != GestureAction.OPEN_APP &&
                 action != GestureAction.OPEN_FILE &&
+                action != GestureAction.OPEN_FOLDER &&
                 action != GestureAction.OPEN_SETTING
         }
         SharedActionPickerDialog(
@@ -1124,11 +1128,62 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 Button(
                     onClick = {
                         (context as? android.app.Activity)?.requestPermissions(
-                            arrayOf("org.tasks.permission.READ_TASKS"), 4217
+                            arrayOf(TasksOrgReader.PERMISSION), 4217
                         )
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.tools_tasksorg_grant)) }
+                // Écriture opt-in strict : explication avant le choix,
+                // permission demandée seulement après ce choix explicite
+                // (bouton ci-dessous), jamais automatiquement.
+                SettingsDescription(
+                    stringResource(R.string.tools_tasksorg_write_desc)
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.tools_tasksorg_write_enable),
+                    checked = tools.tasksOrgWriteEnabled,
+                    onCheckedChange = {
+                        update(tools.copy(tasksOrgWriteEnabled = it))
+                    },
+                    searchKey = "tools.tasksorg.write"
+                )
+                if (tools.tasksOrgWriteEnabled) {
+                    when (TasksOrgWriter.state(context)) {
+                        TasksOrgWriteState.Ready -> SettingsDescription(
+                            stringResource(R.string.tools_tasksorg_write_granted)
+                        )
+                        TasksOrgWriteState.ApiUnavailable ->
+                            SettingsDescription(
+                                stringResource(
+                                    R.string.tools_tasksorg_write_unavailable
+                                )
+                            )
+                        else -> {
+                            SettingsDescription(
+                                stringResource(
+                                    R.string.tools_tasksorg_write_waiting
+                                )
+                            )
+                            Button(
+                                onClick = {
+                                    (context as? android.app.Activity)
+                                        ?.requestPermissions(
+                                            arrayOf(
+                                                TasksOrgReader.WRITE_PERMISSION
+                                            ), 4218
+                                        )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    stringResource(
+                                        R.string.tools_tasksorg_write_grant
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
             }
             SettingsGroupTitle(stringResource(R.string.tools_panels_opacity))
             SettingsDescription(stringResource(R.string.tools_panels_opacity_global_desc))

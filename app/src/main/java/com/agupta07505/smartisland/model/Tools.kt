@@ -273,6 +273,9 @@ data class ToolsSettings(
     val recentsTrackingEnabled: Boolean = false,
     val breezyPanelEnabled: Boolean = false,
     val tasksOrgPanelEnabled: Boolean = false,
+    /** Écriture Tasks.org opt-in (phase 1) : désactivée par défaut,
+     *  permission demandée seulement si panneau actif + ce choix. */
+    val tasksOrgWriteEnabled: Boolean = false,
     /** Copier le texte de l'écran (1.3.0) : opt-in, désactivé par défaut. */
     val copyScreenTextEnabled: Boolean = false,
     /** Traduction assistée locale (1.4.0) : opt-in, désactivé par défaut. */
@@ -367,6 +370,7 @@ data class ToolsSettings(
         put("recentsTrackingEnabled", recentsTrackingEnabled)
         put("breezyPanelEnabled", breezyPanelEnabled)
         put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
+        put("tasksOrgWriteEnabled", tasksOrgWriteEnabled)
         put("copyScreenTextEnabled", copyScreenTextEnabled)
         put("translateScreenEnabled", translateScreenEnabled)
         put("translateEnToFr", translateEnToFr)
@@ -431,6 +435,7 @@ data class ToolsSettings(
                 recentsTrackingEnabled = json.boolOr("recentsTrackingEnabled", false),
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
                 tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
+                tasksOrgWriteEnabled = json.boolOr("tasksOrgWriteEnabled", false),
                 copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
                 translateScreenEnabled = json.boolOr("translateScreenEnabled", false),
                 translateEnToFr = json.boolOr("translateEnToFr", true),

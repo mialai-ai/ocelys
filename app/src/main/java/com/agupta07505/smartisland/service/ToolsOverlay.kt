@@ -36,6 +36,8 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -97,6 +99,36 @@ class ToolsPanelController(
      * déplié par défaut comme dans l'application Tasks.org.
      */
     private val tasksOrgExpanded = mutableMapOf<Long, Boolean>()
+
+    /** Brouillon d'ajout/édition Tasks.org, mémoire seulement :
+     *  la fermeture auto du panneau ne perd pas la saisie, rouvrir
+     *  le panneau la retrouve ; Annuler/Enregistrer l'efface. */
+    private data class TasksOrgDraft(
+        val original: TasksOrgTask?,
+        var title: String,
+        var notes: String,
+        var dueText: String,
+        var dueAllDay: Boolean,
+        var listId: Long?,
+        var listName: String?,
+        var confirmPending: Boolean = false
+    )
+
+    private data class TasksOrgPendingToggle(
+        val task: TasksOrgTask,
+        val completed: Boolean,
+        val childCount: Int
+    )
+
+    private data class TasksOrgBanner(
+        val message: String,
+        val undo: (() -> TasksOrgWriteResult)? = null
+    )
+
+    private var tasksOrgDraft: TasksOrgDraft? = null
+    private var tasksOrgPendingToggle: TasksOrgPendingToggle? = null
+    private var tasksOrgBanner: TasksOrgBanner? = null
+    private var tasksOrgBusy: Boolean = false
 
     fun toggle(kind: PanelKind) {
         if (panelView != null && currentKind == kind) {
@@ -207,7 +239,8 @@ class ToolsPanelController(
         // naissent non focalisables : plus de transfert de focus ni
         // de redimensionnement clavier à la fermeture, qui faisaient
         // sauter la carte pendant son animation.
-        val needsFocus = kind == PanelKind.Tasks || kind == PanelKind.Notes
+        val needsFocus = kind == PanelKind.Tasks || kind == PanelKind.Notes ||
+            (kind == PanelKind.TasksOrg && tasksOrgDraft != null)
         val params = WindowManager.LayoutParams(
             width,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -316,7 +349,8 @@ class ToolsPanelController(
         // Seuls les panneaux de saisie rendent le focus tout de
         // suite, pour que le clavier revienne à l'app d'origine.
         if (params != null &&
-            (closingKind == PanelKind.Tasks || closingKind == PanelKind.Notes)
+            (closingKind == PanelKind.Tasks || closingKind == PanelKind.Notes ||
+                closingKind == PanelKind.TasksOrg)
         ) {
             params.flags = params.flags or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -1306,20 +1340,30 @@ class ToolsPanelController(
     }
 
     /**
-     * BUG-044 : panneau Tasks.org quasi aussi fonctionnel que
-     * l'application (captures de Miai en référence) — cases à
-     * cocher colorées par priorité, sous-tâches indentées
-     * dépliables avec compteur, badge de liste d'appartenance,
-     * descriptions, bouton +. Limite honnête : lecture seule,
-     * l'écriture exigerait la permission distincte
-     * org.tasks.permission.WRITE_TASKS, non déclarée (aucune
-     * autorisation nouvelle dans ce chantier). Toucher une tâche,
-     * sa case ou + ouvre donc Tasks.org pour cocher, ajouter ou
-     * modifier ; rien n'est simulé. Aucun polling : lecture à
-     * l'ouverture, dépliage en place sans reconstruire le panneau
-     * (le défilement ne saute pas).
+     * BUG-044 + écriture opt-in (phase 1) : panneau Tasks.org —
+     * cases colorées par priorité, sous-tâches dépliables avec
+     * compteur, badge liste, descriptions, bouton +.
+     * Par défaut, comportement historique inchangé : lecture seule,
+     * toucher une tâche, sa case ou + ouvre Tasks.org.
+     * Écriture seulement si panneau activé + écriture choisie dans
+     * les réglages + permission accordée + API v0 présente
+     * ([TasksOrgWriter.state]) : case = cocher/décocher (avec
+     * confirmation si cascade sous-tâches ou tâche récurrente,
+     * annulation proposée quand elle est sûre), ligne = éditeur
+     * (titre, description, échéance, liste ; confirmation avant
+     * enregistrement), + = nouvelle tâche. Aucune suppression,
+     * une seule tâche à la fois, écriture hors fil principal,
+     * erreurs dites franchement, brouillon conservé en mémoire
+     * si le panneau se ferme. Aucun polling.
      */
     private fun buildTasksOrg(content: LinearLayout) {
+        // Brouillon en cours d'abord : ne jamais perdre une saisie,
+        // même si une permission a été retirée entre-temps (l'erreur
+        // sera dite à l'enregistrement, le texte reste visible).
+        tasksOrgDraft?.let { draft ->
+            buildTasksOrgEditor(content, draft)
+            return
+        }
         if (!TasksOrgReader.installed(context)) {
             content.addView(label(context.getString(R.string.tools_tasksorg_absent)))
             return
@@ -1346,8 +1390,101 @@ class ToolsPanelController(
                     result.totalCount, result.totalCount
                 )).apply { textSize = 12f })
                 content.addView(label(
-                    context.getString(R.string.tools_tasksorg_readonly)
+                    context.getString(
+                        when (TasksOrgWriter.state(context)) {
+                            TasksOrgWriteState.Ready ->
+                                R.string.tools_tasksorg_write_active
+                            TasksOrgWriteState.NeedsPermission ->
+                                R.string.tools_tasksorg_write_waiting
+                            TasksOrgWriteState.ApiUnavailable ->
+                                R.string.tools_tasksorg_write_unavailable
+                            TasksOrgWriteState.Disabled ->
+                                R.string.tools_tasksorg_readonly
+                        }
+                    )
                 ).apply { textSize = 12f })
+                tasksOrgBanner?.let { banner ->
+                    val bannerRow = row(card = true)
+                    bannerRow.addView(
+                        bodyText(banner.message),
+                        LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                        )
+                    )
+                    banner.undo?.let { undo ->
+                        bannerRow.addView(
+                            smallButton(R.string.tools_tasksorg_undo) {
+                                runTasksOrgWrite(undo) { result ->
+                                    if (result == TasksOrgWriteResult.Ok) {
+                                        tasksOrgBanner = TasksOrgBanner(
+                                            context.getString(
+                                                R.string.tools_tasksorg_undone
+                                            )
+                                        )
+                                    } else {
+                                        tasksOrgBanner = TasksOrgBanner(
+                                            tasksOrgWriteErrorText(result)
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    bannerRow.addView(
+                        glyphButton("✕", R.string.tools_tasksorg_cancel) {
+                            tasksOrgBanner = null
+                            refresh()
+                        }
+                    )
+                    content.addView(bannerRow)
+                }
+                tasksOrgPendingToggle?.let { pending ->
+                    val confirmRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    confirmRow.addView(bodyText(
+                        context.getString(
+                            R.string.tools_tasksorg_confirm_title
+                        )
+                    ))
+                    if (pending.childCount > 0) {
+                        confirmRow.addView(label(context.getString(
+                            if (pending.completed) {
+                                R.string.tools_tasksorg_confirm_cascade
+                            } else {
+                                R.string.tools_tasksorg_confirm_uncascade
+                            }
+                        )))
+                    }
+                    if (pending.completed && pending.task.recurring) {
+                        confirmRow.addView(label(context.getString(
+                            R.string.tools_tasksorg_confirm_recurring
+                        )))
+                    }
+                    val buttons = row()
+                    buttons.addView(smallButton(
+                        if (pending.completed) {
+                            R.string.tools_tasksorg_confirm_check
+                        } else {
+                            R.string.tools_tasksorg_confirm_uncheck
+                        },
+                        primary = true
+                    ) {
+                        tasksOrgPendingToggle = null
+                        executeTasksOrgToggle(
+                            pending.task, pending.completed,
+                            pending.childCount
+                        )
+                    })
+                    buttons.addView(
+                        smallButton(R.string.tools_tasksorg_cancel) {
+                            tasksOrgPendingToggle = null
+                            refresh()
+                        }
+                    )
+                    confirmRow.addView(buttons)
+                    content.addView(confirmRow)
+                }
                 // Arbre des sous-tâches : parent absent du résultat
                 // (plafond, autre liste) = tâche affichée à la racine,
                 // jamais perdue. Cycle éventuel du fournisseur :
@@ -1442,8 +1579,8 @@ class ToolsPanelController(
                 }
             }
         }
-        // Ajout + (référence Tasks.org) et ouverture de l'app :
-        // l'écriture se fait là-bas, limite dite ci-dessus.
+        // Ajout + : éditeur Ocelys si écriture active, sinon
+        // ouverture de Tasks.org (comportement historique).
         val actions = row()
         actions.addView(tasksOrgAddButton())
         actions.addView(tasksOrgOpenButton(primary = false))
@@ -1465,8 +1602,24 @@ class ToolsPanelController(
         smallButton(R.string.tools_open_app, primary = primary) { openTasksOrg() }
 
     /** Bouton + d'ajout, pilule primaire avec icône vectorielle. */
-    private fun tasksOrgAddButton(): Button =
-        smallButton(R.string.tools_tasksorg_add, primary = true) { openTasksOrg() }
+    private fun tasksOrgAddButton(): Button {
+        val writable = TasksOrgWriter.canWrite(context)
+        return smallButton(
+            if (writable) R.string.tools_tasksorg_add_here
+            else R.string.tools_tasksorg_add,
+            primary = true
+        ) {
+            if (writable) {
+                tasksOrgBanner = null
+                tasksOrgDraft = TasksOrgDraft(
+                    original = null, title = "", notes = "", dueText = "",
+                    dueAllDay = true, listId = null, listName = null
+                )
+                refresh()
+            } else {
+                openTasksOrg()
+            }
+        }
             .apply {
                 setCompoundDrawablesWithIntrinsicBounds(
                     R.drawable.ic_task_plus, 0, 0, 0
@@ -1475,6 +1628,7 @@ class ToolsPanelController(
                 compoundDrawableTintList =
                     ColorStateList.valueOf(Color.rgb(6, 24, 30))
             }
+    }
 
     /** Couleur de case par priorité, comme Tasks.org (capture Miai). */
     private fun tasksOrgPriorityColor(task: TasksOrgTask): Int = when {
@@ -1489,7 +1643,8 @@ class ToolsPanelController(
      * Une ligne de tâche : case (cochée = terminée, couleur de
      * priorité), titre, description, détails (échéance, masquée,
      * terminée/annulée), badges compteur de sous-tâches et liste.
-     * Toucher la ligne ou la case ouvre Tasks.org.
+     * Lecture seule : toucher ouvre Tasks.org. Écriture active :
+     * case = cocher/décocher, ligne = modifier dans Ocelys.
      */
     private fun tasksOrgRow(
         task: TasksOrgTask,
@@ -1519,19 +1674,50 @@ class ToolsPanelController(
         if (task.cancelled) {
             details += context.getString(R.string.tools_tasksorg_cancelled)
         }
+        val writable = TasksOrgWriter.canWrite(context)
+        val editable = writable && !task.readOnly && !task.cancelled
+        val displayTitle = task.title.ifBlank {
+            context.getString(R.string.tools_tasksorg_untitled)
+        }
         val row = row(card = true).apply {
             gravity = Gravity.TOP
             // Indentation des sous-tâches, plafonnée en profondeur.
             (layoutParams as LinearLayout.LayoutParams).marginStart =
                 dp(min(depth, 4) * 22)
             contentDescription = context.getString(
-                R.string.tools_tasksorg_open_task,
-                task.title.ifBlank {
-                    context.getString(R.string.tools_tasksorg_untitled)
-                }
+                if (editable) R.string.tools_tasksorg_edit_task
+                else R.string.tools_tasksorg_open_task,
+                displayTitle
             )
             isClickable = true
-            setOnClickListener { openTasksOrg() }
+            setOnClickListener {
+                when {
+                    editable -> {
+                        tasksOrgBanner = null
+                        tasksOrgDraft = TasksOrgDraft(
+                            original = task,
+                            title = task.title,
+                            notes = task.description,
+                            dueText = task.dueMs?.let {
+                                SimpleDateFormat(
+                                    "dd/MM/yyyy", Locale.getDefault()
+                                ).format(Date(it))
+                            }.orEmpty(),
+                            dueAllDay = task.dueAllDay,
+                            listId = task.listId,
+                            listName = task.listName
+                        )
+                        refresh()
+                    }
+                    writable && task.readOnly -> toast(
+                        context.getString(R.string.tools_tasksorg_readonly_task)
+                    )
+                    writable && task.cancelled -> toast(
+                        context.getString(R.string.tools_tasksorg_cancelled_task)
+                    )
+                    else -> openTasksOrg()
+                }
+            }
         }
         // Case à cocher dessinée : carré arrondi bordé de la couleur
         // de priorité, coche vectorielle si terminée.
@@ -1544,6 +1730,16 @@ class ToolsPanelController(
                     else Color.argb(18, 255, 255, 255)
                 )
                 setStroke(dp(2), priorityColor)
+            }
+            if (editable) {
+                isClickable = true
+                isFocusable = true
+                contentDescription = context.getString(
+                    R.string.tools_tasksorg_toggle_task, displayTitle
+                )
+                setOnClickListener {
+                    requestTasksOrgToggle(task, !task.completed, childCount)
+                }
             }
             if (task.completed) {
                 addView(
@@ -1679,6 +1875,386 @@ class ToolsPanelController(
         return row
     }
 
+
+    // ---------- Écriture Tasks.org opt-in (phase 1) ----------
+
+    private fun tasksOrgWriteErrorText(result: TasksOrgWriteResult): String =
+        context.getString(
+            when (result) {
+                TasksOrgWriteResult.Gone -> R.string.tools_tasksorg_write_gone
+                TasksOrgWriteResult.ReadOnly ->
+                    R.string.tools_tasksorg_readonly_task
+                TasksOrgWriteResult.NoChange -> R.string.tools_tasksorg_no_change
+                else -> R.string.tools_tasksorg_write_error
+            }
+        )
+
+    /**
+     * Une écriture à la fois, hors fil principal (binder), jamais
+     * de nouvel essai automatique. Le résultat est toujours dit,
+     * panneau ouvert ou non (bannière à la réouverture).
+     */
+    private fun runTasksOrgWrite(
+        write: () -> TasksOrgWriteResult,
+        onDone: (TasksOrgWriteResult) -> Unit
+    ) {
+        if (tasksOrgBusy) return
+        tasksOrgBusy = true
+        Thread {
+            val result = runCatching { write() }
+                .getOrDefault(TasksOrgWriteResult.Error)
+            handler.post {
+                tasksOrgBusy = false
+                onDone(result)
+                if (currentKind == PanelKind.TasksOrg && panelView != null) {
+                    refresh()
+                }
+            }
+        }.start()
+    }
+
+    private fun requestTasksOrgToggle(
+        task: TasksOrgTask,
+        completed: Boolean,
+        childCount: Int
+    ) {
+        if (tasksOrgBusy) return
+        // Confirmation avant effet sensible : cascade sous-tâches
+        // ou avancement d'une série récurrente.
+        if (childCount > 0 || (completed && task.recurring)) {
+            tasksOrgBanner = null
+            tasksOrgPendingToggle =
+                TasksOrgPendingToggle(task, completed, childCount)
+            refresh()
+            return
+        }
+        executeTasksOrgToggle(task, completed, childCount)
+    }
+
+    private fun executeTasksOrgToggle(
+        task: TasksOrgTask,
+        completed: Boolean,
+        childCount: Int
+    ) {
+        runTasksOrgWrite(
+            { TasksOrgWriter.setCompleted(context, task, completed) }
+        ) { result ->
+            tasksOrgBanner = if (result == TasksOrgWriteResult.Ok) {
+                // Annulation seulement quand elle est sûre : pas de
+                // série récurrente avancée, pas de cascade dont
+                // l'état antérieur des sous-tâches serait perdu.
+                val undo: (() -> TasksOrgWriteResult)? =
+                    if (!task.recurring && childCount == 0) {
+                        {
+                            TasksOrgWriter.setCompleted(
+                                context, task, !completed
+                            )
+                        }
+                    } else null
+                TasksOrgBanner(
+                    context.getString(
+                        if (completed) R.string.tools_tasksorg_checked
+                        else R.string.tools_tasksorg_unchecked,
+                        task.title.ifBlank {
+                            context.getString(R.string.tools_tasksorg_untitled)
+                        }
+                    ),
+                    undo
+                )
+            } else {
+                TasksOrgBanner(tasksOrgWriteErrorText(result))
+            }
+        }
+    }
+
+    private fun watchDraft(input: EditText, update: (String) -> Unit) {
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(
+                s: CharSequence?, start: Int, count: Int, after: Int
+            ) = Unit
+
+            override fun onTextChanged(
+                s: CharSequence?, start: Int, before: Int, count: Int
+            ) = Unit
+
+            override fun afterTextChanged(s: Editable?) {
+                update(s?.toString().orEmpty())
+            }
+        })
+    }
+
+    /** Échéance saisie JJ/MM/AAAA ; null = aucune, -1 = illisible. */
+    private fun parseTasksOrgDue(draft: TasksOrgDraft): Long? {
+        val text = draft.dueText.trim()
+        if (text.isEmpty()) return null
+        val format = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+        format.isLenient = false
+        val date = runCatching { format.parse(text) }.getOrNull()
+            ?: return -1L
+        // Reformatage strict : 31/02 ne devient pas 03/03 en silence.
+        if (format.format(date) != text) return -1L
+        val calendar = Calendar.getInstance().apply {
+            time = date
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (draft.dueAllDay) return calendar.timeInMillis
+        val original = draft.original
+        val originalDueMs = original?.dueMs
+        // Même jour qu'avant et heure existante : heure préservée.
+        if (original != null && originalDueMs != null &&
+            !original.dueAllDay
+        ) {
+            val before = Calendar.getInstance().apply {
+                timeInMillis = originalDueMs
+            }
+            if (before.get(Calendar.YEAR) == calendar.get(Calendar.YEAR) &&
+                before.get(Calendar.DAY_OF_YEAR) ==
+                calendar.get(Calendar.DAY_OF_YEAR)
+            ) {
+                return originalDueMs
+            }
+        }
+        calendar.set(Calendar.HOUR_OF_DAY, 9)
+        return calendar.timeInMillis
+    }
+
+    private fun buildTasksOrgEditor(
+        content: LinearLayout,
+        draft: TasksOrgDraft
+    ) {
+        val original = draft.original
+        content.addView(bodyText(context.getString(
+            if (original == null) R.string.tools_tasksorg_new
+            else R.string.tools_tasksorg_edit
+        )))
+        if (TasksOrgWriter.state(context) != TasksOrgWriteState.Ready) {
+            content.addView(label(context.getString(
+                when (TasksOrgWriter.state(context)) {
+                    TasksOrgWriteState.NeedsPermission ->
+                        R.string.tools_tasksorg_write_waiting
+                    TasksOrgWriteState.ApiUnavailable ->
+                        R.string.tools_tasksorg_write_unavailable
+                    else -> R.string.tools_tasksorg_readonly
+                }
+            )))
+        }
+        val titleInput = editText(R.string.tools_tasksorg_title_hint).apply {
+            setText(draft.title)
+            setSelection(text.length)
+            isEnabled = !draft.confirmPending && !tasksOrgBusy
+        }
+        watchDraft(titleInput) { draft.title = it }
+        content.addView(titleInput)
+        val notesInput = editText(R.string.tools_tasksorg_notes_hint).apply {
+            setText(draft.notes)
+            minLines = 2
+            maxLines = 5
+            isEnabled = !draft.confirmPending && !tasksOrgBusy
+        }
+        watchDraft(notesInput) { draft.notes = it }
+        content.addView(notesInput)
+        val dueInput = editText(R.string.tools_tasksorg_due_hint).apply {
+            setText(draft.dueText)
+            inputType = android.text.InputType.TYPE_CLASS_DATETIME or
+                android.text.InputType.TYPE_DATETIME_VARIATION_DATE
+            isEnabled = !draft.confirmPending && !tasksOrgBusy
+        }
+        watchDraft(dueInput) { draft.dueText = it }
+        content.addView(dueInput)
+        content.addView(CheckBox(context).apply {
+            text = context.getString(R.string.tools_tasksorg_due_all_day)
+            setTextColor(Color.argb(220, 255, 255, 255))
+            isChecked = draft.dueAllDay
+            isEnabled = !draft.confirmPending && !tasksOrgBusy
+            buttonTintList = ColorStateList.valueOf(ACCENT)
+            setOnCheckedChangeListener { _, checked ->
+                draft.dueAllDay = checked
+            }
+        })
+        // Choix de liste : toucher fait défiler les listes
+        // inscriptibles (bornées) ; nouvelle tâche = liste par
+        // défaut de Tasks.org possible, jamais de liste lecture seule.
+        val writableLists = TasksOrgWriter.lists(context)
+            .filter { !it.readOnly }
+        val options: List<Pair<Long?, String>> = buildList {
+            if (original == null) {
+                add(
+                    null to context.getString(
+                        R.string.tools_tasksorg_list_default
+                    )
+                )
+            } else if (draft.listId != null &&
+                writableLists.none { it.id == draft.listId }
+            ) {
+                add(
+                    draft.listId to (draft.listName
+                        ?: context.getString(R.string.tools_panel_tasksorg))
+                )
+            }
+            writableLists.forEach { add(it.id to it.name) }
+        }
+        if (options.isNotEmpty()) {
+            val listButton = smallButton(
+                R.string.tools_panel_tasksorg, primary = false
+            ) { }
+            fun renderListButton() {
+                val name = options.firstOrNull { it.first == draft.listId }
+                    ?.second ?: draft.listName
+                    ?: context.getString(R.string.tools_tasksorg_list_default)
+                listButton.text = context.getString(
+                    R.string.tools_tasksorg_list_label, name
+                )
+            }
+            renderListButton()
+            listButton.isEnabled = !draft.confirmPending && !tasksOrgBusy
+            listButton.setOnClickListener {
+                val index = options.indexOfFirst { it.first == draft.listId }
+                val next = options[(index + 1).mod(options.size)]
+                draft.listId = next.first
+                draft.listName = next.second
+                renderListButton()
+            }
+            content.addView(listButton)
+        }
+        if (draft.confirmPending && original != null) {
+            content.addView(bodyText(context.getString(
+                R.string.tools_tasksorg_confirm_title
+            )))
+            content.addView(label(context.getString(
+                R.string.tools_tasksorg_confirm_generic
+            )))
+            if (draft.listId != null && draft.listId != original.listId) {
+                content.addView(label(context.getString(
+                    R.string.tools_tasksorg_confirm_list_change
+                )))
+            }
+            if (draft.dueText.isBlank() && original.dueMs != null) {
+                content.addView(label(context.getString(
+                    R.string.tools_tasksorg_confirm_due_clear
+                )))
+            }
+            if (original.recurring) {
+                content.addView(label(context.getString(
+                    R.string.tools_tasksorg_confirm_recurring
+                )))
+            }
+        }
+        val buttons = row()
+        buttons.addView(smallButton(
+            when {
+                tasksOrgBusy -> R.string.tools_tasksorg_saving
+                draft.confirmPending -> R.string.tools_tasksorg_confirm_save
+                else -> R.string.tools_tasksorg_save
+            },
+            primary = true
+        ) {
+            if (!tasksOrgBusy) saveTasksOrgDraft(draft)
+        })
+        buttons.addView(smallButton(R.string.tools_tasksorg_cancel) {
+            if (draft.confirmPending) {
+                // Retour à l'édition, saisie intacte.
+                draft.confirmPending = false
+            } else {
+                tasksOrgDraft = null
+            }
+            refresh()
+        })
+        content.addView(buttons)
+        content.addView(tasksOrgOpenButton(primary = false))
+    }
+
+    private fun saveTasksOrgDraft(draft: TasksOrgDraft) {
+        val title = draft.title.trim()
+        if (title.isEmpty()) {
+            toast(context.getString(R.string.tools_tasksorg_title_required))
+            return
+        }
+        val dueMs = parseTasksOrgDue(draft)
+        if (dueMs == -1L) {
+            toast(context.getString(R.string.tools_tasksorg_due_invalid))
+            return
+        }
+        val original = draft.original
+        // Confirmation avant toute modification d'une tâche
+        // existante ; l'ajout, lui, est déjà l'action explicite.
+        if (original != null && !draft.confirmPending) {
+            val unchanged = title == original.title.trim() &&
+                draft.notes.trim() == original.description.trim() &&
+                dueMs == original.dueMs &&
+                (dueMs == null || draft.dueAllDay == original.dueAllDay) &&
+                (draft.listId == null || draft.listId == original.listId)
+            if (unchanged) {
+                toast(context.getString(R.string.tools_tasksorg_no_change))
+                return
+            }
+            draft.confirmPending = true
+            refresh()
+            return
+        }
+        val notes = draft.notes
+        val dueAllDay = draft.dueAllDay
+        val listId = draft.listId
+        runTasksOrgWrite({
+            if (original == null) {
+                TasksOrgWriter.addTask(
+                    context, title, notes, dueMs, dueAllDay, listId
+                )
+            } else {
+                TasksOrgWriter.updateTask(
+                    context, original, title, notes, dueMs, dueAllDay, listId
+                )
+            }
+        }) { result ->
+            if (result == TasksOrgWriteResult.Ok) {
+                tasksOrgDraft = null
+                tasksOrgBanner = if (original == null) {
+                    // Pas d'annulation d'ajout : elle exigerait une
+                    // suppression, interdite depuis Ocelys.
+                    TasksOrgBanner(
+                        context.getString(R.string.tools_tasksorg_added)
+                    )
+                } else {
+                    val listChanged =
+                        listId != null && listId != original.listId
+                    val dueCleared = dueMs == null && original.dueMs != null
+                    val undoSafe = !dueCleared &&
+                        !(listChanged &&
+                            (original.parentId != null ||
+                                original.listId == null)) &&
+                        !(original.recurring && dueMs != original.dueMs)
+                    val undo: (() -> TasksOrgWriteResult)? =
+                        if (undoSafe) {
+                            {
+                                val current = original.copy(
+                                    title = title,
+                                    description = notes.trim(),
+                                    dueMs = dueMs,
+                                    dueAllDay = dueAllDay,
+                                    listId = listId ?: original.listId
+                                )
+                                TasksOrgWriter.updateTask(
+                                    context, current, original.title,
+                                    original.description, original.dueMs,
+                                    original.dueAllDay, original.listId
+                                )
+                            }
+                        } else null
+                    TasksOrgBanner(
+                        context.getString(R.string.tools_tasksorg_saved), undo
+                    )
+                }
+            } else {
+                // Brouillon conservé : rien n'est perdu, erreur dite.
+                draft.confirmPending = false
+                toast(tasksOrgWriteErrorText(result))
+            }
+        }
+        // État « en cours » visible, boutons figés par tasksOrgBusy.
+        refresh()
+    }
 
     // ---------- Épingles capture d'écran (1.3.0) ----------
 

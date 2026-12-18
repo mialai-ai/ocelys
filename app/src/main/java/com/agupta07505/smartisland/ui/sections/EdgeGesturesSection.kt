@@ -154,6 +154,33 @@ fun EdgeGesturesSection() {
         }
     }
 
+    // BUG-033 : sélecteur de dossier système ; permission
+    // persistante en lecture seule, seulement sur ce choix explicite.
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            val zone = settings.zone(selectedEdge, selectedSegment)
+            update(
+                settings.withZone(
+                    zone.withChoice(
+                        selectedTrigger,
+                        GestureActionChoice(
+                            GestureAction.OPEN_FOLDER,
+                            uri.toString(),
+                            folderDisplayName(context, uri)
+                        )
+                    )
+                )
+            )
+        }
+    }
+
     val overlayGranted = remember(tick) { Settings.canDrawOverlays(context) }
     val accessibilityGranted = remember(tick) {
         context.isOverlayAccessibilityServiceEnabled()
@@ -524,6 +551,7 @@ fun EdgeGesturesSection() {
                 val action = item.entry.gestureAction ?: GestureAction.NONE
                 when (action) {
                     GestureAction.OPEN_FILE -> filePicker.launch(arrayOf("*/*"))
+                    GestureAction.OPEN_FOLDER -> folderPicker.launch(null)
                     GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
                     GestureAction.PASTE_TEXT ->
@@ -1107,10 +1135,35 @@ private fun animationLabel(animation: GestureAnimation): String = stringResource
 internal fun choiceLabel(choice: GestureActionChoice): String = when {
     choice.action == GestureAction.OPEN_FILE && choice.label.isNotBlank() ->
         stringResource(R.string.gesture_open_file_named, choice.label)
+    choice.action == GestureAction.OPEN_FOLDER && choice.label.isNotBlank() ->
+        stringResource(R.string.gesture_open_folder_named, choice.label)
     choice.action == GestureAction.OPEN_APP && choice.label.isNotBlank() ->
         stringResource(R.string.gesture_open_app_named, choice.label)
     choice.label.isNotBlank() -> "${gestureActionLabel(choice.action)} : ${choice.label}"
     else -> gestureActionLabel(choice.action)
+}
+
+/** Nom lisible d'un dossier SAF : document d'arbre, sinon chemin décodé. */
+internal fun folderDisplayName(
+    context: android.content.Context,
+    uri: Uri
+): String {
+    val documentUri = runCatching {
+        android.provider.DocumentsContract.buildDocumentUriUsingTree(
+            uri,
+            android.provider.DocumentsContract.getTreeDocumentId(uri)
+        )
+    }.getOrNull()
+    if (documentUri != null) {
+        val name = documentDisplayName(context, documentUri)
+        if (name.isNotBlank() && name != "Fichier") return name
+    }
+    val decoded = runCatching {
+        android.provider.DocumentsContract.getTreeDocumentId(uri)
+    }.getOrNull().orEmpty()
+    return decoded.substringAfter(':', decoded)
+        .trim('/').substringAfterLast('/')
+        .takeIf { it.isNotBlank() } ?: "Dossier"
 }
 
 internal fun documentDisplayName(

@@ -20,6 +20,7 @@ package com.agupta07505.smartisland.service
 
 import android.content.BroadcastReceiver
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -260,7 +261,13 @@ data class TasksOrgTask(
     /** Liste d'appartenance (« Mia La »…), si exposée ou résolue. */
     val listName: String? = null,
     /** Priorité normalisée : "high", "medium", "low" ou null. */
-    val priority: String? = null
+    val priority: String? = null,
+    /** Identifiant de liste du fournisseur, si exposé. */
+    val listId: Long? = null,
+    /** Liste en lecture seule côté Tasks.org (API v0 is_read_only). */
+    val readOnly: Boolean = false,
+    /** Tâche récurrente : la cocher avance la série (API v0). */
+    val recurring: Boolean = false
 ) {
     val closed: Boolean get() = completed || cancelled
 }
@@ -309,19 +316,22 @@ data class TasksOrgResult(
  * devinée n'est exigée : absente = champ vide à l'écran, jamais
  * d'erreur ni de donnée inventée.
  *
- * Écriture : impossible sans nouvelle autorisation, et c'est un
- * choix assumé du chantier. Cocher/ajouter/éditer via l'API v0 ou
- * OpenTasks exige la permission distincte
- * org.tasks.permission.WRITE_TASKS, qu'Ocelys ne déclare pas
- * (manifeste : READ_TASKS seule ; liste blanche de
- * scripts/check_project.py). Le panneau dit donc franchement sa
- * limite et ouvre Tasks.org pour cocher, ajouter ou modifier,
- * plutôt que de simuler une écriture. Aucun polling : lecture à
- * l'ouverture du panneau seulement.
+ * Écriture (phase 1, opt-in strict) : voir [TasksOrgWriter].
+ * Permission org.tasks.permission.WRITE_TASKS déclarée mais
+ * demandée seulement si le panneau est activé ET l'écriture
+ * explicitement choisie dans les réglages. API v0 officielle
+ * uniquement (content://org.tasks.api/v0/tasks, item URI pour
+ * une seule tâche, colonnes title/notes/due_date/due_all_day/
+ * list_id/completed_at vérifiées dans la documentation du
+ * fournisseur) ; l'ancien fournisseur OpenTasks reste en lecture
+ * seule. Aucune suppression, aucune écriture en masse, aucun
+ * lot, aucun nouvel essai automatique. Aucun polling : lecture
+ * à l'ouverture du panneau seulement.
  */
 object TasksOrgReader {
     const val PACKAGE = "org.tasks"
     const val PERMISSION = "org.tasks.permission.READ_TASKS"
+    const val WRITE_PERMISSION = "org.tasks.permission.WRITE_TASKS"
     const val FETCH_LIMIT = 1000
     private const val API_AUTHORITY = "org.tasks.api"
     private const val LEGACY_AUTHORITY = "org.tasks.opentasks"
@@ -336,6 +346,14 @@ object TasksOrgReader {
 
     fun hasPermission(context: Context): Boolean =
         context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
+
+    fun hasWritePermission(context: Context): Boolean =
+        context.checkSelfPermission(WRITE_PERMISSION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** API v0 présente : seule voie d'écriture vérifiée. */
+    fun apiAvailable(context: Context): Boolean =
+        context.packageManager.resolveContentProvider(API_AUTHORITY, 0) != null
 
     fun providerAvailable(context: Context): Boolean =
         context.packageManager.resolveContentProvider(API_AUTHORITY, 0) != null ||
@@ -486,6 +504,8 @@ object TasksOrgReader {
         val statusIdx = idx("status")
         val startIdx = idx("start_date", "dtstart", "hide_until", "hidden_until")
         val priorityIdx = idx("priority")
+        val readOnlyIdx = idx("is_read_only", "read_only")
+        val recurrenceIdx = idx("recurrence", "rrule")
         val deletedIdx = idx("_deleted", "deleted")
         val deletedAtIdx = idx("deleted_at", "deletion_date")
         val tasks = mutableListOf<TasksOrgTask>()
@@ -516,7 +536,10 @@ object TasksOrgReader {
                     .trim().take(2_000),
                 listName = textAt(cursor, listNameIdx)?.trim()
                     ?.takeIf { it.isNotEmpty() }?.take(80),
-                priority = priorityAt(cursor, priorityIdx)
+                priority = priorityAt(cursor, priorityIdx),
+                listId = longAt(cursor, listIdIdx),
+                readOnly = intAt(cursor, readOnlyIdx) == 1,
+                recurring = !textAt(cursor, recurrenceIdx).isNullOrBlank()
             )
             listIds += longAt(cursor, listIdIdx)
         }
@@ -626,4 +649,213 @@ object TasksOrgReader {
             runCatching { cursor.getInt(index) }.getOrNull()
         } else null
 
+}
+
+/** Une liste Tasks.org inscriptible ou non, pour le choix de liste. */
+data class TasksOrgList(val id: Long, val name: String, val readOnly: Boolean)
+
+/** État de l'écriture, pour un affichage honnête dans les réglages/panneau. */
+enum class TasksOrgWriteState { Disabled, NeedsPermission, ApiUnavailable, Ready }
+
+/** Résultat d'une écriture unique ; jamais d'échec silencieux. */
+enum class TasksOrgWriteResult { Ok, NoChange, Gone, ReadOnly, Refused, Invalid, Error }
+
+/**
+ * Écriture Tasks.org, sécurité absolue (demande de Miai) :
+ * - opt-in strict : panneau activé ET écriture explicitement
+ *   choisie ET permission accordée ET API v0 présente, sinon
+ *   refus avant tout appel au fournisseur (lecture seule) ;
+ * - une seule tâche à la fois, par son item URI ; aucun lot,
+ *   aucune écriture en masse, AUCUNE suppression (aucun appel
+ *   delete dans ce fichier, contrôlé par scripts/check_project.py) ;
+ * - aucun nouvel essai automatique : cocher une tâche récurrente
+ *   deux fois avancerait la série deux fois ;
+ * - seules les colonnes documentées de l'API v0 sont écrites,
+ *   et seulement celles qui changent (patch) ;
+ * - titre vide refusé avant l'appel, longueurs bornées comme en
+ *   lecture ; 0 ligne modifiée = tâche disparue, dit franchement.
+ * À appeler hors fil principal (aller-retour binder).
+ */
+object TasksOrgWriter {
+    private const val API_AUTHORITY = "org.tasks.api"
+    private val TASKS_URI: Uri = Uri.parse("content://$API_AUTHORITY/v0/tasks")
+    private val LISTS_URI: Uri = Uri.parse(
+        "content://$API_AUTHORITY/v0/lists?limit=200"
+    )
+
+    fun state(context: Context): TasksOrgWriteState {
+        val tools = ToolsStore.load(context)
+        if (!tools.tasksOrgPanelEnabled || !tools.tasksOrgWriteEnabled) {
+            return TasksOrgWriteState.Disabled
+        }
+        if (!TasksOrgReader.hasWritePermission(context)) {
+            return TasksOrgWriteState.NeedsPermission
+        }
+        if (!TasksOrgReader.apiAvailable(context)) {
+            return TasksOrgWriteState.ApiUnavailable
+        }
+        return TasksOrgWriteState.Ready
+    }
+
+    fun canWrite(context: Context): Boolean =
+        state(context) == TasksOrgWriteState.Ready
+
+    /** Listes pour le sélecteur, lecture bornée ; vide si illisible. */
+    fun lists(context: Context): List<TasksOrgList> {
+        if (!TasksOrgReader.hasPermission(context) ||
+            !TasksOrgReader.apiAvailable(context)
+        ) return emptyList()
+        return runCatching {
+            val cursor = context.contentResolver.query(
+                LISTS_URI, arrayOf("_id", "title", "access"), null, null, null
+            ) ?: return emptyList()
+            cursor.use {
+                val idIdx = it.getColumnIndex("_id")
+                val titleIdx = it.getColumnIndex("title")
+                val accessIdx = it.getColumnIndex("access")
+                if (idIdx < 0 || titleIdx < 0) return emptyList()
+                val out = mutableListOf<TasksOrgList>()
+                while (it.moveToNext() && out.size < 200) {
+                    val id = it.getLong(idIdx)
+                    val name = it.getString(titleIdx)?.trim().orEmpty()
+                    if (id <= 0L || name.isEmpty()) continue
+                    val access = if (accessIdx >= 0) {
+                        it.getString(accessIdx)?.trim()?.lowercase()
+                    } else null
+                    out += TasksOrgList(
+                        id, name.take(80), readOnly = access == "read_only"
+                    )
+                }
+                out
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun itemUri(id: Long): Uri =
+        Uri.withAppendedPath(TASKS_URI, id.toString())
+
+    private fun updateOne(
+        context: Context,
+        id: Long,
+        values: ContentValues
+    ): TasksOrgWriteResult {
+        if (!canWrite(context)) return TasksOrgWriteResult.Refused
+        if (id <= 0L) return TasksOrgWriteResult.Invalid
+        if (values.size() == 0) return TasksOrgWriteResult.NoChange
+        return try {
+            val rows = context.contentResolver.update(
+                itemUri(id), values, null, null
+            )
+            if (rows == 1) TasksOrgWriteResult.Ok
+            else TasksOrgWriteResult.Gone
+        } catch (e: SecurityException) {
+            TasksOrgWriteResult.Refused
+        } catch (e: UnsupportedOperationException) {
+            TasksOrgWriteResult.ReadOnly
+        } catch (e: IllegalArgumentException) {
+            TasksOrgWriteResult.Invalid
+        } catch (e: RuntimeException) {
+            TasksOrgWriteResult.Error
+        }
+    }
+
+    /**
+     * Cocher/décocher une tâche. Tasks.org fait cascader vers les
+     * sous-tâches et avance les récurrentes : la confirmation de
+     * l'interface le dit avant l'appel. Annulée = refus (rouvrir
+     * dans Tasks.org), lecture seule = refus.
+     */
+    fun setCompleted(
+        context: Context,
+        task: TasksOrgTask,
+        completed: Boolean
+    ): TasksOrgWriteResult {
+        val id = task.id ?: return TasksOrgWriteResult.Invalid
+        if (task.readOnly) return TasksOrgWriteResult.ReadOnly
+        if (task.cancelled) return TasksOrgWriteResult.Invalid
+        val values = ContentValues().apply {
+            put(
+                "completed_at",
+                if (completed) System.currentTimeMillis() else 0L
+            )
+        }
+        return updateOne(context, id, values)
+    }
+
+    /** Ajouter une tâche ; liste null = liste par défaut de Tasks.org. */
+    fun addTask(
+        context: Context,
+        title: String,
+        notes: String,
+        dueMs: Long?,
+        dueAllDay: Boolean,
+        listId: Long?
+    ): TasksOrgWriteResult {
+        if (!canWrite(context)) return TasksOrgWriteResult.Refused
+        val cleanTitle = title.trim().take(200)
+        if (cleanTitle.isEmpty()) return TasksOrgWriteResult.Invalid
+        if (listId != null && listId <= 0L) return TasksOrgWriteResult.Invalid
+        val values = ContentValues().apply {
+            put("title", cleanTitle)
+            put("notes", notes.trim().take(2_000))
+            if (dueMs != null) {
+                put("due_date", dueMs)
+                put("due_all_day", if (dueAllDay) 1 else 0)
+            }
+            if (listId != null) put("list_id", listId)
+        }
+        return try {
+            val uri = context.contentResolver.insert(TASKS_URI, values)
+            if (uri != null) TasksOrgWriteResult.Ok
+            else TasksOrgWriteResult.Error
+        } catch (e: SecurityException) {
+            TasksOrgWriteResult.Refused
+        } catch (e: UnsupportedOperationException) {
+            TasksOrgWriteResult.ReadOnly
+        } catch (e: IllegalArgumentException) {
+            TasksOrgWriteResult.Invalid
+        } catch (e: RuntimeException) {
+            TasksOrgWriteResult.Error
+        }
+    }
+
+    /**
+     * Modifier titre/description/échéance/liste d'une seule tâche.
+     * Patch : seules les valeurs différentes de [original] partent.
+     * Échéance null = retrait (due_date 0, confirmé à l'écran).
+     * Liste null = inchangée (jamais d'envoi de list_id 0, refusé
+     * par Tasks.org).
+     */
+    fun updateTask(
+        context: Context,
+        original: TasksOrgTask,
+        title: String,
+        notes: String,
+        dueMs: Long?,
+        dueAllDay: Boolean,
+        listId: Long?
+    ): TasksOrgWriteResult {
+        val id = original.id ?: return TasksOrgWriteResult.Invalid
+        if (original.readOnly) return TasksOrgWriteResult.ReadOnly
+        if (original.cancelled) return TasksOrgWriteResult.Invalid
+        val cleanTitle = title.trim().take(200)
+        if (cleanTitle.isEmpty()) return TasksOrgWriteResult.Invalid
+        if (listId != null && listId <= 0L) return TasksOrgWriteResult.Invalid
+        val cleanNotes = notes.trim().take(2_000)
+        val values = ContentValues()
+        if (cleanTitle != original.title.trim()) values.put("title", cleanTitle)
+        if (cleanNotes != original.description.trim()) {
+            values.put("notes", cleanNotes)
+        }
+        if (dueMs != original.dueMs || (dueMs != null &&
+                dueAllDay != original.dueAllDay)
+        ) {
+            values.put("due_date", dueMs ?: 0L)
+            values.put("due_all_day", if (dueAllDay) 1 else 0)
+        }
+        if (listId != null && listId != original.listId) {
+            values.put("list_id", listId)
+        }
+        return updateOne(context, id, values)
+    }
 }

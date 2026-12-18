@@ -17,8 +17,11 @@ ALLOWED = {
  "android.permission.ACCESS_NOTIFICATION_POLICY",
  "android.permission.READ_CALENDAR","android.permission.ACCESS_NETWORK_STATE","android.permission.ACCESS_WIFI_STATE",
  "android.permission.BLUETOOTH","android.permission.BLUETOOTH_CONNECT",
- # Tasks.org lecture seule opt-in (intégration locale, aucun réseau)
+ # Tasks.org lecture opt-in (intégration locale, aucun réseau)
  "org.tasks.permission.READ_TASKS",
+ # Tasks.org écriture opt-in strict : panneau actif + choix explicite,
+ # une tâche à la fois, aucune suppression (contrôles ci-dessous)
+ "org.tasks.permission.WRITE_TASKS",
 }
 manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
 for p in re.findall(r'uses-permission[^>]*android:name="([^"]+)"',manifest):
@@ -65,6 +68,16 @@ if "consentGiven" not in capture_code or "captureAllowed" not in pins_model:
 gravity_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Gravity.kt").read_text()
 if "val enabled: Boolean = false" not in gravity_model or "val shakeEnabled: Boolean = false" not in gravity_model:
     errors.append("Gravité ou secousse non désactivée par défaut")
+# Écriture Tasks.org : opt-in désactivé par défaut, et aucun appel de
+# suppression dans le code d'intégration (sécurité demandée par Miai).
+tools_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Tools.kt").read_text()
+if "val tasksOrgWriteEnabled: Boolean = false" not in tools_model:
+    errors.append("Écriture Tasks.org non désactivée par défaut")
+integrations=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/Integrations.kt").read_text()
+if "contentResolver.delete" in integrations or ".delete(" in integrations:
+    errors.append("Suppression Tasks.org interdite détectée dans Integrations.kt")
+if "tasksOrgWriteEnabled" not in integrations:
+    errors.append("Écriture Tasks.org sans vérification de l'opt-in")
 for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:

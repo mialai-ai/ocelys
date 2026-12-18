@@ -266,7 +266,7 @@ internal class OverlayAppLauncher(
             SplitPlan.PairWithForeground -> {
                 // The open app goes to one half first
                 if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-                    Toast.makeText(service, getString(R.string.shortcut_split_unavailable), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(service, getString(R.string.shortcut_split_unavailable), Toast.LENGTH_LONG).show()
                     return
                 }
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -279,10 +279,22 @@ internal class OverlayAppLauncher(
                 runCatchingLogged(TAG, "Failed to launch app for split screen") {
                     startActivity(launchIntent)
                 }
+                // BUG-030 (MIUI) : l'application lancée met parfois
+                // plus de 600 ms à passer au premier plan ; basculer
+                // trop tôt visait l'écran d'accueil et échouait.
+                // Délai allongé et un seul nouvel essai si le système
+                // refuse, puis message honnête avec repli manuel.
                 windowHandler.postDelayed({
                     if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-                        Toast.makeText(service, getString(R.string.shortcut_split_unavailable), Toast.LENGTH_SHORT)
-                            .show()
+                        windowHandler.postDelayed({
+                            if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
+                                Toast.makeText(
+                                    service,
+                                    getString(R.string.shortcut_split_unavailable),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }, SPLIT_RETRY_DELAY_MS)
                     }
                 }, SPLIT_PICKER_DELAY_MS)
             }
@@ -392,6 +404,7 @@ internal class OverlayAppLauncher(
         const val TAG = "SmartIslandOverlayService"
         const val WINDOWING_MODE_FREEFORM = 5
         const val SPLIT_LAUNCH_DELAY_MS = 450L
-        const val SPLIT_PICKER_DELAY_MS = 600L
+        const val SPLIT_PICKER_DELAY_MS = 900L
+        const val SPLIT_RETRY_DELAY_MS = 700L
     }
 }

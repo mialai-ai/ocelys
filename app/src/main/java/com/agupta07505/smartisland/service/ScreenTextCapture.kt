@@ -14,8 +14,13 @@
  * textes dessinés sans nœud (certains jeux, canvas) ne sont pas
  * copiables ainsi.
  *
- * Garde-fous : champs mot de passe jamais lus, notre propre paquet
- * ignoré, parcours borné (nœuds, profondeur, candidats, longueur),
+ * Garde-fous : champs mot de passe jamais lus (sous-arbre entier
+ * sauté), parcours borné (nœuds, profondeur, candidats, longueur),
+ * fenêtre d'application seulement (jamais nos overlays : île,
+ * panneaux, éléments). BUG-027 : les réglages d'Ocelys sont une
+ * fenêtre d'application comme les autres, donc copiables ; avant,
+ * notre propre paquet était exclu en bloc et le panneau restait
+ * vide dans les paramètres.
  * rien n'est conservé sur disque : la lecture reste en mémoire et
  * est effacée à la fermeture du panneau.
  */
@@ -25,6 +30,7 @@ package com.agupta07505.smartisland.service
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 /** Résultat d'une lecture, en mémoire seulement jusqu'au choix de l'épingle. */
 data class ScreenTextCapture(
@@ -60,9 +66,9 @@ object ScreenTextCaptureStore {
 
 object ScreenTextReader {
 
-    private const val MAX_NODES = 600
+    private const val MAX_NODES = 900
     private const val MAX_DEPTH = 40
-    private const val MAX_CANDIDATES = 50
+    private const val MAX_CANDIDATES = 80
     private const val MAX_CANDIDATE_CHARS = 2_000
 
     private data class Found(val text: String, val top: Int, val left: Int)
@@ -73,15 +79,25 @@ object ScreenTextReader {
      * vide (jamais d'exception) si rien n'est lisible.
      */
     fun capture(service: AccessibilityService): ScreenTextCapture {
-        val root = runCatching { service.rootInActiveWindow }.getOrNull()
-            ?: return ScreenTextCapture(capturedAtMs = System.currentTimeMillis())
-        val rootPackage = root.packageName?.toString().orEmpty()
-        if (rootPackage == service.packageName) {
-            return ScreenTextCapture(
-                packageName = rootPackage,
+        // Fenêtre d'application au premier plan (réglages Ocelys
+        // compris, BUG-027), jamais un overlay : île, panneau ou
+        // élément Ocelys ne doit pas être lu à la place de l'écran.
+        val root = runCatching {
+            service.windows.orEmpty()
+                .firstOrNull {
+                    it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                }
+                ?.root
+        }.getOrNull() ?: runCatching { service.rootInActiveWindow }
+            .getOrNull()?.takeIf {
+                // Repli seulement si ce n'est pas notre propre
+                // fenêtre (overlay) : sinon capture vide honnête.
+                it.packageName?.toString() != service.packageName
+            }
+            ?: return ScreenTextCapture(
                 capturedAtMs = System.currentTimeMillis()
             )
-        }
+        val rootPackage = root.packageName?.toString().orEmpty()
         var selection: String? = null
         val found = mutableListOf<Found>()
         val bounds = Rect()
@@ -94,9 +110,8 @@ object ScreenTextReader {
             val (node, depth) = stack.removeLast()
             visited++
             runCatching {
+                // Mot de passe : nœud et sous-arbre jamais lus.
                 if (node.isPassword) return@runCatching
-                val nodePackage = node.packageName?.toString().orEmpty()
-                if (nodePackage == service.packageName) return@runCatching
 
                 val text = node.text?.toString()?.trim().orEmpty()
                 if (selection == null && text.isNotEmpty()) {

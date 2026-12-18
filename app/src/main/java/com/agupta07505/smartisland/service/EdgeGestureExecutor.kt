@@ -44,7 +44,7 @@ class EdgeGestureExecutor(
     private val service: AccessibilityService,
     private val previousPackageProvider: () -> String? = { null },
     private val notificationRepository: INotificationRepository? = null,
-    foregroundPackageProvider: () -> String? = { null },
+    private val foregroundPackageProvider: () -> String? = { null },
     private val oneHandToggle: () -> Unit = {},
     private val gravityTrigger: () -> Unit = {}
 ) {
@@ -110,8 +110,7 @@ class EdgeGestureExecutor(
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
             GestureAction.QUICK_SETTINGS ->
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
-            GestureAction.SPLIT_SCREEN ->
-                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+            GestureAction.SPLIT_SCREEN -> toggleSplitScreen()
             GestureAction.SCREENSHOT ->
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
             GestureAction.LOCK_SCREEN ->
@@ -127,6 +126,7 @@ class EdgeGestureExecutor(
             GestureAction.OPEN_APP -> openApp(choice.target)
             GestureAction.PREVIOUS_APP -> openPreviousApp()
             GestureAction.OPEN_FILE -> openFile(choice)
+            GestureAction.OPEN_FOLDER -> openFolder(choice)
             GestureAction.ROTATION_AUTO -> toggleRotation()
             GestureAction.DO_NOT_DISTURB -> toggleDoNotDisturb()
             GestureAction.OPEN_SETTING -> openSetting(choice.target)
@@ -345,6 +345,67 @@ class EdgeGestureExecutor(
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { service.startActivity(intent) }
             .onFailure { toast(service.getString(R.string.gesture_app_not_found)) }
+    }
+
+    /**
+     * BUG-030 (écran partagé Android 13/MIUI) : avant, le résultat
+     * de l'action globale était ignoré, donc un refus MIUI ou une
+     * application non redimensionnable ne donnait aucun retour
+     * (« ne fonctionne pas », sans explication). Maintenant :
+     * refus explicite si aucune application partageable n'est au
+     * premier plan (accueil, Ocelys, inconnu), et message honnête
+     * avec le repli manuel (récents, appui long) si le système
+     * refuse. Aucune promesse : MIUI peut toujours refuser.
+     */
+    private fun toggleSplitScreen() {
+        val foreground = foregroundPackageProvider()
+        if (foreground.isNullOrBlank() ||
+            foreground == service.packageName ||
+            foreground == "com.android.systemui"
+        ) {
+            toast(service.getString(R.string.shortcut_split_unavailable))
+            return
+        }
+        val done = runCatching {
+            service.performGlobalAction(
+                AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+            )
+        }.getOrDefault(false)
+        if (!done) {
+            toast(service.getString(R.string.shortcut_split_unavailable))
+        }
+    }
+
+    /**
+     * BUG-033 : ouvrir le dossier choisi dans l'application
+     * fichiers. URI d'arbre SAF, permission persistante en lecture
+     * seule prise au choix explicite ; on transmet l'accès en
+     * lecture à l'application fichiers, rien d'autre. Échec =
+     * message honnête (accès retiré, dossier déplacé, MIUI sans
+     * gestionnaire compatible), jamais de silence.
+     */
+    private fun openFolder(choice: GestureActionChoice) {
+        val uri = runCatching { Uri.parse(choice.target) }.getOrNull()
+        if (uri == null || choice.target.isBlank()) {
+            toast(service.getString(R.string.gesture_no_folder))
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(
+                uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+            )
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            clipData = android.content.ClipData.newUri(
+                service.contentResolver, choice.label, uri
+            )
+        }
+        runCatching { service.startActivity(intent) }
+            .onFailure {
+                toast(service.getString(R.string.gesture_folder_unavailable))
+            }
     }
 
     private fun openFile(choice: GestureActionChoice) {

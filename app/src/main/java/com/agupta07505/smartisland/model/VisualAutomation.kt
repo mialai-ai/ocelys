@@ -264,6 +264,7 @@ object VisualAutomationPolicy {
     val EXCLUDED_ACTIONS: Set<GestureAction> = setOf(
         GestureAction.NONE,
         GestureAction.OPEN_FILE,
+        GestureAction.OPEN_FOLDER,
         GestureAction.PIN_SCREEN_TEXT,
         // Même raison : copier le texte de l'écran lit l'écran et
         // ouvre un panneau ; jamais depuis une règle automatique.

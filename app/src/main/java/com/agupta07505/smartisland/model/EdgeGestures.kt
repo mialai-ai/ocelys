@@ -79,7 +79,10 @@ enum class GestureAction(val supported: Boolean = true) {
     COPY_SCREEN_TEXT,
     TRANSLATE_SCREEN_TEXT,
     ONE_HAND_TOGGLE,
-    GRAVITY_TRIGGER;
+    GRAVITY_TRIGGER,
+    // BUG-033 : raccourci vers un dossier (URI d'arbre SAF choisie
+    // explicitement, permission persistante en lecture seule).
+    OPEN_FOLDER;
 
     companion object {
         fun fromName(name: String?): GestureAction =
@@ -87,7 +90,7 @@ enum class GestureAction(val supported: Boolean = true) {
     }
 }
 
-/** Une action choisie ; [target] = paquet (OPEN_APP), URI (OPEN_FILE) ou clé de réglage. */
+/** Une action choisie ; [target] = paquet (OPEN_APP), URI (OPEN_FILE/OPEN_FOLDER) ou clé de réglage. */
 data class GestureActionChoice(
     val action: GestureAction = GestureAction.NONE,
     val target: String = "",

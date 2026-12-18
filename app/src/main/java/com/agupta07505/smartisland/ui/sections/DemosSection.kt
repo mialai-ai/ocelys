@@ -155,7 +155,8 @@ private fun ActionDemoCard() {
         ActionCatalog.entries.filter {
             it.gestureAction?.supported == true &&
                 it.gestureAction != GestureAction.NONE &&
-                it.gestureAction != GestureAction.OPEN_FILE
+                it.gestureAction != GestureAction.OPEN_FILE &&
+                it.gestureAction != GestureAction.OPEN_FOLDER
         }
     }
     val items = rememberCatalogItems(entries)

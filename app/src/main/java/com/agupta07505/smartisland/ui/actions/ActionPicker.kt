@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DoNotDisturb
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Keyboard
@@ -149,6 +150,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.OPEN_APP -> R.string.gesture_action_open_app
     GestureAction.PREVIOUS_APP -> R.string.gesture_action_previous_app
     GestureAction.OPEN_FILE -> R.string.gesture_action_open_file
+    GestureAction.OPEN_FOLDER -> R.string.gesture_action_open_folder
     GestureAction.ROTATION_AUTO -> R.string.gesture_action_rotation_auto
     GestureAction.DO_NOT_DISTURB -> R.string.gesture_action_do_not_disturb
     GestureAction.OPEN_SETTING -> R.string.gesture_action_open_setting
@@ -196,6 +198,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.OPEN_APP -> Icons.AutoMirrored.Rounded.OpenInNew
     GestureAction.PREVIOUS_APP -> Icons.Rounded.SwapHoriz
     GestureAction.OPEN_FILE -> Icons.Rounded.FolderOpen
+    GestureAction.OPEN_FOLDER -> Icons.Rounded.Folder
     GestureAction.ROTATION_AUTO -> Icons.Rounded.ScreenRotation
     GestureAction.DO_NOT_DISTURB -> Icons.Rounded.DoNotDisturb
     GestureAction.OPEN_SETTING -> Icons.Rounded.Settings

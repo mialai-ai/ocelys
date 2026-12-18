@@ -157,6 +157,27 @@ fun ElementsSection() {
         }
     }
 
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        val callback = pendingCallback
+        pendingCallback = null
+        if (uri != null && callback != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            callback(
+                GestureActionChoice(
+                    GestureAction.OPEN_FOLDER,
+                    uri.toString(),
+                    folderDisplayName(context, uri)
+                )
+            )
+        }
+    }
+
     fun pickAction(current: GestureActionChoice, callback: (GestureActionChoice) -> Unit) {
         pickerCurrent = current
         pickerCallback = callback
@@ -287,6 +308,10 @@ fun ElementsSection() {
                     GestureAction.OPEN_FILE -> {
                         pendingCallback = callback
                         filePicker.launch(arrayOf("*/*"))
+                    }
+                    GestureAction.OPEN_FOLDER -> {
+                        pendingCallback = callback
+                        folderPicker.launch(null)
                     }
                     GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,

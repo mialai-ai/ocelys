@@ -38,6 +38,8 @@ import com.agupta07505.smartisland.model.OcelysIslandExtras
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.service.BreezyStore
 import com.agupta07505.smartisland.service.TasksOrgReader
+import com.agupta07505.smartisland.service.TasksOrgWriteState
+import com.agupta07505.smartisland.service.TasksOrgWriter
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.ui.components.CollapsibleCard
@@ -161,6 +163,50 @@ internal fun LocalIntegrationsSection(
                     updateTools(tools.copy(tasksOrgPanelEnabled = it))
                 }
             )
+            if (tools.tasksOrgPanelEnabled) {
+                // Même réglage que Macros et panneaux : écriture
+                // opt-in, désactivée par défaut, permission demandée
+                // seulement sur appui explicite du bouton.
+                SettingsDescription(
+                    stringResource(R.string.tools_tasksorg_write_desc)
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.tools_tasksorg_write_enable),
+                    checked = tools.tasksOrgWriteEnabled,
+                    onCheckedChange = {
+                        updateTools(tools.copy(tasksOrgWriteEnabled = it))
+                    }
+                )
+                if (tools.tasksOrgWriteEnabled) {
+                    when (TasksOrgWriter.state(context)) {
+                        TasksOrgWriteState.Ready -> SettingsDescription(
+                            stringResource(R.string.tools_tasksorg_write_granted)
+                        )
+                        TasksOrgWriteState.ApiUnavailable ->
+                            SettingsDescription(
+                                stringResource(
+                                    R.string.tools_tasksorg_write_unavailable
+                                )
+                            )
+                        else -> OutlinedButton(
+                            onClick = {
+                                (context as? android.app.Activity)
+                                    ?.requestPermissions(
+                                        arrayOf(TasksOrgReader.WRITE_PERMISSION),
+                                        4218
+                                    )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.tools_tasksorg_write_grant
+                                )
+                            )
+                        }
+                    }
+                }
+            }
             OutlinedButton(
                 onClick = onOpenExtras,
                 modifier = Modifier.fillMaxWidth()
