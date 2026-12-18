@@ -35,8 +35,11 @@ internal class OverlayViewTreeOwners : LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun pause() {
-        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        // BUG-020 (batterie en veille) : écran éteint, descendre à
+        // CREATED, pas seulement STARTED, pour que les collecteurs
+        // liés au cycle de vie s'arrêtent vraiment.
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            lifecycleRegistry.currentState = Lifecycle.State.CREATED
         }
     }
 

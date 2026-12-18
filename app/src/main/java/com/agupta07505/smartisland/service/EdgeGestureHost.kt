@@ -112,14 +112,8 @@ class EdgeGestureHost(
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    screenOn = false
-                    shakeDetector.stop()
-                }
-                Intent.ACTION_SCREEN_ON -> {
-                    screenOn = true
-                    updateShakeDetector()
-                }
+                Intent.ACTION_SCREEN_OFF -> onScreenOff()
+                Intent.ACTION_SCREEN_ON -> onScreenOn()
             }
         }
     }
@@ -172,6 +166,8 @@ class EdgeGestureHost(
     val activeZoneCount: Int get() = overlay.activeZoneCount
 
     fun start() {
+        screenOn = service.getSystemService(android.os.PowerManager::class.java)
+            ?.isInteractive != false
         executor.pinScreenshotHandler = { screenshotPins.start() }
         runCatching {
             val filter = IntentFilter(ACTION_DEMO_EXECUTE).apply { addAction(ACTION_VISUAL_TEST) }
@@ -320,7 +316,7 @@ class EdgeGestureHost(
             toolsSettings.profiles.any {
                 it.enabled && it.condition == ProfileCondition.Time
             }
-        if (!needsTimer) return
+        if (!needsTimer || !screenOn) return
         profileTimerJob = scope.launch {
             while (true) {
                 val calendar = Calendar.getInstance()
@@ -381,7 +377,35 @@ class EdgeGestureHost(
 
     fun refreshNow() = refresh()
 
+    /**
+     * BUG-020 (batterie en veille, socle île + gestes) : écran éteint,
+     * aucune fenêtre de geste/élément/épingle ne reste attachée, aucun
+     * minuteur de profil ne réveille le processus. Tout revient à
+     * l'allumage, réglages inchangés.
+     */
+    fun onScreenOff() {
+        screenOn = false
+        shakeDetector.stop()
+        profileTimerJob?.cancel()
+        profileTimerJob = null
+        screenshotPins.cancel()
+        elements.cancelGravity()
+        pins.cancelGravity()
+        overlay.removeAll()
+        elements.removeAll()
+        pins.removeAll()
+        oneHand.removeAll()
+    }
+
+    fun onScreenOn() {
+        screenOn = true
+        updateShakeDetector()
+        restartProfileTimer()
+        refresh()
+    }
+
     private fun refresh() {
+        if (!screenOn) return
         if (EmergencyStop.isStopped(service)) {
             screenshotPins.cancel()
             shakeDetector.stop()

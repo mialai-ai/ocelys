@@ -96,6 +96,21 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
     private suspend fun migrateLegacyDefaultsOnce() =
         migrateOnce(SettingsKeys.LegacyDefaultsMigrated, ::applyLegacyDefaultsMigration)
 
+    /**
+     * BUG-022 (hauteur de l'île réinitialisée à chaque maj) : tant que
+     * le mode d'île n'était pas stocké, il était redéduit du poinçon à
+     * chaque démarrage du service. Si la détection basculait après une
+     * mise à jour, le mode encoche ignorait la hauteur réglée (0 dp
+     * forcé) : position « réinitialisée ». On fige le mode effectif
+     * actuel une fois, sans toucher à la géométrie stockée.
+     */
+    private suspend fun migrateLayoutModeOnce() =
+        migrateOnce(SettingsKeys.LayoutModeFrozen) { prefs ->
+            if (prefs[SettingsKeys.EnableNotchMode] == null) {
+                prefs[SettingsKeys.EnableNotchMode] = teardropPhone
+            }
+        }
+
     private suspend fun migrateLandscapeShapeOnce() =
         migrateOnce(SettingsKeys.LandscapePillMigrated) {
             it[SettingsKeys.LandscapeShape] = SmartIslandSettings.LANDSCAPE_SHAPE_PILL
@@ -116,6 +131,7 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
         .onStart {
             if (activeProfile == null) {
                 migrateLegacyDefaultsOnce()
+                migrateLayoutModeOnce()
                 migrateLandscapeShapeOnce()
                 migrateEdgePillSizeOnce()
             }

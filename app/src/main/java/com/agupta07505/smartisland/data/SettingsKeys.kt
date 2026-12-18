@@ -276,4 +276,6 @@ internal object SettingsKeys {
     val NoCutoutPromptDone = booleanPreferencesKey("no_cutout_prompt_done")
     /** Set once prior-release defaults were preserved for existing installs. */
     val LegacyDefaultsMigrated = booleanPreferencesKey("legacy_defaults_migrated_v1")
+    /** BUG-022 : mode d'île figé explicitement, plus jamais déduit à chaque démarrage. */
+    val LayoutModeFrozen = booleanPreferencesKey("layout_mode_frozen_v1")
 }

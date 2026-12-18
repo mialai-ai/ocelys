@@ -128,6 +128,10 @@ class SmartIslandOverlayService : AccessibilityService() {
     private var relayScreenY = 0
     private var visualWindowY = 0
     private var lastEventTypesCheckMs = 0L
+    // BUG-020 (batterie en veille, socle île + gestes) : état écran
+    // suivi pour une quiescence complète écran éteint, voir
+    // onScreenOffQuiesce / onScreenOnResume.
+    @Volatile private var screenOn = true
     private var contentEventsWanted: Boolean? = null
 
     private var eventMonitors: OverlayEventMonitors? = null
@@ -169,25 +173,8 @@ class SmartIslandOverlayService : AccessibilityService() {
             runCatchingLogged(TAG, "Screen-state callback failed") {
                 if (destroyed || !viewModelHolder.ready) return@runCatchingLogged
                 when (intent.action) {
-                    Intent.ACTION_SCREEN_ON -> {
-                        overlayOwners.resume()
-                        isLockScreenActive = isKeyguardLocked()
-                        faceUnlock.onScreenOn(isLockScreenActive)
-                        statusBarReapplier.trigger("screen on")
-                        statusBarReapplier.startWatcher()
-                        applyWindowLayout()
-                    }
-                    Intent.ACTION_SCREEN_OFF -> {
-                        overlayOwners.pause()
-                        viewModel.widgetIsland.close(snap = true)
-                        statusBarReapplier.stopWatcher()
-                        // The shade closes with the screen; its window event may come late
-                        shade.shadeOpen = false
-                        viewModel.setShadeOpen(false)
-                        isLockScreenActive = true
-                        faceUnlock.onScreenOff()
-                        applyWindowLayout()
-                    }
+                    Intent.ACTION_SCREEN_ON -> onScreenOnResume()
+                    Intent.ACTION_SCREEN_OFF -> onScreenOffQuiesce()
                     Intent.ACTION_USER_PRESENT -> {
                         isLockScreenActive = false
                         faceUnlock.onUserPresent()
@@ -197,6 +184,61 @@ class SmartIslandOverlayService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    /**
+     * BUG-020 (drain en veille confirmé : -10 % en 2 h écran éteint
+     * contre -1 % sans l'app, configuration île + gestes seuls).
+     * Avant : la fenêtre Compose de l'île restait attachée écran
+     * éteint (cycle de vie seulement STARTED), le service de premier
+     * plan tournait, les moniteurs du socle sondaient en permanence
+     * (vitesse de transfert toutes les ~10 s, point d'accès toutes
+     * les 30 s, callbacks connectivité/volume/appareil), les zones
+     * de gestes restaient attachées et le service d'accessibilité
+     * continuait de recevoir les événements de fenêtres. Le processus
+     * ne dormait jamais profondément.
+     * Écran éteint désormais : fenêtre île et relais retirés
+     * (composition disposée), cycle de vie CREATED, moniteurs du
+     * socle arrêtés, fenêtres gestes/éléments/épingles retirées,
+     * premier plan arrêté, aucun événement d'accessibilité demandé.
+     * La séquence d'urgence volume reste détectée (touches filtrées,
+     * indépendantes des types d'événements). Tout est restauré à
+     * l'allumage, réglages inchangés.
+     */
+    private fun onScreenOffQuiesce() {
+        screenOn = false
+        viewModel.widgetIsland.close(snap = true)
+        statusBarReapplier.stopWatcher()
+        // The shade closes with the screen; its window event may come late
+        shade.shadeOpen = false
+        viewModel.setShadeOpen(false)
+        isLockScreenActive = true
+        faceUnlock.onScreenOff()
+        fullscreenHide?.refresh()
+        edgeGestures?.onScreenOff()
+        eventMonitors?.stop()
+        eventMonitors = null
+        removeCollapsedWindow()
+        overlayOwners.pause()
+        foreground.stopSafely()
+        updateAccessibilityEventTypes(force = true)
+    }
+
+    private fun onScreenOnResume() {
+        screenOn = true
+        overlayOwners.resume()
+        isLockScreenActive = isKeyguardLocked()
+        faceUnlock.onScreenOn(isLockScreenActive)
+        statusBarReapplier.trigger("screen on")
+        statusBarReapplier.startWatcher()
+        if (eventMonitors == null && viewModelHolder.ready) startEventMonitors()
+        edgeGestures?.onScreenOn()
+        updateAccessibilityEventTypes(force = true)
+        if (viewModelHolder.ready && viewModel.displaySettings.value.enabled) {
+            foreground.ensureStarted()
+            ensureCollapsedWindow()
+        }
+        applyWindowLayout()
     }
 
     // Fallback sync: check if keyguard locked state changed on window changes
@@ -211,12 +253,14 @@ class SmartIslandOverlayService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastEventTypesCheckMs < 5_000L) return
         lastEventTypesCheckMs = now
-        val wanted = edgeGestures?.needsContentEvents() == true
+        // Écran éteint : aucun événement demandé au système.
+        val wanted = screenOn && edgeGestures?.needsContentEvents() == true
         if (!force && contentEventsWanted == wanted) return
         contentEventsWanted = wanted
         runCatchingLogged(TAG, "eventTypes update failed") {
             val info = serviceInfo ?: return@runCatchingLogged
-            info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            info.eventTypes = if (!screenOn) 0 else
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOWS_CHANGED or
                 if (wanted) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
             info.notificationTimeout = 200L
@@ -225,6 +269,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!screenOn) return
         updateAccessibilityEventTypes()
         // Edge gestures first: its anti-loop filter ignores our overlay
         // windows and only tracks real foreground changes.
@@ -643,6 +688,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         destroyed = false
+        screenOn = getSystemService(PowerManager::class.java)?.isInteractive != false
         // Exceptions par application : chargées avant le ViewModel pour
         // que l'île les applique dès le premier plan connu.
         AppProfilesStore.load(this)
@@ -768,6 +814,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     private fun startEventMonitors() {
+        if (!screenOn) return
         eventMonitors = OverlayEventMonitors(
             context = this,
             scope = serviceScope,
@@ -1104,6 +1151,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     private fun startOverlaySession() {
+        if (!screenOn) return
         if (destroyed || !::windowManager.isInitialized || !viewModelHolder.ready) return
         foreground.ensureStarted()
         ensureCollapsedWindow()
@@ -1139,6 +1187,7 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun ensureCollapsedWindow() {
+        if (!screenOn) return
         if (EmergencyStop.isStopped(this)) return
         if (destroyed ||
             islandView != null ||
@@ -1281,6 +1330,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             (landscape && !settings.showInLandscape) || viewModel.exemptionNow() == ExemptMode.Off
 
     private fun updateWindowLayoutParams(expanded: Boolean, settings: SmartIslandSettings) {
+        if (!screenOn) return
         if (EmergencyStop.isStopped(this)) {
             removeCollapsedWindow()
             return

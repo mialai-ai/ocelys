@@ -36,7 +36,8 @@ private val migrationOnlyKeys = setOf(
     SettingsKeys.EdgePillPortraitSize,
     SettingsKeys.CutoutFitDone,
     SettingsKeys.NoCutoutPromptDone,
-    SettingsKeys.LegacyDefaultsMigrated
+    SettingsKeys.LegacyDefaultsMigrated,
+    SettingsKeys.LayoutModeFrozen
 )
 
 private const val LEGACY_POPUP_DEFAULT_MS = 1_800
