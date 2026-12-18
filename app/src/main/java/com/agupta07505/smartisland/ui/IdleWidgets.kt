@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -44,8 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IdleSchedule
 import com.agupta07505.smartisland.model.IdleSlots
@@ -129,7 +132,8 @@ internal fun IdleWidgetIslandContent(
     frame: IdleWidgetFrame,
     batteryMetric: String,
     paused: Boolean,
-    onTogglePause: () -> Unit
+    onTogglePause: () -> Unit,
+    onClose: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -160,6 +164,28 @@ internal fun IdleWidgetIslandContent(
             }
         }
         PauseToggle(paused = paused, onClick = onTogglePause)
+        // BUG-028 : sortie claire et toujours visible vers l'île
+        // normale, sans dépendre du minuteur ni d'un toucher extérieur.
+        WidgetIslandCloseButton(onClick = onClose)
+    }
+}
+
+@Composable
+private fun WidgetIslandCloseButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.22f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = stringResource(R.string.widget_island_close),
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

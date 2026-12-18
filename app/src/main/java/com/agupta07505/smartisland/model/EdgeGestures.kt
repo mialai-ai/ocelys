@@ -213,6 +213,13 @@ data class EdgeGestureSettings(
     val offsetXDp: Float = 0f,
     val offsetYDp: Float = 0f,
     val activeInApp: Boolean = false,
+    /**
+     * BUG-040 : optionnel, désactivé par défaut (comportement
+     * actuel préservé). Quand il est actif et que le clavier est
+     * ouvert, les zones latérales basses (gauche/droite, segment du
+     * bas) sont retirées pour ne pas voler les touches du clavier.
+     */
+    val disableLowerSideZonesWithKeyboard: Boolean = false,
     val doubleTapDelayMs: Float = 320f,
     val zones: List<GestureZone> = defaultZones()
 ) {
@@ -243,6 +250,7 @@ data class EdgeGestureSettings(
         put("offsetXDp", offsetXDp.toDouble())
         put("offsetYDp", offsetYDp.toDouble())
         put("activeInApp", activeInApp)
+        put("disableLowerSideZonesWithKeyboard", disableLowerSideZonesWithKeyboard)
         put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
         put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
     }
@@ -337,6 +345,10 @@ data class EdgeGestureSettings(
                 offsetXDp = json.floatOr("offsetXDp", defaults.offsetXDp, -60f, 60f),
                 offsetYDp = json.floatOr("offsetYDp", defaults.offsetYDp, -60f, 60f),
                 activeInApp = json.boolOr("activeInApp", defaults.activeInApp),
+                disableLowerSideZonesWithKeyboard = json.boolOr(
+                    "disableLowerSideZonesWithKeyboard",
+                    defaults.disableLowerSideZonesWithKeyboard
+                ),
                 doubleTapDelayMs = json.floatOr("doubleTapDelayMs", defaults.doubleTapDelayMs, 180f, 600f),
                 zones = defaults.zones.map { zonesByKey[it.key] ?: it }
             )

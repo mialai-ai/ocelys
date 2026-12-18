@@ -10,7 +10,7 @@ package com.agupta07505.smartisland.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -66,6 +66,9 @@ private const val WIDGET_ISLAND_PILL_BACK_AT = 0.02f
 
 private const val WIDGET_ISLAND_SWIPE_DP = 28f
 
+/** BUG-028 : délai de lecture avant de rendre la pilule à une carte en attente. */
+private const val WIDGET_WAITING_CARD_CLOSE_MS = 12_000L
+
 @Composable
 @NonRestartableComposable
 private fun WidgetIslandAutoClose(
@@ -102,6 +105,17 @@ private fun WidgetIslandAutoClose(
         compact = frame?.compact == true
     )
     LaunchedEffect(open, mustClose) { if (open && mustClose) onOpenChange(false) }
+
+    // BUG-028 (coincé sur les widgets, île normale inaccessible) :
+    // une carte qui attend derrière ne doit pas rester prisonnière
+    // d'un minuteur « jamais ». Après un délai de lecture, l'île
+    // widget se referme d'elle-même et rend la pilule normale.
+    LaunchedEffect(open, hasCards, importantCard, ui.userInteractionTimestamp) {
+        if (open && hasCards && !importantCard) {
+            delay(WIDGET_WAITING_CARD_CLOSE_MS)
+            onOpenChange(false)
+        }
+    }
 
     // Auto close after the set time without a touch, any touch on the island or the pill (ui.touch) starts the count
     // again
@@ -226,22 +240,36 @@ private fun GraphicsLayerScope.applyWidgetIslandShell(
 
 private suspend fun PointerInputScope.detectWidgetIslandSwipe(
     ui: IslandInteractionState,
-    onStepped: () -> Unit
+    onStepped: () -> Unit,
+    onClose: () -> Unit
 ) {
-    var total = 0f
+    var totalX = 0f
+    var totalY = 0f
     val threshold = WIDGET_ISLAND_SWIPE_DP.dp.toPx()
-    detectHorizontalDragGestures(
+    detectDragGestures(
         onDragStart = {
-            total = 0f
+            totalX = 0f
+            totalY = 0f
             ui.touch()
         },
         onDragEnd = {
-            if (abs(total) >= threshold && ui.idleWidgetCycle?.invoke(total < 0f) == true) {
-                onStepped()
+            when {
+                // BUG-028 : glisser vers le haut referme, comme l'île
+                // normale — sortie claire, toujours disponible.
+                totalY <= -threshold && abs(totalY) > abs(totalX) -> onClose()
+                abs(totalX) >= threshold &&
+                    ui.idleWidgetCycle?.invoke(totalX < 0f) == true -> onStepped()
             }
         },
-        onDragCancel = { total = 0f },
-        onHorizontalDrag = { _, dx -> total += dx }
+        onDragCancel = {
+            totalX = 0f
+            totalY = 0f
+        },
+        onDrag = { change, dragAmount ->
+            change.consume()
+            totalX += dragAmount.x
+            totalY += dragAmount.y
+        }
     )
 }
 
@@ -308,14 +336,25 @@ internal fun WidgetIslandLayer(
             }
             .graphicsLayer { applyWidgetIslandShell(progress, settings, pillCentre, islandCentre, notchDp) }
             .drawBehind { drawRect(shellColor) }
-            // A tap on the island itself is the island's, it must not fall through to the outside tap that closes it
-            .pointerInput(Unit) { detectTapGestures(onPress = { ui.touch() }) { } }
+            // BUG-028 : toucher l'île widget la referme (les boutons
+            // pause/fermer consomment leur propre toucher). Avant, le
+            // toucher était avalé sans effet et, minuteur « jamais »
+            // par défaut, on restait coincé sur les widgets.
+            .pointerInput(open) {
+                detectTapGestures(onPress = { ui.touch() }) {
+                    if (open) onOpenChange(false)
+                }
+            }
             // The island covers the pill, so a sideways swipe on it never reaches the pill's handler: it steps the
             // widgets from here (left = next, right = previous, like on the pill)
-            .pointerInput(Unit) {
-                detectWidgetIslandSwipe(ui) {
-                    IslandHaptics.play(context, HapticStrength.fromId(strengthNow.value), HapticKind.Swipe)
-                }
+            .pointerInput(open) {
+                detectWidgetIslandSwipe(
+                    ui = ui,
+                    onStepped = {
+                        IslandHaptics.play(context, HapticStrength.fromId(strengthNow.value), HapticKind.Swipe)
+                    },
+                    onClose = { if (open) onOpenChange(false) }
+                )
             },
         contentAlignment = Alignment.Center
     ) {
@@ -336,6 +375,10 @@ internal fun WidgetIslandLayer(
                     ui.touch()
                     ui.idleCyclePaused = !ui.idleCyclePaused
                     IslandHaptics.play(context, HapticStrength.fromId(settings.hapticStrength), HapticKind.Swipe)
+                },
+                onClose = {
+                    ui.touch()
+                    onOpenChange(false)
                 }
             )
         }

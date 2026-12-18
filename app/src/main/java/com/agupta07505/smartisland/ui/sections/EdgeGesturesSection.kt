@@ -425,6 +425,14 @@ fun EdgeGesturesSection() {
                     checked = settings.activeInApp,
                     onCheckedChange = { update(settings.copy(activeInApp = it)) }
                 )
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_keyboard_lower_zones),
+                    subtitle = stringResource(R.string.gestures_keyboard_lower_zones_desc),
+                    checked = settings.disableLowerSideZonesWithKeyboard,
+                    onCheckedChange = {
+                        update(settings.copy(disableLowerSideZonesWithKeyboard = it))
+                    }
+                )
             }
         }
 

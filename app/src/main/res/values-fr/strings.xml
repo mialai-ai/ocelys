@@ -157,9 +157,9 @@
     <string name="swipe_action_none_title">Désactivé</string>
     <string name="swipe_action_none_desc">Ne rien faire (désactive ce geste spécifique)</string>
     <string name="swipe_action_next_notification_title">Notification suivante</string>
-    <string name="swipe_action_next_notification_desc">Passe à la notification suivante dans la file</string>
+    <string name="swipe_action_next_notification_desc">Notification suivante dans la file, carte par carte, toutes applications confondues, sans rien fermer</string>
     <string name="swipe_action_prev_notification_title">Notification précédente</string>
-    <string name="swipe_action_prev_notification_desc">Revient à la notification précédente</string>
+    <string name="swipe_action_prev_notification_desc">Notification précédente dans la file, carte par carte, toutes applications confondues, sans rien fermer</string>
     <string name="swipe_action_next_track_title">Piste média suivante</string>
     <string name="swipe_action_next_track_desc">Passe à la chanson/piste suivante dans le lecteur média actif</string>
     <string name="swipe_action_prev_track_title">Piste média précédente</string>
@@ -448,9 +448,9 @@
     <string name="swipe_gesture_right_title">Balayer vers la droite (développé)</string>
     <string name="swipe_gesture_right_desc">Glissez vers la droite sur la carte développée</string>
     <string name="swipe_action_next_event_title">Événement suivant</string>
-    <string name="swipe_action_next_event_desc">Passe à la carte ou alerte active suivante</string>
+    <string name="swipe_action_next_event_desc">Événement suivant : saute à la prochaine application ou carte active (média, minuteur, téléchargement…), en sautant les autres notifications de l’application actuelle</string>
     <string name="swipe_action_prev_event_title">Événement précédent</string>
-    <string name="swipe_action_prev_event_desc">Revient à la carte ou alerte active précédente</string>
+    <string name="swipe_action_prev_event_desc">Événement précédent : revient à l’application ou carte active précédente, en sautant les autres notifications de l’application actuelle</string>
     <string name="swipe_action_next_sibling_title">Alerte suivante de la même application</string>
     <string name="swipe_action_next_sibling_desc">Fait défiler vers l\'avant les notifications de la même application</string>
     <string name="swipe_action_prev_sibling_title">Alerte précédente de la même application</string>
@@ -2074,4 +2074,21 @@
     <string name="translate_screen_open_external">Ouvrir dans une app de traduction</string>
     <string name="translate_screen_external_note">Seulement si vous appuyez : le texte original est envoyé à l\'app de traduction choisie. Ocelys n\'a aucun réseau et n\'envoie rien elle-même.</string>
     <string name="translate_screen_no_external">Aucune app de traduction trouvée sur cet appareil.</string>
+    <string name="emergency_banner_title">Overlays coupés par l’arrêt d’urgence</string>
+    <string name="emergency_banner_desc">L’île, les gestes de bord, les éléments et les épingles sont arrêtés. Réactive-les ici : tout repart, gestes compris.</string>
+    <string name="gravity_demo_preview_only">Aperçu ci-dessus : aucun élément flottant ni épingle à faire tomber pour l’instant.</string>
+    <string name="gravity_demo_no_targets">Sans bouton flottant ni épingle, l’aperçu ci-dessus montre l’effet. Active des éléments ou des épingles pour le voir en vrai sur l’écran.</string>
+    <string name="gravity_demo_stopped">Overlays coupés par l’arrêt d’urgence : réactive-les depuis l’accueil pour essayer en vrai. L’aperçu ci-dessus reste visible.</string>
+    <string name="widget_island_close">Fermer les widgets et revenir à l’île normale</string>
+    <string name="home_families_title">Familles</string>
+    <string name="home_gestures_switch_desc">Zones de gestes sur les bords de l’écran</string>
+    <string name="home_elements_switch_desc">Boutons, barres, arc et dock flottants</string>
+    <string name="home_pins_switch_desc">Épingles flottantes sur l’écran</string>
+    <string name="home_gravity_switch_desc">Éléments et épingles qui tombent et rebondissent</string>
+    <string name="tools_recents_today">Aujourd’hui : %1$s</string>
+    <string name="tools_recents_seen_today">dernier passage aujourd’hui à %1$s</string>
+    <string name="tools_recents_seen_yesterday">dernier passage hier à %1$s</string>
+    <string name="tools_recents_seen_unknown">dernier passage : date inconnue (entrée ancienne)</string>
+    <string name="gestures_keyboard_lower_zones">Zones latérales basses coupées clavier ouvert</string>
+    <string name="gestures_keyboard_lower_zones_desc">Optionnel, désactivé par défaut : quand le clavier est ouvert, les zones de gestes en bas à gauche et à droite sont retirées pour ne pas voler les touches du clavier. Elles reviennent dès la fermeture du clavier.</string>
 </resources>

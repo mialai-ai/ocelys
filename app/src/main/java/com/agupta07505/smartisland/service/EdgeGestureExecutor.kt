@@ -85,6 +85,9 @@ class EdgeGestureExecutor(
         panels.onForegroundAppChanged(packageName)
     }
 
+    /** Retour physique : ferme le panneau ouvert, s'il y en a un. */
+    fun closePanelIfOpen(): Boolean = panels.closeIfShowing()
+
     fun shutdown() {
         macroJob?.cancel()
         macroJob = null

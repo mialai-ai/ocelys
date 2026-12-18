@@ -101,6 +101,7 @@ import com.agupta07505.smartisland.model.ActionCatalogEntry
 import com.agupta07505.smartisland.model.ActionCategory
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.ui.components.AppSearchField
+import com.agupta07505.smartisland.ui.search.SettingsSearch
 import com.agupta07505.smartisland.ui.sections.getSwipeActionIcon
 import com.agupta07505.smartisland.ui.sections.swipeActionDescriptionRes
 import com.agupta07505.smartisland.ui.sections.swipeActionTitleRes
@@ -295,11 +296,17 @@ internal fun ActionCatalogBrowser(
     val categories = remember(items) { items.map { it.category }.distinct() }
     val categoryLabels = categories.associateWith { actionCategoryLabel(it) }
     val filtered = remember(items, query, filter, category, catalog.favorites, categoryLabels) {
+        // BUG-032 : recherche insensible aux accents et à la casse,
+        // même normalisation que la recherche des réglages
+        // (« evenement » trouve « Événement suivant »).
+        val needle = SettingsSearch.normalize(query)
         items.filter { item ->
-            val matchesQuery = query.isBlank() ||
-                item.label.contains(query, ignoreCase = true) ||
-                item.description.contains(query, ignoreCase = true) ||
-                (categoryLabels[item.category]?.contains(query, ignoreCase = true) == true)
+            val matchesQuery = needle.isBlank() ||
+                SettingsSearch.normalize(item.label).contains(needle) ||
+                SettingsSearch.normalize(item.description).contains(needle) ||
+                (categoryLabels[item.category]?.let {
+                    SettingsSearch.normalize(it).contains(needle)
+                } == true)
             val matchesFilter = when (filter) {
                 PickerFilter.All -> true
                 PickerFilter.Favorites -> item.id in catalog.favorites

@@ -152,12 +152,6 @@ internal enum class FeatureDetailSection {
     Demos
 }
 
-private val IDLE_SETTINGS_PAGES = setOf(
-    FeatureDetailSection.WeatherSettings,
-    FeatureDetailSection.NetSpeedSettings,
-    FeatureDetailSection.CalendarSettings
-)
-
 @SuppressLint("BatteryLife")
 @Composable
 fun SmartIslandHomeScreen(
@@ -230,7 +224,29 @@ fun SmartIslandHomeScreen(
     }
     var layoutMode by rememberSaveable { mutableStateOf(LayoutMode.Portrait) }
     val editing = rememberEditingProfile(resolvedRepository, settings, layoutMode)
-    var activeDetailSection by rememberSaveable { mutableStateOf<FeatureDetailSection?>(null) }
+    // BUG-025 (retour natif qui ramène à l'accueil) : vraie pile de
+    // navigation. Avant, un seul écran de détail était retenu : tout
+    // écran ouvert depuis un autre écran (Applications depuis
+    // Notifications, raccourcis depuis Actions, météo depuis
+    // Widgets…) retombait à l'accueil au retour, seul le cas météo
+    // était bricolé. Retour = écran précédent, accueil seulement
+    // depuis la racine.
+    var detailStackNames by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val activeDetailSection: FeatureDetailSection? =
+        detailStackNames.lastOrNull()?.let { name ->
+            FeatureDetailSection.entries.firstOrNull { it.name == name }
+        }
+    fun pushDetail(section: FeatureDetailSection) {
+        if (activeDetailSection != section) {
+            detailStackNames = detailStackNames + section.name
+        }
+    }
+    fun popDetail() {
+        detailStackNames = detailStackNames.dropLast(1)
+    }
+    fun resetDetail(section: FeatureDetailSection? = null) {
+        detailStackNames = if (section == null) emptyList() else listOf(section.name)
+    }
     var transitionDirection by rememberSaveable { mutableIntStateOf(1) }
 
     // settings search: the query survives rotation
@@ -265,11 +281,11 @@ fun SmartIslandHomeScreen(
                     target.landscape?.let {
                         layoutMode = if (it) LayoutMode.Landscape else LayoutMode.Portrait
                     }
-                    activeDetailSection = FeatureDetailSection.Island
+                    resetDetail(FeatureDetailSection.Island)
                 } else if (target.tab != StudioTab.Demo || settings.showDemoSection) {
                     transitionDirection = if (target.tab.ordinal > visibleSelectedTab.ordinal) 1 else -1
                     selectedTab = target.tab
-                    activeDetailSection = null
+                    resetDetail()
                     target.landscape?.let {
                         layoutMode = if (it) LayoutMode.Landscape else LayoutMode.Portrait
                     }
@@ -279,7 +295,7 @@ fun SmartIslandHomeScreen(
             }
             is SearchTarget.Detail -> {
                 transitionDirection = 1
-                activeDetailSection = target.section
+                pushDetail(target.section)
             }
         }
         searchFocus.jumpTo(entry.rowKey)
@@ -288,7 +304,7 @@ fun SmartIslandHomeScreen(
     val canEnable = overlayGranted && notificationGranted
     val navigateTo: (FeatureDetailSection) -> Unit = { section ->
         transitionDirection = 1
-        activeDetailSection = section
+        pushDetail(section)
     }
 
     var showNoCutoutPrompt by rememberSaveable { mutableStateOf(false) }
@@ -313,7 +329,7 @@ fun SmartIslandHomeScreen(
                 searchQuery = ""
                 layoutMode = LayoutMode.Portrait
                 selectedTab = StudioTab.Position
-                activeDetailSection = null
+                resetDetail()
                 searchFocus.jumpTo(NoCutoutPrompt.ROW_KEY)
             },
             onDismiss = answered
@@ -324,15 +340,24 @@ fun SmartIslandHomeScreen(
     LaunchedEffect(openSection) {
         if (openSection == UtilityNavigation.SECTION_APP_SHORTCUTS) {
             transitionDirection = 1
-            activeDetailSection = FeatureDetailSection.AppShortcuts
+            pushDetail(FeatureDetailSection.AppShortcuts)
             onOpenSectionHandled()
         }
     }
 
     BackHandler(enabled = activeDetailSection != null) {
         transitionDirection = -1
-        // the weather page is opened from the Idle widgets page, so back goes there
-        activeDetailSection = if (activeDetailSection in IDLE_SETTINGS_PAGES) FeatureDetailSection.IdleWidgets else null
+        popDetail()
+    }
+    // À la racine : le retour efface d'abord une recherche en cours,
+    // puis revient à l'onglet accueil ; il ne quitte l'app que
+    // depuis l'accueil lui-même.
+    BackHandler(
+        enabled = activeDetailSection == null &&
+            (searchQuery.isNotBlank() || visibleSelectedTab != StudioTab.Studio)
+    ) {
+        transitionDirection = -1
+        if (searchQuery.isNotBlank()) searchQuery = "" else selectedTab = StudioTab.Studio
     }
 
     CompositionLocalProvider(LocalSearchFocus provides searchFocus) {
@@ -398,8 +423,7 @@ fun SmartIslandHomeScreen(
                     bluetoothGranted = bluetoothGranted,
                     onBack = {
                         transitionDirection = -1
-                        activeDetailSection =
-                            if (detailSection in IDLE_SETTINGS_PAGES) FeatureDetailSection.IdleWidgets else null
+                        popDetail()
                     },
                     onBluetoothClick = { permissions.onBluetoothClick(context) },
                     onRefreshPermissions = { permissions.refreshAll(context) },
@@ -482,6 +506,9 @@ private fun StudioPage(
             }
         )
 
+        // BUG-024 : réactivation d'urgence visible dès l'accueil.
+        EmergencyStoppedBanner()
+
         when (selectedTab) {
             StudioTab.Studio -> {
                 // Recherche dans les réglages en haut de l'accueil Ocelys
@@ -556,6 +583,9 @@ private fun StudioMainTab(
             onNavigateTo(FeatureDetailSection.PermissionsCenter)
         }
     )
+
+    // BUG-026 : interrupteurs des autres familles, comme l'île.
+    HomeFamilySwitches()
 
     // Grandes sections au même niveau, dès l'accueil (Ocelys)
     HomeSectionsGrid(onNavigateTo = onNavigateTo)

@@ -10,9 +10,14 @@ package com.agupta07505.smartisland.model
 import kotlin.math.abs
 
 object PagerSelection {
+    /**
+     * BUG-029 : une page par carte (voir ExpandedPager), donc la
+     * forme du pager est la liste des clés de cartes, dans l'ordre.
+     * Avant : une page par application, les autres notifications de
+     * la même application n'existaient pas comme pages.
+     */
     fun pageGroups(cards: List<IslandNotification>, selectedIndex: Int): List<String> =
-        appGroupPageIndices(cards, selectedIndex).mapNotNull { index -> cards.getOrNull(index)
-            ?.let { appGroupKey(it) } }
+        cards.map { it.key }
 
     fun shapeChanged(previous: List<String>?, current: List<String>): Boolean = previous != null && previous != current
 

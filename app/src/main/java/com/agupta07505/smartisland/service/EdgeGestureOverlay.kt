@@ -61,7 +61,10 @@ class EdgeGestureOverlayController(
             "${metrics.widthPixels}x${metrics.heightPixels}"
         if (state == lastState) return
         lastState = state
-        removeAll()
+        // Retrait interne seulement : le cache d'état vient d'être posé
+        // et doit survivre, sinon chaque refresh reconstruirait les
+        // zones (saccades, tactile interrompu, batterie).
+        removeViews()
         activeZoneCount = 0
         if (!settings.enabled || !visible) return
 
@@ -103,7 +106,23 @@ class EdgeGestureOverlayController(
         lastState = null
     }
 
+    /**
+     * BUG-024 (gestes morts après urgence) : le retrait externe
+     * (urgence Haut-Bas-Haut-Bas, écran éteint, arrêt du service,
+     * capture épingles) doit aussi oublier le cache d'état. Sans
+     * cela, le refresh suivant retrouvait exactement le même état
+     * (mêmes réglages, même visibilité), concluait « rien à faire »
+     * et ne recréait jamais les zones : réactiver les overlays ne
+     * réactivait pas les gestes, et l'écran éteint/allumé les
+     * tuait de la même façon. Éléments et épingles réinitialisaient
+     * déjà leur cache ici ; les gestes étaient l'exception.
+     */
     fun removeAll() {
+        lastState = null
+        removeViews()
+    }
+
+    private fun removeViews() {
         views.forEach { view -> runCatching { windowManager.removeView(view) } }
         views.clear()
         activeZoneCount = 0

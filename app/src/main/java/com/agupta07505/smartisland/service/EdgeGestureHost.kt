@@ -18,6 +18,7 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
 import com.agupta07505.smartisland.model.GestureAction
+import com.agupta07505.smartisland.model.GestureEdge
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.data.INotificationRepository
@@ -159,6 +160,9 @@ class EdgeGestureHost(
         }
     )
     private var inApp: Boolean = false
+    // BUG-040 : clavier ouvert (fenêtre IME vue par le service),
+    // aucun polling — le service nous prévient quand ça change.
+    private var keyboardOpen: Boolean = false
     private var foregroundPackage: String? = null
     private var previousPackage: String? = null
     private var jobs: List<Job> = emptyList()
@@ -377,6 +381,41 @@ class EdgeGestureHost(
 
     fun refreshNow() = refresh()
 
+    /** Retour physique : un panneau ouvert se ferme en premier. */
+    fun closePanelIfOpen(): Boolean = executor.closePanelIfOpen()
+
+    /** BUG-040 : le service signale l'ouverture/fermeture du clavier. */
+    fun onKeyboardChanged(open: Boolean) {
+        if (keyboardOpen == open) return
+        keyboardOpen = open
+        // Ne reconstruire que si l'option est active : sinon zéro coût.
+        if (settings.disableLowerSideZonesWithKeyboard) refresh()
+    }
+
+    /**
+     * BUG-024 : réactivation après arrêt d'urgence. Ne pas se fier
+     * aux caches d'état des contrôleurs (c'est eux qui laissaient
+     * les gestes morts) : tout est invalidé puis reconstruit depuis
+     * les réglages relus, secousse et automatisation visuelle
+     * réarmées comme au démarrage. L'île est relancée par le
+     * service, qui appelle ceci avant de la réafficher.
+     */
+    fun reactivateOverlays() {
+        settings = EdgeGestureStore.load(service)
+        elementsSettings = ElementsStore.load(service)
+        toolsSettings = ToolsStore.load(service)
+        pinsSettings = PinsStore.load(service)
+        gravitySettings = GravityStore.load(service)
+        overlay.invalidate()
+        elements.invalidate()
+        pins.invalidate()
+        oneHand.invalidate()
+        visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
+        updateShakeDetector()
+        restartProfileTimer()
+        refresh()
+    }
+
     /**
      * BUG-020 (batterie en veille, socle île + gestes) : écran éteint,
      * aucune fenêtre de geste/élément/épingle ne reste attachée, aucun
@@ -385,6 +424,7 @@ class EdgeGestureHost(
      */
     fun onScreenOff() {
         screenOn = false
+        keyboardOpen = false
         shakeDetector.stop()
         profileTimerJob?.cancel()
         profileTimerJob = null
@@ -434,7 +474,27 @@ class EdgeGestureHost(
         val effectiveElements = elementsEnabled
             ?.let { elementsSettings.copy(enabled = it) } ?: elementsSettings
         val visible = settings.activeInApp || !inApp
-        overlay.update(effectiveGestures, accentColor.value.toInt(), visible)
+        // BUG-040 : clavier ouvert + option active = zones latérales
+        // basses retirées (segment 2 = tiers du bas, gauche/droite).
+        val keyboardFiltered = if (keyboardOpen &&
+            effectiveGestures.disableLowerSideZonesWithKeyboard
+        ) {
+            effectiveGestures.copy(
+                zones = effectiveGestures.zones.map { zone ->
+                    if ((zone.edge == GestureEdge.LEFT ||
+                            zone.edge == GestureEdge.RIGHT) &&
+                        zone.segment == 2
+                    ) {
+                        zone.copy(enabled = false)
+                    } else {
+                        zone
+                    }
+                }
+            )
+        } else {
+            effectiveGestures
+        }
+        overlay.update(keyboardFiltered, accentColor.value.toInt(), visible)
         val elementsVisible = elementsSettings.activeInApp || !inApp
         elements.update(
             effectiveElements, elementsVisible,

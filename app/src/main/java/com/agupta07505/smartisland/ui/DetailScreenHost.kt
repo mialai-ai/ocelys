@@ -121,6 +121,10 @@ internal fun DetailScreenHost(
     ) {
         DetailHeader(section = section, onBack = onBack)
 
+        // BUG-024 : même bandeau dans chaque écran de réglages, là
+        // où l'on se trouve quand les gestes viennent de mourir.
+        EmergencyStoppedBanner()
+
         DetailBody(
             section = section,
             settings = settings,

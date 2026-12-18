@@ -41,7 +41,6 @@ import com.agupta07505.smartisland.model.TorchCard
 import com.agupta07505.smartisland.model.TorchTimeout
 import com.agupta07505.smartisland.model.appGroupKey
 import com.agupta07505.smartisland.model.cardClosesWidgetIsland
-import com.agupta07505.smartisland.model.nextAppGroupIndex
 import com.agupta07505.smartisland.model.nextSiblingIndex
 import com.agupta07505.smartisland.util.AppEventRules
 import com.agupta07505.smartisland.util.DynamicStatusBarRules
@@ -1223,23 +1222,34 @@ class IslandViewModel(
     }
 
     /**
-     * Steps to the next or previous entry, one per app. Entries put away after their pulse count too, so a card that
-     * pulsed and settled is not out of reach of the swipe. Returns false when there is only 1 entry
+     * BUG-029 : « notification suivante/précédente » parcourt la file
+     * carte par carte, toutes applications confondues, cartes
+     * rangées après leur pulse comprises. Avant, un pas par
+     * application : les autres notifications de la même application
+     * étaient sautées et inaccessibles sans fermer une carte.
+     * « Événement suivant » ([switchEvent]) garde le pas par
+     * application/carte active, c'est sa différence (BUG-031).
+     * Returns false when there is only 1 entry.
      */
     fun switchNotification(forward: Boolean): Boolean {
         val full = feed.allCards()
+        if (full.size < 2) return false
         val shown = visibleNotifications.value
         val currentKey = shown.getOrNull(selectedIndex.value)?.key
-        val fullIndex = nextAppGroupIndex(full, full.indexOfFirst { it.key == currentKey }, forward)
-        if (fullIndex < 0) return false
-        val group = appGroupKey(full[fullIndex])
-        val index = shown.indexOfFirst { appGroupKey(it) == group }
+        val currentFull = full.indexOfFirst { it.key == currentKey }
+        val step = if (forward) 1 else -1
+        val targetIndex = if (currentFull < 0) {
+            if (forward) 0 else full.lastIndex
+        } else {
+            Math.floorMod(currentFull + step, full.size)
+        }
+        val target = full[targetIndex]
+        val index = shown.indexOfFirst { it.key == target.key }
         if (index >= 0) {
             selectByUser(index)
             resetAutoCollapseTimer()
             return true
         }
-        val target = full[fullIndex]
         switchJob?.cancel()
         switchJob = viewModelScope.launch {
             runSuspendCatchingLogged(TAG, "Notification switch failed") { selectCard(target) }

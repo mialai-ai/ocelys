@@ -361,6 +361,9 @@ class SmartIslandOverlayService : AccessibilityService() {
             windowList.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
                 .minOfOrNull { w -> w.getBoundsInScreen(bounds); bounds.top }
         } ?: Int.MAX_VALUE
+        // BUG-040 : même lecture, aucun coût ajouté — prévenir les
+        // gestes de bord que le clavier est ouvert ou fermé.
+        edgeGestures?.onKeyboardChanged(imeTopPx != Int.MAX_VALUE)
         val appWindows = runCatchingLogged(TAG, "Reading windows for the foreground app failed") {
             windowList.map { w ->
                 AppWindow(
@@ -577,6 +580,12 @@ class SmartIslandOverlayService : AccessibilityService() {
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount > 0) return backKeyTaken
+                // BUG-042 : panneau ouvert (non focalisable) fermé
+                // par le retour, avant l'île.
+                if (edgeGestures?.closePanelIfOpen() == true) {
+                    backKeyTaken = true
+                    return true
+                }
                 viewModel.widgetIsland.close(snap = false)
                 backKeyTaken = viewModel.handleBack()
                 return backKeyTaken
@@ -621,7 +630,10 @@ class SmartIslandOverlayService : AccessibilityService() {
                 }
                 if (intent?.action != EmergencyStop.ACTION_REACTIVATE) return
                 EmergencyStop.setStopped(this@SmartIslandOverlayService, false)
-                edgeGestures?.refreshNow()
+                // BUG-024 : reconstruction complète (gestes compris),
+                // pas un simple refresh qui pouvait retrouver les
+                // caches d'état d'avant l'urgence et ne rien recréer.
+                edgeGestures?.reactivateOverlays()
                 if (!destroyed && viewModelHolder.ready &&
                     viewModel.displaySettings.value.enabled
                 ) {

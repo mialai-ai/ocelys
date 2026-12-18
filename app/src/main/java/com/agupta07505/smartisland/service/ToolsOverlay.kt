@@ -41,6 +41,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
@@ -72,6 +73,7 @@ import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.util.CalendarReader
 import com.agupta07505.smartisland.util.SystemAnimScale
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
@@ -103,6 +105,14 @@ class ToolsPanelController(
 
     fun isShowing(kind: PanelKind): Boolean =
         panelView != null && currentKind == kind
+
+    /** BUG-042 : les panneaux sans saisie ne prennent plus le focus,
+     *  le retour physique est donc géré par le service. */
+    fun closeIfShowing(): Boolean {
+        if (panelView == null) return false
+        close()
+        return true
+    }
 
     /** Exception par application de l'app au premier plan, si elle existe. */
     private fun appOverride() = AppProfilesStore.load(context)
@@ -185,13 +195,20 @@ class ToolsPanelController(
             // Refresh après action : simple fondu court, pas de saut.
             view.alpha = 0.35f
         }
+        // BUG-042 (fermeture saccadée) : seuls les panneaux avec
+        // saisie (tâches, notes) ont besoin du focus. Les autres
+        // naissent non focalisables : plus de transfert de focus ni
+        // de redimensionnement clavier à la fermeture, qui faisaient
+        // sauter la carte pendant son animation.
+        val needsFocus = kind == PanelKind.Tasks || kind == PanelKind.Notes
         val params = WindowManager.LayoutParams(
             width,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                (if (needsFocus) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE),
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
@@ -215,6 +232,10 @@ class ToolsPanelController(
                     val bouncyOpen = animateOpen && gravityNow.enabled &&
                         gravityNow.style != GravityStyle.Gentle &&
                         !SystemAnimScale.animationsOff()
+                    // Couche matérielle le temps de l'animation :
+                    // la hiérarchie (listes, ombres) n'est pas
+                    // redessinée à chaque image.
+                    view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
                     view.animate()
                         .alpha(1f)
                         .scaleX(1f)
@@ -233,6 +254,9 @@ class ToolsPanelController(
                             if (bouncyOpen) OvershootInterpolator(1.35f)
                             else DecelerateInterpolator(1.4f)
                         )
+                        .withEndAction {
+                            view.setLayerType(View.LAYER_TYPE_NONE, null)
+                        }
                         .start()
                 }
             }
@@ -264,33 +288,57 @@ class ToolsPanelController(
         }
         val view = panelView ?: return
         val params = panelParams
+        val closingKind = currentKind
         panelView = null
         panelParams = null
         currentKind = null
-        if (params != null) {
+        // Animations réduites du système : fermeture immédiate,
+        // comme l'ouverture (avant, la fermeture animait quand même).
+        if (SystemAnimScale.animationsOff()) {
+            view.animate().cancel()
+            removeNow(view)
+            return
+        }
+        // BUG-042 : ne plus appeler updateViewLayout au début de la
+        // fermeture. Changer les flags relançait mesure, focus et
+        // clavier (SOFT_INPUT_ADJUST_RESIZE + hauteur WRAP_CONTENT +
+        // gravité centre) : la carte sautait et se redimensionnait
+        // pendant ses 180 ms. La fenêtre reste bornée à la carte,
+        // la vue avale les touchers, le retrait est garanti à
+        // 300 ms au plus tard — aucun blocage tactile possible.
+        // Seuls les panneaux de saisie rendent le focus tout de
+        // suite, pour que le clavier revienne à l'app d'origine.
+        if (params != null &&
+            (closingKind == PanelKind.Tasks || closingKind == PanelKind.Notes)
+        ) {
             params.flags = params.flags or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             runCatching { windowManager.updateViewLayout(view, params) }
         }
+        view.setOnTouchListener { _, _ -> true }
         view.animate().cancel()
-        if (view.width > 0) {
+        if (view.width > 0 && view.pivotX == 0f) {
             view.pivotX = view.width / 2f
             view.pivotY = view.height * 0.82f
         }
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         view.animate()
             .alpha(0f)
-            .scaleX(0.94f)
-            .scaleY(0.94f)
-            .translationY(dp(16).toFloat())
-            .setDuration(180L)
-            .setInterpolator(DecelerateInterpolator(1.2f))
+            .scaleX(0.96f)
+            .scaleY(0.96f)
+            .translationY(dp(14).toFloat())
+            .setDuration(170L)
+            // Sortie en accélération (ease-in) : douce au départ,
+            // franche à la fin — l'inverse donnait un sursaut.
+            .setInterpolator(AccelerateInterpolator(1.3f))
             .withEndAction { removeNow(view) }
             .start()
         handler.postDelayed({ removeNow(view) }, 300L)
     }
 
     private fun removeNow(view: View) {
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
         if (view.parent != null) {
             runCatching { windowManager.removeView(view) }
         }
@@ -1099,9 +1147,16 @@ class ToolsPanelController(
             })
             return
         }
+        // BUG-036 : la date du jour, en toutes lettres, en tête du
+        // panneau — avant, seules des heures dd/MM discrètes
+        // existaient, et rien du tout pour les entrées anciennes.
+        val todayFormat = SimpleDateFormat("EEEE d MMMM yyyy", Locale.getDefault())
+        content.addView(label(context.getString(
+            R.string.tools_recents_today, todayFormat.format(Date())
+        )).apply { textSize = 13f })
         val since = RecentAppsStore.trackingSinceMs(context)
         if (since > 0L) {
-            val format = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+            val format = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
             content.addView(label(context.getString(
                 R.string.tools_recents_since, format.format(Date(since))
             )).apply { textSize = 12f })
@@ -1118,7 +1173,36 @@ class ToolsPanelController(
         if (entries.isEmpty()) {
             content.addView(label(context.getString(R.string.tools_recents_empty)))
         }
-        val seenFormat = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+        val seenFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        fun seenLabel(lastSeenMs: Long): String {
+            if (lastSeenMs <= 0L) {
+                return context.getString(R.string.tools_recents_seen_unknown)
+            }
+            val now = Calendar.getInstance()
+            val seen = Calendar.getInstance().apply { timeInMillis = lastSeenMs }
+            val sameDay = now.get(Calendar.YEAR) == seen.get(Calendar.YEAR) &&
+                now.get(Calendar.DAY_OF_YEAR) == seen.get(Calendar.DAY_OF_YEAR)
+            val yesterday = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, -1)
+            }
+            val wasYesterday = yesterday.get(Calendar.YEAR) == seen.get(Calendar.YEAR) &&
+                yesterday.get(Calendar.DAY_OF_YEAR) == seen.get(Calendar.DAY_OF_YEAR)
+            return when {
+                sameDay -> context.getString(
+                    R.string.tools_recents_seen_today,
+                    timeFormat.format(Date(lastSeenMs))
+                )
+                wasYesterday -> context.getString(
+                    R.string.tools_recents_seen_yesterday,
+                    timeFormat.format(Date(lastSeenMs))
+                )
+                else -> context.getString(
+                    R.string.tools_recents_seen_at,
+                    seenFormat.format(Date(lastSeenMs))
+                )
+            }
+        }
         entries.forEach { (entry, appLabel) ->
             val row = row(card = true)
             row.isClickable = true
@@ -1138,15 +1222,10 @@ class ToolsPanelController(
                 orientation = LinearLayout.VERTICAL
             }
             texts.addView(bodyText(appLabel).apply { textSize = 15f })
-            if (entry.lastSeenMs > 0L) {
-                texts.addView(label(context.getString(
-                    R.string.tools_recents_seen_at,
-                    seenFormat.format(Date(entry.lastSeenMs))
-                )).apply {
-                    textSize = 12f
-                    setPadding(0, dp(2), 0, 0)
-                })
-            }
+            texts.addView(label(seenLabel(entry.lastSeenMs)).apply {
+                textSize = 12f
+                setPadding(0, dp(2), 0, 0)
+            })
             row.addView(
                 texts,
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)

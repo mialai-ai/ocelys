@@ -102,8 +102,16 @@ object IslandPriority {
 
     fun hasLive(cards: List<IslandNotification>): Boolean = cards.any { isLive(it.mode) }
 
+    /**
+     * BUG-029 (plusieurs notifications, l'île n'en montre que 2) :
+     * ouvrir l'île au geste doit révéler toutes les cartes rangées
+     * après leur pulse, pas seulement quand une carte « live »
+     * (média, minuteur…) est visible. Sinon, avec de simples
+     * notifications, les rangées restaient inaccessibles tant
+     * qu'on n'avait pas fermé une des deux visibles.
+     */
     fun revealsStoredOnOpen(cards: List<IslandNotification>, hasStoredAway: Boolean): Boolean =
-        hasStoredAway && hasLive(cards)
+        hasStoredAway
 
     private fun placeBattery(sorted: List<IslandNotification>): List<IslandNotification> {
         val battery = sorted.filter { it.mode == IslandMode.Battery }

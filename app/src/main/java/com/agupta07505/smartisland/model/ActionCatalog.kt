@@ -107,7 +107,14 @@ object ActionCatalog {
         gesture(GestureAction.TRANSLATE_SCREEN_TEXT, ActionCategory.Tools),
         gesture(GestureAction.ONE_HAND_TOGGLE, ActionCategory.Tools),
         gesture(GestureAction.GRAVITY_TRIGGER, ActionCategory.Tools)
-    ) + SwipeAction.entries.map(::swipe)
+    ) + SwipeAction.entries
+        // BUG-031 : NextPrevious est l'ancien nom de NextNotification
+        // (même titre, même description, même effet) — le garder dans
+        // le catalogue affichait deux fois « Notification suivante ».
+        // L'alias reste lisible dans les réglages déjà enregistrés,
+        // il n'est simplement plus proposé.
+        .filter { it != SwipeAction.NextPrevious }
+        .map(::swipe)
 
     fun byId(id: String): ActionCatalogEntry? = entries.firstOrNull { it.id == id }
 

@@ -52,8 +52,6 @@ import com.agupta07505.smartisland.model.PagerSelection
 import com.agupta07505.smartisland.model.ReplyDrafts
 import com.agupta07505.smartisland.model.SwipeAction
 import com.agupta07505.smartisland.model.TorchCardSize
-import com.agupta07505.smartisland.model.appGroupPageIndices
-import com.agupta07505.smartisland.model.appGroupPageOf
 import com.agupta07505.smartisland.ui.LocalCardShown
 import com.agupta07505.smartisland.ui.defaultEstimatedHeightForMode
 import com.agupta07505.smartisland.util.AppLogRecorder
@@ -80,9 +78,15 @@ internal fun rememberExpandedPager(
     onPageSelected: (Int) -> Unit,
     snapPageSync: () -> Boolean
 ): ExpandedPager {
-    // 1 page per app; siblings are reached through the sibling picker and gestures
-    val pageCards = appGroupPageIndices(notifications, selectedIndex)
-    val selectedPage = appGroupPageOf(notifications, selectedIndex)
+    // BUG-029 : 1 page par carte, toutes applications confondues.
+    // Avant, 1 page par application : à l'ouverture on ne voyait que
+    // la carte choisie et la bulle secondaire, les autres
+    // notifications de la même application exigeaient de fermer une
+    // carte ou de découvrir le sélecteur de sœurs. Le sélecteur
+    // reste disponible, mais le balayage parcourt maintenant toute
+    // la file sans rien fermer.
+    val pageCards = notifications.indices.toList()
+    val selectedPage = selectedIndex
         .coerceIn(0, (pageCards.size - 1).coerceAtLeast(0))
 
     val pagerState = rememberPagerState(

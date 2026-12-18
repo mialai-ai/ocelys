@@ -14,7 +14,16 @@
 package com.agupta07505.smartisland.ui.sections
 
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,13 +43,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.ElementsStore
+import com.agupta07505/smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.GravityStore
+import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.model.GravitySettings
@@ -69,6 +87,20 @@ fun GravitySection() {
     val context = LocalContext.current
     LaunchedEffect(Unit) { GravityStore.load(context) }
     val gravity by GravityStore.settings.collectAsStateWithLifecycle()
+    // BUG-024 : la démo doit montrer quelque chose même sans boutons
+    // flottants ni épingles, et ne jamais toucher aux gestes de bord.
+    var demoRuns by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        ElementsStore.load(context)
+        PinsStore.load(context)
+        EmergencyStop.isStopped(context)
+    }
+    val elements by ElementsStore.settings.collectAsStateWithLifecycle()
+    val pins by PinsStore.settings.collectAsStateWithLifecycle()
+    val emergencyStopped by EmergencyStop.stopped.collectAsStateWithLifecycle()
+    val hasFloatingTargets = (gravity.applyToElements && elements.enabled &&
+        elements.elements.any { it.enabled }) ||
+        (gravity.applyToPins && pins.enabled && pins.floatingPins.isNotEmpty())
 
     fun save(next: GravitySettings) = GravityStore.save(context, next)
 
@@ -103,8 +135,20 @@ fun GravitySection() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                // Aperçu local toujours visible, même sans élément
+                // flottant : la démo ne dépend plus des overlays.
+                GravityDemoPreview(runs = demoRuns, style = gravity.style)
                 Button(
                     onClick = {
+                        demoRuns++
+                        if (emergencyStopped) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.gravity_demo_stopped),
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@Button
+                        }
                         if (!context.isOverlayAccessibilityServiceEnabled()) {
                             Toast.makeText(
                                 context,
@@ -114,23 +158,40 @@ fun GravitySection() {
                             return@Button
                         }
                         // Démo sans secouer : active l'interrupteur si
-                        // besoin, puis déclenche réellement l'effet.
+                        // besoin, puis déclenche réellement l'effet sur
+                        // les éléments/épingles présents. Les gestes de
+                        // bord ne sont jamais touchés par ce chemin.
                         if (!gravity.enabled) {
                             save(gravity.copy(enabled = true))
                         }
-                        sendDemoAction(
-                            context,
-                            GestureActionChoice(GestureAction.GRAVITY_TRIGGER)
-                        )
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.gravity_demo_sent),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        if (hasFloatingTargets) {
+                            sendDemoAction(
+                                context,
+                                GestureActionChoice(GestureAction.GRAVITY_TRIGGER)
+                            )
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.gravity_demo_sent),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.gravity_demo_preview_only),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.gravity_demo_action))
+                }
+                if (!hasFloatingTargets) {
+                    Text(
+                        text = stringResource(R.string.gravity_demo_no_targets),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -270,6 +331,68 @@ private fun GravityExceptionRow(
                     label = { Text(gravityStyleLabel(style)) }
                 )
             }
+        }
+    }
+}
+
+/**
+ * BUG-024 : aperçu de la gravité dans l'écran même (pilule et
+ * points qui tombent, rebondissent, puis se rangent). Aucune
+ * fenêtre overlay, aucun effet sur les gestes de bord, rien ne
+ * tourne tant que le bouton n'est pas touché.
+ */
+@Composable
+private fun GravityDemoPreview(runs: Int, style: GravityStyle) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(runs) {
+        if (runs == 0) return@LaunchedEffect
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(durationMillis = 900))
+        progress.animateTo(0f, tween(durationMillis = 650))
+    }
+    val p = progress.value
+    // Chute accélérée puis rebond amorti, amplitude selon le style.
+    val amplitude = when (style) {
+        GravityStyle.Gentle -> 26f
+        GravityStyle.Bounce -> 44f
+        GravityStyle.Playful -> 58f
+    }
+    val fall = amplitude * (p * p) - amplitude * 0.35f *
+        kotlin.math.sin(p * Math.PI).toFloat() * (1f - p)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Row(
+            modifier = Modifier.padding(top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(0, (fall * 2.2f).toInt()) }
+                    .size(width = 64.dp, height = 22.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(0, (fall * 2.8f).toInt()) }
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondary)
+            )
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(0, (fall * 1.8f).toInt()) }
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.tertiary)
+            )
         }
     }
 }

@@ -158,9 +158,9 @@
     <string name="swipe_action_none_title">Disabled</string>
     <string name="swipe_action_none_desc">Do nothing (disables this specific gesture)</string>
     <string name="swipe_action_next_notification_title">Next Notification</string>
-    <string name="swipe_action_next_notification_desc">Switches forward to the next queued notification</string>
+    <string name="swipe_action_next_notification_desc">Next notification in the queue, card by card, across all apps, without closing anything</string>
     <string name="swipe_action_prev_notification_title">Previous Notification</string>
-    <string name="swipe_action_prev_notification_desc">Switches backward to the previous notification</string>
+    <string name="swipe_action_prev_notification_desc">Previous notification in the queue, card by card, across all apps, without closing anything</string>
     <string name="swipe_action_next_track_title">Next Media Track</string>
     <string name="swipe_action_next_track_desc">Skips to the next song/track in the active media player</string>
     <string name="swipe_action_prev_track_title">Previous Media Track</string>
@@ -449,9 +449,9 @@
     <string name="swipe_gesture_right_title">Swipe Right (Expanded)</string>
     <string name="swipe_gesture_right_desc">Drag right on the expanded card</string>
     <string name="swipe_action_next_event_title">Next Event</string>
-    <string name="swipe_action_next_event_desc">Switch forward to the next active card or alert</string>
+    <string name="swipe_action_next_event_desc">Next event: jumps to the next app or active card (media, timer, download…), skipping the current app’s other notifications</string>
     <string name="swipe_action_prev_event_title">Previous Event</string>
-    <string name="swipe_action_prev_event_desc">Switch back to the previous active card or alert</string>
+    <string name="swipe_action_prev_event_desc">Previous event: back to the previous app or active card, skipping the current app’s other notifications</string>
     <string name="swipe_action_next_sibling_title">Next Same-App Alert</string>
     <string name="swipe_action_next_sibling_desc">Cycle forward through notifications from the same app</string>
     <string name="swipe_action_prev_sibling_title">Previous Same-App Alert</string>
@@ -2074,4 +2074,21 @@
     <string name="translate_screen_open_external">Open in a translator app</string>
     <string name="translate_screen_external_note">Only if you tap it: the original text is sent to the translator app you choose. Ocelys itself has no network and sends nothing.</string>
     <string name="translate_screen_no_external">No translator app found on this device.</string>
+    <string name="emergency_banner_title">Overlays stopped by the emergency stop</string>
+    <string name="emergency_banner_desc">The island, edge gestures, elements and pins are stopped. Reactivate them here: everything restarts, gestures included.</string>
+    <string name="gravity_demo_preview_only">Preview above: no floating element or pin to drop right now.</string>
+    <string name="gravity_demo_no_targets">With no floating button or pin, the preview above shows the effect. Enable elements or pins to see it for real on screen.</string>
+    <string name="gravity_demo_stopped">Overlays stopped by the emergency stop: reactivate them from home to try for real. The preview above stays visible.</string>
+    <string name="widget_island_close">Close the widgets and go back to the normal island</string>
+    <string name="home_families_title">Families</string>
+    <string name="home_gestures_switch_desc">Gesture zones on the screen edges</string>
+    <string name="home_elements_switch_desc">Floating buttons, bars, arc and dock</string>
+    <string name="home_pins_switch_desc">Floating pins on screen</string>
+    <string name="home_gravity_switch_desc">Elements and pins that fall and bounce</string>
+    <string name="tools_recents_today">Today: %1$s</string>
+    <string name="tools_recents_seen_today">last seen today at %1$s</string>
+    <string name="tools_recents_seen_yesterday">last seen yesterday at %1$s</string>
+    <string name="tools_recents_seen_unknown">last seen: unknown date (old entry)</string>
+    <string name="gestures_keyboard_lower_zones">Lower side zones off while the keyboard is open</string>
+    <string name="gestures_keyboard_lower_zones_desc">Optional, off by default: while the keyboard is open, the bottom-left and bottom-right gesture zones are removed so they do not steal keyboard touches. They come back as soon as the keyboard closes.</string>
 </resources>
