@@ -9,11 +9,21 @@
  * BUG-014 : items triés par priorité, cases cochables par Miai
  * (état local persistant, sans aucun effet fonctionnel) pour
  * indiquer ses choix par capture d'écran.
+ * DEMANDE-001 (1.3.3) : états de coche multiples, priorité choisie
+ * par Miai distincte de la priorité proposée, export CSV partageable
+ * et enregistrable, sans réseau ni effet fonctionnel.
  */
 
 package com.agupta07505.smartisland.ui.sections
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -32,7 +42,13 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -217,38 +233,177 @@ private fun roadmapPriorityLabel(priority: Int): String = when (priority) {
     else -> "Priorité 5 — écartées"
 }
 
+/** État de coche choisi par Miai, distinct de l'état réel dans l'app. */
+enum class RoadmapChoiceState(val label: String) {
+    Todo("À faire"), Later("Plus tard"), Discarded("Écarté"), Done("Fait")
+}
+
+data class RoadmapChoice(
+    val state: RoadmapChoiceState,
+    /** Priorité choisie par Miai : 1 à 5, 0 = pas encore choisie. */
+    val priority: Int = 0
+)
+
 private const val ROADMAP_PREFS = "secret_roadmap"
 private const val ROADMAP_CHECKS_KEY = "checked_numbers"
+private const val ROADMAP_CHOICES_KEY = "choices_v2"
+
+private fun loadRoadmapChoices(context: Context): Map<Int, RoadmapChoice> {
+    val prefs = context.getSharedPreferences(ROADMAP_PREFS, Context.MODE_PRIVATE)
+    val stored = prefs.getStringSet(ROADMAP_CHOICES_KEY, null)
+    if (stored != null) {
+        return stored.mapNotNull { entry ->
+            val parts = entry.split(":")
+            val number = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+            val state = RoadmapChoiceState.entries.firstOrNull { it.name == parts.getOrNull(1) }
+                ?: return@mapNotNull null
+            val priority = parts.getOrNull(2)?.toIntOrNull()?.coerceIn(0, 5) ?: 0
+            number to RoadmapChoice(state, priority)
+        }.toMap()
+    }
+    // Migration sans perte : les anciennes coches simples deviennent
+    // « À faire », priorité choisie non définie.
+    val legacy = prefs.getStringSet(ROADMAP_CHECKS_KEY, emptySet()) ?: emptySet()
+    val migrated = legacy.mapNotNull { it.toIntOrNull() }
+        .associateWith { RoadmapChoice(RoadmapChoiceState.Todo, 0) }
+    saveRoadmapChoices(context, migrated)
+    return migrated
+}
+
+private fun saveRoadmapChoices(context: Context, choices: Map<Int, RoadmapChoice>) {
+    context.getSharedPreferences(ROADMAP_PREFS, Context.MODE_PRIVATE).edit()
+        .putStringSet(
+            ROADMAP_CHOICES_KEY,
+            choices.map { (number, choice) ->
+                "$number:${choice.state.name}:${choice.priority}"
+            }.toSet()
+        )
+        // Clé historique tenue à jour pour un retour arrière sans perte.
+        .putStringSet(ROADMAP_CHECKS_KEY, choices.keys.map { it.toString() }.toSet())
+        .apply()
+}
+
+private fun csvField(value: String): String =
+    "\"" + value.replace("\"", "\"\"") + "\""
+
+/**
+ * CSV des choix de Miai, lisible dans un tableur français :
+ * séparateur point-virgule, champs entre guillemets, BOM UTF-8 à l'écriture.
+ * Colonnes : numero;priorite_choisie;etat_choisi;priorite_proposee;
+ * etat_application;categorie;titre
+ */
+fun roadmapChoicesCsv(choices: Map<Int, RoadmapChoice>): String {
+    val rows = SECRET_ROADMAP
+        .filter { it.number in choices }
+        .sortedWith(
+            compareBy(
+                { val p = choices[it.number]?.priority ?: 0; if (p == 0) 6 else p },
+                { choices[it.number]?.state?.ordinal ?: 9 },
+                { it.number }
+            )
+        )
+    return buildString {
+        append("numero;priorite_choisie;etat_choisi;priorite_proposee;etat_application;categorie;titre\r\n")
+        rows.forEach { item ->
+            val choice = choices.getValue(item.number)
+            val chosenPriority = if (choice.priority in 1..5) "P${choice.priority}" else ""
+            append(
+                listOf(
+                    item.number.toString(),
+                    chosenPriority,
+                    choice.state.label,
+                    "P${roadmapPriority(item)}",
+                    item.state.label,
+                    item.category,
+                    item.title
+                ).joinToString(";") { csvField(it) }
+            )
+            append("\r\n")
+        }
+    }
+}
+
+private fun roadmapCsvFileName(): String =
+    "ocelys-ecran-secret-${System.currentTimeMillis()}.csv"
 
 @Composable
 fun SecretRoadmapDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember {
-        context.getSharedPreferences(ROADMAP_PREFS, Context.MODE_PRIVATE)
+    // Choix de Miai : purement indicatifs, conservés localement entre
+    // visites et installations par-dessus, sans effet sur l'app.
+    // L'export/import des réglages ne les touche pas.
+    var choices by remember { mutableStateOf(loadRoadmapChoices(context)) }
+    fun update(number: Int, choice: RoadmapChoice?) {
+        choices = if (choice == null) choices - number else choices + (number to choice)
+        saveRoadmapChoices(context, choices)
     }
-    // Cases cochées par Miai : purement indicatives (capture d'écran),
-    // conservées localement entre visites, sans effet sur l'app.
-    var checked by remember {
-        mutableStateOf(
-            prefs.getStringSet(ROADMAP_CHECKS_KEY, emptySet())
-                ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
-        )
+    var appFilter by remember { mutableStateOf<RoadmapState?>(null) }
+    var choiceFilter by remember { mutableStateOf<RoadmapChoiceState?>(null) }
+    var onlyChosen by remember { mutableStateOf(false) }
+    // -1 = toutes, 0 = sans priorité choisie, 1 à 5 = ma priorité.
+    var priorityFilter by remember { mutableStateOf(-1) }
+
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                    out.write(roadmapChoicesCsv(choices).toByteArray(Charsets.UTF_8))
+                } ?: error("flux indisponible")
+            }.isSuccess
+            Toast.makeText(
+                context,
+                if (ok) "Liste exportée en CSV" else "Export CSV impossible",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
-    fun toggle(number: Int) {
-        checked = if (number in checked) checked - number else checked + number
-        prefs.edit()
-            .putStringSet(ROADMAP_CHECKS_KEY, checked.map { it.toString() }.toSet())
-            .apply()
+    fun shareCsv() {
+        if (choices.isEmpty()) {
+            Toast.makeText(context, "Coche d'abord au moins une idée", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val file = File(dir, roadmapCsvFileName())
+            file.outputStream().use { out ->
+                out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                out.write(roadmapChoicesCsv(choices).toByteArray(Charsets.UTF_8))
+            }
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Ocelys — mes choix écran secret")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Partager la liste CSV"))
+        }.onFailure {
+            Toast.makeText(context, "Partage CSV impossible", Toast.LENGTH_LONG).show()
+        }
     }
-    var filter by remember { mutableStateOf<RoadmapState?>(null) }
-    var onlyChecked by remember { mutableStateOf(false) }
+
     val sorted = SECRET_ROADMAP.sortedWith(
-        compareBy({ roadmapPriority(it) }, { it.category }, { it.number })
+        compareBy(
+            { val p = choices[it.number]?.priority ?: 0; if (p == 0) 6 else p },
+            { choices[it.number]?.state?.ordinal ?: 9 },
+            { roadmapPriority(it) },
+            { it.category },
+            { it.number }
+        )
     )
-    val shown = sorted.filter {
-        (filter == null || it.state == filter) && (!onlyChecked || it.number in checked)
+    val shown = sorted.filter { item ->
+        val choice = choices[item.number]
+        (appFilter == null || item.state == appFilter) &&
+            (choiceFilter == null || choice?.state == choiceFilter) &&
+            (!onlyChosen || choice != null) &&
+            (priorityFilter == -1 || (choice?.priority ?: 0) == priorityFilter)
     }
-    val grouped = shown.groupBy { roadmapPriority(it) }
+    val grouped = shown.groupBy { choices[it.number]?.priority ?: 0 }
     val doneCount = SECRET_ROADMAP.count { it.state == RoadmapState.Done }
     Dialog(
         onDismissRequest = onDismiss,
@@ -271,13 +426,15 @@ fun SecretRoadmapDialog(onDismiss: () -> Unit) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "$doneCount faites sur ${SECRET_ROADMAP.size} · ${checked.size} cochée(s) · écran secret",
+                            "$doneCount faites sur ${SECRET_ROADMAP.size} · " +
+                                "${choices.size} choix · écran secret",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Triées par priorité. Coche ce que tu veux développer ensuite : " +
-                                "ça ne change rien dans l'app, c'est pour tes captures.",
+                            "Choisis un état et TA priorité pour chaque idée. " +
+                                "Ça ne change rien dans l'app, puis exporte en CSV " +
+                                "au lieu d'envoyer des captures.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -287,36 +444,109 @@ fun SecretRoadmapDialog(onDismiss: () -> Unit) {
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { shareCsv() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null)
+                        Text(" Partager CSV", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (choices.isEmpty()) {
+                                Toast.makeText(
+                                    context, "Coche d'abord au moins une idée",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                saveLauncher.launch(roadmapCsvFileName())
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Save, contentDescription = null)
+                        Text(" Enregistrer CSV", fontWeight = FontWeight.Bold)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = filter == null && !onlyChecked,
-                        onClick = { filter = null; onlyChecked = false },
+                        selected = !onlyChosen && choiceFilter == null && appFilter == null,
+                        onClick = { onlyChosen = false; choiceFilter = null; appFilter = null },
                         label = { Text("Toutes") }
                     )
                     FilterChip(
-                        selected = onlyChecked,
-                        onClick = { onlyChecked = !onlyChecked },
-                        label = { Text("Cochées (${checked.size})") }
+                        selected = onlyChosen,
+                        onClick = { onlyChosen = !onlyChosen },
+                        label = { Text("Mes choix (${choices.size})") }
                     )
-                    RoadmapState.entries.forEach { state ->
+                    RoadmapChoiceState.entries.forEach { state ->
+                        val count = choices.values.count { it.state == state }
                         FilterChip(
-                            selected = filter == state,
-                            onClick = { filter = if (filter == state) null else state },
-                            label = { Text(state.label) }
+                            selected = choiceFilter == state,
+                            onClick = {
+                                choiceFilter = if (choiceFilter == state) null else state
+                            },
+                            label = { Text("${state.label} ($count)") }
                         )
                     }
+                    RoadmapState.entries.forEach { state ->
+                        FilterChip(
+                            selected = appFilter == state,
+                            onClick = { appFilter = if (appFilter == state) null else state },
+                            label = { Text("App : ${state.label}") }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Ma priorité :",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FilterChip(
+                        selected = priorityFilter == -1,
+                        onClick = { priorityFilter = -1 },
+                        label = { Text("Toutes") }
+                    )
+                    (1..5).forEach { priority ->
+                        FilterChip(
+                            selected = priorityFilter == priority,
+                            onClick = {
+                                priorityFilter = if (priorityFilter == priority) -1 else priority
+                            },
+                            label = { Text("P$priority") }
+                        )
+                    }
+                    FilterChip(
+                        selected = priorityFilter == 0,
+                        onClick = { priorityFilter = if (priorityFilter == 0) -1 else 0 },
+                        label = { Text("Sans") }
+                    )
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    grouped.forEach { (priority, items) ->
-                        item(key = "prio-$priority") {
+                    grouped.forEach { (myPriority, items) ->
+                        item(key = "myprio-$myPriority") {
                             Text(
-                                roadmapPriorityLabel(priority),
+                                if (myPriority in 1..5) {
+                                    "Ma priorité $myPriority"
+                                } else {
+                                    "Sans priorité choisie"
+                                },
                                 modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
@@ -327,7 +557,7 @@ fun SecretRoadmapDialog(onDismiss: () -> Unit) {
                         items.forEach { item ->
                             if (item.category != lastCategory) {
                                 lastCategory = item.category
-                                item(key = "cat-$priority-${item.category}") {
+                                item(key = "cat-$myPriority-${item.category}") {
                                     Text(
                                         item.category,
                                         modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
@@ -338,73 +568,146 @@ fun SecretRoadmapDialog(onDismiss: () -> Unit) {
                                 }
                             }
                             item(key = item.number) {
-                                val isChecked = item.number in checked
-                                Row(
+                                val choice = choices[item.number]
+                                val proposed = roadmapPriority(item)
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(
-                                            if (isChecked) {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                            when (choice?.state) {
+                                                RoadmapChoiceState.Todo ->
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                RoadmapChoiceState.Later ->
+                                                    Color(0xFFF59E0B).copy(alpha = 0.16f)
+                                                RoadmapChoiceState.Discarded ->
+                                                    MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+                                                RoadmapChoiceState.Done ->
+                                                    Color(0xFF34D399).copy(alpha = 0.16f)
+                                                null ->
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                                             }
                                         )
-                                        .clickable { toggle(item.number) }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    // Case de Miai (choix), distincte de
-                                    // l'état fait/à venir/écarté à droite.
-                                    Checkbox(
-                                        checked = isChecked,
-                                        onCheckedChange = { toggle(item.number) }
-                                    )
-                                    Text(
-                                        text = "P$priority",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${item.number}. ${item.title}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isChecked) {
-                                                FontWeight.Bold
-                                            } else {
-                                                FontWeight.Normal
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = when (choice?.state) {
+                                                RoadmapChoiceState.Todo -> Icons.Rounded.Flag
+                                                RoadmapChoiceState.Later -> Icons.Rounded.Schedule
+                                                RoadmapChoiceState.Discarded -> Icons.Rounded.Block
+                                                RoadmapChoiceState.Done -> Icons.Rounded.CheckCircle
+                                                null -> Icons.Rounded.RadioButtonUnchecked
                                             },
-                                            color = if (item.state == RoadmapState.Discarded) {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
-                                            textDecoration = if (item.state == RoadmapState.Done) {
-                                                TextDecoration.LineThrough
-                                            } else null
+                                            contentDescription = choice?.state?.label ?: "Sans choix",
+                                            tint = when (choice?.state) {
+                                                RoadmapChoiceState.Todo ->
+                                                    MaterialTheme.colorScheme.primary
+                                                RoadmapChoiceState.Later -> Color(0xFFF59E0B)
+                                                RoadmapChoiceState.Discarded ->
+                                                    MaterialTheme.colorScheme.error
+                                                RoadmapChoiceState.Done -> Color(0xFF34D399)
+                                                null ->
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
-                                    }
-                                    Icon(
-                                        imageVector = when (item.state) {
-                                            RoadmapState.Done -> Icons.Rounded.CheckCircle
-                                            RoadmapState.Upcoming -> Icons.Rounded.RadioButtonUnchecked
-                                            RoadmapState.Discarded -> Icons.Rounded.Block
-                                        },
-                                        contentDescription = item.state.label,
-                                        tint = when (item.state) {
-                                            RoadmapState.Done -> Color(0xFF34D399)
-                                            RoadmapState.Upcoming ->
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            RoadmapState.Discarded -> MaterialTheme.colorScheme.error
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${item.number}. ${item.title}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (choice != null) {
+                                                    FontWeight.Bold
+                                                } else {
+                                                    FontWeight.Normal
+                                                },
+                                                color = if (item.state == RoadmapState.Discarded) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                textDecoration = if (item.state == RoadmapState.Done) {
+                                                    TextDecoration.LineThrough
+                                                } else null
+                                            )
+                                            Text(
+                                                text = buildString {
+                                                    append("Proposée P$proposed")
+                                                    append(" · app : ${item.state.label}")
+                                                    if (choice != null) {
+                                                        append(" · mon choix : ${choice.state.label}")
+                                                        if (choice.priority in 1..5) {
+                                                            append(" · ma P${choice.priority}")
+                                                        }
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                    )
-                                    Text(
-                                        item.state.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    }
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        RoadmapChoiceState.entries.forEach { state ->
+                                            FilterChip(
+                                                selected = choice?.state == state,
+                                                onClick = {
+                                                    if (choice?.state == state) {
+                                                        update(item.number, null)
+                                                    } else {
+                                                        update(
+                                                            item.number,
+                                                            RoadmapChoice(
+                                                                state,
+                                                                choice?.priority ?: 0
+                                                            )
+                                                        )
+                                                    }
+                                                },
+                                                label = { Text(state.label) }
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Star,
+                                            contentDescription = "Ma priorité",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            "Ma priorité :",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        (1..5).forEach { priority ->
+                                            FilterChip(
+                                                selected = choice?.priority == priority,
+                                                onClick = {
+                                                    val base = choice ?: RoadmapChoice(
+                                                        RoadmapChoiceState.Todo, 0
+                                                    )
+                                                    update(
+                                                        item.number,
+                                                        base.copy(
+                                                            priority = if (
+                                                                base.priority == priority
+                                                            ) 0 else priority
+                                                        )
+                                                    )
+                                                },
+                                                label = { Text("P$priority") }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
