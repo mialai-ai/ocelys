@@ -752,6 +752,19 @@ class SmartIslandOverlayService : AccessibilityService() {
         startLayoutRefreshCollectors()
         startFullscreenHide(resolvedWindowManager)
         // Ocelys edge gestures (optional, off by default)
+        ensureEdgeGestures()
+    }
+
+    /**
+     * BUG-046 : l'hôte gestes/éléments/épingles ne doit jamais
+     * manquer pendant que le service et l'île vivent. Créé une
+     * seule fois ; rappelé aux points de reprise du cycle de vie
+     * (connexion du service, fermeture de la tâche) au cas où sa
+     * création initiale aurait échoué. Vérification nulle, aucun
+     * coût permanent.
+     */
+    private fun ensureEdgeGestures() {
+        if (destroyed || edgeGestures != null) return
         runCatchingLogged(TAG, "Edge gestures start failed") {
             edgeGestures = EdgeGestureHost(this, serviceScope, gestureAccent, notificationRepository)
                 .also { it.start() }
@@ -1067,6 +1080,9 @@ class SmartIslandOverlayService : AccessibilityService() {
         InAppStopwatch.restore(this)
         InAppTimer.restore(this)
         AppLogRecorder.i("OverlayLifecycle", "overlay service bound (pid=${Process.myPid()})")
+        // BUG-046 : reconnexion du service = état cohérent complet,
+        // île et gestes ensemble, jamais l'un sans l'autre.
+        ensureEdgeGestures()
         if (destroyed || !viewModelHolder.ready) return
         // SystemUI may have restarted while the service was down.
         statusBarReapplier.trigger("service connected")
@@ -1092,15 +1108,79 @@ class SmartIslandOverlayService : AccessibilityService() {
         return true
     }
 
+    /**
+     * BUG-046 (fermer Ocelys depuis les récents natifs : « l'île
+     * n'a pas bougé mais les gestes ont disparu »). Avant, ce
+     * callback ne restaurait que l'île et le premier plan. Or
+     * fermer la tâche ne tue ni le processus ni ce service
+     * d'accessibilité (lié par le système, fenêtres
+     * TYPE_ACCESSIBILITY_OVERLAY) : l'île restait, mais l'hôte des
+     * gestes gardait inApp=true — posé à l'ouverture d'Ocelys et
+     * jamais levé, aucun événement de fenêtre d'une autre app
+     * n'étant garanti après les récents — donc gestes et éléments
+     * restaient masqués « dans l'app » en silence. Désormais :
+     * restauration cohérente et complète, île + premier plan +
+     * gestes/éléments/épingles/one-hand/automatisation, réglages
+     * relus et caches invalidés. L'arrêt d'urgence et la
+     * quiescence écran éteint (BUG-020) restent respectés par les
+     * gardes existantes : rien ne ressuscite dans ces cas.
+     * Si le système tue quand même le processus, il relie le
+     * service d'accessibilité et onCreate reconstruit tout ; si
+     * l'arrêt est forcé (force-stop), Android désactive le service
+     * et seule la réouverture d'Ocelys le relance
+     * (SystemServiceRecovery, expliqué dans Autorisations).
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         runCatchingLogged(TAG, "onTaskRemoved recovery failed") {
-            if (!destroyed &&
-                viewModelHolder.ready &&
-                viewModel.displaySettings.value.enabled
+            if (destroyed) return@runCatchingLogged
+            AppLogRecorder.i(
+                "OverlayLifecycle",
+                "task removed from recents, restoring island and gestures"
+            )
+            ensureEdgeGestures()
+            edgeGestures?.onTaskRemoved()
+            if (viewModelHolder.ready &&
+                viewModel.displaySettings.value.enabled &&
+                screenOn &&
+                !EmergencyStop.isStopped(this)
             ) {
                 foreground.ensureStarted()
                 ensureCollapsedWindow()
+                applyWindowLayout()
+            }
+            // Vérification unique différée : si le système retire
+            // des fenêtres après ce callback, on reconstruit une
+            // fois. Aucun polling, aucun réveil écran éteint
+            // (les gardes ci-dessous et dans l'hôte s'en chargent).
+            windowHandler.removeCallbacks(taskRemovedRecoveryRunnable)
+            windowHandler.postDelayed(
+                taskRemovedRecoveryRunnable,
+                TASK_REMOVED_RECOVERY_DELAY_MS
+            )
+        }
+    }
+
+    private val taskRemovedRecoveryRunnable = Runnable {
+        runCatchingLogged(TAG, "onTaskRemoved delayed recovery failed") {
+            if (destroyed || !screenOn || EmergencyStop.isStopped(this)) {
+                return@runCatchingLogged
+            }
+            ensureEdgeGestures()
+            if (edgeGestures?.needsWindowRecovery() == true) {
+                AppLogRecorder.w(
+                    "OverlayLifecycle",
+                    "gesture windows missing after task removal, rebuilding"
+                )
+                edgeGestures?.onTaskRemoved()
+            }
+            if (viewModelHolder.ready &&
+                viewModel.displaySettings.value.enabled &&
+                islandView == null
+            ) {
+                foreground.ensureStarted()
+                ensureCollapsedWindow()
+                applyWindowLayout()
             }
         }
     }
@@ -1121,6 +1201,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         serviceScope.cancel()
         windowHandler.removeCallbacks(windowRefreshRunnable)
         windowHandler.removeCallbacks(settleScanRunnable)
+        windowHandler.removeCallbacks(taskRemovedRecoveryRunnable)
         windowRefreshPending = false
         windowPackageCache.clear()
 
@@ -1690,5 +1771,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         private const val SETTLE_SCAN_FIRST_MS = 400L
         private const val SETTLE_SCAN_SECOND_MS = 1_100L
         private const val WINDOW_PACKAGE_CACHE_MAX = 96
+        // BUG-046 : vérification unique après fermeture depuis les récents.
+        private const val TASK_REMOVED_RECOVERY_DELAY_MS = 700L
     }
 }

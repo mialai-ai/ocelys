@@ -251,7 +251,16 @@ data class TasksOrgTask(
     val completed: Boolean = false,
     val cancelled: Boolean = false,
     /** Début futur : tâche masquée dans Tasks.org jusqu'à cette date. */
-    val startMs: Long? = null
+    val startMs: Long? = null,
+    /** Identifiants du fournisseur, si exposés (hiérarchie des sous-tâches). */
+    val id: Long? = null,
+    val parentId: Long? = null,
+    /** Description/notes, si le fournisseur les expose en lecture. */
+    val description: String = "",
+    /** Liste d'appartenance (« Mia La »…), si exposée ou résolue. */
+    val listName: String? = null,
+    /** Priorité normalisée : "high", "medium", "low" ou null. */
+    val priority: String? = null
 ) {
     val closed: Boolean get() = completed || cancelled
 }
@@ -290,6 +299,25 @@ data class TasksOrgResult(
  * dans chaque groupe, échéance croissante (sans échéance en dernier)
  * puis titre. Plafond de lecture [FETCH_LIMIT], affichage plafonné
  * par le panneau avec le nombre restant annoncé.
+ *
+ * BUG-044 (panneau quasi aussi fonctionnel que l'app) : lecture
+ * enrichie — description, liste d'appartenance, parent (sous-tâches)
+ * et priorité — quand le fournisseur les expose. La requête part
+ * sans projection (toutes les colonnes publiées) et ne lit que les
+ * noms connus présents dans le curseur ; si le fournisseur refuse,
+ * repli sur la projection minimale historique. Aucune colonne
+ * devinée n'est exigée : absente = champ vide à l'écran, jamais
+ * d'erreur ni de donnée inventée.
+ *
+ * Écriture : impossible sans nouvelle autorisation, et c'est un
+ * choix assumé du chantier. Cocher/ajouter/éditer via l'API v0 ou
+ * OpenTasks exige la permission distincte
+ * org.tasks.permission.WRITE_TASKS, qu'Ocelys ne déclare pas
+ * (manifeste : READ_TASKS seule ; liste blanche de
+ * scripts/check_project.py). Le panneau dit donc franchement sa
+ * limite et ouvre Tasks.org pour cocher, ajouter ou modifier,
+ * plutôt que de simuler une écriture. Aucun polling : lecture à
+ * l'ouverture du panneau seulement.
  */
 object TasksOrgReader {
     const val PACKAGE = "org.tasks"
@@ -367,52 +395,50 @@ object TasksOrgReader {
         { it.title.lowercase() }
     )
 
-    /** API v0 : aucun SQL accepté, paramètres dans l'URI seulement. */
+    /**
+     * API v0 : aucun SQL accepté, paramètres dans l'URI seulement.
+     * Projection nulle d'abord (toutes les colonnes publiées, pour
+     * description/liste/parent/priorité si elles existent), repli
+     * sur la projection minimale historique si elle est refusée.
+     */
     private fun queryApi(context: Context): TasksOrgResult? {
         if (context.packageManager.resolveContentProvider(API_AUTHORITY, 0) == null) {
             return null
         }
-        return runCatching {
-            val cursor = context.contentResolver.query(
-                API_URI,
-                arrayOf("title", "due_date", "due_all_day", "completed_at", "start_date"),
-                null, null, null
-            ) ?: return null
-            cursor.use {
-                val titleIdx = it.getColumnIndex("title")
-                val dueIdx = it.getColumnIndex("due_date")
-                val allDayIdx = it.getColumnIndex("due_all_day")
-                val completedIdx = it.getColumnIndex("completed_at")
-                val startIdx = it.getColumnIndex("start_date")
-                val tasks = mutableListOf<TasksOrgTask>()
-                while (it.moveToNext()) {
-                    tasks += TasksOrgTask(
-                        title = titleAt(it, titleIdx),
-                        dueMs = longAt(it, dueIdx),
-                        dueAllDay = intAt(it, allDayIdx) == 1,
-                        completed = (longAt(it, completedIdx) ?: 0L) > 0L,
-                        startMs = longAt(it, startIdx)
-                    )
-                }
-                val total = it.extras
-                    ?.getInt(ContentResolver.EXTRA_TOTAL_COUNT, tasks.size)
-                    ?: tasks.size
-                TasksOrgResult(tasks, total, providerAvailable = true)
-            }
-        }.getOrNull()
+        val projections = listOf<Array<String>?>(
+            null,
+            arrayOf("title", "due_date", "due_all_day", "completed_at", "start_date")
+        )
+        for (projection in projections) {
+            val result = runCatching {
+                val cursor = context.contentResolver.query(
+                    API_URI, projection, null, null, null
+                ) ?: return null
+                cursor.use { parseTasks(context, it, api = true) }
+            }.getOrNull()
+            if (result != null) return result
+        }
+        return null
     }
 
     /**
      * Ancien fournisseur OpenTasks : aucun filtre de statut, aucun tri
      * SQL (les échéances nulles passeraient d'abord et le plafond
-     * couperait les tâches datées). Projections du plus riche au plus
-     * simple si une colonne est refusée par cette version.
+     * couperait les tâches datées). Projection nulle d'abord, puis
+     * projections du plus riche au plus simple si une colonne est
+     * refusée par cette version.
      */
     private fun queryLegacy(context: Context): TasksOrgResult? {
         if (context.packageManager.resolveContentProvider(LEGACY_AUTHORITY, 0) == null) {
             return null
         }
-        val projections = listOf(
+        val projections = listOf<Array<String>?>(
+            null,
+            arrayOf(
+                "_id", "list_id", "parent_id", "title", "description",
+                "due", "status", "completed", "dtstart", "is_allday",
+                "priority", "_deleted"
+            ),
             arrayOf("title", "due", "status", "completed", "dtstart", "is_allday", "_deleted"),
             arrayOf("title", "due", "status", "completed", "dtstart"),
             arrayOf("title", "due", "status"),
@@ -423,49 +449,181 @@ object TasksOrgReader {
                 val cursor = context.contentResolver.query(
                     LEGACY_URI, projection, null, null, null
                 ) ?: return null
-                cursor.use {
-                    val titleIdx = it.getColumnIndex("title")
-                    val dueIdx = it.getColumnIndex("due")
-                    val statusIdx = it.getColumnIndex("status")
-                    val completedIdx = it.getColumnIndex("completed")
-                    val startIdx = it.getColumnIndex("dtstart")
-                    val allDayIdx = it.getColumnIndex("is_allday")
-                    val deletedIdx = it.getColumnIndex("_deleted")
-                    val tasks = mutableListOf<TasksOrgTask>()
-                    var total = 0
-                    while (it.moveToNext()) {
-                        // Supprimée en attente de synchronisation : pas
-                        // une tâche de l'utilisateur, seule exclusion.
-                        if (intAt(it, deletedIdx) == 1) continue
-                        total += 1
-                        if (tasks.size >= FETCH_LIMIT) continue
-                        val status = intAt(it, statusIdx)
-                        tasks += TasksOrgTask(
-                            title = titleAt(it, titleIdx),
-                            dueMs = longAt(it, dueIdx),
-                            dueAllDay = intAt(it, allDayIdx) == 1,
-                            completed = status == 2 ||
-                                (longAt(it, completedIdx) ?: 0L) > 0L,
-                            cancelled = status == 3,
-                            startMs = longAt(it, startIdx)
-                        )
-                    }
-                    TasksOrgResult(tasks, total, providerAvailable = true)
-                }
+                cursor.use { parseTasks(context, it, api = false) }
             }.getOrNull()
             if (result != null) return result
         }
         return null
     }
 
-    private fun titleAt(cursor: android.database.Cursor, index: Int): String =
-        if (index >= 0) cursor.getString(index).orEmpty().trim().take(200) else ""
+    /**
+     * Lecture générique d'un curseur de tâches : seuls les noms de
+     * colonnes connus et présents sont lus (insensible à la casse),
+     * donc API v0 et OpenTasks partagent le même chemin et une
+     * colonne absente donne un champ vide, pas une erreur.
+     */
+    private fun parseTasks(
+        context: Context,
+        cursor: android.database.Cursor,
+        api: Boolean
+    ): TasksOrgResult {
+        val columns = HashMap<String, Int>()
+        cursor.columnNames.forEachIndexed { index, name ->
+            columns.putIfAbsent(name.lowercase(), index)
+        }
+        fun idx(vararg names: String): Int =
+            names.firstNotNullOfOrNull { columns[it] } ?: -1
+        val idIdx = idx("id", "_id")
+        val parentIdx = idx("parent_id", "parent", "parent_task_id")
+        val listIdIdx = idx("list_id", "calendar_id", "task_list_id")
+        val listNameIdx = idx("list_name", "list", "calendar_name")
+        val titleIdx = idx("title")
+        val descIdx = idx("description", "notes", "note", "details")
+        val dueIdx = idx("due_date", "due")
+        val allDayIdx = idx("due_all_day", "is_allday", "due_allday")
+        val completedIdx = idx("completed_at", "completed", "completion_date")
+        val cancelledIdx = idx("cancelled_at", "canceled_at")
+        val statusIdx = idx("status")
+        val startIdx = idx("start_date", "dtstart", "hide_until", "hidden_until")
+        val priorityIdx = idx("priority")
+        val deletedIdx = idx("_deleted", "deleted")
+        val deletedAtIdx = idx("deleted_at", "deletion_date")
+        val tasks = mutableListOf<TasksOrgTask>()
+        val listIds = mutableListOf<Long?>()
+        var total = 0
+        while (cursor.moveToNext()) {
+            // Supprimée en attente de synchronisation : pas une
+            // tâche de l'utilisateur, seule exclusion.
+            if (intAt(cursor, deletedIdx) == 1) continue
+            if ((longAt(cursor, deletedAtIdx) ?: 0L) > 0L) continue
+            total += 1
+            if (tasks.size >= FETCH_LIMIT) continue
+            val status = intAt(cursor, statusIdx)
+            val statusText = textAt(cursor, statusIdx)?.lowercase()
+            tasks += TasksOrgTask(
+                title = textAt(cursor, titleIdx).orEmpty().trim().take(200),
+                dueMs = longAt(cursor, dueIdx),
+                dueAllDay = intAt(cursor, allDayIdx) == 1,
+                completed = status == 2 || statusText == "completed" ||
+                    (longAt(cursor, completedIdx) ?: 0L) > 0L,
+                cancelled = status == 3 || statusText == "cancelled" ||
+                    statusText == "canceled" ||
+                    (longAt(cursor, cancelledIdx) ?: 0L) > 0L,
+                startMs = longAt(cursor, startIdx),
+                id = longAt(cursor, idIdx),
+                parentId = longAt(cursor, parentIdx)?.takeIf { it != 0L },
+                description = textAt(cursor, descIdx).orEmpty()
+                    .trim().take(2_000),
+                listName = textAt(cursor, listNameIdx)?.trim()
+                    ?.takeIf { it.isNotEmpty() }?.take(80),
+                priority = priorityAt(cursor, priorityIdx)
+            )
+            listIds += longAt(cursor, listIdIdx)
+        }
+        val extraTotal = cursor.extras
+            ?.getInt(ContentResolver.EXTRA_TOTAL_COUNT, total) ?: total
+        // Liste d'appartenance : résolue seulement si le curseur des
+        // tâches donne un identifiant de liste sans son nom.
+        val resolved = if (tasks.any { it.listName == null } &&
+            listIds.any { it != null }
+        ) {
+            val names = queryListNames(context, api)
+            if (names.isEmpty()) tasks else tasks.mapIndexed { i, task ->
+                if (task.listName != null) task
+                else task.copy(listName = listIds[i]?.let { names[it] })
+            }
+        } else tasks
+        return TasksOrgResult(
+            resolved, maxOf(extraTotal, total), providerAvailable = true
+        )
+    }
 
-    private fun longAt(cursor: android.database.Cursor, index: Int): Long? =
+    /**
+     * Noms des listes (identifiant → nom), au mieux : endpoints
+     * candidats du fournisseur, échec silencieux = pas de badge
+     * liste à l'écran. Une seule lecture, à l'ouverture du panneau.
+     */
+    private fun queryListNames(context: Context, api: Boolean): Map<Long, String> {
+        val uris = if (api) listOf(
+            "content://$API_AUTHORITY/v0/lists",
+            "content://$API_AUTHORITY/v0/tasklists",
+            "content://$API_AUTHORITY/v0/calendars"
+        ) else listOf("content://$LEGACY_AUTHORITY/tasklists")
+        for (uri in uris) {
+            val names = runCatching {
+                val cursor = context.contentResolver.query(
+                    Uri.parse(uri), null, null, null, null
+                ) ?: return@runCatching emptyMap()
+                cursor.use {
+                    val columns = HashMap<String, Int>()
+                    it.columnNames.forEachIndexed { index, name ->
+                        columns.putIfAbsent(name.lowercase(), index)
+                    }
+                    fun idx(vararg wanted: String): Int =
+                        wanted.firstNotNullOfOrNull { name -> columns[name] } ?: -1
+                    val idIdx = idx("id", "_id")
+                    val nameIdx = idx(
+                        "name", "title", "list_name", "calendar_name", "display_name"
+                    )
+                    if (idIdx < 0 || nameIdx < 0) return@use emptyMap()
+                    val map = HashMap<Long, String>()
+                    while (it.moveToNext()) {
+                        val id = longAt(it, idIdx) ?: continue
+                        val name = textAt(it, nameIdx)?.trim()
+                            ?.takeIf { value -> value.isNotEmpty() } ?: continue
+                        map[id] = name.take(80)
+                    }
+                    map
+                }
+            }.getOrDefault(emptyMap())
+            if (names.isNotEmpty()) return names
+        }
+        return emptyMap()
+    }
+
+    /** Priorité : texte API v0 (« high »…) ou entier OpenTasks/iCalendar. */
+    private fun priorityAt(cursor: android.database.Cursor, index: Int): String? {
+        if (index < 0 || cursor.isNull(index)) return null
+        return when (cursor.getType(index)) {
+            android.database.Cursor.FIELD_TYPE_STRING ->
+                when (cursor.getString(index)?.trim()?.lowercase()) {
+                    "high", "highest", "1", "2", "3", "4" -> "high"
+                    "medium", "normal", "5" -> "medium"
+                    "low", "lowest", "6", "7", "8", "9" -> "low"
+                    else -> null
+                }
+            android.database.Cursor.FIELD_TYPE_INTEGER,
+            android.database.Cursor.FIELD_TYPE_FLOAT ->
+                when (cursor.getInt(index)) {
+                    in 1..4 -> "high"
+                    5 -> "medium"
+                    in 6..9 -> "low"
+                    else -> null
+                }
+            else -> null
+        }
+    }
+
+    private fun textAt(cursor: android.database.Cursor, index: Int): String? =
         if (index >= 0 && !cursor.isNull(index)) {
-            cursor.getLong(index).takeIf { it > 0L }
+            runCatching { cursor.getString(index) }.getOrNull()
         } else null
 
+    private fun longAt(cursor: android.database.Cursor, index: Int): Long? {
+        if (index < 0 || cursor.isNull(index)) return null
+        val value = runCatching {
+            when (cursor.getType(index)) {
+                android.database.Cursor.FIELD_TYPE_STRING ->
+                    cursor.getString(index)?.trim()?.toLongOrNull()
+                else -> cursor.getLong(index)
+            }
+        }.getOrNull()
+        return value?.takeIf { it > 0L }
+    }
+
     private fun intAt(cursor: android.database.Cursor, index: Int): Int? =
-        if (index >= 0 && !cursor.isNull(index)) cursor.getInt(index) else null
+        if (index >= 0 && !cursor.isNull(index)) {
+            runCatching { cursor.getInt(index) }.getOrNull()
+        } else null
+
 }

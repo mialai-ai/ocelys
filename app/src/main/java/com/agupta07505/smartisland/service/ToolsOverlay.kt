@@ -91,6 +91,13 @@ class ToolsPanelController(
     private var panelParams: WindowManager.LayoutParams? = null
     private var currentKind: PanelKind? = null
 
+    /**
+     * BUG-044 : sous-tâches dépliées/repliées du panneau Tasks.org,
+     * par identifiant de tâche. Mémoire seulement (rien sur disque),
+     * déplié par défaut comme dans l'application Tasks.org.
+     */
+    private val tasksOrgExpanded = mutableMapOf<Long, Boolean>()
+
     fun toggle(kind: PanelKind) {
         if (panelView != null && currentKind == kind) {
             close()
@@ -1298,6 +1305,20 @@ class ToolsPanelController(
         })
     }
 
+    /**
+     * BUG-044 : panneau Tasks.org quasi aussi fonctionnel que
+     * l'application (captures de Miai en référence) — cases à
+     * cocher colorées par priorité, sous-tâches indentées
+     * dépliables avec compteur, badge de liste d'appartenance,
+     * descriptions, bouton +. Limite honnête : lecture seule,
+     * l'écriture exigerait la permission distincte
+     * org.tasks.permission.WRITE_TASKS, non déclarée (aucune
+     * autorisation nouvelle dans ce chantier). Toucher une tâche,
+     * sa case ou + ouvre donc Tasks.org pour cocher, ajouter ou
+     * modifier ; rien n'est simulé. Aucun polling : lecture à
+     * l'ouverture, dépliage en place sans reconstruire le panneau
+     * (le défilement ne saute pas).
+     */
     private fun buildTasksOrg(content: LinearLayout) {
         if (!TasksOrgReader.installed(context)) {
             content.addView(label(context.getString(R.string.tools_tasksorg_absent)))
@@ -1305,6 +1326,7 @@ class ToolsPanelController(
         }
         if (!TasksOrgReader.hasPermission(context)) {
             content.addView(label(context.getString(R.string.tools_tasksorg_permission)))
+            content.addView(tasksOrgOpenButton(primary = true))
             return
         }
         // Toutes les tâches, toutes listes, terminées comprises :
@@ -1323,74 +1345,96 @@ class ToolsPanelController(
                     R.plurals.tools_tasksorg_count,
                     result.totalCount, result.totalCount
                 )).apply { textSize = 12f })
-                val shown = result.tasks.take(MAX_TASKS_SHOWN)
-                val dateTime = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
-                val dateOnly = SimpleDateFormat("dd/MM", Locale.getDefault())
-                val now = System.currentTimeMillis()
-                shown.forEach { task ->
-                    val details = mutableListOf<String>()
-                    task.dueMs?.let { due ->
-                        details += context.getString(
-                            R.string.tools_tasksorg_due,
-                            if (task.dueAllDay) dateOnly.format(Date(due))
-                            else dateTime.format(Date(due))
-                        )
+                content.addView(label(
+                    context.getString(R.string.tools_tasksorg_readonly)
+                ).apply { textSize = 12f })
+                // Arbre des sous-tâches : parent absent du résultat
+                // (plafond, autre liste) = tâche affichée à la racine,
+                // jamais perdue. Cycle éventuel du fournisseur :
+                // chaque tâche rendue une seule fois (visited).
+                val byId = result.tasks.mapNotNull { task ->
+                    task.id?.let { it to task }
+                }.toMap()
+                val children = HashMap<Long, MutableList<TasksOrgTask>>()
+                val roots = mutableListOf<TasksOrgTask>()
+                result.tasks.forEach { task ->
+                    val parent = task.parentId?.takeIf {
+                        it != task.id && byId.containsKey(it)
                     }
-                    val startMs = task.startMs
-                    if (startMs != null && startMs > now && !task.closed) {
-                        details += context.getString(
-                            R.string.tools_tasksorg_hidden,
-                            dateOnly.format(Date(startMs))
-                        )
-                    }
-                    if (task.completed) {
-                        details += context.getString(R.string.tools_tasksorg_completed)
-                    }
-                    if (task.cancelled) {
-                        details += context.getString(R.string.tools_tasksorg_cancelled)
-                    }
-                    val row = row(card = true)
-                    row.addView(
-                        View(context).apply {
-                            background = oval(
-                                if (task.closed) Color.argb(120, 255, 255, 255) else ACCENT
-                            )
-                        },
-                        LinearLayout.LayoutParams(dp(7), dp(7)).apply {
-                            gravity = Gravity.CENTER_VERTICAL
-                            marginEnd = dp(10)
-                        }
-                    )
-                    val texts = LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                    }
-                    texts.addView(bodyText(
-                        task.title.ifBlank {
-                            context.getString(R.string.tools_tasksorg_untitled)
-                        }
-                    ).apply {
-                        if (task.closed) {
-                            // Terminée/annulée : distinguée, pas masquée.
-                            paintFlags = paintFlags or
-                                android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-                            setTextColor(Color.argb(160, 255, 255, 255))
-                        }
-                    })
-                    if (details.isNotEmpty()) {
-                        texts.addView(label(details.joinToString(" · ")).apply {
-                            textSize = 12f
-                            setPadding(0, dp(2), 0, 0)
-                        })
-                    }
-                    row.addView(
-                        texts,
-                        LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                        )
-                    )
-                    content.addView(row)
+                    if (parent == null) roots += task
+                    else children.getOrPut(parent) { mutableListOf() } += task
                 }
-                val remaining = result.totalCount - shown.size
+                val visited = HashSet<Long>()
+                var rendered = 0
+                fun render(task: TasksOrgTask, depth: Int, parent: LinearLayout) {
+                    val key = task.id
+                    if (key != null && !visited.add(key)) return
+                    if (rendered >= MAX_TASKS_SHOWN) return
+                    rendered += 1
+                    val kids = key?.let { children[it] }.orEmpty()
+                    parent.addView(tasksOrgRow(task, depth, kids.size))
+                    if (kids.isNotEmpty() && key != null) {
+                        val box = LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            visibility = if (tasksOrgExpanded[key] ?: true) {
+                                View.VISIBLE
+                            } else View.GONE
+                        }
+                        kids.forEach { render(it, depth + 1, box) }
+                        parent.addView(box)
+                        // Le compteur de la ligne pilote ce conteneur.
+                        val row = parent.getChildAt(parent.childCount - 2)
+                        row.findViewWithTag<View>(TASKSORG_TOGGLE_TAG)
+                            ?.setOnClickListener { toggle ->
+                                val expanded = !(tasksOrgExpanded[key] ?: true)
+                                tasksOrgExpanded[key] = expanded
+                                toggle.contentDescription = context.getString(
+                                    if (expanded) R.string.tools_tasksorg_collapse
+                                    else R.string.tools_tasksorg_expand,
+                                    task.title
+                                )
+                                (toggle as? LinearLayout)
+                                    ?.getChildAt(0)?.let { icon ->
+                                        (icon as? ImageView)?.setImageResource(
+                                            if (expanded) R.drawable.ic_chevron_up
+                                            else R.drawable.ic_chevron_down
+                                        )
+                                    }
+                                if (SystemAnimScale.animationsOff()) {
+                                    box.visibility =
+                                        if (expanded) View.VISIBLE else View.GONE
+                                } else if (expanded) {
+                                    box.alpha = 0f
+                                    box.translationY = -dp(6).toFloat()
+                                    box.visibility = View.VISIBLE
+                                    box.animate().alpha(1f).translationY(0f)
+                                        .setDuration(180L)
+                                        .setInterpolator(DecelerateInterpolator(1.4f))
+                                        .start()
+                                } else {
+                                    box.animate().alpha(0f)
+                                        .translationY(-dp(6).toFloat())
+                                        .setDuration(140L)
+                                        .setInterpolator(AccelerateInterpolator(1.3f))
+                                        .withEndAction {
+                                            box.visibility = View.GONE
+                                            box.alpha = 1f
+                                            box.translationY = 0f
+                                        }
+                                        .start()
+                                }
+                            }
+                    }
+                }
+                roots.forEach { render(it, 0, content) }
+                // Tâches prisonnières d'un cycle de parents : rendues
+                // à la racine plutôt que perdues.
+                result.tasks.forEach { task ->
+                    if (task.id != null && task.id !in visited) {
+                        render(task, 0, content)
+                    }
+                }
+                val remaining = result.totalCount - rendered
                 if (remaining > 0) {
                     content.addView(label(context.resources.getQuantityString(
                         R.plurals.tools_tasksorg_more, remaining, remaining
@@ -1398,15 +1442,241 @@ class ToolsPanelController(
                 }
             }
         }
-        content.addView(smallButton(R.string.tools_open_app, primary = true) {
-            val launch = context.packageManager
-                .getLaunchIntentForPackage(TasksOrgReader.PACKAGE)
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(launch) }
+        // Ajout + (référence Tasks.org) et ouverture de l'app :
+        // l'écriture se fait là-bas, limite dite ci-dessus.
+        val actions = row()
+        actions.addView(tasksOrgAddButton())
+        actions.addView(tasksOrgOpenButton(primary = false))
+        content.addView(actions)
+    }
+
+    /** Ouvre Tasks.org (cocher, ajouter, modifier) et ferme le panneau. */
+    private fun openTasksOrg() {
+        val launch = context.packageManager
+            .getLaunchIntentForPackage(TasksOrgReader.PACKAGE)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(launch) }
+        }
+        close()
+    }
+
+    private fun tasksOrgOpenButton(primary: Boolean): Button =
+        smallButton(R.string.tools_open_app, primary = primary) { openTasksOrg() }
+
+    /** Bouton + d'ajout, pilule primaire avec icône vectorielle. */
+    private fun tasksOrgAddButton(): Button =
+        smallButton(R.string.tools_tasksorg_add, primary = true) { openTasksOrg() }
+            .apply {
+                setCompoundDrawablesWithIntrinsicBounds(
+                    R.drawable.ic_task_plus, 0, 0, 0
+                )
+                compoundDrawablePadding = dp(6)
+                compoundDrawableTintList =
+                    ColorStateList.valueOf(Color.rgb(6, 24, 30))
             }
-            close()
+
+    /** Couleur de case par priorité, comme Tasks.org (capture Miai). */
+    private fun tasksOrgPriorityColor(task: TasksOrgTask): Int = when {
+        task.closed -> Color.argb(120, 255, 255, 255)
+        task.priority == "high" -> Color.rgb(248, 113, 113)
+        task.priority == "medium" -> Color.rgb(250, 204, 21)
+        task.priority == "low" -> Color.rgb(96, 165, 250)
+        else -> Color.argb(170, 255, 255, 255)
+    }
+
+    /**
+     * Une ligne de tâche : case (cochée = terminée, couleur de
+     * priorité), titre, description, détails (échéance, masquée,
+     * terminée/annulée), badges compteur de sous-tâches et liste.
+     * Toucher la ligne ou la case ouvre Tasks.org.
+     */
+    private fun tasksOrgRow(
+        task: TasksOrgTask,
+        depth: Int,
+        childCount: Int
+    ): View {
+        val dateTime = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+        val dateOnly = SimpleDateFormat("dd/MM", Locale.getDefault())
+        val now = System.currentTimeMillis()
+        val details = mutableListOf<String>()
+        task.dueMs?.let { due ->
+            details += context.getString(
+                R.string.tools_tasksorg_due,
+                if (task.dueAllDay) dateOnly.format(Date(due))
+                else dateTime.format(Date(due))
+            )
+        }
+        val startMs = task.startMs
+        if (startMs != null && startMs > now && !task.closed) {
+            details += context.getString(
+                R.string.tools_tasksorg_hidden, dateOnly.format(Date(startMs))
+            )
+        }
+        if (task.completed) {
+            details += context.getString(R.string.tools_tasksorg_completed)
+        }
+        if (task.cancelled) {
+            details += context.getString(R.string.tools_tasksorg_cancelled)
+        }
+        val row = row(card = true).apply {
+            gravity = Gravity.TOP
+            // Indentation des sous-tâches, plafonnée en profondeur.
+            (layoutParams as LinearLayout.LayoutParams).marginStart =
+                dp(min(depth, 4) * 22)
+            contentDescription = context.getString(
+                R.string.tools_tasksorg_open_task,
+                task.title.ifBlank {
+                    context.getString(R.string.tools_tasksorg_untitled)
+                }
+            )
+            isClickable = true
+            setOnClickListener { openTasksOrg() }
+        }
+        // Case à cocher dessinée : carré arrondi bordé de la couleur
+        // de priorité, coche vectorielle si terminée.
+        val priorityColor = tasksOrgPriorityColor(task)
+        val checkbox = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(7).toFloat()
+                setColor(
+                    if (task.completed) priorityColor
+                    else Color.argb(18, 255, 255, 255)
+                )
+                setStroke(dp(2), priorityColor)
+            }
+            if (task.completed) {
+                addView(
+                    ImageView(context).apply {
+                        setImageResource(R.drawable.ic_task_check)
+                        imageTintList =
+                            ColorStateList.valueOf(Color.rgb(10, 14, 18))
+                        setPadding(dp(3), dp(3), dp(3), dp(3))
+                    },
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+        }
+        row.addView(
+            checkbox,
+            LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                topMargin = dp(1)
+                marginEnd = dp(12)
+            }
+        )
+        val texts = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        texts.addView(bodyText(
+            task.title.ifBlank {
+                context.getString(R.string.tools_tasksorg_untitled)
+            }
+        ).apply {
+            if (task.closed) {
+                // Terminée/annulée : distinguée, pas masquée.
+                paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                setTextColor(Color.argb(160, 255, 255, 255))
+            }
         })
+        if (task.description.isNotBlank()) {
+            texts.addView(label(task.description).apply {
+                textSize = 13f
+                maxLines = 3
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        if (details.isNotEmpty()) {
+            texts.addView(label(details.joinToString(" · ")).apply {
+                textSize = 12f
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        if (childCount > 0 || task.listName != null) {
+            val badges = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, 0)
+            }
+            if (childCount > 0 && task.id != null) {
+                val expanded = tasksOrgExpanded[task.id] ?: true
+                val chip = LinearLayout(context).apply {
+                    tag = TASKSORG_TOGGLE_TAG
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(4), dp(10), dp(4))
+                    background = ripplePill(Color.argb(44, 255, 255, 255), radiusDp = 10)
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = context.getString(
+                        if (expanded) R.string.tools_tasksorg_collapse
+                        else R.string.tools_tasksorg_expand,
+                        task.title
+                    )
+                    addView(
+                        ImageView(context).apply {
+                            setImageResource(
+                                if (expanded) R.drawable.ic_chevron_up
+                                else R.drawable.ic_chevron_down
+                            )
+                            imageTintList = ColorStateList.valueOf(
+                                Color.argb(220, 255, 255, 255)
+                            )
+                        },
+                        LinearLayout.LayoutParams(dp(16), dp(16))
+                    )
+                    addView(TextView(context).apply {
+                        text = childCount.toString()
+                        setTextColor(Color.argb(230, 255, 255, 255))
+                        textSize = 12.5f
+                        setPadding(dp(3), 0, 0, 0)
+                    })
+                }
+                badges.addView(chip)
+            }
+            task.listName?.let { listName ->
+                val badge = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(4), dp(10), dp(4))
+                    // Badge liste chaud, écho de la capture Tasks.org.
+                    background = pill(Color.argb(120, 146, 64, 14), radiusDp = 10)
+                    addView(
+                        ImageView(context).apply {
+                            setImageResource(R.drawable.ic_integration_tasks)
+                            imageTintList = ColorStateList.valueOf(
+                                Color.rgb(254, 215, 170)
+                            )
+                        },
+                        LinearLayout.LayoutParams(dp(15), dp(15))
+                    )
+                    addView(TextView(context).apply {
+                        text = listName
+                        setTextColor(Color.rgb(255, 237, 213))
+                        textSize = 12.5f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        setPadding(dp(5), 0, 0, 0)
+                    })
+                }
+                badges.addView(
+                    badge,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = if (childCount > 0) dp(7) else 0 }
+                )
+            }
+            texts.addView(badges)
+        }
+        row.addView(
+            texts,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        return row
     }
 
 
@@ -1775,6 +2045,9 @@ class ToolsPanelController(
 
         /** Lignes Tasks.org affichées au plus, reste annoncé. */
         const val MAX_TASKS_SHOWN = 100
+
+        /** Étiquette du compteur dépliant les sous-tâches (BUG-044). */
+        const val TASKSORG_TOGGLE_TAG = "tasksorg_subtasks_toggle"
 
         /** Cyan Ocelys, déjà utilisé pour le contour des panneaux. */
         val ACCENT: Int = Color.rgb(103, 232, 249)

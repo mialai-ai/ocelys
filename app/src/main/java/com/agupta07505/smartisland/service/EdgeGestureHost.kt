@@ -400,6 +400,47 @@ class EdgeGestureHost(
      * réarmées comme au démarrage. L'île est relancée par le
      * service, qui appelle ceci avant de la réafficher.
      */
+    /**
+     * BUG-046 (fermer Ocelys depuis les récents natifs : île reste,
+     * gestes disparaissent). Cause : ouvrir Ocelys pose inApp=true,
+     * ce qui masque gestes et éléments (sauf « actifs dans l'app »).
+     * Fermer la tâche depuis les récents ne produit pas forcément
+     * d'événement de fenêtre d'une autre application — l'écran des
+     * récents est SystemUI, ignoré ici, et le lanceur déjà repris
+     * derrière peut ne rien émettre. inApp restait donc vrai pour
+     * toujours : gestes et éléments masqués en silence, pendant que
+     * l'île, qui ne dépend pas de inApp, ne bougeait pas. La tâche
+     * fermée n'est plus au premier plan par définition : on sort de
+     * l'état « dans l'app », on oublie l'application au premier plan
+     * et le clavier, puis reconstruction complète comme après
+     * l'urgence. L'arrêt d'urgence et l'écran éteint restent
+     * respectés par refresh() : rien ne ressuscite dans ces cas,
+     * mais l'état est propre pour la reprise.
+     */
+    fun onTaskRemoved() {
+        inApp = false
+        foregroundPackage = null
+        keyboardOpen = false
+        reactivateOverlays()
+    }
+
+    /**
+     * BUG-046, vérification différée unique : vrai si des zones
+     * devraient être à l'écran mais qu'aucune fenêtre de geste
+     * n'existe (retrait par le système après le callback, par
+     * exemple). Aucun polling : le service n'appelle ceci qu'une
+     * fois, peu après la fermeture de la tâche.
+     */
+    fun needsWindowRecovery(): Boolean =
+        screenOn &&
+            !EmergencyStop.isStopped(service) &&
+            settings.enabled &&
+            (settings.activeInApp || !inApp) &&
+            overlay.activeZoneCount == 0 &&
+            settings.zones.any {
+                it.enabled && (it.hasAnyAction() || settings.showZones)
+            }
+
     fun reactivateOverlays() {
         settings = EdgeGestureStore.load(service)
         elementsSettings = ElementsStore.load(service)

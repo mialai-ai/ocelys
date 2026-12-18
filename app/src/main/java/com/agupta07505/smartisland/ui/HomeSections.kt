@@ -6,6 +6,8 @@
  * Accueil en grandes sections : Île, Gestes, Éléments (boutons/barres,
  * arc, dock, réintégrés en 1.0.0-refonte.9), Actions, Apparence,
  * Autorisations, Sauvegarde et À propos au même niveau.
+ * BUG-045 (1.4.2) : tuiles de même hauteur par rangée, titre et
+ * description tronqués proprement (ellipsis) plutôt que hauteurs inégales.
  */
 
 package com.agupta07505.smartisland.ui
@@ -13,9 +15,12 @@ package com.agupta07505.smartisland.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.ui.components.TonalIconBadge
@@ -118,10 +124,16 @@ internal fun HomeSectionsGrid(onNavigateTo: (FeatureDetailSection) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SettingsGroupTitle(stringResource(R.string.home_sections_title))
         HOME_SECTIONS.chunked(2).forEach { rowSections ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 rowSections.forEach { homeSection ->
-                    Box(modifier = Modifier.weight(1f)) {
-                        HomeSectionCard(homeSection) { onNavigateTo(homeSection.section) }
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        HomeSectionCard(
+                            homeSection,
+                            modifier = Modifier.fillMaxHeight()
+                        ) { onNavigateTo(homeSection.section) }
                     }
                 }
                 if (rowSections.size == 1) Box(modifier = Modifier.weight(1f))
@@ -131,11 +143,16 @@ internal fun HomeSectionsGrid(onNavigateTo: (FeatureDetailSection) -> Unit) {
 }
 
 @Composable
-private fun HomeSectionCard(section: HomeSection, onClick: () -> Unit) {
-    SettingsCard {
+private fun HomeSectionCard(
+    section: HomeSection,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    SettingsCard(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
                 .heightIn(min = 118.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .clickable(onClick = onClick)
@@ -152,12 +169,16 @@ private fun HomeSectionCard(section: HomeSection, onClick: () -> Unit) {
                 text = stringResource(section.titleRes),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = stringResource(section.descRes),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

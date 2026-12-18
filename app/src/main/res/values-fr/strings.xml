@@ -60,7 +60,7 @@
     <string name="detail_title_permissions_center">Autorisations</string>
     <string name="detail_title_support_community">Assistance et retours</string>
     <string name="perm_accessibility_title">Superposition d\'accessibilité</string>
-    <string name="perm_accessibility_desc">Dessine et anime l\'île au-dessus de la barre de statut et du poinçon caméra, détecte l\'application au premier plan et le volet de notifications, et exécute les gestes de bord optionnels et leurs actions.</string>
+    <string name="perm_accessibility_desc">Dessine et anime l\'île au-dessus de la barre de statut et du poinçon caméra, détecte l\'application au premier plan et le volet de notifications, et exécute les gestes de bord optionnels et leurs actions. Fermer Ocelys depuis les récents ne coupe ni l\'île ni les gestes : tout est restauré. Si Android force l\'arrêt complet de l\'application, rouvrez Ocelys pour relancer le service.</string>
     <string name="perm_notification_title">Accès aux notifications</string>
     <string name="perm_notification_desc">Alimente l\'île en messages, appels, infos médias et alertes en direct, filtrés par vos règles de notification. Le contenu reste sur l\'appareil.</string>
     <string name="perm_bluetooth_title">Appareils à proximité</string>
@@ -1738,12 +1738,21 @@
     <string name="idle_widgets_weather_breezy_off">Météo au repos alimentée par Breezy Weather : activez le panneau Météo Breezy Weather dans Macros et panneaux, puis le partage de données dans Breezy Weather. Aucun réseau côté Ocelys.</string>
     <string name="idle_widgets_weather_breezy_ok">Météo au repos alimentée par Breezy Weather en local, aucun réseau côté Ocelys.</string>
     <string name="tools_panel_tasksorg">Tâches Tasks.org</string>
-    <string name="tools_panel_tasksorg_desc">Toutes vos tâches Tasks.org, toutes listes, terminées comprises (distinguées à l\'écran), lues localement en lecture seule avec votre permission. Aucun réseau côté Ocelys.</string>
+    <string name="tools_panel_tasksorg_desc">Toutes vos tâches Tasks.org, toutes listes, terminées comprises (distinguées à l\'écran) : cases, sous-tâches dépliables, liste et description, lues localement en lecture seule avec votre permission. Cocher, ajouter ou modifier se fait dans Tasks.org : Ocelys ne demande pas la permission d\'écriture. Aucun réseau côté Ocelys.</string>
     <string name="tools_tasksorg_absent">Tasks.org n\'est pas installée sur cet appareil.</string>
     <string name="tools_tasksorg_permission">Permission de lecture Tasks.org non accordée : accordez-la depuis Macros et panneaux.</string>
     <string name="tools_tasksorg_empty">Tasks.org ne renvoie aucune tâche pour l\'instant. Si vous en avez dans l\'application, vérifiez qu\'elle est à jour, puis rouvrez ce panneau.</string>
     <string name="tools_tasksorg_due">échéance %1$s</string>
     <string name="tools_tasksorg_grant">Accorder la lecture Tasks.org</string>
+    <string name="tools_tasksorg_readonly">Lecture seule dans Ocelys : touchez une tâche, sa case ou + pour cocher, ajouter ou modifier dans Tasks.org. Ocelys ne demande pas la permission d\'écriture.</string>
+    <string name="tools_tasksorg_add">Ajouter dans Tasks.org</string>
+    <string name="tools_tasksorg_open_task">Ouvrir dans Tasks.org pour cocher ou modifier : %1$s</string>
+    <string name="tools_tasksorg_expand">Déplier les sous-tâches de %1$s</string>
+    <string name="tools_tasksorg_collapse">Replier les sous-tâches de %1$s</string>
+    <plurals name="tools_tasksorg_subtasks">
+        <item quantity="one">%1$d sous-tâche</item>
+        <item quantity="other">%1$d sous-tâches</item>
+    </plurals>
     <plurals name="tools_tasksorg_count">
         <item quantity="one">%1$d tâche · toutes listes, terminées comprises</item>
         <item quantity="other">%1$d tâches · toutes listes, terminées comprises</item>
