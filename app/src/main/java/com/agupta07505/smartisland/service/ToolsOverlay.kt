@@ -131,6 +131,11 @@ class ToolsPanelController(
     )
 
     private var tasksOrgDraft: TasksOrgDraft? = null
+    /** BUG-053 : tâche dont les détails sont ouverts dans le
+     *  panneau (mémoire seulement). Toucher une tâche ouvre
+     *  toujours ses détails ici, écriture active ou non. */
+    private var tasksOrgDetail: TasksOrgTask? = null
+    private var tasksOrgHideClosed: Boolean = false
 
     /**
      * Panneau historique (BUG-037) : recherche et résultats en
@@ -2238,6 +2243,10 @@ class ToolsPanelController(
             buildTasksOrgEditor(content, draft)
             return
         }
+        tasksOrgDetail?.let { detail ->
+            buildTasksOrgDetail(content, detail)
+            return
+        }
         if (!TasksOrgReader.installed(context)) {
             content.addView(label(context.getString(R.string.tools_tasksorg_absent)))
             buildRemindersSection(content, withInput = false)
@@ -2365,12 +2374,27 @@ class ToolsPanelController(
                 // (plafond, autre liste) = tâche affichée à la racine,
                 // jamais perdue. Cycle éventuel du fournisseur :
                 // chaque tâche rendue une seule fois (visited).
-                val byId = result.tasks.mapNotNull { task ->
+                content.addView(CheckBox(context).apply {
+                    text = context.getString(
+                        R.string.tools_tasksorg_hide_closed
+                    )
+                    setTextColor(Color.argb(220, 255, 255, 255))
+                    isChecked = tasksOrgHideClosed
+                    buttonTintList = ColorStateList.valueOf(ACCENT)
+                    setOnCheckedChangeListener { _, checked ->
+                        tasksOrgHideClosed = checked
+                        refresh()
+                    }
+                })
+                val visibleTasks = if (tasksOrgHideClosed) {
+                    result.tasks.filter { !it.closed }
+                } else result.tasks
+                val byId = visibleTasks.mapNotNull { task ->
                     task.id?.let { it to task }
                 }.toMap()
                 val children = HashMap<Long, MutableList<TasksOrgTask>>()
                 val roots = mutableListOf<TasksOrgTask>()
-                result.tasks.forEach { task ->
+                visibleTasks.forEach { task ->
                     val parent = task.parentId?.takeIf {
                         it != task.id && byId.containsKey(it)
                     }
@@ -2442,12 +2466,12 @@ class ToolsPanelController(
                 roots.forEach { render(it, 0, content) }
                 // Tâches prisonnières d'un cycle de parents : rendues
                 // à la racine plutôt que perdues.
-                result.tasks.forEach { task ->
+                visibleTasks.forEach { task ->
                     if (task.id != null && task.id !in visited) {
                         render(task, 0, content)
                     }
                 }
-                val remaining = result.totalCount - rendered
+                val remaining = visibleTasks.size - rendered
                 if (remaining > 0) {
                     content.addView(label(context.resources.getQuantityString(
                         R.plurals.tools_tasksorg_more, remaining, remaining
@@ -2464,7 +2488,182 @@ class ToolsPanelController(
         buildRemindersSection(content, withInput = false)
     }
 
-    /** Ouvre Tasks.org (cocher, ajouter, modifier) et ferme le panneau. */
+
+    /** BUG-053 : détails complets d'une tâche, dans le panneau. */
+    private fun buildTasksOrgDetail(
+        content: LinearLayout,
+        snapshot: TasksOrgTask
+    ) {
+        // Relit le fournisseur : détails frais et sous-tâches.
+        val all = if (TasksOrgReader.hasPermission(context)) {
+            TasksOrgReader.all(context).tasks
+        } else emptyList()
+        val task = all.firstOrNull { it.id != null && it.id == snapshot.id }
+            ?: snapshot
+        val children = all.filter {
+            it.parentId != null && it.parentId == task.id && it.id != task.id
+        }
+        val writable = TasksOrgWriter.canWrite(context)
+        val editable = writable && !task.readOnly && !task.cancelled
+        val backRow = row()
+        backRow.addView(smallButton(R.string.tools_tasksorg_back) {
+            tasksOrgDetail = null
+            refresh()
+        })
+        content.addView(backRow)
+        content.addView(bodyText(
+            task.title.ifBlank {
+                context.getString(R.string.tools_tasksorg_untitled)
+            }
+        ).apply {
+            textSize = 18f
+            if (task.closed) {
+                paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            }
+        })
+        fun line(res: Int, value: String) {
+            content.addView(label(
+                context.getString(res, value)
+            ).apply { textSize = 13.5f })
+        }
+        line(
+            R.string.tools_tasksorg_detail_status,
+            context.getString(
+                when {
+                    task.cancelled -> R.string.tools_tasksorg_cancelled
+                    task.completed -> R.string.tools_tasksorg_completed
+                    else -> R.string.tools_tasksorg_detail_open
+                }
+            )
+        )
+        task.listName?.let {
+            line(R.string.tools_tasksorg_detail_list, it)
+        }
+        task.priority?.let { priority ->
+            line(
+                R.string.tools_tasksorg_detail_priority,
+                context.getString(
+                    when (priority) {
+                        "high" -> R.string.tools_tasksorg_priority_high
+                        "medium" -> R.string.tools_tasksorg_priority_medium
+                        else -> R.string.tools_tasksorg_priority_low
+                    }
+                )
+            )
+        }
+        task.dueMs?.let { due ->
+            val format = SimpleDateFormat(
+                if (task.dueAllDay) "EEEE dd/MM/yyyy" else "dd/MM/yyyy HH:mm",
+                Locale.getDefault()
+            )
+            line(R.string.tools_tasksorg_detail_due, format.format(Date(due)))
+        }
+        task.startMs?.let { start ->
+            if (start > System.currentTimeMillis() && !task.closed) {
+                val format = SimpleDateFormat(
+                    "dd/MM/yyyy", Locale.getDefault()
+                )
+                line(
+                    R.string.tools_tasksorg_detail_start,
+                    format.format(Date(start))
+                )
+            }
+        }
+        if (task.recurring) {
+            content.addView(label(
+                context.getString(R.string.tools_tasksorg_detail_recurring)
+            ))
+        }
+        if (task.readOnly) {
+            content.addView(label(
+                context.getString(R.string.tools_tasksorg_readonly_task)
+            ))
+        }
+        content.addView(label(
+            context.getString(R.string.tools_tasksorg_detail_notes)
+        ).apply { textSize = 13f })
+        content.addView(bodyText(
+            task.description.ifBlank {
+                context.getString(R.string.tools_tasksorg_detail_no_notes)
+            }
+        ))
+        if (children.isNotEmpty()) {
+            content.addView(label(context.resources.getQuantityString(
+                R.plurals.tools_tasksorg_detail_children,
+                children.size, children.size
+            )))
+            children.take(30).forEach { child ->
+                val childRow = row(card = true)
+                childRow.isClickable = true
+                childRow.setOnClickListener {
+                    tasksOrgDetail = child
+                    refresh()
+                }
+                childRow.addView(bodyText(
+                    (if (child.completed) "✓ " else "○ ") +
+                        child.title.ifBlank {
+                            context.getString(
+                                R.string.tools_tasksorg_untitled
+                            )
+                        }
+                ).apply {
+                    if (child.closed) {
+                        paintFlags =
+                            paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                    }
+                })
+                content.addView(childRow)
+            }
+        }
+        if (!writable) {
+            content.addView(label(context.getString(
+                when (TasksOrgWriter.state(context)) {
+                    TasksOrgWriteState.NeedsPermission ->
+                        R.string.tools_tasksorg_write_waiting
+                    TasksOrgWriteState.ApiUnavailable ->
+                        R.string.tools_tasksorg_write_unavailable
+                    else -> R.string.tools_tasksorg_readonly
+                }
+            )).apply { textSize = 12.5f })
+        }
+        val actions = row()
+        if (editable) {
+            actions.addView(smallButton(
+                R.string.tools_tasksorg_edit, primary = true
+            ) {
+                tasksOrgBanner = null
+                tasksOrgDraft = TasksOrgDraft(
+                    original = task,
+                    title = task.title,
+                    notes = task.description,
+                    dueText = task.dueMs?.let {
+                        SimpleDateFormat(
+                            "dd/MM/yyyy", Locale.getDefault()
+                        ).format(Date(it))
+                    }.orEmpty(),
+                    dueAllDay = task.dueAllDay,
+                    listId = task.listId,
+                    listName = task.listName
+                )
+                refresh()
+            })
+            actions.addView(smallButton(
+                if (task.completed) {
+                    R.string.tools_tasksorg_confirm_uncheck
+                } else {
+                    R.string.tools_tasksorg_confirm_check
+                }
+            ) {
+                tasksOrgDetail = null
+                requestTasksOrgToggle(task, !task.completed, children.size)
+            })
+        }
+        actions.addView(tasksOrgOpenButton(primary = !editable))
+        content.addView(actions)
+        buildRemindersSection(content, withInput = false)
+    }
+
+    /** Ouvre Tasks.org et ferme le panneau. */
     private fun openTasksOrg() {
         val launch = context.packageManager
             .getLaunchIntentForPackage(TasksOrgReader.PACKAGE)
@@ -2562,38 +2761,16 @@ class ToolsPanelController(
             (layoutParams as LinearLayout.LayoutParams).marginStart =
                 dp(min(depth, 4) * 22)
             contentDescription = context.getString(
-                if (editable) R.string.tools_tasksorg_edit_task
-                else R.string.tools_tasksorg_open_task,
-                displayTitle
+                R.string.tools_tasksorg_detail_task, displayTitle
             )
             isClickable = true
             setOnClickListener {
-                when {
-                    editable -> {
-                        tasksOrgBanner = null
-                        tasksOrgDraft = TasksOrgDraft(
-                            original = task,
-                            title = task.title,
-                            notes = task.description,
-                            dueText = task.dueMs?.let {
-                                SimpleDateFormat(
-                                    "dd/MM/yyyy", Locale.getDefault()
-                                ).format(Date(it))
-                            }.orEmpty(),
-                            dueAllDay = task.dueAllDay,
-                            listId = task.listId,
-                            listName = task.listName
-                        )
-                        refresh()
-                    }
-                    writable && task.readOnly -> toast(
-                        context.getString(R.string.tools_tasksorg_readonly_task)
-                    )
-                    writable && task.cancelled -> toast(
-                        context.getString(R.string.tools_tasksorg_cancelled_task)
-                    )
-                    else -> openTasksOrg()
-                }
+                // BUG-053 : détails dans le panneau, toujours.
+                // Modifier/cocher se font depuis les détails si
+                // l'écriture opt-in est active ; sinon les détails
+                // restent lisibles et Tasks.org reste accessible.
+                tasksOrgDetail = task
+                refresh()
             }
         }
         // Case à cocher dessinée : carré arrondi bordé de la couleur
