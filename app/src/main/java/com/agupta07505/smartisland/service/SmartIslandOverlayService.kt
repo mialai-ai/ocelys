@@ -866,6 +866,8 @@ class SmartIslandOverlayService : AccessibilityService() {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_BATTERY_LOW)
             addAction(Intent.ACTION_BATTERY_OKAY)
+            // DEMANDE-010 : au réveil, montrer l'alerte chaleur reportée.
+            addAction(Intent.ACTION_SCREEN_ON)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)

@@ -131,7 +131,7 @@ internal fun BatteryCollapsedGlyph(notification: IslandNotification?, settings: 
     val icon = when (visual) {
         BatteryVisual.PluggedIn, BatteryVisual.PluggedOut -> Icons.Rounded.Bolt
         BatteryVisual.Full -> Icons.Rounded.BatteryFull
-        BatteryVisual.Low -> Icons.Rounded.BatteryAlert
+        BatteryVisual.Low, BatteryVisual.Hot -> Icons.Rounded.BatteryAlert
         BatteryVisual.Saver -> Icons.Rounded.BatterySaver
     }
     val sizeDp = settings.pillGlyphDp(22f)

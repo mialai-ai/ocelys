@@ -1653,6 +1653,15 @@
     <string name="extras_burnin_opacity">Variation légère d\'opacité</string>
     <string name="extras_burnin_title">Anti-marquage OLED</string>
     <string name="extras_cards_title">Cartes locales</string>
+    <string name="extras_battery_hot">Avertissement batterie chaude</string>
+    <string name="extras_battery_hot_desc">Une carte dans l\'île, comme l\'avertissement batterie faible, quand la batterie dépasse le seuil choisi. Une fois par dépassement, sans sondage.</string>
+    <string name="extras_battery_hot_threshold">Seuil de température</string>
+    <string name="extras_battery_hot_threshold_desc">Alerte à partir de cette température ; réarmement après redescente de 2 °C sous le seuil.</string>
+    <string name="battery_hot_card_title">Batterie chaude : %1$s °C</string>
+    <string name="expanded_battery_hot">Batterie chaude</string>
+    <string name="expanded_battery_hot_hint">Laisser refroidir</string>
+    <string name="event_label_battery_hot">Batterie chaude</string>
+    <string name="event_short_battery_hot">Batterie chaude</string>
     <string name="extras_charge_alert">Alerte de charge atteinte</string>
     <string name="extras_charge_alert_desc">0 = désactivée. Sinon, une carte quand la charge atteint ce seuil.</string>
     <string name="extras_charge_title">Charge et écran</string>

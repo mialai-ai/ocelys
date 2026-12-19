@@ -26,6 +26,7 @@ import com.agupta07505.smartisland.model.IslandEvent
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.IslandTimings
+import com.agupta07505.smartisland.model.OcelysIslandRules
 import com.agupta07505.smartisland.util.postSystemEvent
 import com.agupta07505.smartisland.util.quietly
 import com.agupta07505.smartisland.util.runCatchingLogged
@@ -44,6 +45,10 @@ class SystemEventReceiver(
     private var lastLowTier: Int = 0
     private var isCurrentlyCharging: Boolean = false
     private var chargeAlertAnnounced: Boolean = false
+    // DEMANDE-010 : état de l'avertissement batterie chaude.
+    private var hotAnnounced: Boolean = false
+    private var hotSampleSeen: Boolean = false
+    private var hotLastAlertMs: Long = 0L
     private var chargingKnown: Boolean = false
     private var unpluggedCardUntil: Long = 0L
     private var pluggedInCardUntil: Long = 0L
@@ -206,6 +211,9 @@ class SystemEventReceiver(
                         }
                     }
                 }
+                Intent.ACTION_SCREEN_ON -> {
+                    evaluateBatteryHot(context, getBatteryIntent(context, null))
+                }
                 Intent.ACTION_POWER_CONNECTED -> {
                     // ACTION_BATTERY_CHANGED may already have announced this plug-in
                     val alreadyAnnounced = chargingKnown && isCurrentlyCharging
@@ -232,6 +240,7 @@ class SystemEventReceiver(
                     updateBatteryState(context, intent, autoExpand = isPowerSave)
                 }
                 Intent.ACTION_BATTERY_CHANGED -> {
+                    evaluateBatteryHot(context, intent)
                     val charging = isCharging(intent)
                     if (!chargingKnown) {
                         // Sticky broadcast, adopt the current state silently, not as a new plug-in or unplug
@@ -312,11 +321,66 @@ class SystemEventReceiver(
         }
     }
 
-    private fun scheduleWarningRemoval(category: String) {
+    private fun scheduleWarningRemoval(category: String, key: String = "system_battery") {
         postUnlessExpanded(settingsProvider().batteryWarningMs.toLong()) {
-            val card = notificationRepository.notifications.value.firstOrNull { it.key == "system_battery" }
-            if (card?.category == category) notificationRepository.removeNotification("system_battery")
+            val card = notificationRepository.notifications.value.firstOrNull { it.key == key }
+            if (card?.category == category) notificationRepository.removeNotification(key)
         }
+    }
+
+    /**
+     * DEMANDE-010 : avertissement batterie chaude, même style que
+     * l'avertissement batterie faible mais carte séparée. Alimenté
+     * uniquement par les événements batterie du système (aucun sondage,
+     * aucune permission), une fois par dépassement (hystérésis et délai
+     * minimal dans [OcelysIslandRules.hotBatteryDecision]).
+     */
+    private fun evaluateBatteryHot(context: Context, batteryIntent: Intent?) {
+        val tempTenths = batteryIntent
+            ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            ?: Int.MIN_VALUE
+        if (tempTenths == Int.MIN_VALUE) return
+        val extras = settingsProvider().ocelysExtras()
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val now = System.currentTimeMillis()
+        val decision = OcelysIslandRules.hotBatteryDecision(
+            enabled = extras.batteryHotAlertEnabled,
+            thresholdCelsius = extras.batteryHotAlertCelsius,
+            tempTenthsC = tempTenths,
+            announced = hotAnnounced,
+            lastAlertMs = hotLastAlertMs,
+            nowMs = now,
+            screenInteractive = powerManager?.isInteractive != false,
+            firstSample = !hotSampleSeen
+        )
+        if (tempTenths in 1..1000) hotSampleSeen = true
+        hotAnnounced = decision.announced
+        if (!decision.alert) return
+        hotLastAlertMs = now
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: 100
+        val pct = if (scale > 0 && level >= 0) {
+            (level * 100 / scale.toFloat()).toInt().coerceIn(0, 100)
+        } else 0
+        notificationRepository.postSystemEvent(
+            IslandNotification(
+                key = "system_battery_hot",
+                packageName = "com.android.systemui",
+                appName = "System",
+                title = context.getString(
+                    R.string.battery_hot_card_title,
+                    OcelysIslandRules.formatTenthsCelsius(tempTenths)
+                ),
+                text = "$pct%",
+                category = "battery_hot",
+                mode = IslandMode.Battery,
+                timeMillis = now
+            ),
+            IslandEvent.BATTERY_HOT.id,
+            settingsProvider(),
+            wantsExpand = true
+        )
+        scheduleWarningRemoval("battery_hot", key = "system_battery_hot")
     }
 
     private fun updateBatteryState(context: Context, intent: Intent?, autoExpand: Boolean) {

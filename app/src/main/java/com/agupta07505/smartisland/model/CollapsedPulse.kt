@@ -413,6 +413,7 @@ object CollapsedPulse {
             IslandEvent.CALL_ENDED -> IslandTimings.CALL_ENDED_CARD_MS
             IslandEvent.FULLY_CHARGED,
             IslandEvent.LOW_BATTERY,
+            IslandEvent.BATTERY_HOT,
             IslandEvent.BATTERY_SAVER -> IslandTimings.BATTERY_WARNING_CARD_MS
             IslandEvent.WIFI_DISCONNECTED,
             IslandEvent.VPN_DISCONNECTED,

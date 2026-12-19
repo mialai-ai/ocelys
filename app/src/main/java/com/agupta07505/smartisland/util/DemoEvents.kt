@@ -102,7 +102,7 @@ object DemoEvents {
     ): Long = when (event) {
         IslandEvent.PLUGGED_IN -> IslandTimings.PLUGGED_IN_CARD_MS
         IslandEvent.PLUGGED_OUT -> IslandTimings.UNPLUGGED_CARD_MS
-        IslandEvent.LOW_BATTERY, IslandEvent.BATTERY_SAVER, IslandEvent.FULLY_CHARGED -> batteryWarningMs
+        IslandEvent.LOW_BATTERY, IslandEvent.BATTERY_HOT, IslandEvent.BATTERY_SAVER, IslandEvent.FULLY_CHARGED -> batteryWarningMs
         IslandEvent.WIFI, IslandEvent.VPN, IslandEvent.USB_CONNECTED, IslandEvent.HEADPHONES_CONNECTED ->
             IslandTimings.CONNECTIVITY_CARD_MS
         IslandEvent.WIFI_DISCONNECTED, IslandEvent.VPN_DISCONNECTED,
@@ -142,6 +142,7 @@ private class DemoCards(private val key: String, private val now: Long, private 
         IslandEvent.PLUGGED_OUT -> battery("battery_plugged_out", "Unplugged", "78%")
         IslandEvent.FULLY_CHARGED -> battery("battery_full", "Fully charged", "100%")
         IslandEvent.LOW_BATTERY -> battery("battery_low", "Low Battery", "15%")
+        IslandEvent.BATTERY_HOT -> battery("battery_hot", "Batterie chaude : 42 °C", "78%")
         IslandEvent.BATTERY_SAVER -> battery("battery_saver", "Battery Saver", "18%")
         else -> null
     }

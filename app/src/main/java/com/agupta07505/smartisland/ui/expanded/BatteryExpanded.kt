@@ -119,12 +119,13 @@ fun BatteryExpanded(
     val title = notification.title.takeIf { it.isNotBlank() } ?: when (visual) {
         BatteryVisual.Saver -> stringResource(R.string.expanded_battery_saver)
         BatteryVisual.Low -> stringResource(R.string.expanded_battery_low)
+        BatteryVisual.Hot -> stringResource(R.string.expanded_battery_hot)
         BatteryVisual.PluggedIn -> stringResource(R.string.expanded_battery_charging)
         BatteryVisual.PluggedOut -> "Unplugged"
         BatteryVisual.Full -> "Fully Charged"
     }
     val icon: ImageVector = when (visual) {
-        BatteryVisual.Low -> Icons.Rounded.BatteryAlert
+        BatteryVisual.Low, BatteryVisual.Hot -> Icons.Rounded.BatteryAlert
         BatteryVisual.Saver -> Icons.Rounded.BatterySaver
         BatteryVisual.PluggedOut -> Icons.Rounded.BatteryFull
         else -> Icons.Rounded.Bolt
@@ -149,7 +150,7 @@ fun BatteryExpanded(
                 batteryColor = batteryColor,
                 visual = visual
             )
-            if (charging) {
+            if (charging || (visual == BatteryVisual.Hot && live.charging)) {
                 ChargingBody(
                     pct = pct,
                     percentFont = percentFont,
@@ -210,6 +211,8 @@ private fun rememberBatteryTimeText(context: Context, pct: Float, visual: Batter
             "Power Saver active"
         } else if (visual == BatteryVisual.Low) {
             "Connect charger"
+        } else if (visual == BatteryVisual.Hot) {
+            context.getString(R.string.expanded_battery_hot_hint)
         } else {
             val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
             val remainingMs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -332,7 +335,7 @@ private fun OnBatteryBody(
     val context = LocalContext.current
     val palette = LocalIslandPalette.current
     val numberColor = when {
-        visual == BatteryVisual.Saver || visual == BatteryVisual.Low -> batteryColor
+        visual == BatteryVisual.Saver || visual == BatteryVisual.Low || visual == BatteryVisual.Hot -> batteryColor
         pct <= 15f -> batteryColor
         else -> palette.text
     }
@@ -356,7 +359,7 @@ private fun OnBatteryBody(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(modifier = Modifier.graphicsLayer { alpha =
-            if (visual == BatteryVisual.Low) pulse.value else 1f }) { BatteryDigits(pct, numberColor, percentFont,
+            if (visual == BatteryVisual.Low || visual == BatteryVisual.Hot) pulse.value else 1f }) { BatteryDigits(pct, numberColor, percentFont,
             unitFont) }
         Column(modifier = Modifier.weight(1f)) {
             Text(text = sub, color = palette.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

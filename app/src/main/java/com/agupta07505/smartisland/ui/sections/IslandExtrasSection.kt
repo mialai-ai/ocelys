@@ -420,6 +420,27 @@ fun IslandExtrasSection(
                         update(extras.copy(lowBatteryAlertPercent = it.toInt()))
                     }
                 )
+                AppSwitchRow(
+                    title = stringResource(R.string.extras_battery_hot),
+                    subtitle = stringResource(R.string.extras_battery_hot_desc),
+                    checked = extras.batteryHotAlertEnabled,
+                    onCheckedChange = {
+                        update(extras.copy(batteryHotAlertEnabled = it))
+                    }
+                )
+                if (extras.batteryHotAlertEnabled) {
+                    SliderSettingItem(
+                        label = stringResource(R.string.extras_battery_hot_threshold),
+                        value = extras.batteryHotAlertCelsius.toFloat(),
+                        range = 30f..60f, suffix = " °C",
+                        infoDescription = stringResource(
+                            R.string.extras_battery_hot_threshold_desc
+                        ),
+                        onValueChange = {
+                            update(extras.copy(batteryHotAlertCelsius = it.toInt()))
+                        }
+                    )
+                }
                 SliderSettingItem(
                     label = stringResource(R.string.extras_charge_alert),
                     value = extras.chargeAlertPercent.toFloat(),

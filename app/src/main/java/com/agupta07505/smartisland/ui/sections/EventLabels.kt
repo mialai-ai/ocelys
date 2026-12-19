@@ -20,6 +20,7 @@ internal fun islandEventLabelRes(event: IslandEvent): Int = when (event) {
     IslandEvent.PLUGGED_OUT -> R.string.event_label_battery_plugged_out
     IslandEvent.FULLY_CHARGED -> R.string.event_label_battery_full
     IslandEvent.LOW_BATTERY -> R.string.event_label_battery_low
+    IslandEvent.BATTERY_HOT -> R.string.event_label_battery_hot
     IslandEvent.BATTERY_SAVER -> R.string.event_label_battery_saver
     IslandEvent.WIFI -> R.string.event_label_wifi
     IslandEvent.VPN -> R.string.event_label_vpn
@@ -65,6 +66,7 @@ internal fun islandEventShortLabelRes(event: IslandEvent): Int = when (event) {
     IslandEvent.PLUGGED_OUT -> R.string.event_short_battery_plugged_out
     IslandEvent.FULLY_CHARGED -> R.string.event_short_battery_full
     IslandEvent.LOW_BATTERY -> R.string.event_short_battery_low
+    IslandEvent.BATTERY_HOT -> R.string.event_short_battery_hot
     IslandEvent.BATTERY_SAVER -> R.string.event_short_battery_saver
     IslandEvent.WIFI -> R.string.event_short_wifi
     IslandEvent.VPN -> R.string.event_short_vpn

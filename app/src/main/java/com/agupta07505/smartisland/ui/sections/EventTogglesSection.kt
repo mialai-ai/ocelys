@@ -120,6 +120,7 @@ internal fun iconFor(event: IslandEvent): ImageVector = when (event) {
     IslandEvent.PLUGGED_OUT -> Icons.Rounded.PowerOff
     IslandEvent.FULLY_CHARGED -> Icons.Rounded.BatteryFull
     IslandEvent.LOW_BATTERY -> Icons.Rounded.BatteryAlert
+    IslandEvent.BATTERY_HOT -> Icons.Rounded.BatteryAlert
     IslandEvent.BATTERY_SAVER -> Icons.Rounded.BatterySaver
     IslandEvent.WIFI -> Icons.Rounded.Wifi
     IslandEvent.VPN -> Icons.Rounded.VpnKey

@@ -142,6 +142,7 @@ object PulsePeak {
 
     fun hasProgressLine(event: IslandEvent?): Boolean = when (event) {
         IslandEvent.PLUGGED_IN, IslandEvent.PLUGGED_OUT, IslandEvent.FULLY_CHARGED, IslandEvent.LOW_BATTERY,
+        IslandEvent.BATTERY_HOT,
         IslandEvent.BLUETOOTH, IslandEvent.MUSIC, IslandEvent.NAVIGATION, IslandEvent.LIVE_ACTIVITY,
         IslandEvent.DOWNLOAD, IslandEvent.UPLOAD, IslandEvent.BACKUP, IslandEvent.FILE_COPY_MOVE,
         IslandEvent.FILE_DELETE, IslandEvent.APP_INSTALL, IslandEvent.TIMER, IslandEvent.VOLUME -> true

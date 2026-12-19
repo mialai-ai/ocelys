@@ -19,7 +19,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
-enum class BatteryVisual { PluggedIn, PluggedOut, Full, Low, Saver }
+enum class BatteryVisual { PluggedIn, PluggedOut, Full, Low, Hot, Saver }
 
 /** Category decides, title / percentage heuristics are only a fallback. */
 fun resolveBatteryVisual(category: String?, title: String?, pct: Float): BatteryVisual = when (category) {
@@ -28,6 +28,7 @@ fun resolveBatteryVisual(category: String?, title: String?, pct: Float): Battery
     "battery_full" -> BatteryVisual.Full
     "battery_saver" -> BatteryVisual.Saver
     "battery_low" -> BatteryVisual.Low
+    "battery_hot" -> BatteryVisual.Hot
     else -> {
         val t = title?.lowercase().orEmpty()
         when {
@@ -44,7 +45,7 @@ private val SaverAmber = Color(0xFFFFB81F)
 /** User's colour pushed to near full brightness, hue kept. */
 fun batteryVisualColor(visual: BatteryVisual, userColor: Color): Color = when (visual) {
     BatteryVisual.Saver -> SaverAmber
-    BatteryVisual.Low, BatteryVisual.PluggedOut -> LowRed
+    BatteryVisual.Low, BatteryVisual.Hot, BatteryVisual.PluggedOut -> LowRed
     else -> vivid(userColor)
 }
 
@@ -91,7 +92,7 @@ private val SolidPulse: State<Float> = mutableFloatStateOf(1f)
 fun rememberBatteryPulse(visual: BatteryVisual): State<Float> {
     val transition = rememberInfiniteTransition(label = "batteryPulse")
     return when (visual) {
-        BatteryVisual.Low, BatteryVisual.PluggedOut -> transition.animateFloat(
+        BatteryVisual.Low, BatteryVisual.Hot, BatteryVisual.PluggedOut -> transition.animateFloat(
             initialValue = 1f,
             targetValue = 0.55f,
             animationSpec = infiniteRepeatable(

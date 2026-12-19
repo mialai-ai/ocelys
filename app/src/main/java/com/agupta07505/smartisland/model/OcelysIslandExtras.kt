@@ -55,6 +55,9 @@ data class OcelysIslandExtras(
     // Idée 17 — seuils d'alerte batterie personnalisés (0 = seuils système).
     val lowBatteryAlertPercent: Int = 0,
     val chargeAlertPercent: Int = 0,
+    // DEMANDE-010 — avertissement batterie chaude, désactivé par défaut.
+    val batteryHotAlertEnabled: Boolean = false,
+    val batteryHotAlertCelsius: Int = 40,
     // Idée 19 — vitesse de lecture média si la session l'expose.
     val mediaSpeedEnabled: Boolean = false,
     // Idée 20 — report temporaire d'une notification depuis sa carte.
@@ -94,6 +97,8 @@ data class OcelysIslandExtras(
         put("sunLongitude", sunLongitude.toDouble())
         put("lowBatteryAlertPercent", lowBatteryAlertPercent)
         put("chargeAlertPercent", chargeAlertPercent)
+        put("batteryHotAlertEnabled", batteryHotAlertEnabled)
+        put("batteryHotAlertCelsius", batteryHotAlertCelsius)
         put("mediaSpeedEnabled", mediaSpeedEnabled)
         put("notifSnoozeEnabled", notifSnoozeEnabled)
         put("notifSnoozeMinutes", notifSnoozeMinutes)
@@ -173,6 +178,8 @@ data class OcelysIslandExtras(
                 sunLongitude = float("sunLongitude", 2.35f, -180f, 180f),
                 lowBatteryAlertPercent = int("lowBatteryAlertPercent", 0, 0, 50),
                 chargeAlertPercent = int("chargeAlertPercent", 0, 0, 100),
+                batteryHotAlertEnabled = bool("batteryHotAlertEnabled", false),
+                batteryHotAlertCelsius = int("batteryHotAlertCelsius", 40, 30, 60),
                 mediaSpeedEnabled = bool("mediaSpeedEnabled", false),
                 notifSnoozeEnabled = bool("notifSnoozeEnabled", false),
                 notifSnoozeMinutes = int("notifSnoozeMinutes", 15, 5, 120),
@@ -213,6 +220,50 @@ object OcelysIslandRules {
     /** Variation d'opacité anti-marquage, très légère (0,92 à 1). */
     fun burnInAlpha(step: Long, variation: Boolean): Float =
         if (!variation) 1f else 0.92f + 0.02f * Math.floorMod(step, 5L).toInt()
+
+    /** Décision de l'avertissement batterie chaude (DEMANDE-010). */
+    data class HotBatteryDecision(val alert: Boolean, val announced: Boolean)
+
+    /**
+     * Une seule alerte par dépassement du seuil : réarmement seulement
+     * après redescente de 2 °C sous le seuil (hystérésis), et au plus une
+     * alerte toutes les 15 minutes même si la température oscille.
+     * Écran éteint, l'alerte est reportée (pas marquée annoncée) pour être
+     * montrée au réveil si la batterie est toujours chaude, sans réveiller
+     * l'appareil. Au premier échantillon (démarrage du service), un état
+     * déjà chaud est adopté en silence, comme l'état de charge.
+     * [tempTenthsC] hors 1..1000 = température inconnue, aucun effet.
+     */
+    fun hotBatteryDecision(
+        enabled: Boolean,
+        thresholdCelsius: Int,
+        tempTenthsC: Int,
+        announced: Boolean,
+        lastAlertMs: Long,
+        nowMs: Long,
+        screenInteractive: Boolean,
+        firstSample: Boolean
+    ): HotBatteryDecision {
+        if (tempTenthsC !in 1..1000) return HotBatteryDecision(false, announced)
+        if (!enabled) return HotBatteryDecision(false, false)
+        val thresholdTenths = thresholdCelsius.coerceIn(30, 60) * 10
+        if (tempTenthsC <= thresholdTenths - 20) return HotBatteryDecision(false, false)
+        if (tempTenthsC < thresholdTenths) return HotBatteryDecision(false, announced)
+        if (announced) return HotBatteryDecision(false, true)
+        if (firstSample) return HotBatteryDecision(false, true)
+        if (!screenInteractive) return HotBatteryDecision(false, false)
+        if (lastAlertMs > 0L && nowMs - lastAlertMs < 15 * 60_000L) {
+            return HotBatteryDecision(false, true)
+        }
+        return HotBatteryDecision(true, true)
+    }
+
+    /** Température en dixièmes de °C, format français : « 42 » ou « 42,5 ». */
+    fun formatTenthsCelsius(tempTenthsC: Int): String {
+        val whole = tempTenthsC / 10
+        val tenth = tempTenthsC % 10
+        return if (tenth == 0) "$whole" else "$whole,$tenth"
+    }
 
     fun accentFor(extras: OcelysIslandExtras, packageName: String?): Long? =
         if (!extras.accentByAppEnabled || packageName.isNullOrBlank()) null

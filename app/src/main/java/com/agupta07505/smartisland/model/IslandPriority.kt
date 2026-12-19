@@ -32,7 +32,7 @@ object IslandPriority {
         rank(n.mode) + if (n.mode == IslandMode.Music && !n.mediaIsPlaying) 1 else 0
 
     private val URGENT_PULSE_EVENTS = setOf(
-        IslandEvent.LOW_BATTERY, IslandEvent.BATTERY_SAVER, IslandEvent.WIFI_DISCONNECTED,
+        IslandEvent.LOW_BATTERY, IslandEvent.BATTERY_HOT, IslandEvent.BATTERY_SAVER, IslandEvent.WIFI_DISCONNECTED,
         IslandEvent.VPN_DISCONNECTED, IslandEvent.TIMER_FINISHED,
         // Turning airplane mode on or off can trigger a Wi-Fi event in the same burst.
         // Airplane mode stays in the urgent queue, where ties keep arrival order.

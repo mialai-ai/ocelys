@@ -36,6 +36,7 @@ object NotificationCooldownManager {
         IslandEvent.PLUGGED_OUT,
         IslandEvent.FULLY_CHARGED,
         IslandEvent.LOW_BATTERY,
+        IslandEvent.BATTERY_HOT,
         IslandEvent.BATTERY_SAVER,
         IslandEvent.WIFI,
         IslandEvent.VPN,

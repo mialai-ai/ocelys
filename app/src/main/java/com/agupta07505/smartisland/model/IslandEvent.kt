@@ -12,6 +12,7 @@ enum class IslandEvent(val id: String, val label: String, val shortLabel: String
     PLUGGED_OUT("battery_plugged_out", "Charger unplugged", "Unplugged", "Power"),
     FULLY_CHARGED("battery_full", "Fully charged", "Full", "Power"),
     LOW_BATTERY("battery_low", "Low battery", "Low battery", "Power"),
+    BATTERY_HOT("battery_hot", "Hot battery", "Hot battery", "Power"),
     BATTERY_SAVER("battery_saver", "Battery saver", "Saver", "Power"),
 
     WIFI("wifi", "Wi-Fi connected (shows network name)", "Wi-Fi", "Connectivity"),
@@ -74,7 +75,7 @@ enum class IslandEvent(val id: String, val label: String, val shortLabel: String
             .filter { it != MUSIC && it != NAVIGATION }
             .mapTo(LinkedHashSet()) { it.id }
 
-        val AUTO_EXPAND_BY_DEFAULT: Set<IslandEvent> = setOf(CALL, NOTIFICATION, LOW_BATTERY, VPN_DISCONNECTED, TIMER_FINISHED)
+        val AUTO_EXPAND_BY_DEFAULT: Set<IslandEvent> = setOf(CALL, NOTIFICATION, LOW_BATTERY, BATTERY_HOT, VPN_DISCONNECTED, TIMER_FINISHED)
 
         /**
          * Default of the "no auto-expand" sets: every switchable event outside [AUTO_EXPAND_BY_DEFAULT]. Built from
@@ -121,6 +122,7 @@ enum class IslandEvent(val id: String, val label: String, val shortLabel: String
                 "battery_full" -> FULLY_CHARGED
                 "battery_saver" -> BATTERY_SAVER
                 "battery_low" -> LOW_BATTERY
+                "battery_hot" -> BATTERY_HOT
                 else -> PLUGGED_IN
             }
             IslandMode.LiveActivity -> LIVE_ACTIVITY

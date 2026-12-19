@@ -76,6 +76,7 @@ internal fun eventDefaultColor(event: IslandEvent, settings: SmartIslandSettings
         IslandEvent.FULLY_CHARGED -> batteryVisualColor(BatteryVisual.Full, Color(settings.batteryColor))
         IslandEvent.PLUGGED_OUT -> batteryVisualColor(BatteryVisual.PluggedOut, Color(settings.batteryColor))
         IslandEvent.LOW_BATTERY -> batteryVisualColor(BatteryVisual.Low, Color(settings.batteryColor))
+        IslandEvent.BATTERY_HOT -> batteryVisualColor(BatteryVisual.Hot, Color(settings.batteryColor))
         IslandEvent.BATTERY_SAVER -> batteryVisualColor(BatteryVisual.Saver, Color(settings.batteryColor))
         IslandEvent.WIFI, IslandEvent.VPN, IslandEvent.BLUETOOTH -> Color(settings.bluetoothColor)
         IslandEvent.WIFI_DISCONNECTED, IslandEvent.VPN_DISCONNECTED,
@@ -121,6 +122,7 @@ private val EVENT_ROWS_BY_GROUP: Map<String, List<EventColorRow>> = mapOf(
         EventColorRow("Charging", Icons.Rounded.BatteryChargingFull, listOf(IslandEvent.PLUGGED_IN, IslandEvent.FULLY_CHARGED)),
         EventColorRow("Unplugged", Icons.Rounded.PowerOff, listOf(IslandEvent.PLUGGED_OUT)),
         EventColorRow("Low battery", Icons.Rounded.BatteryAlert, listOf(IslandEvent.LOW_BATTERY)),
+        EventColorRow("Batterie chaude", Icons.Rounded.BatteryAlert, listOf(IslandEvent.BATTERY_HOT)),
         EventColorRow("Battery saver", Icons.Rounded.BatterySaver, listOf(IslandEvent.BATTERY_SAVER))
     ),
     "bluetooth" to listOf(
