@@ -30,6 +30,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import com.agupta07505.smartisland.data.EdgeGestureStore
+import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.EdgeGestureSettings
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureAnimation
@@ -37,6 +38,7 @@ import com.agupta07505.smartisland.model.GestureEdge
 import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.GestureZone
 import com.agupta07505.smartisland.model.DoubleTapAnimation
+import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -46,7 +48,10 @@ import kotlin.math.sin
 
 class EdgeGestureOverlayController(
     private val context: Context,
-    private val onGesture: (GestureZone, GestureTrigger) -> Unit
+    private val onGesture: (GestureZone, GestureTrigger) -> Unit,
+    /** Action deux doigts reconnue sur une zone (idée 34). */
+    private val onTwoFingerAction:
+        (com.agupta07505.smartisland.model.GestureActionChoice) -> Unit = {}
 ) {
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -61,12 +66,23 @@ class EdgeGestureOverlayController(
         settings: EdgeGestureSettings,
         accentColor: Int,
         visible: Boolean,
-        compoundKeys: Set<String> = emptySet()
+        compoundKeys: Set<String> = emptySet(),
+        // Actions deux doigts armées par clé de surface (idée 34) ;
+        // vide = second doigt ignoré comme avant.
+        twoFingerActions: Map<String, Map<
+            com.agupta07505.smartisland.model.TwoFingerGesture,
+            com.agupta07505.smartisland.model.GestureActionChoice>> = emptyMap()
     ) {
         val metrics = context.resources.displayMetrics
         val state = "$settings|$accentColor|$visible|" +
             "${metrics.widthPixels}x${metrics.heightPixels}|" +
-            compoundKeys.sorted().joinToString(",")
+            compoundKeys.sorted().joinToString(",") + "|" +
+            twoFingerActions.entries.sortedBy { it.key }
+                .joinToString(",") { (surface, actions) ->
+                    surface + "=" + actions.entries
+                        .sortedBy { it.key.name }
+                        .joinToString(";") { "${it.key}=${it.value}" }
+                }
         if (state == lastState) return
         lastState = state
         // Retrait interne seulement : le cache d'état vient d'être posé
@@ -101,13 +117,17 @@ class EdgeGestureOverlayController(
                     null
                 }
             }.toSet()
+            val zoneTwoFingerActions = twoFingerActions[
+                com.agupta07505.smartisland.model.TwoFingerSurfaceKey.edge(zone)
+            ].orEmpty()
             if (!zone.hasAnyAction() && !settings.showZones &&
-                compoundTriggers.isEmpty()
+                compoundTriggers.isEmpty() && zoneTwoFingerActions.isEmpty()
             ) {
                 return@forEach
             }
             val view = GestureZoneView(
-                context, zone, settings, accentColor, onGesture, compoundTriggers
+                context, zone, settings, accentColor, onGesture, compoundTriggers,
+                zoneTwoFingerActions, onTwoFingerAction
             )
             val params = layoutParams(
                 zone = zone,
@@ -216,7 +236,13 @@ private class GestureZoneView(
     private val onGesture: (GestureZone, GestureTrigger) -> Unit,
     /** Déclencheurs utilisés comme étapes d'un geste composé (idée 33),
      *  reconnus même sans action directe. */
-    private val compoundTriggers: Set<GestureTrigger> = emptySet()
+    private val compoundTriggers: Set<GestureTrigger> = emptySet(),
+    /** Actions deux doigts armées sur cette zone (idée 34). */
+    private val twoFingerActions: Map<
+        com.agupta07505.smartisland.model.TwoFingerGesture,
+        com.agupta07505.smartisland.model.GestureActionChoice> = emptyMap(),
+    private val onTwoFingerAction:
+        (com.agupta07505.smartisland.model.GestureActionChoice) -> Unit = {}
 ) : View(context) {
 
     /** Vrai si ce déclencheur doit être reconnu : action directe ou étape composée. */
@@ -251,6 +277,52 @@ private class GestureZoneView(
     private val pendingTapRunnable = Runnable {
         pendingTapAtMs = 0L
         if (has(GestureTrigger.TAP)) fire(GestureTrigger.TAP)
+    }
+
+    // Deux doigts (idée 34) : engagé seulement si rien n'a encore
+    // déclenché et que le premier doigt n'a pas déjà glissé ; à
+    // l'engagement, minuteurs un doigt coupés, retour de suivi fermé.
+    private val twoFinger = TwoFingerTracker(
+        density = resources.displayMetrics.density,
+        actions = { twoFingerActions },
+        onEngage = {
+            handler.removeCallbacks(longPressRunnable)
+            handler.removeCallbacks(pendingTapRunnable)
+            pendingTapAtMs = 0L
+            disarmHold()
+            progress = 0f
+            progressLong = false
+            GestureFollowFeedback.dismiss(context)
+            invalidate()
+        },
+        onRecognized = { _, choice -> fireTwoFinger(choice) }
+    )
+
+    private fun fireTwoFinger(
+        choice: com.agupta07505.smartisland.model.GestureActionChoice
+    ) {
+        if (settings.vibration &&
+            !com.agupta07505.smartisland.util.HapticPatterns.enabled(context)
+        ) {
+            com.agupta07505.smartisland.util.VibrationGate.perform(
+                this, HapticFeedbackConstants.LONG_PRESS
+            )
+        }
+        val loaded = EdgeGestureStore.load(context)
+        val feedback = ToolsStore.load(context).visualFeedback
+        EdgeGestureFeedback.showEdge(
+            context, zone.edge, downRawX, downRawY, accentColor,
+            feedback.resolve(
+                FeedbackFamily.TwoFinger,
+                legacy = loaded.animationFor(zone),
+                specific = feedback.twoFingerSurfaceOverride(
+                    com.agupta07505.smartisland.model.TwoFingerSurfaceKey
+                        .edge(zone)
+                )
+            ),
+            DoubleTapAnimation.Same
+        )
+        onTwoFingerAction(choice)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -330,6 +402,19 @@ private class GestureZoneView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Deux doigts d'abord : consommé = la logique un doigt ne
+        // voit rien (ni déclenchement, ni tap différé).
+        val canEngageTwoFinger = !triggered &&
+            hypot(lastX - downX, lastY - downY) < thresholdPx
+        if (twoFinger.onTouch(event, canEngageTwoFinger)) {
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
+                GestureFollowFeedback.dismiss(context)
+                invalidate()
+            }
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
@@ -450,7 +535,11 @@ private class GestureZoneView(
      * élargir la zone tactile du segment.
      */
     private fun showFollowFeedback() {
-        val style = settings.animationFor(zone)
+        val style = ToolsStore.load(context).visualFeedback.resolve(
+            FeedbackFamily.Edge,
+            legacy = settings.animation,
+            specific = zone.animationOverride
+        )
         if (style == GestureAnimation.NONE || progress <= 0f) {
             GestureFollowFeedback.dismiss(context)
             return
@@ -561,7 +650,11 @@ private class GestureZoneView(
         val loaded = EdgeGestureStore.load(context)
         EdgeGestureFeedback.showEdge(
             context, zone.edge, downRawX, downRawY, accentColor,
-            loaded.animationFor(zone),
+            ToolsStore.load(context).visualFeedback.resolve(
+                FeedbackFamily.Edge,
+                legacy = loaded.animation,
+                specific = zone.animationOverride
+            ),
             // BUG-038 : style distinct seulement au double tap.
             if (trigger == GestureTrigger.DOUBLE_TAP) {
                 loaded.doubleTapAnimationFor(zone)
@@ -642,6 +735,24 @@ object EdgeGestureFeedback {
                     )
                     paint.style = Paint.Style.FILL
                     canvas.drawCircle(centerX, centerY, 7f * density, paint)
+                }
+                GestureAnimation.WAVE -> {
+                    paint.style = Paint.Style.STROKE
+                    for (ring in 0..2) {
+                        val local = ((progress - ring * 0.18f) / 0.64f)
+                            .coerceIn(0f, 1f)
+                        paint.strokeWidth =
+                            max(2f, (5f - 3f * local) * density)
+                        paint.alpha =
+                            ((1f - local) * 255).toInt().coerceIn(0, 255)
+                        canvas.drawCircle(
+                            centerX, centerY,
+                            (12f + 52f * local) * density, paint
+                        )
+                    }
+                    paint.style = Paint.Style.FILL
+                    paint.alpha = min(255, alpha + 40)
+                    canvas.drawCircle(centerX, centerY, 6f * density, paint)
                 }
                 GestureAnimation.BOUNCE -> {
                     paint.alpha = min(255, alpha + 40)
@@ -823,7 +934,20 @@ object EdgeGestureFeedback {
                 1f
             }
             canvas.drawCircle(centerX, centerY, startRadiusPx * innerScale, paint)
-            if (style == GestureAnimation.HALO) {
+            if (style == GestureAnimation.WAVE) {
+                paint.style = Paint.Style.STROKE
+                for (ring in 0..2) {
+                    val local = ((progress - ring * 0.18f) / 0.64f)
+                        .coerceIn(0f, 1f)
+                    paint.strokeWidth = max(2f, (5f - 3f * local) * density)
+                    paint.alpha =
+                        ((1f - local) * 255).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(
+                        centerX, centerY,
+                        startRadiusPx * 0.5f + 62f * density * local, paint
+                    )
+                }
+            } else if (style == GestureAnimation.HALO) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(2f, 9f * density * (1f - progress))
                 paint.alpha = ((1f - progress) * 120).toInt().coerceIn(0, 255)
@@ -983,6 +1107,25 @@ object GestureFollowFeedback {
                             4f * density, paint
                         )
                     }
+                }
+                GestureAnimation.WAVE -> {
+                    paint.style = Paint.Style.STROKE
+                    for (ring in 0..2) {
+                        val local = (progress - ring * 0.22f)
+                            .coerceIn(0f, 1f)
+                        if (local <= 0f) continue
+                        paint.strokeWidth =
+                            max(2f, 4f * density * (1f - local * 0.5f))
+                        paint.alpha = (210f * (1f - local * 0.6f)).toInt()
+                            .coerceIn(0, 255)
+                        canvas.drawCircle(
+                            fingerX, fingerY,
+                            (6f + 30f * local) * density, paint
+                        )
+                    }
+                    paint.style = Paint.Style.FILL
+                    paint.alpha = 230
+                    canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
                 }
                 GestureAnimation.NONE -> Unit
             }

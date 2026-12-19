@@ -94,6 +94,31 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="whatsapp" />
         </intent>
+        <!-- Icônes personnalisées (idée 45) : packs d'icônes installés,
+             Cuscon compris. Visibilité seulement, aucune permission :
+             Ocelys lit l'appfilter du pack choisi, sur place. -->
+        <package android:name="com.froxot.cuscon" />
+        <package android:name="com.froxot.cuscon.foss" />
+        <intent>
+            <action android:name="org.adw.launcher.THEMES" />
+        </intent>
+        <intent>
+            <action android:name="com.gau.go.launcherex.theme" />
+        </intent>
+        <intent>
+            <action android:name="com.dlto.atom.launcher.THEME" />
+        </intent>
+        <intent>
+            <action android:name="com.teslacoilsw.launcher.THEME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="com.anddoes.launcher.THEME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="com.sonymobile.home.ICON_PACK" />
+        </intent>
         <!-- Split-screen shortcut: tell the home screen from an open app. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

@@ -1675,7 +1675,15 @@ class ToolsPanelController(
         val row = row(card = true)
         row.isClickable = true
         row.isFocusable = true
-        runCatching { pm.getApplicationIcon(packageName) }.getOrNull()?.let { icon ->
+        // Icônes personnalisées (idée 45) : choix par application ou
+        // pack global (Cuscon…), repli propre sur l'icône d'origine.
+        // Couvre tiroir, favoris et récentes (même ligne).
+        val customIcon = com.agupta07505.smartisland.util.IconPacks.appIcon(
+            context, ToolsStore.load(context), packageName
+        )
+        (customIcon ?: runCatching {
+            pm.getApplicationIcon(packageName)
+        }.getOrNull())?.let { icon ->
             row.addView(
                 ImageView(context).apply {
                     setImageDrawable(icon)
@@ -1738,6 +1746,10 @@ class ToolsPanelController(
      */
     private fun buildRecents(content: LinearLayout) {
         val tools = ToolsStore.load(context)
+        if (tools.customIconsEnabled) {
+            com.agupta07505.smartisland.util.IconPacks
+                .invalidateIfChanged(context, tools.customIconPackPackage)
+        }
         val pm = context.packageManager
         fun labelOf(packageName: String): String? = runCatching {
             pm.getApplicationLabel(
@@ -1873,6 +1885,10 @@ class ToolsPanelController(
      */
     private fun buildAppDrawer(content: LinearLayout) {
         val tools = ToolsStore.load(context)
+        if (tools.customIconsEnabled) {
+            com.agupta07505.smartisland.util.IconPacks
+                .invalidateIfChanged(context, tools.customIconPackPackage)
+        }
         content.addView(label(
             context.getString(R.string.app_drawer_desc)
         ).apply { textSize = 12.5f })

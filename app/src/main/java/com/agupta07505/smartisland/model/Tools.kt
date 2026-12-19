@@ -361,6 +361,17 @@ data class ToolsSettings(
     /** Gestes composés (idée 33) : opt-in, désactivés par défaut. */
     val compoundGesturesEnabled: Boolean = false,
     val compoundGestures: List<CompoundGesture> = emptyList(),
+    /** Gestes deux doigts (idée 34) : opt-in, désactivés par défaut. */
+    val twoFingerEnabled: Boolean = false,
+    /** Actions globales par geste (nom TwoFingerGesture -> choix). */
+    val twoFingerGlobalActions: Map<String, GestureActionChoice> = emptyMap(),
+    /**
+     * Exceptions par surface (clé TwoFingerSurfaceKey -> gestes).
+     * Une exception présente prime sur le global, y compris
+     * « Aucune » qui désactive le geste sur cette surface.
+     */
+    val twoFingerSurfaceActions:
+        Map<String, Map<String, GestureActionChoice>> = emptyMap(),
     /** Motifs haptiques (idée 37) : opt-in ; désactivés, les
      *  vibrations restent exactement celles d'avant. */
     val hapticPatternsEnabled: Boolean = false,
@@ -372,11 +383,25 @@ data class ToolsSettings(
     val hapticActionPatterns: Map<String, String> = emptyMap(),
     /** Intensité des motifs, en pour cent (20 à 150). */
     val hapticIntensityPercent: Float = 100f,
+    /** Retour visuel au choix (idée 36) : style commun optionnel,
+     *  null tant qu'il n'est pas choisi (réglages par famille gardés). */
+    val visualFeedback: VisualFeedbackSettings = VisualFeedbackSettings.Default,
     /** Tiroir d'applications (idée 50) : opt-in, désactivé par défaut. */
     val appDrawerEnabled: Boolean = false,
     /** Sections favorites/récentes en tête du tiroir, si disponibles. */
     val appDrawerShowFavorites: Boolean = true,
     val appDrawerShowRecents: Boolean = true,
+    /** Icônes personnalisées (idée 45, packs type Cuscon) : opt-in,
+     *  désactivées par défaut ; désactivées, toutes les icônes sont
+     *  exactement celles d'avant. */
+    val customIconsEnabled: Boolean = false,
+    /** Pack global choisi (paquet installé) ; vide = aucun pack. */
+    val customIconPackPackage: String = "",
+    /** Exceptions par application : paquet -> choix encodé
+     *  (CustomIconChoice), noms seulement, jamais d'image. */
+    val appIconChoices: Map<String, String> = emptyMap(),
+    /** Exceptions par action du catalogue : nom GestureAction -> choix. */
+    val actionIconChoices: Map<String, String> = emptyMap(),
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
@@ -407,6 +432,34 @@ data class ToolsSettings(
         val name = byAction ?: hapticEventPatterns[event.name]
         return HapticPattern.entries.firstOrNull { it.name == name }
             ?: hapticGlobalPattern
+    }
+
+    /** Choix effectif deux doigts : exception de surface, sinon global. */
+    fun twoFingerChoiceFor(
+        surfaceKey: String,
+        gesture: TwoFingerGesture
+    ): GestureActionChoice {
+        if (!twoFingerEnabled) return GestureActionChoice()
+        val exception = twoFingerSurfaceActions[surfaceKey]
+        if (exception != null && gesture.name in exception) {
+            return exception[gesture.name] ?: GestureActionChoice()
+        }
+        return twoFingerGlobalActions[gesture.name] ?: GestureActionChoice()
+    }
+
+    /** Actions deux doigts réellement armées sur une surface (hors « Aucune »). */
+    fun twoFingerActionsFor(
+        surfaceKey: String
+    ): Map<TwoFingerGesture, GestureActionChoice> {
+        if (!twoFingerEnabled) return emptyMap()
+        return TwoFingerGesture.entries.mapNotNull { gesture ->
+            val choice = twoFingerChoiceFor(surfaceKey, gesture)
+            if (choice.action == GestureAction.NONE || !choice.action.supported) {
+                null
+            } else {
+                gesture to choice
+            }
+        }.toMap()
     }
 
     fun isFavoriteApp(packageName: String): Boolean =
@@ -482,6 +535,16 @@ data class ToolsSettings(
         put("compoundGestures", JSONArray().apply {
             compoundGestures.forEach { put(it.toJson()) }
         })
+        put("twoFingerEnabled", twoFingerEnabled)
+        put("twoFingerGlobalActions", twoFingerChoicesToJson(twoFingerGlobalActions))
+        put("twoFingerSurfaceActions", JSONObject().apply {
+            twoFingerSurfaceActions.entries
+                .filter { TwoFingerSurfaceKey.isValid(it.key) }
+                .take(MAX_TWO_FINGER_SURFACES)
+                .forEach { (surface, choices) ->
+                    put(surface, twoFingerChoicesToJson(choices))
+                }
+        })
         put("hapticPatternsEnabled", hapticPatternsEnabled)
         put("hapticGlobalPattern", hapticGlobalPattern.name)
         put("hapticEventPatterns", JSONObject().apply {
@@ -491,9 +554,22 @@ data class ToolsSettings(
             hapticActionPatterns.forEach { (k, v) -> put(k, v) }
         })
         put("hapticIntensityPercent", hapticIntensityPercent.toDouble())
+        put("visualFeedback", visualFeedback.toJson())
         put("appDrawerEnabled", appDrawerEnabled)
         put("appDrawerShowFavorites", appDrawerShowFavorites)
         put("appDrawerShowRecents", appDrawerShowRecents)
+        // Icônes personnalisées : noms de pack/composant seulement,
+        // jamais les images du pack (export/import léger).
+        put("customIconsEnabled", customIconsEnabled)
+        put("customIconPackPackage", customIconPackPackage)
+        put("appIconChoices", JSONObject().apply {
+            appIconChoices.entries.take(MAX_APP_ICON_CHOICES)
+                .forEach { (k, v) -> put(k, v) }
+        })
+        put("actionIconChoices", JSONObject().apply {
+            actionIconChoices.entries.take(MAX_ACTION_ICON_CHOICES)
+                .forEach { (k, v) -> put(k, v) }
+        })
         put("caffeineEnabled", caffeineEnabled)
         put("caffeineMinutes", caffeineMinutes.toDouble())
         put("caffeineIndicator", caffeineIndicator)
@@ -523,6 +599,29 @@ data class ToolsSettings(
         const val MAX_REMINDERS = 32
         const val MAX_FAVORITE_APPS = 24
         const val MAX_COMPOUND_GESTURES = 24
+        const val MAX_TWO_FINGER_SURFACES = 64
+        const val MAX_APP_ICON_CHOICES = 256
+        const val MAX_ACTION_ICON_CHOICES = 128
+
+        /** Carte de choix d'icônes relue en tolérant, bornée et validée. */
+        private fun iconChoiceMap(
+            json: JSONObject,
+            key: String,
+            max: Int,
+            validKey: (String) -> Boolean
+        ): Map<String, String> {
+            val obj = json.optJSONObject(key) ?: return emptyMap()
+            return obj.keys().asSequence()
+                .filter { validKey(it) }
+                .take(max)
+                .mapNotNull { entryKey ->
+                    val choice = CustomIconChoice.decode(
+                        obj.optString(entryKey, "")
+                    ) ?: return@mapNotNull null
+                    entryKey to choice.encode()
+                }
+                .toMap()
+        }
 
         /**
          * Import de sauvegarde : les réglages importés s'appliquent,
@@ -643,6 +742,27 @@ data class ToolsSettings(
                 compoundGestures = list("compoundGestures", MAX_COMPOUND_GESTURES) {
                     CompoundGesture.fromJson(it)
                 }.distinctBy { it.id },
+                twoFingerEnabled = json.boolOr("twoFingerEnabled", false),
+                twoFingerGlobalActions = twoFingerChoicesFromJson(
+                    json.optJSONObject("twoFingerGlobalActions")
+                ),
+                twoFingerSurfaceActions = run {
+                    val obj = json.optJSONObject("twoFingerSurfaceActions")
+                    if (obj == null) {
+                        emptyMap()
+                    } else {
+                        obj.keys().asSequence()
+                            .filter { TwoFingerSurfaceKey.isValid(it) }
+                            .take(MAX_TWO_FINGER_SURFACES)
+                            .mapNotNull { surface ->
+                                val choices = twoFingerChoicesFromJson(
+                                    obj.optJSONObject(surface)
+                                )
+                                if (choices.isEmpty()) null else surface to choices
+                            }
+                            .toMap()
+                    }
+                },
                 hapticPatternsEnabled =
                     json.boolOr("hapticPatternsEnabled", false),
                 hapticGlobalPattern = HapticPattern.entries.firstOrNull {
@@ -658,11 +778,29 @@ data class ToolsSettings(
                 ),
                 hapticIntensityPercent =
                     json.floatOr("hapticIntensityPercent", 100f, 20f, 150f),
+                visualFeedback = VisualFeedbackSettings.fromJson(
+                    json.optJSONObject("visualFeedback")
+                ),
                 appDrawerEnabled = json.boolOr("appDrawerEnabled", false),
                 appDrawerShowFavorites =
                     json.boolOr("appDrawerShowFavorites", true),
                 appDrawerShowRecents =
                     json.boolOr("appDrawerShowRecents", true),
+                customIconsEnabled =
+                    json.boolOr("customIconsEnabled", false),
+                customIconPackPackage = json
+                    .optString("customIconPackPackage", "")
+                    .trim().take(200)
+                    .takeIf { CustomIconChoice.isValidPackageName(it) }
+                    ?: "",
+                appIconChoices = iconChoiceMap(
+                    json, "appIconChoices", MAX_APP_ICON_CHOICES
+                ) { CustomIconChoice.isValidPackageName(it) },
+                actionIconChoices = iconChoiceMap(
+                    json, "actionIconChoices", MAX_ACTION_ICON_CHOICES
+                ) { key ->
+                    GestureAction.entries.any { it.name == key }
+                },
                 caffeineEnabled = json.boolOr("caffeineEnabled", false),
                 caffeineMinutes = json.floatOr("caffeineMinutes", 30f, 1f, 240f),
                 caffeineIndicator = json.boolOr("caffeineIndicator", true)

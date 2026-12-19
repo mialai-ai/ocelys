@@ -43,7 +43,20 @@ class FullscreenDetector(
     private var appKey: Int? = null
     private var panelPresent = false
 
-    private val exitCheck = Runnable { refresh() }
+    private val exitCheck = Runnable { refreshNow() }
+
+    // BUG-020 (batterie, 2026-12-19) : refresh() est appelé à chaque
+    // événement de fenêtres, sans borne avant : en rafale (navigation
+    // dans les réglages, dialogues, redimensionnements de nos propres
+    // fenêtres), chaque événement relisait toute la liste des
+    // fenêtres par IPC. Lecture bornée à une toutes les 350 ms, avec
+    // rattrapage différé pour ne jamais perdre le dernier état.
+    private var lastReadMs = 0L
+    private var trailingPending = false
+    private val trailing = Runnable {
+        trailingPending = false
+        refreshNow()
+    }
 
     // BUG-020 (batterie) : plus de boucle permanente. Le sondage ne
     // tourne que si le masquage plein écran est voulu ET éligible
@@ -74,6 +87,8 @@ class FullscreenDetector(
         running = false
         handler.removeCallbacks(tick)
         handler.removeCallbacks(exitCheck)
+        handler.removeCallbacks(trailing)
+        trailingPending = false
         tracker.reset()
         report(false)
     }
@@ -83,9 +98,23 @@ class FullscreenDetector(
         tracker.hold(SystemClock.elapsedRealtime() + FullscreenRules.ROTATION_HOLD_MS)
     }
 
-    /** Reads once now, also called when the window list changed so the answer does not wait for the next poll. */
+    /** Called when the window list changed; coalesced, see [lastReadMs]. */
     fun refresh() {
         if (!running) return
+        val since = SystemClock.elapsedRealtime() - lastReadMs
+        if (since < MIN_READ_GAP_MS) {
+            if (!trailingPending) {
+                trailingPending = true
+                handler.postDelayed(trailing, MIN_READ_GAP_MS - since)
+            }
+            return
+        }
+        refreshNow()
+    }
+
+    private fun refreshNow() {
+        if (!running) return
+        lastReadMs = SystemClock.elapsedRealtime()
         if (!wanted() || !eligible()) {
             handler.removeCallbacks(tick)
             tracker.reset()
@@ -112,6 +141,7 @@ class FullscreenDetector(
 
     /** True or false from the window list, null when the list is not there to read (the island stays as it is). */
     private fun readStatusBarPresent(): Boolean? {
+        BatteryDiagnostics.onFullscreenRead()
         val windows = service.windows.orEmpty()
         if (windows.isEmpty()) return null
         val screen = screenBoundsOf(service, windowManager)
@@ -128,6 +158,7 @@ class FullscreenDetector(
 
     private companion object {
         const val TAG = "FullscreenDetector"
+        const val MIN_READ_GAP_MS = 350L
     }
 }
 

@@ -806,6 +806,18 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("gestes composes", "compound", "enchainement", "sequence de gestes", "aller retour", "crochet"), "tools.compound"
     )
     add(
+        "tools.twoFinger", str(R.string.two_finger_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.Gesture, str(R.string.two_finger_desc),
+        listOf("deux doigts", "two finger", "glisse deux doigts", "appui deux doigts", "multitouch", "multi touch"), "tools.twoFinger"
+    )
+    add(
+        "tools.visualFeedback", str(R.string.visual_feedback_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.Gesture, str(R.string.visual_feedback_desc),
+        listOf("retour visuel", "visual feedback", "pilule", "halo", "anneau", "onde", "points rebond", "animation activation"), "tools.visualFeedback"
+    )
+    add(
         "tools.haptics", str(R.string.haptic_patterns_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.GraphicEq, str(R.string.haptic_patterns_desc),
@@ -816,6 +828,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.Apps, str(R.string.app_drawer_desc),
         listOf("tiroir", "applications", "app drawer", "lanceur", "recherche applications", "favoris"), "tools.appDrawer"
+    )
+    add(
+        "tools.customIcons", str(R.string.custom_icons_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.Apps, str(R.string.custom_icons_desc),
+        listOf("icones personnalisees", "custom icons", "cuscon", "pack icones", "icon pack", "icone application"), "tools.customIcons"
     )
     add(
         "home.app_profiles", str(R.string.detail_title_app_profiles),

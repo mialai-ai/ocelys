@@ -83,6 +83,12 @@ data class FloatingElement(
     val name: String = "",
     val enabled: Boolean = false,
     val icon: ElementIcon = ElementIcon.Bolt,
+    /** Icône de pack choisie pour cet élément (idée 45) : paquet du
+     *  pack + nom du drawable, noms seulement. Vides = icône
+     *  vectorielle ci-dessus. Bouton/barre seulement (les poignées
+     *  arc/dock gardent leur chevron). */
+    val customIconPackPackage: String = "",
+    val customIconDrawableName: String = "",
     val shape: ElementShape = ElementShape.Circle,
     val widthDp: Float = 56f,
     val heightDp: Float = 56f,
@@ -125,6 +131,12 @@ data class FloatingElement(
         if (name.isNotBlank()) put("name", name)
         put("enabled", enabled)
         put("icon", icon.name)
+        if (customIconPackPackage.isNotBlank() &&
+            customIconDrawableName.isNotBlank()
+        ) {
+            put("customIconPackPackage", customIconPackPackage)
+            put("customIconDrawableName", customIconDrawableName)
+        }
         put("shape", shape.name)
         put("widthDp", widthDp.toDouble())
         put("heightDp", heightDp.toDouble())
@@ -197,6 +209,12 @@ data class FloatingElement(
                 icon = ElementIcon.entries.firstOrNull {
                     it.name == json.optString("icon", "")
                 } ?: base.icon,
+                customIconPackPackage = json
+                    .optString("customIconPackPackage", "").trim().take(200)
+                    .takeIf { CustomIconChoice.isValidPackageName(it) } ?: "",
+                customIconDrawableName = json
+                    .optString("customIconDrawableName", "").trim().take(120)
+                    .takeIf { CustomIconChoice.isValidDrawableName(it) } ?: "",
                 shape = ElementShape.entries.firstOrNull {
                     it.name == json.optString("shape", "")
                 } ?: base.shape,

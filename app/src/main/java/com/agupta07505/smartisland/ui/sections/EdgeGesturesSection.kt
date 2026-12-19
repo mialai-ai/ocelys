@@ -81,6 +81,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.AppShortcutProvider
 import com.agupta07505.smartisland.data.EdgeGestureStore
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.data.LaunchableApp
 import com.agupta07505.smartisland.model.EdgeGestureSettings
 import com.agupta07505.smartisland.model.GestureAction
@@ -119,8 +121,18 @@ fun EdgeGesturesSection() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) { EdgeGestureStore.load(context) }
+    LaunchedEffect(Unit) {
+        EdgeGestureStore.load(context)
+        ToolsStore.load(context)
+    }
     val settings by EdgeGestureStore.settings.collectAsStateWithLifecycle()
+    val tools by ToolsStore.settings.collectAsStateWithLifecycle()
+    // Idée 36 : style effectif de la famille bord (exception de
+    // famille, style commun, sinon animation historique).
+    val feedback = tools.visualFeedback
+    val edgeFamilyStyle = feedback.resolve(
+        FeedbackFamily.Edge, legacy = settings.animation
+    )
     fun update(updated: EdgeGestureSettings) = EdgeGestureStore.save(context, updated)
 
     var selectedEdge by remember { mutableStateOf(GestureEdge.LEFT) }
@@ -295,7 +307,13 @@ fun EdgeGesturesSection() {
                 SettingsDescription(stringResource(R.string.gestures_animation_zone_desc))
                 ScopeBadge(
                     isException = selectedZone.animationOverride != null,
-                    effectiveValue = animationLabel(settings.animationFor(selectedZone))
+                    effectiveValue = animationLabel(
+                        feedback.resolve(
+                            FeedbackFamily.Edge,
+                            legacy = settings.animation,
+                            specific = selectedZone.animationOverride
+                        )
+                    )
                 )
                 if (selectedZone.animationOverride != null) {
                     SettingsDescription(stringResource(R.string.scope_back_to_global))
@@ -489,8 +507,51 @@ fun EdgeGesturesSection() {
                     onCheckedChange = { update(settings.copy(vibration = it)) }
                 )
                 AnimationRow(
-                    selected = settings.animation,
-                    onSelect = { update(settings.copy(animation = it)) }
+                    selected = edgeFamilyStyle,
+                    isException = when {
+                        feedback.familyOverride(FeedbackFamily.Edge) != null ->
+                            true
+                        feedback.globalStyle != null -> false
+                        else -> null
+                    },
+                    onFollowGlobal = if (
+                        feedback.familyOverride(FeedbackFamily.Edge) != null
+                    ) {
+                        {
+                            ToolsStore.save(
+                                context,
+                                tools.copy(
+                                    visualFeedback = feedback
+                                        .withFamilyOverride(
+                                            FeedbackFamily.Edge, null
+                                        )
+                                )
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onSelect = { style ->
+                        // Sans style commun ni exception de famille, le
+                        // réglage historique reste la source, comme avant.
+                        if (feedback.globalStyle == null &&
+                            feedback.familyOverride(
+                                FeedbackFamily.Edge
+                            ) == null
+                        ) {
+                            update(settings.copy(animation = style))
+                        } else {
+                            ToolsStore.save(
+                                context,
+                                tools.copy(
+                                    visualFeedback = feedback
+                                        .withFamilyOverride(
+                                            FeedbackFamily.Edge, style
+                                        )
+                                )
+                            )
+                        }
+                    }
                 )
                 DoubleTapAnimationRow(
                     selected = settings.doubleTapAnimation,
@@ -888,6 +949,8 @@ private fun ChoiceChip(
 @Composable
 private fun AnimationRow(
     selected: GestureAnimation,
+    isException: Boolean? = null,
+    onFollowGlobal: (() -> Unit)? = null,
     onSelect: (GestureAnimation) -> Unit
 ) {
     val context = LocalContext.current
@@ -906,9 +969,20 @@ private fun AnimationRow(
             text = stringResource(R.string.gestures_animation_global),
             style = MaterialTheme.typography.labelLarge
         )
-        ScopeBadge(isException = null, effectiveValue = animationLabel(selected))
+        ScopeBadge(isException = isException, effectiveValue = animationLabel(selected))
         SettingsDescription(stringResource(R.string.gestures_animation_global_desc))
         SettingsDescription(stringResource(R.string.gestures_animation_desc))
+        if (onFollowGlobal != null) {
+            SettingsDescription(stringResource(R.string.scope_back_to_global))
+            ChoiceChip(
+                label = stringResource(R.string.like_global),
+                selected = false,
+                configured = false,
+                configuredLabel = null,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onFollowGlobal
+            )
+        }
         GestureAnimation.entries.chunked(2).forEach { rowAnimations ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowAnimations.forEach { animation ->
@@ -958,6 +1032,23 @@ private fun AnimationRow(
                         style = Stroke(width = (5f - 3f * p).dp.toPx())
                     )
                     drawCircle(accentColor.copy(alpha = alpha), 7.dp.toPx(), Offset(cx, cy))
+                }
+                GestureAnimation.WAVE -> {
+                    for (ring in 0..2) {
+                        val local = ((p - ring * 0.18f) / 0.64f)
+                            .coerceIn(0f, 1f)
+                        drawCircle(
+                            accentColor.copy(alpha = (1f - local) * 0.9f),
+                            (8f + 30f * local).dp.toPx(), Offset(cx, cy),
+                            style = Stroke(
+                                width = (4f - 2f * local).dp.toPx()
+                            )
+                        )
+                    }
+                    drawCircle(
+                        accentColor.copy(alpha = alpha),
+                        6.dp.toPx(), Offset(cx, cy)
+                    )
                 }
                 GestureAnimation.BOUNCE -> {
                     val eased = p + 0.45f * sin(p * Math.PI).toFloat() * (1f - p)
@@ -1244,6 +1335,7 @@ private fun animationLabel(animation: GestureAnimation): String = stringResource
         GestureAnimation.CLASSIC -> R.string.gesture_animation_classic
         GestureAnimation.HALO -> R.string.gesture_animation_halo
         GestureAnimation.BOUNCE -> R.string.gesture_animation_bounce
+        GestureAnimation.WAVE -> R.string.gesture_animation_wave
     }
 )
 

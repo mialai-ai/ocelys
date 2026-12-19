@@ -51,6 +51,7 @@ import com.agupta07505.smartisland.service.NotificationCardReader.resolveActions
 import com.agupta07505.smartisland.service.NotificationCardReader.standardActionsOf
 import com.agupta07505.smartisland.util.AppEventRules
 import com.agupta07505.smartisland.util.AppLogRecorder
+import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.CallCardRules
 import com.agupta07505.smartisland.util.CallStyleExtras
 import com.agupta07505.smartisland.util.ClockPackageRules
@@ -536,6 +537,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        BatteryDiagnostics.onNotificationPost()
         runCatchingLogged(TAG, "onNotificationPosted callback failed") {
         if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runCatchingLogged
         counts.schedule()

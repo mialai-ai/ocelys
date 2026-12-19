@@ -41,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -53,12 +52,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.LaunchableApp
 import com.agupta07505.smartisland.data.PinnedApps
 import com.agupta07505.smartisland.model.AppShortcutAction
-import com.agupta07505.smartisland.util.quietly
 import com.agupta07505.smartisland.ui.IslandText as Text
 
 @Composable
@@ -180,15 +177,12 @@ internal fun ShortcutApp(
     dimmed: Boolean = false,
     gestureModifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val isFolder = PinnedApps.isFolder(app.packageName)
-    val icon = remember(app.packageName) {
-        if (isFolder) null else quietly {
-            context.packageManager.getApplicationIcon(app.packageName)
-                .toBitmap(width = 96, height = 96)
-                .asImageBitmap()
-        }
-    }
+    // Icônes personnalisées (idée 45) via le cache partagé :
+    // pack global/exception par application, repli icône d'origine.
+    val icon = if (isFolder) null else
+        com.agupta07505.smartisland.ui.components
+            .rememberCachedAppIcon(app.packageName)
     Column(
         modifier = modifier
             .size(width = 64.dp, height = 76.dp)
@@ -230,7 +224,6 @@ internal fun ShortcutApp(
 
 @Composable
 private fun FolderTile(members: List<String>) {
-    val context = LocalContext.current
     Box(
         modifier = Modifier
             .size(44.dp)
@@ -242,13 +235,8 @@ private fun FolderTile(members: List<String>) {
             members.take(PinnedApps.MAX_FOLDER).chunked(2).forEach { rowMembers ->
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     rowMembers.forEach { memberPkg ->
-                        val mini = remember(memberPkg) {
-                            quietly {
-                                context.packageManager.getApplicationIcon(memberPkg)
-                                    .toBitmap(width = 48, height = 48)
-                                    .asImageBitmap()
-                            }
-                        }
+                        val mini = com.agupta07505.smartisland.ui.components
+                            .rememberCachedAppIcon(memberPkg)
                         if (mini != null) {
                             Image(bitmap = mini, contentDescription = null, modifier = Modifier.size(17.dp))
                         } else {

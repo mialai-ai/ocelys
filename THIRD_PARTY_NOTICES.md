@@ -27,6 +27,11 @@ soutien de ces projets envers Ocelys.
   et non affilié.
 - **Tasks.org** — GPL-3.0. Lecture locale opt-in via son fournisseur de
   contenu OpenTasks ; aucun code repris, Ocelys indépendant et non affilié.
+- **Cuscon et packs d'icônes Android** — compatibilité locale opt-in
+  (idée 45) : Ocelys lit l'appfilter du pack installé choisi par
+  l'utilisateur, sur place, sans copier ni redistribuer ses images ;
+  aucun code repris, Ocelys indépendant et non affilié à Cuscon ni
+  aux autres packs.
 - **Kvaesitso** — inspiration pour ces intégrations locales ; aucun code
   repris.
 - AndroidX / Jetpack Compose / Material 3 / Hilt / DataStore — Apache-2.0.

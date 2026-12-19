@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -104,6 +105,8 @@ fun OverlayIsland(
     modifier: Modifier = Modifier,
     isFullWidth: Boolean = true
 ) {
+    // BUG-020 : compteur de diagnostic, inerte si désactivé.
+    SideEffect { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandRecomposition() }
     val shadeOpen by viewModel.shadeOpen.collectAsState()
     val idleSuppressed by viewModel.idleWidgetsSuppressed.collectAsState()
     val settings by viewModel.displaySettings.collectAsState()

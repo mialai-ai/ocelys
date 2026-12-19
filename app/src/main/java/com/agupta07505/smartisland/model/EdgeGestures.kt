@@ -22,7 +22,9 @@ enum class GestureTrigger {
     TAP, LONG_PRESS, DOUBLE_TAP
 }
 
-enum class GestureAnimation { NONE, CLASSIC, HALO, BOUNCE }
+/** Styles de retour visuel (idée 36) : aucun, pilule classique,
+ *  anneau halo, points rebond, onde. Noms persistés, ne pas renommer. */
+enum class GestureAnimation { NONE, CLASSIC, HALO, BOUNCE, WAVE }
 
 /**
  * BUG-038 (animation spéciale double tap) : retour distinct quand un

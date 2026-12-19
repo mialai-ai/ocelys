@@ -47,6 +47,9 @@ import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandCommand
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.FeedbackFamily
+import com.agupta07505.smartisland.model.GestureAnimation
 import com.agupta07505.smartisland.data.collapsedCompanionSizeDp
 import com.agupta07505.smartisland.data.forOrientation
 import com.agupta07505.smartisland.model.BackStepRules
@@ -60,6 +63,7 @@ import com.agupta07505.smartisland.ui.collapsedGroupSpan
 import com.agupta07505.smartisland.ui.collapsedTopShiftDp
 import com.agupta07505.smartisland.ui.expanded.SystemNight
 import com.agupta07505.smartisland.util.AppLogRecorder
+import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.AppWindow
 import com.agupta07505.smartisland.util.FaceIdController
 import com.agupta07505.smartisland.util.ForegroundApp
@@ -280,6 +284,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        BatteryDiagnostics.onAccessibilityEvent()
         if (!screenOn) return
         updateAccessibilityEventTypes()
         // Edge gestures first: its anti-loop filter ignores our overlay
@@ -478,15 +483,20 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     private fun scheduleSettleScans() {
+        // BUG-020 (batterie, 2026-12-19) : un seul scan de
+        // stabilisation au lieu de deux. Le second (1,1 s) relisait
+        // toute la liste des fenêtres après chaque rafale ; si
+        // l'application au premier plan bouge encore à ce moment,
+        // son événement d'état relance de toute façon une lecture.
         windowHandler.removeCallbacks(settleScanRunnable)
         windowHandler.postDelayed(settleScanRunnable, SETTLE_SCAN_FIRST_MS)
-        windowHandler.postDelayed(settleScanRunnable, SETTLE_SCAN_SECOND_MS)
     }
 
     private fun refreshWindowsNow(locked: Boolean, schedule: Boolean = true): Boolean {
         lastWindowRefreshMs = SystemClock.elapsedRealtime()
         if (schedule) scheduleSettleScans()
         // 1 read of the window list for both checks
+        BatteryDiagnostics.onWindowListRead()
         val list = runCatchingLogged(TAG, "Reading the window list failed") { windows.toList() } ?: return false
         shade.refreshShadeState(locked, list)
         return refreshForegroundApp(locked, list)
@@ -1381,6 +1391,30 @@ class SmartIslandOverlayService : AccessibilityService() {
                     viewModel.collapse()
                 }
                 hiddenNow = { viewModel.fullscreenHidden.value }
+                // Idée 36 : retour visuel de l'île, relu au tap (aucun
+                // redémarrage). Sans style commun ni exception île,
+                // legacy NONE = exactement comme avant. Fenêtre de
+                // retour existante, non tactile, animations réduites
+                // respectées par EdgeGestureFeedback.
+                onIslandTapFeedback = { rawX, rawY ->
+                    if (!destroyed && !EmergencyStop.isStopped(
+                            this@SmartIslandOverlayService
+                        )
+                    ) {
+                        val style = ToolsStore.load(
+                            this@SmartIslandOverlayService
+                        ).visualFeedback.resolve(
+                            FeedbackFamily.Island,
+                            legacy = GestureAnimation.NONE
+                        )
+                        if (style != GestureAnimation.NONE) {
+                            EdgeGestureFeedback.showAt(
+                                this@SmartIslandOverlayService,
+                                rawX, rawY, gestureAccent.value, style
+                            )
+                        }
+                    }
+                }
                 hiddenTouch = { event -> fullscreenHide?.onHiddenTouch(this, event) }
 
                 // a touch outside the expanded island's region, it also reaches the app below
@@ -1831,9 +1865,11 @@ class SmartIslandOverlayService : AccessibilityService() {
         private const val WIDGET_WINDOW_LINGER_MS = 700L
         private const val WIDGET_ISLAND_EVENT_GRACE_MS = 500L
         private const val KEYGUARD_POLL_MS = 1_000L
-        private const val WINDOW_REFRESH_MIN_MS = 120L
+        // BUG-020 : 120 -> 350 ms entre deux lectures de la liste des
+        // fenêtres (rafales d'événements bornées à ~3/s au lieu de ~8/s,
+        // rattrapage différé conservé : le dernier état est toujours lu).
+        private const val WINDOW_REFRESH_MIN_MS = 350L
         private const val SETTLE_SCAN_FIRST_MS = 400L
-        private const val SETTLE_SCAN_SECOND_MS = 1_100L
         private const val WINDOW_PACKAGE_CACHE_MAX = 96
         // BUG-046 : vérification unique après fermeture depuis les récents.
         private const val TASK_REMOVED_RECOVERY_DELAY_MS = 700L

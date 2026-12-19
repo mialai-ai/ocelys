@@ -59,6 +59,18 @@ internal class OverlayComposeView(
     // système (action globale) au lieu d'être avalé par l'île. Les
     // gestes de l'île commencent sur la pilule, plus bas : intacts.
     var onShadeSwipe: (() -> Unit)? = null
+
+    /**
+     * Retour visuel de l'île (idée 36) : observation seule d'un tap
+     * bref (un doigt, quasi immobile, < 300 ms), jamais consommé et
+     * jamais pendant un glissement volet ou un toucher masqué. Le
+     * service décide du style ; sans style, rien ne s'affiche.
+     */
+    var onIslandTapFeedback: ((Float, Float) -> Unit)? = null
+    private var tapDownRawX = 0f
+    private var tapDownRawY = 0f
+    private var tapDownTime = 0L
+    private var tapCandidate = false
     private var shadeDownRawX = 0f
     private var shadeDownRawY = 0f
     private var shadeCandidate = false
@@ -72,7 +84,13 @@ internal class OverlayComposeView(
                 shadeDownRawX = ev.rawX
                 shadeDownRawY = ev.rawY
                 shadeSwallowing = false
+                tapCandidate = onIslandTapFeedback != null &&
+                    ev.pointerCount == 1
+                tapDownRawX = ev.rawX
+                tapDownRawY = ev.rawY
+                tapDownTime = ev.eventTime
             }
+            MotionEvent.ACTION_POINTER_DOWN -> tapCandidate = false
             MotionEvent.ACTION_MOVE -> {
                 if (shadeCandidate && !shadeSwallowing) {
                     val dy = ev.rawY - shadeDownRawY
@@ -95,7 +113,21 @@ internal class OverlayComposeView(
                 val wasSwallowing = shadeSwallowing
                 shadeCandidate = false
                 shadeSwallowing = false
-                if (wasSwallowing) return true
+                if (wasSwallowing) {
+                    tapCandidate = false
+                    return true
+                }
+                if (ev.actionMasked == MotionEvent.ACTION_UP &&
+                    tapCandidate && ev.pointerCount == 1 &&
+                    ev.eventTime - tapDownTime < 300L &&
+                    kotlin.math.hypot(
+                        ev.rawX - tapDownRawX, ev.rawY - tapDownRawY
+                    ) < 14f * density &&
+                    !(hiddenTouch != null && hiddenNow())
+                ) {
+                    onIslandTapFeedback?.invoke(ev.rawX, ev.rawY)
+                }
+                tapCandidate = false
             }
         }
         if (shadeSwallowing) return true

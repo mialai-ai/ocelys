@@ -38,6 +38,8 @@ import com.agupta07505.smartisland.model.ElementShape
 import com.agupta07505.smartisland.model.ElementType
 import com.agupta07505.smartisland.model.ElementsSettings
 import com.agupta07505.smartisland.data.ElementsStore
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.model.FloatingElement
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
@@ -76,7 +78,12 @@ class ElementsOverlayController(
         settings: ElementsSettings,
         visible: Boolean,
         swipeHoldMs: Float = 350f,
-        compoundKeys: Set<String> = emptySet()
+        compoundKeys: Set<String> = emptySet(),
+        // Actions deux doigts armées par id d'élément (idée 34) ;
+        // vide = second doigt ignoré comme avant.
+        twoFingerActions: Map<String, Map<
+            com.agupta07505.smartisland.model.TwoFingerGesture,
+            GestureActionChoice>> = emptyMap()
     ) {
         // Durée du glissé long partagée avec les gestes de bord
         // (BUG-019), fournie par l'hôte ; lue à l'armement via le
@@ -84,7 +91,13 @@ class ElementsOverlayController(
         this.swipeHoldMs = swipeHoldMs
         val metrics = context.resources.displayMetrics
         val state = "$settings|$visible|${metrics.widthPixels}x${metrics.heightPixels}|" +
-            compoundKeys.sorted().joinToString(",")
+            compoundKeys.sorted().joinToString(",") + "|" +
+            twoFingerActions.entries.sortedBy { it.key }
+                .joinToString(",") { (elementId, actions) ->
+                    elementId + "=" + actions.entries
+                        .sortedBy { it.key.name }
+                        .joinToString(";") { "${it.key}=${it.value}" }
+                }
         if (state == lastState) return
         lastState = state
         gravityAnimator.cancel(restore = false)
@@ -139,6 +152,7 @@ class ElementsOverlayController(
                         null
                     }
                 }.toSet(),
+                twoFingerActions = twoFingerActions[element.id].orEmpty(),
                 onAction = { choice, compoundKey ->
                     onAction(choice, compoundKey)
                 },
@@ -292,6 +306,10 @@ private class ElementView(
     /** Étapes composées utilisant cet élément (idée 33). */
     private val compoundTriggers: Set<com.agupta07505.smartisland.model.GestureTrigger> =
         emptySet(),
+    /** Actions deux doigts armées sur cet élément (idée 34). */
+    private val twoFingerActions: Map<
+        com.agupta07505.smartisland.model.TwoFingerGesture,
+        GestureActionChoice> = emptyMap(),
     private val onAction: (GestureActionChoice, String?) -> Unit,
     private val onOpenMenu: (Float, Float, Boolean) -> Unit,
     private val onArcDrag: (Float, Float) -> Unit,
@@ -300,6 +318,34 @@ private class ElementView(
 ) : View(context) {
 
     private val density = resources.displayMetrics.density
+
+    // Icône de pack de l'élément (idée 45) : lue une fois, paresseusement
+    // au premier dessin, seulement si les icônes personnalisées sont
+    // activées et qu'un choix existe ; null = glyphe vectoriel habituel.
+    private val customIconBitmap: android.graphics.Bitmap? by lazy {
+        if (element.customIconPackPackage.isBlank() ||
+            element.customIconDrawableName.isBlank()
+        ) {
+            null
+        } else {
+            com.agupta07505.smartisland.util.IconPacks.elementIcon(
+                context, ToolsStore.load(context),
+                element.customIconPackPackage,
+                element.customIconDrawableName
+            )?.let { drawable ->
+                runCatching {
+                    val size = (56f * density).toInt().coerceIn(24, 192)
+                    android.graphics.Bitmap.createBitmap(
+                        size, size, android.graphics.Bitmap.Config.ARGB_8888
+                    ).also { bitmap ->
+                        drawable.setBounds(0, 0, size, size)
+                        drawable.draw(android.graphics.Canvas(bitmap))
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val handler = Handler(Looper.getMainLooper())
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -373,6 +419,30 @@ private class ElementView(
         pendingTapAtMs = 0L
         performTap()
     }
+
+    // Deux doigts (idée 34) : engagé seulement si rien n'a encore
+    // déclenché (ni déplacement, ni menu d'arc ouvert, ni glissé) ;
+    // à l'engagement, minuteurs un doigt coupés. Le menu ouvert
+    // (fenêtre séparée) n'est pas concerné.
+    private val twoFinger = TwoFingerTracker(
+        density = resources.displayMetrics.density,
+        actions = { twoFingerActions },
+        onEngage = {
+            handler.removeCallbacks(longPressRunnable)
+            handler.removeCallbacks(swipeHoldRunnable)
+            handler.removeCallbacks(pendingTapRunnable)
+            pendingTapAtMs = 0L
+            swipeHoldArmed = false
+            swipeCandidate = null
+            swipeCandidateTrigger = null
+        },
+        onRecognized = { _, choice ->
+            haptic()
+            fireAction(choice, twoFinger = true)
+        }
+    )
+    private var lastRawMoveX = 0f
+    private var lastRawMoveY = 0f
 
     private val longPressRunnable = Runnable {
         if (dragging || swipeFired) return@Runnable
@@ -488,16 +558,34 @@ private class ElementView(
     private fun fireAction(
         choice: GestureActionChoice,
         doubleTap: Boolean = false,
-        trigger: com.agupta07505.smartisland.model.GestureTrigger? = null
+        trigger: com.agupta07505.smartisland.model.GestureTrigger? = null,
+        twoFinger: Boolean = false
     ) {
         val loaded = ElementsStore.load(context)
+        val feedback = ToolsStore.load(context).visualFeedback
         EdgeGestureFeedback.showAt(
             context,
             params.x + width / 2f,
             params.y + height / 2f,
             element.colorArgb.toInt(),
-            // Relu au déclenchement, comme les gestes de bord.
-            loaded.animationFor(element),
+            // Relu au déclenchement, comme les gestes de bord (idée 36 :
+            // exception élément/surface, famille, commun, historique).
+            if (twoFinger) {
+                feedback.resolve(
+                    FeedbackFamily.TwoFinger,
+                    legacy = loaded.animationFor(element),
+                    specific = feedback.twoFingerSurfaceOverride(
+                        com.agupta07505.smartisland.model.TwoFingerSurfaceKey
+                            .element(element.id)
+                    )
+                )
+            } else {
+                feedback.resolve(
+                    FeedbackFamily.Elements,
+                    legacy = loaded.activationAnimation,
+                    specific = element.animationOverride
+                )
+            },
             // BUG-038 : style distinct seulement au double tap.
             if (doubleTap) {
                 loaded.doubleTapAnimationFor(element)
@@ -615,7 +703,21 @@ private class ElementView(
         }
         val showLabel = element.type == ElementType.FloatingBar && element.name.isNotBlank()
         val iconCx = if (showLabel) 26f * density else width / 2f
-        drawGlyph(canvas, element.icon, iconCx, height / 2f, min(width, height) * 0.30f)
+        val customBitmap = customIconBitmap
+        if (customBitmap != null) {
+            val side = min(width, height) * 0.72f
+            iconPaint.alpha = (255 * opacity).toInt()
+            canvas.drawBitmap(
+                customBitmap, null,
+                RectF(
+                    iconCx - side / 2f, height / 2f - side / 2f,
+                    iconCx + side / 2f, height / 2f + side / 2f
+                ),
+                iconPaint
+            )
+        } else {
+            drawGlyph(canvas, element.icon, iconCx, height / 2f, min(width, height) * 0.30f)
+        }
         if (showLabel) {
             val labelX = (width + 34f * density) / 2f
             val baseline = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -637,12 +739,32 @@ private class ElementView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Deux doigts d'abord : consommé = la logique un doigt ne
+        // voit rien (ni tap, ni déplacement, ni menu).
+        if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+            lastRawMoveX = event.rawX
+            lastRawMoveY = event.rawY
+        }
+        val canEngageTwoFinger = !dragging && !longFired && !swipeFired &&
+            !arcOpened &&
+            hypot(lastRawMoveX - downRawX, lastRawMoveY - downRawY) <
+            48f * density
+        if (twoFinger.onTouch(event, canEngageTwoFinger)) {
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
+                scheduleAutoHide()
+            }
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 wakeFromAutoHide()
                 handler.removeCallbacks(autoHideRunnable)
                 downRawX = event.rawX
                 downRawY = event.rawY
+                lastRawMoveX = event.rawX
+                lastRawMoveY = event.rawY
                 downTime = event.eventTime
                 startParamsX = params.x
                 startParamsY = params.y

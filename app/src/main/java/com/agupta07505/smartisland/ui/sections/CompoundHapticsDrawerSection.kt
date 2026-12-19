@@ -93,7 +93,7 @@ internal fun compoundTriggerLabel(trigger: GestureTrigger): String =
     )
 
 @Composable
-private fun compoundZoneLabel(edge: GestureEdge, segment: Int): String {
+internal fun compoundZoneLabel(edge: GestureEdge, segment: Int): String {
     val edgeLabel = stringResource(
         when (edge) {
             GestureEdge.LEFT -> R.string.gesture_zone_left

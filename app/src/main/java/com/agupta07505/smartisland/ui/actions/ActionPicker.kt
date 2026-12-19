@@ -10,6 +10,7 @@
 
 package com.agupta07505.smartisland.ui.actions
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -90,7 +91,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -435,6 +438,23 @@ private fun ActionRow(
 ) {
     val context = LocalContext.current
     val isFavorite = item.id in favorites
+    // Icônes personnalisées (idée 45) : exception par action du
+    // catalogue, sinon icône vectorielle habituelle.
+    val tools by com.agupta07505.smartisland.data.ToolsStore.settings
+        .collectAsStateWithLifecycle()
+    val customActionBitmap = remember(
+        item.entry.gestureAction, tools.customIconsEnabled,
+        tools.actionIconChoices
+    ) {
+        val action = item.entry.gestureAction ?: return@remember null
+        com.agupta07505.smartisland.util.IconPacks.actionIcon(
+            context, tools, action.name
+        )?.let { drawable ->
+            runCatching {
+                drawable.toBitmap(width = 72, height = 72).asImageBitmap()
+            }.getOrNull()
+        }
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -451,12 +471,20 @@ private fun ActionRow(
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
+            if (customActionBitmap != null) {
+                Image(
+                    bitmap = customActionBitmap,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(

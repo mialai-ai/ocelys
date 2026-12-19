@@ -67,6 +67,9 @@ import com.agupta07505.smartisland.ui.glass.LocalLiquidGlass
 import com.agupta07505.smartisland.ui.glass.Switch
 import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.util.runCatchingLogged
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -401,18 +404,48 @@ private object SharedAppIconCache {
 @Composable
 internal fun rememberCachedAppIcon(packageName: String): ImageBitmap? {
     val context = LocalContext.current
-    var iconBitmap by remember(packageName) { mutableStateOf(SharedAppIconCache.get(packageName)) }
+    // Icônes personnalisées (idée 45) : la clé de cache inclut le
+    // réglage effectif, donc activer/changer de pack ou d'exception
+    // recharge l'icône sans redémarrage ; désactivé = clé historique.
+    // BUG-020 (batterie, 2026-12-19) : ne collecter que la clé
+    // d'icône de cette application, pas tout ToolsSettings. Avant,
+    // chaque ligne d'icône d'une liste recomposait à chaque
+    // changement d'un réglage outils quelconque (curseur d'opacité
+    // des panneaux compris) : des dizaines de lignes pour rien.
+    val customKey by remember(packageName) {
+        com.agupta07505.smartisland.data.ToolsStore.settings
+            .map { tools ->
+                if (!tools.customIconsEnabled) {
+                    ""
+                } else {
+                    tools.appIconChoices[packageName]
+                        ?: "pack:${tools.customIconPackPackage}"
+                }
+            }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = "")
+    val cacheKey = "$packageName|$customKey"
+    var iconBitmap by remember(cacheKey) {
+        mutableStateOf(SharedAppIconCache.get(cacheKey))
+    }
 
-    LaunchedEffect(packageName) {
+    LaunchedEffect(cacheKey) {
+        com.agupta07505.smartisland.data.ToolsStore.load(context)
         if (iconBitmap == null) {
             val loaded = withContext(Dispatchers.IO) {
                 runCatchingLogged("IconCache", "Failed loading icon for $packageName") {
-                    val drawable = context.packageManager.getApplicationIcon(packageName)
+                    val drawable =
+                        com.agupta07505.smartisland.util.IconPacks.appIcon(
+                            context,
+                            com.agupta07505.smartisland.data.ToolsStore.load(context),
+                            packageName
+                        ) ?: context.packageManager
+                            .getApplicationIcon(packageName)
                     drawable.toBitmap(width = 72, height = 72).asImageBitmap()
                 }
             }
             if (loaded != null) {
-                SharedAppIconCache.put(packageName, loaded)
+                SharedAppIconCache.put(cacheKey, loaded)
                 iconBitmap = loaded
             }
         }

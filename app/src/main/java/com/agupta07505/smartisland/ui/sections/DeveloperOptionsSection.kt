@@ -73,6 +73,7 @@ import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.glass.Switch
 import com.agupta07505.smartisland.util.AppLogRecorder
+import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.FoldDetector
 import com.agupta07505.smartisland.util.FullscreenProbe
 import com.agupta07505.smartisland.util.OemDeviceRules
@@ -98,6 +99,12 @@ fun DeveloperOptionsSection(
 
     LaunchedEffect(settings.recordLogs) {
         AppLogRecorder.updateRecordingState(context, settings.recordLogs)
+        // BUG-020 (batterie) : pas de boucle de rafraîchissement
+        // quand l'enregistrement des logs est éteint.
+        if (!settings.recordLogs) {
+            logCount = AppLogRecorder.getLogCount()
+            return@LaunchedEffect
+        }
         while (isActive) {
             logCount = AppLogRecorder.getLogCount()
             delay(1500L)
@@ -162,6 +169,8 @@ fun DeveloperOptionsSection(
             checked = fullscreenProbe,
             onCheckedChange = { FullscreenProbe.enabled.value = it }
         )
+
+        BatteryDiagnosticsCard()
 
         RecordLogsCard(
             settings = settings,
@@ -548,5 +557,85 @@ private fun DiagnosticItem(label: String, value: String) {
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+/**
+ * BUG-020 (batterie) : compteurs locaux de réveils, désactivés par
+ * défaut. Activer, utiliser le téléphone normalement (ou le laisser
+ * au repos écran allumé, puis éteint), revenir lire les compteurs
+ * et la durée : cela donne les réveils par minute réels sur cet
+ * appareil, sans réseau ni écriture disque.
+ */
+@Composable
+private fun BatteryDiagnosticsCard() {
+    var enabled by remember { mutableStateOf(BatteryDiagnostics.enabled) }
+    var snapshot by remember { mutableStateOf(BatteryDiagnostics.snapshot()) }
+    var elapsed by remember { mutableStateOf(BatteryDiagnostics.elapsedSeconds()) }
+    LaunchedEffect(enabled) {
+        snapshot = BatteryDiagnostics.snapshot()
+        elapsed = BatteryDiagnostics.elapsedSeconds()
+        if (!enabled) return@LaunchedEffect
+        while (isActive) {
+            delay(1000L)
+            snapshot = BatteryDiagnostics.snapshot()
+            elapsed = BatteryDiagnostics.elapsedSeconds()
+        }
+    }
+    SettingsCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CardTitleBlock(
+                    title = "Diagnostic batterie (compteurs)",
+                    description = "Compte localement les réveils du socle " +
+                        "(événements, lectures de fenêtres, sondages) pour " +
+                        "mesurer la consommation réelle. Désactivé par " +
+                        "défaut, aucun réseau, rien n'est enregistré sur le disque.",
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { value ->
+                        BatteryDiagnostics.setEnabled(value)
+                        enabled = value
+                    }
+                )
+            }
+            if (enabled) {
+                Text(
+                    text = "Durée mesurée : $elapsed s",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                snapshot.forEach { (label, value) ->
+                    val perMinute = if (elapsed > 0L) {
+                        " (%.1f/min)".format(value * 60.0 / elapsed)
+                    } else {
+                        ""
+                    }
+                    Text(
+                        text = "$label : $value$perMinute",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        BatteryDiagnostics.reset()
+                        snapshot = BatteryDiagnostics.snapshot()
+                        elapsed = 0L
+                    }
+                ) {
+                    Text("Remettre les compteurs à zéro")
+                }
+            }
+        }
     }
 }

@@ -27,6 +27,7 @@ import com.agupta07505.smartisland.data.PinsStore
 import com.agupta07505.smartisland.data.VisualAutomationStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.PanelKind
+import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.model.GravitySettings
 import com.agupta07505.smartisland.model.PinsSettings
 import com.agupta07505.smartisland.model.ProfileCondition
@@ -130,21 +131,65 @@ class EdgeGestureHost(
         CompoundFeedback.dismiss(service)
     }
 
-    private val overlay = EdgeGestureOverlayController(service) { zone, trigger ->
-        onCompoundStep(
-            com.agupta07505.smartisland.model.CompoundStepKey
-                .edge(zone, trigger)
-        )
-        executor.execute(
-            zone.choiceFor(trigger),
-            // L'interrupteur vibration des gestes reste maître :
-            // les motifs ne réactivent pas une vibration coupée.
-            if (settings.vibration) {
-                com.agupta07505.smartisland.model.HapticEvent.Gesture
-            } else {
-                null
+    private val overlay = EdgeGestureOverlayController(
+        service,
+        onGesture = { zone, trigger ->
+            onCompoundStep(
+                com.agupta07505.smartisland.model.CompoundStepKey
+                    .edge(zone, trigger)
+            )
+            executor.execute(
+                zone.choiceFor(trigger),
+                // L'interrupteur vibration des gestes reste maître :
+                // les motifs ne réactivent pas une vibration coupée.
+                if (settings.vibration) {
+                    com.agupta07505.smartisland.model.HapticEvent.Gesture
+                } else {
+                    null
+                }
+            )
+        },
+        // Deux doigts sur une zone (idée 34) : même exécuteur du
+        // catalogue, même règle de vibration que les gestes de bord.
+        // Coupé comme le reste par l'urgence et l'écran éteint,
+        // puisque les fenêtres de zone disparaissent alors.
+        onTwoFingerAction = { choice ->
+            if (!EmergencyStop.isStopped(service) && screenOn) {
+                executor.execute(
+                    choice,
+                    if (settings.vibration) {
+                        com.agupta07505.smartisland.model.HapticEvent.Gesture
+                    } else {
+                        null
+                    }
+                )
             }
-        )
+        }
+    )
+
+    /** Actions deux doigts armées, par surface de bord et par élément. */
+    private fun twoFingerEdgeActions(): Map<String, Map<
+        com.agupta07505.smartisland.model.TwoFingerGesture,
+        GestureActionChoice>> {
+        if (!toolsSettings.twoFingerEnabled) return emptyMap()
+        return settings.zones.mapNotNull { zone ->
+            val key = com.agupta07505.smartisland.model
+                .TwoFingerSurfaceKey.edge(zone)
+            val actions = toolsSettings.twoFingerActionsFor(key)
+            if (actions.isEmpty()) null else key to actions
+        }.toMap()
+    }
+
+    private fun twoFingerElementActions(): Map<String, Map<
+        com.agupta07505.smartisland.model.TwoFingerGesture,
+        GestureActionChoice>> {
+        if (!toolsSettings.twoFingerEnabled) return emptyMap()
+        return elementsSettings.elements.mapNotNull { element ->
+            val key = com.agupta07505.smartisland.model
+                .TwoFingerSurfaceKey.element(element.id)
+            val actions = toolsSettings.twoFingerActionsFor(key)
+            if (actions.isEmpty()) null else element.id to actions
+        }.toMap()
     }
 
     // Automatisation visuelle (phase 3) : même service, même exécuteur
@@ -418,8 +463,20 @@ class EdgeGestureHost(
             // Panneau ouvert : fermé si la nouvelle app les interdit,
             // redessiné si son opacité d'exception diffère.
             executor.onForegroundAppChanged(eventPackage)
+            refresh()
+        } else if (wasInApp) {
+            // Retour d'Ocelys vers la même application qu'avant :
+            // la visibilité des zones change, reconstruction utile.
+            refresh()
         }
-        refresh()
+        // BUG-020 (batterie, 2026-12-19) : avant, refresh() tournait
+        // à chaque événement d'état de fenêtre d'une autre app
+        // (dialogues, activités internes, menus…), même quand
+        // l'application au premier plan ne changeait pas : profil,
+        // exception par app et visibilité sont alors identiques,
+        // la reconstruction ne pouvait rien changer. Les bascules
+        // horaires ont leur minuteur, le clavier son callback, la
+        // rotation son onConfigurationChanged.
     }
 
     /** Bascule horaire réelle : réveil à la minute suivante, seulement si un profil horaire est actif. */
@@ -606,6 +663,7 @@ class EdgeGestureHost(
     }
 
     private fun refresh() {
+        BatteryDiagnostics.onGestureRefresh()
         if (!screenOn) return
         if (EmergencyStop.isStopped(service)) {
             screenshotPins.cancel()
@@ -657,13 +715,15 @@ class EdgeGestureHost(
         }
         overlay.update(
             keyboardFiltered, accentColor.value.toInt(), visible,
-            compoundKeys = compoundKeys()
+            compoundKeys = compoundKeys(),
+            twoFingerActions = twoFingerEdgeActions()
         )
         val elementsVisible = elementsSettings.activeInApp || !inApp
         elements.update(
             effectiveElements, elementsVisible,
             swipeHoldMs = settings.swipeHoldMs,
-            compoundKeys = compoundKeys()
+            compoundKeys = compoundKeys(),
+            twoFingerActions = twoFingerElementActions()
         )
         // Épingles : visibles d'une app à l'autre, sauf exception
         // « panneaux interdits » de l'app au premier plan (phase 1).

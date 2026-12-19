@@ -139,8 +139,17 @@ class TransferSpeedMonitor(
         var lastRx = TrafficStats.getTotalRxBytes()
         var lastTx = TrafficStats.getTotalTxBytes()
         var lastAt = SystemClock.elapsedRealtime()
+        // BUG-020 (batterie, 2026-12-19) : échantillonnage adaptatif.
+        // Avant : 1 lecture/s en permanence écran allumé (60/min),
+        // même sans aucun trafic. Désormais, après quelques
+        // échantillons calmes d'affilée, on espace à 4 s (15/min) ;
+        // dès qu'un débit significatif apparaît, retour à 1 s pour
+        // garder la même réactivité de détection (le débit est une
+        // moyenne sur l'intervalle écoulé, déjà pris en compte).
+        var calmSamples = 0
         while (true) {
-            delay(SAMPLE_MS)
+            delay(if (calmSamples >= CALM_SAMPLES_BEFORE_SLOW) SAMPLE_SLOW_MS else SAMPLE_MS)
+            BatteryDiagnostics.onTransferSample()
             val now = SystemClock.elapsedRealtime()
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
@@ -156,13 +165,24 @@ class TransferSpeedMonitor(
             if (!shouldWatch()) {
                 tracker.reset()
                 clearCard()
+                calmSamples = 0
                 delay(IDLE_EXTRA_MS)
                 continue
             }
 
-            val share = if (isVpnActive()) 2L else 1L
-            val rxPerSec = deltaRx * 1000L / elapsed / share
-            val txPerSec = deltaTx * 1000L / elapsed / share
+            val rawRxPerSec = deltaRx * 1000L / elapsed
+            val rawTxPerSec = deltaTx * 1000L / elapsed
+            // L'IPC de capacités réseau (VPN) ne sert qu'à corriger un
+            // débit déjà significatif : en dessous du seuil d'arrêt,
+            // aucun appel système supplémentaire.
+            val share = if (maxOf(rawRxPerSec, rawTxPerSec) >= SpeedTracker.STOP_BPS &&
+                isVpnActive()
+            ) 2L else 1L
+            val rxPerSec = rawRxPerSec / share
+            val txPerSec = rawTxPerSec / share
+            calmSamples = if (tracker.phase == SpeedTracker.Phase.IDLE &&
+                maxOf(rxPerSec, txPerSec) < SpeedTracker.STOP_BPS
+            ) calmSamples + 1 else 0
             when (val phase = tracker.onSample(now, rxPerSec, txPerSec)) {
                 SpeedTracker.Phase.IDLE -> clearCard()
                 else -> postCard(phase, if (phase == SpeedTracker.Phase.DOWNLOAD) rxPerSec else txPerSec, now)
@@ -225,6 +245,8 @@ class TransferSpeedMonitor(
         const val KEY_DOWNLOAD = "system_net_download"
         const val KEY_UPLOAD = "system_net_upload"
         private const val SAMPLE_MS = 1_000L
+        private const val SAMPLE_SLOW_MS = 4_000L
+        private const val CALM_SAMPLES_BEFORE_SLOW = 3
         private const val IDLE_EXTRA_MS = 9_000L
         private const val POST_EVERY_MS = 2_000L
     }

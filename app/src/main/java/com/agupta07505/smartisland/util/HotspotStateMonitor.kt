@@ -76,6 +76,15 @@ class HotspotStateMonitor(
             }
             while (true) {
                 delay(POLL_MS)
+                // BUG-020 (batterie) : si l'événement point d'accès est
+                // désactivé et qu'aucun point d'accès n'est actif, ne
+                // pas énumérer les interfaces réseau toutes les 30 s
+                // pour rien. Le broadcast reste écouté et réactive le
+                // sondage dès qu'un point d'accès s'allume.
+                if (!on && !settingsProvider().isEventEnabled(IslandEvent.HOTSPOT.id)) {
+                    continue
+                }
+                BatteryDiagnostics.onHotspotPoll()
                 runSuspendCatchingLogged(TAG, "Hotspot poll iteration failed") {
                     if (!broadcastSeen) setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() })
                     reconcile(startup = false)

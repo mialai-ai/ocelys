@@ -107,6 +107,19 @@ if "node.isPassword" not in visual_engine or "node.isEditable" not in visual_eng
     errors.append("Capture de séquence sans refus mot de passe/saisie")
 if "needsRunConfirmation" not in visual_model:
     errors.append("Rejeu de séquence sans confirmation du sensible")
+# Idée 45 : icônes personnalisées opt-in désactivées par défaut,
+# compatibilité packs standard (Cuscon) sans permission nouvelle
+# (liste blanche ci-dessus) ni QUERY_ALL_PACKAGES ; export noms
+# seulement, jamais les images du pack.
+if "val customIconsEnabled: Boolean = false" not in tools_model:
+    errors.append("Icônes personnalisées non désactivées par défaut (idée 45)")
+if "QUERY_ALL_PACKAGES" in manifest:
+    errors.append("QUERY_ALL_PACKAGES interdit (icônes personnalisées, idée 45)")
+if "com.froxot.cuscon" not in manifest:
+    errors.append("Visibilité Cuscon absente du manifeste (idée 45)")
+icon_packs=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/IconPacks.kt").read_text()
+if "appfilter" not in icon_packs or "MAX_APPFILTER_ENTRIES" not in icon_packs:
+    errors.append("Lecture appfilter bornée absente (idée 45)")
 for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:

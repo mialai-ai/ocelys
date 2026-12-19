@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.ElementsStore
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.ElementEdge
 import com.agupta07505.smartisland.model.ElementIcon
@@ -127,8 +129,17 @@ internal fun elementTypeLabel(type: ElementType): String = stringResource(
 @Composable
 fun ElementsSection() {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { ElementsStore.load(context) }
+    LaunchedEffect(Unit) {
+        ElementsStore.load(context)
+        ToolsStore.load(context)
+    }
     val settings by ElementsStore.settings.collectAsStateWithLifecycle()
+    val tools by ToolsStore.settings.collectAsStateWithLifecycle()
+    // Idée 36 : style effectif de la famille éléments.
+    val feedback = tools.visualFeedback
+    val elementsFamilyStyle = feedback.resolve(
+        FeedbackFamily.Elements, legacy = settings.activationAnimation
+    )
     fun update(updated: ElementsSettings) = ElementsStore.save(context, updated)
     fun updateElement(element: FloatingElement) = update(settings.withElement(element))
 
@@ -228,8 +239,52 @@ fun ElementsSection() {
                     step = 10f
                 )
                 GlobalAnimationChips(
-                    selected = settings.activationAnimation,
-                    onSelect = { update(settings.copy(activationAnimation = it)) }
+                    selected = elementsFamilyStyle,
+                    isException = when {
+                        feedback.familyOverride(
+                            FeedbackFamily.Elements
+                        ) != null -> true
+                        feedback.globalStyle != null -> false
+                        else -> null
+                    },
+                    onFollowGlobal = if (
+                        feedback.familyOverride(
+                            FeedbackFamily.Elements
+                        ) != null
+                    ) {
+                        {
+                            ToolsStore.save(
+                                context,
+                                tools.copy(
+                                    visualFeedback = feedback
+                                        .withFamilyOverride(
+                                            FeedbackFamily.Elements, null
+                                        )
+                                )
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onSelect = { style ->
+                        if (feedback.globalStyle == null &&
+                            feedback.familyOverride(
+                                FeedbackFamily.Elements
+                            ) == null
+                        ) {
+                            update(settings.copy(activationAnimation = style))
+                        } else {
+                            ToolsStore.save(
+                                context,
+                                tools.copy(
+                                    visualFeedback = feedback
+                                        .withFamilyOverride(
+                                            FeedbackFamily.Elements, style
+                                        )
+                                )
+                            )
+                        }
+                    }
                 )
                 GlobalDoubleTapChips(
                     selected = settings.doubleTapAnimation,
@@ -280,7 +335,7 @@ fun ElementsSection() {
 
         settings.elements.forEachIndexed { index, element ->
             ElementCard(
-                globalAnimation = settings.activationAnimation,
+                globalAnimation = elementsFamilyStyle,
                 globalDoubleTapAnimation = settings.doubleTapAnimation,
                 element = element,
                 index = index,
@@ -453,8 +508,17 @@ private fun ElementCard(
                 ) {
                     ElementIcon.entries.forEach { icon ->
                         FilterChip(
-                            selected = element.icon == icon,
-                            onClick = { onUpdate(element.copy(icon = icon)) },
+                            selected = element.icon == icon &&
+                                element.customIconDrawableName.isBlank(),
+                            onClick = {
+                                onUpdate(
+                                    element.copy(
+                                        icon = icon,
+                                        customIconPackPackage = "",
+                                        customIconDrawableName = ""
+                                    )
+                                )
+                            },
                             label = {
                                 Icon(
                                     imageVector = elementIconVector(icon),
@@ -462,6 +526,78 @@ private fun ElementCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        )
+                    }
+                }
+
+                // Icônes personnalisées (idée 45) : icône précise du
+                // pack global pour ce bouton/cette barre.
+                if (!element.isHandle) {
+                    val tools by ToolsStore.settings
+                        .collectAsStateWithLifecycle()
+                    var showPackPicker by remember {
+                        mutableStateOf(false)
+                    }
+                    if (element.customIconDrawableName.isNotBlank()) {
+                        SettingsDescription(
+                            stringResource(
+                                R.string.custom_icons_element_current,
+                                element.customIconDrawableName
+                            )
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                onUpdate(
+                                    element.copy(
+                                        customIconPackPackage = "",
+                                        customIconDrawableName = ""
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.custom_icons_element_reset
+                                )
+                            )
+                        }
+                    }
+                    if (tools.customIconsEnabled &&
+                        tools.customIconPackPackage.isNotBlank()
+                    ) {
+                        OutlinedButton(
+                            onClick = { showPackPicker = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.custom_icons_element_pack
+                                )
+                            )
+                        }
+                    } else if (element.customIconDrawableName.isBlank()) {
+                        SettingsDescription(
+                            stringResource(
+                                R.string.custom_icons_element_hint
+                            )
+                        )
+                    }
+                    if (showPackPicker) {
+                        PackDrawablePickerDialog(
+                            packPackage = tools.customIconPackPackage,
+                            onPick = { drawableName ->
+                                showPackPicker = false
+                                onUpdate(
+                                    element.copy(
+                                        customIconPackPackage =
+                                            tools.customIconPackPackage,
+                                        customIconDrawableName =
+                                            drawableName
+                                    )
+                                )
+                            },
+                            onDismiss = { showPackPicker = false }
                         )
                     }
                 }
@@ -857,6 +993,7 @@ private fun elementAnimationLabel(animation: GestureAnimation): String = stringR
         GestureAnimation.CLASSIC -> R.string.gesture_animation_classic
         GestureAnimation.HALO -> R.string.gesture_animation_halo
         GestureAnimation.BOUNCE -> R.string.gesture_animation_bounce
+        GestureAnimation.WAVE -> R.string.gesture_animation_wave
     }
 )
 
@@ -864,16 +1001,34 @@ private fun elementAnimationLabel(animation: GestureAnimation): String = stringR
 @Composable
 private fun GlobalAnimationChips(
     selected: GestureAnimation,
+    isException: Boolean? = null,
+    onFollowGlobal: (() -> Unit)? = null,
     onSelect: (GestureAnimation) -> Unit
 ) {
+    val context = LocalContext.current
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
     SettingsGroupTitle(stringResource(R.string.elements_animation_global))
-    ScopeBadge(isException = null, effectiveValue = elementAnimationLabel(selected))
+    ScopeBadge(isException = isException, effectiveValue = elementAnimationLabel(selected))
     SettingsDescription(stringResource(R.string.elements_animation_global_desc))
+    if (onFollowGlobal != null) {
+        SettingsDescription(stringResource(R.string.scope_back_to_global))
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onFollowGlobal != null) {
+            FilterChip(
+                selected = false,
+                onClick = onFollowGlobal,
+                label = { Text(stringResource(R.string.like_global)) }
+            )
+        }
         GestureAnimation.entries.forEach { animation ->
             FilterChip(
                 selected = selected == animation,
-                onClick = { onSelect(animation) },
+                onClick = {
+                    onSelect(animation)
+                    com.agupta07505.smartisland.service.EdgeGestureFeedback
+                        .showPreview(context, animation, accent)
+                },
                 label = { Text(elementAnimationLabel(animation)) }
             )
         }

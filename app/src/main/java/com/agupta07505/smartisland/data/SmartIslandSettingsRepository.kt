@@ -48,6 +48,7 @@ import com.agupta07505.smartisland.util.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -144,7 +145,14 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
                 throw error
             }
         }
+        // BUG-020 (batterie) : deux écritures DataStore donnant les
+        // mêmes réglages ne doivent pas relancer tous les collecteurs
+        // (recompositions des écrans, relayout de l'île). La
+        // comparaison est celle de la data class, bien moins chère
+        // que le travail en aval.
+        .distinctUntilChanged()
         .map { stored ->
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onSettingsEmission()
             // a fold mode reads its own values over the normal ones
             val prefs: Preferences = activeProfile?.let { FoldProfiles.view(stored, it) } ?: stored
             readSettings(prefs, teardropPhone)
