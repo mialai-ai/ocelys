@@ -508,6 +508,8 @@ private fun StudioPage(
 
         // BUG-024 : réactivation d'urgence visible dès l'accueil.
         EmergencyStoppedBanner()
+        // BUG-052 : reprise visible si le service n'est pas relié.
+        ServiceRecoveryBanner()
 
         when (selectedTab) {
             StudioTab.Studio -> {

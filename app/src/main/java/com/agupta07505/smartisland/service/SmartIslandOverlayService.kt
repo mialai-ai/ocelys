@@ -1809,9 +1809,17 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     companion object {
-        @Volatile
-        var isSystemConnected: Boolean = false
-            private set
+        // BUG-052 : état réel du service, observable par l'accueil.
+        // « Actif » ne doit plus s'afficher quand le système n'a
+        // pas relié le service après un crash.
+        val connectedFlow =
+            kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        var isSystemConnected: Boolean
+            get() = connectedFlow.value
+            private set(value) {
+                connectedFlow.value = value
+            }
 
         private const val TAG = "SmartIslandOverlayService"
         private const val SILENT_BACK_DELAY_MS = 300L

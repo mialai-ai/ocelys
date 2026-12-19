@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,10 +61,22 @@ internal fun StudioTopHeader(
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val horizontalPad = contentSidePadding(screenWidthDp)
     val semantic = MaterialTheme.semanticColors
+    // BUG-052 : badge = état réel. Activé dans les réglages mais
+    // service non relié par le système (après crash) = « Reprise… »,
+    // jamais « Actif ».
+    val serviceConnected by com.agupta07505.smartisland.service
+        .SmartIslandOverlayService.connectedFlow
+        .collectAsStateWithLifecycle()
 
     val (pillText, containerColor, contentColor, dotColor) = when {
         !canEnable -> Quadruple(
             stringResource(R.string.status_setup_needed),
+            semantic.warningContainer,
+            semantic.onWarningContainer,
+            semantic.warning
+        )
+        isIslandEnabled && !serviceConnected -> Quadruple(
+            stringResource(R.string.status_recovering),
             semantic.warningContainer,
             semantic.onWarningContainer,
             semantic.warning

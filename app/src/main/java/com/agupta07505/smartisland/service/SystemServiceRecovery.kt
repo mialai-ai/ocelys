@@ -25,16 +25,45 @@ object SystemServiceRecovery {
         accessibilityRefreshAttempted.set(false)
     }
 
-    fun requestRecovery(context: Context) {
+    private val retryScheduled = AtomicBoolean(false)
+    private val handler =
+        android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * BUG-052 : après un crash, MIUI ne relie pas toujours le
+     * service d'accessibilité, et l'ancien essai unique ne
+     * suffisait pas. Reprise bornée : bascule du composant,
+     * puis deux nouveaux essais différés si toujours non relié.
+     * Aucun polling permanent, rien écran éteint (déclenché par
+     * l'ouverture de l'app ou le bouton Relancer).
+     */
+    fun requestRecovery(context: Context, force: Boolean = false) {
         try {
             val appContext = context.applicationContext
             requestNotificationListenerRebind(appContext)
-
-            if (!SmartIslandOverlayService.isSystemConnected &&
-                appContext.isOverlayAccessibilityServiceEnabled() &&
-                accessibilityRefreshAttempted.compareAndSet(false, true)
-            ) {
+            if (SmartIslandOverlayService.isSystemConnected ||
+                !appContext.isOverlayAccessibilityServiceEnabled()
+            ) return
+            if (force) accessibilityRefreshAttempted.set(false)
+            if (accessibilityRefreshAttempted.compareAndSet(false, true)) {
                 refreshAccessibilityComponent(appContext)
+            }
+            if (retryScheduled.compareAndSet(false, true)) {
+                listOf(2_500L, 6_000L).forEachIndexed { index, delay ->
+                    handler.postDelayed({
+                        if (index == 1) retryScheduled.set(false)
+                        if (!SmartIslandOverlayService.isSystemConnected &&
+                            appContext.isOverlayAccessibilityServiceEnabled()
+                        ) {
+                            AppLogRecorder.w(
+                                TAG,
+                                "Accessibility service still not connected, retrying"
+                            )
+                            refreshAccessibilityComponent(appContext)
+                            requestNotificationListenerRebind(appContext)
+                        }
+                    }, delay)
+                }
             }
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "System-service recovery failed", e)

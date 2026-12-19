@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.EmergencyStop
+import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
 
 @Composable
 internal fun EmergencyStoppedBanner() {
@@ -100,6 +101,121 @@ internal fun EmergencyStoppedBanner() {
                     modifier = Modifier.padding(start = 8.dp),
                     fontWeight = FontWeight.Bold
                 )
+            }
+        }
+    }
+}
+
+/**
+ * BUG-052 : après un crash, l'accueil disait « Actif » alors que
+ * le système n'avait pas relié le service : ni île ni gestes.
+ * Ce bandeau s'affiche tant que l'accessibilité est activée dans
+ * les réglages mais que le service n'est pas réellement relié.
+ * Reprise automatique bornée au retour dans l'app, bouton de
+ * relance visible, et accès direct aux réglages d'accessibilité
+ * si MIUI refuse toujours (désactiver/réactiver y est parfois
+ * nécessaire, dit franchement).
+ */
+@Composable
+internal fun ServiceRecoveryBanner() {
+    val context = LocalContext.current
+    val connected by com.agupta07505.smartisland.service
+        .SmartIslandOverlayService.connectedFlow
+        .collectAsStateWithLifecycle()
+    var enabledInSettings by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+context.isOverlayAccessibilityServiceEnabled()
+        )
+    }
+    LaunchedEffect(connected) {
+        if (!connected) {
+enabledInSettings = context.isOverlayAccessibilityServiceEnabled()
+            if (enabledInSettings) {
+                com.agupta07505.smartisland.service.SystemServiceRecovery
+                    .requestRecovery(context)
+            }
+            // Revérifie l'activation au retour des réglages système,
+            // seulement tant que le bandeau peut être visible.
+            while (!com.agupta07505.smartisland.service
+                    .SmartIslandOverlayService.isSystemConnected
+            ) {
+                kotlinx.coroutines.delay(2_000L)
+enabledInSettings = context.isOverlayAccessibilityServiceEnabled()
+            }
+        }
+    }
+    if (connected || !enabledInSettings) return
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(28.dp)
+                )
+                Text(
+                    text = stringResource(R.string.recovery_banner_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+            Text(
+                text = stringResource(R.string.recovery_banner_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Button(
+                onClick = {
+                    com.agupta07505.smartisland.service.SystemServiceRecovery
+                        .requestRecovery(context, force = true)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.recovery_relaunch),
+                    modifier = Modifier.padding(start = 8.dp),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings
+                                    .ACTION_ACCESSIBILITY_SETTINGS
+                            ).addFlags(
+                                android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                            )
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.recovery_open_accessibility))
             }
         }
     }
