@@ -41,6 +41,13 @@
         <provider android:authorities="org.tasks.api" />
         <provider android:authorities="org.tasks.opentasks" />
         <package android:name="com.libremobileos.freeform" />
+        <!-- BUG-058 : gestionnaires capables d'ouvrir un dossier SAF,
+             pour ne pas envoyer l'utilisateur dans l'écran d'erreur de
+             Material Files quand un autre sait l'ouvrir. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.document/directory" />
+        </intent>
         <!-- Settings pages (hotspot, Wi-Fi). -->
         <package android:name="com.android.settings" />
         <!-- Clock app, for the Timer utility. -->

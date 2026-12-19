@@ -155,8 +155,12 @@ private fun DemoControlsCard(
  * application — le cas qui ne montrait que 2 cartes quand le
  * balayage développé sautait d'application en application. Le
  * compteur doit afficher 1 / 5 et toutes les cartes doivent être
- * parcourables sans en fermer aucune. Cartes de démonstration
- * locales, retirées par « Tout effacer » comme les autres.
+ * parcourables sans en fermer aucune. BUG-049 (pastilles rondes,
+ * rouvert : 3 représentées sur 5) : les cinq doivent aussi être
+ * représentées île déployée — carte ouverte, mini-pilule, pastille
+ * ronde et pastilles empilées pour les restantes, chacune tappable
+ * vers sa carte. Cartes de démonstration locales, retirées par
+ * « Tout effacer » comme les autres.
  */
 @Composable
 private fun MultiNotificationDemoCard(

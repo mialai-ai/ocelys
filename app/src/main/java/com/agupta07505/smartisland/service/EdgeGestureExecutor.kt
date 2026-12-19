@@ -485,6 +485,17 @@ class EdgeGestureExecutor(
      * lecture à l'application fichiers, rien d'autre. Échec =
      * message honnête (accès retiré, dossier déplacé, MIUI sans
      * gestionnaire compatible), jamais de silence.
+     *
+     * BUG-058 : Material Files déclare ouvrir les dossiers mais ne
+     * sait pas lister une URI `content://` SAF (écran « Erreur »,
+     * UnsupportedOperationException, capture de Miai) ; aucune
+     * variante d'URI/MIME/drapeau ne corrige ça chez lui et
+     * `file://` est interdit aux applications modernes. Donc :
+     * intention SAF standard enrichie du chemin absolu en extra
+     * OpenIntents pour les gestionnaires tiers qui le lisent, et
+     * routage (model/FolderOpen.kt) qui ouvre avec un autre
+     * gestionnaire — en l'expliquant — plutôt que d'envoyer
+     * l'utilisateur dans l'écran d'erreur de Material Files.
      */
     private fun openFolder(choice: GestureActionChoice) {
         // BUG-051 (crash systématique) : avant, ClipData.newUri()
@@ -505,6 +516,15 @@ class EdgeGestureExecutor(
                 android.provider.DocumentsContract.getTreeDocumentId(treeUri)
             )
         }.getOrNull()
+        val absolutePath = runCatching {
+            com.agupta07505.smartisland.model.folderAbsolutePath(
+                authority = treeUri.authority,
+                treeDocumentId =
+                    android.provider.DocumentsContract.getTreeDocumentId(treeUri),
+                primaryStorageRoot =
+                    android.os.Environment.getExternalStorageDirectory().path
+            )
+        }.getOrNull()
         val candidates = listOfNotNull(documentUri, treeUri).distinct()
         var opened = false
         for (uri in candidates) {
@@ -518,6 +538,14 @@ class EdgeGestureExecutor(
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or
                         Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
                 )
+                // Chemin absolu pour les gestionnaires tiers qui
+                // lisent l'extra OpenIntents ; les autres l'ignorent
+                // et utilisent l'URI SAF ci-dessus.
+                absolutePath?.let {
+                    putExtra(
+                        com.agupta07505.smartisland.model.EXTRA_ABSOLUTE_PATH, it
+                    )
+                }
                 clipData = android.content.ClipData(
                     choice.label.ifBlank { "Dossier" },
                     arrayOf(
@@ -526,11 +554,122 @@ class EdgeGestureExecutor(
                     android.content.ClipData.Item(uri)
                 )
             }
-            opened = runCatching { service.startActivity(intent) }.isSuccess
+            opened = startFolderIntent(intent)
             if (opened) break
         }
         if (!opened) {
             toast(service.getString(R.string.gesture_folder_unavailable))
+        }
+    }
+
+    /**
+     * BUG-058 : envoie l'intention dossier selon les gestionnaires
+     * installés. Le choix par défaut de l'utilisateur est respecté
+     * sauf s'il mène à l'écran d'erreur connu de Material Files
+     * alors qu'un autre gestionnaire sait ouvrir le dossier.
+     */
+    private fun startFolderIntent(intent: Intent): Boolean {
+        val packageManager = service.packageManager
+        val handlers = runCatching {
+            packageManager.queryIntentActivities(
+                intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+            )
+        }.getOrDefault(emptyList())
+        val defaultPackage = runCatching {
+            packageManager.resolveActivity(
+                intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+            )?.activityInfo?.packageName
+        }.getOrNull()
+            // Le résolveur système répond quand aucun défaut n'est choisi.
+            ?.takeUnless {
+                it == "android" || it == "com.android.internal.app.ResolverActivity"
+            }
+        val route = com.agupta07505.smartisland.model.folderOpenRoute(
+            defaultPackage = defaultPackage,
+            handlerPackages = handlers.map { it.activityInfo.packageName },
+            ownPackage = service.packageName
+        )
+        return when (route) {
+            com.agupta07505.smartisland.model.FolderOpenRoute.Implicit ->
+                runCatching { service.startActivity(intent) }.isSuccess
+            com.agupta07505.smartisland.model.FolderOpenRoute.BrokenOnly -> {
+                val started = runCatching { service.startActivity(intent) }.isSuccess
+                if (started) {
+                    OcelysMessage.show(
+                        service,
+                        service.getString(R.string.gesture_folder_material_files_only),
+                        long = true
+                    )
+                }
+                started
+            }
+            com.agupta07505.smartisland.model.FolderOpenRoute.BypassBrokenDefault -> {
+                // Gestionnaire d'Android d'abord : c'est celui qui
+                // ouvre l'URI SAF à coup sûr sur l'appareil de Miai.
+                val alternative = handlers
+                    .filter {
+                        it.activityInfo.packageName !=
+                            com.agupta07505.smartisland.model.MATERIAL_FILES_PACKAGE &&
+                            it.activityInfo.packageName != service.packageName
+                    }
+                    .sortedBy {
+                        when (it.activityInfo.packageName) {
+                            "com.android.documentsui",
+                            "com.google.android.documentsui" -> 0
+                            else -> 1
+                        }
+                    }
+                    .firstOrNull()
+                if (alternative == null) {
+                    runCatching { service.startActivity(intent) }.isSuccess
+                } else {
+                    val targeted = Intent(intent).setComponent(
+                        android.content.ComponentName(
+                            alternative.activityInfo.packageName,
+                            alternative.activityInfo.name
+                        )
+                    )
+                    val started =
+                        runCatching { service.startActivity(targeted) }.isSuccess
+                    if (started) {
+                        OcelysMessage.show(
+                            service,
+                            service.getString(
+                                R.string.gesture_folder_material_files_bypass
+                            ),
+                            long = true
+                        )
+                    }
+                    started
+                }
+            }
+            com.agupta07505.smartisland.model.FolderOpenRoute.ChooserExcludingBroken -> {
+                val excluded = handlers
+                    .filter {
+                        it.activityInfo.packageName ==
+                            com.agupta07505.smartisland.model.MATERIAL_FILES_PACKAGE
+                    }
+                    .map {
+                        android.content.ComponentName(
+                            it.activityInfo.packageName, it.activityInfo.name
+                        )
+                    }
+                    .toTypedArray()
+                val chooser = Intent.createChooser(
+                    intent,
+                    service.getString(R.string.gesture_folder_chooser_title)
+                ).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                    )
+                    if (excluded.isNotEmpty()) {
+                        putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, excluded)
+                    }
+                }
+                runCatching { service.startActivity(chooser) }.isSuccess
+            }
         }
     }
 

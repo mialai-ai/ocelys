@@ -638,6 +638,13 @@ fun IslandOverlayView(
                 )
             }
 
+            // BUG-049 : pastilles rondes empilées des cartes au-delà
+            // des trois emplacements dessinés, sous la bulle
+            // secondaire qui reste au premier plan.
+            if (!edgeLayoutOn) {
+                StackPastilles(settings, layout, secondary, cutoutNotifications, cutoutIndex,
+                    expanded, cornerLockY, screenWidth, screenCenter, selectFromPill, wiring, ui)
+            }
             if (!edgeLayoutOn) {
                 SecondaryBubble(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
                     cutoutNotifications, selectFromPill, wiring, ui, screenWidth.value)

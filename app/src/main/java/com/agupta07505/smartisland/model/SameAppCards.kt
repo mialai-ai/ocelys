@@ -102,3 +102,30 @@ fun siblingPickerCutoutActive(cards: List<IslandNotification>, currentIndex: Int
     expanded && nextSameAppIndex(cards, currentIndex) >= 0
 
 fun hasSecondaryCutout(notificationCount: Int): Boolean = notificationCount >= 2
+
+/**
+ * BUG-049 (pastilles rondes, rouvert : 3 notifications représentées
+ * sur 5) : l'île déployée ne dessine que trois emplacements — la
+ * carte ouverte, la pastille ronde secondaire et la mini-pilule
+ * tertiaire. Toutes les autres cartes de la file doivent aussi être
+ * représentées, en pastilles rondes empilées avec la secondaire.
+ * Renvoie leurs indices, dans l'ordre de la file (celui du compteur).
+ *
+ * [secondaryShownAsCard] est faux quand la bulle secondaire est le
+ * bouton du sélecteur de cartes de la même application : la carte
+ * secondaire n'est alors pas dessinée, elle fait donc partie de
+ * l'empilement. De même, la tertiaire n'est exclue que si sa
+ * mini-pilule est réellement montrée.
+ */
+fun stackPastilleIndices(
+    cardCount: Int,
+    activeIndex: Int,
+    secondaryIndex: Int,
+    secondaryShownAsCard: Boolean,
+    tertiaryIndex: Int,
+    tertiaryShown: Boolean
+): List<Int> = (0 until cardCount).filter { index ->
+    index != activeIndex &&
+        !(secondaryShownAsCard && index == secondaryIndex) &&
+        !(tertiaryShown && index == tertiaryIndex)
+}

@@ -1752,6 +1752,9 @@
     <string name="gesture_action_open_folder">Folder shortcut</string>
     <string name="gesture_open_folder_named">Folder: %1$s</string>
     <string name="gesture_no_folder">No folder attached to this shortcut</string>
+    <string name="gesture_folder_material_files_bypass">Material Files ne sait pas ouvrir ce dossier (limite de Material Files) : ouvert avec une autre application fichiers.</string>
+    <string name="gesture_folder_material_files_only">Material Files ne sait pas ouvrir ce type de dossier (limite de Material Files). Le gestionnaire de fichiers d\'Android, lui, sait l\'ouvrir.</string>
+    <string name="gesture_folder_chooser_title">Ouvrir le dossier avec</string>
     <string name="gesture_folder_unavailable">Folder unavailable: access revoked, folder moved, or no files app can open it. Pick it again in settings.</string>
     <string name="tools_tasksorg_write_enable">Écriture Tasks.org dans Ocelys</string>
     <string name="tools_tasksorg_write_desc">Optionnel, désactivé par défaut. Si vous l\'activez puis accordez la permission d\'écriture, Ocelys pourra cocher/décocher, ajouter et modifier une tâche à la fois (titre, description, échéance, liste). Jamais de suppression, jamais d\'écriture en masse, confirmation avant modification sensible. Sans cette permission, le panneau reste en lecture seule. Aucun réseau côté Ocelys.</string>
@@ -2230,8 +2233,9 @@
     <string name="island_control_unavailable">L’île n’est pas disponible pour l’instant : vérifiez que le service d’accessibilité d’Ocelys est actif.</string>
     <string name="island_counter_previous">Carte précédente</string>
     <string name="island_counter_next">Carte suivante</string>
+    <string name="stack_pastille_desc">Notification %1$d sur %2$d : %3$s</string>
     <string name="demo_multi_notif_title">Plusieurs notifications (régression)</string>
-    <string name="demo_multi_notif_desc">Cinq notifications de démonstration, dont trois de la même application : ouvrez l’île, le compteur doit afficher 1 / 5, la pastille ronde d\'une autre notification doit être visible à côté de la mini-pilule, et les flèches comme le balayage doivent parcourir les cinq sans en fermer aucune.</string>
+    <string name="demo_multi_notif_desc">Cinq notifications de démonstration, dont trois de la même application : ouvrez l’île, le compteur doit afficher 5 / 5 une fois sur la dernière carte, et les cinq notifications doivent être représentées : la carte ouverte, la mini-pilule, la pastille ronde et les pastilles rondes empilées à côté d\'elle pour les autres. Les flèches, le balayage et l\'appui sur une pastille doivent parcourir les cinq sans en fermer aucune.</string>
     <string name="demo_multi_notif_show">Afficher 5 notifications</string>
     <string name="demo_multi_notif_app_a">Messages démo</string>
     <string name="demo_multi_notif_app_b">Courrier démo</string>

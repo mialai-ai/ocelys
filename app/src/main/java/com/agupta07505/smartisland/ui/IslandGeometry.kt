@@ -218,6 +218,38 @@ internal fun compactNotificationShapes(
     else -> listOf(CompactNotificationShape.MiniPill)
 }
 
+/**
+ * BUG-049 (pastilles empilées) : diamètre et pas d'empilement des
+ * pastilles rondes des cartes au-delà des trois emplacements
+ * dessinés (carte ouverte, secondaire, tertiaire). Le pas vaut
+ * 62 % du diamètre : chaque pastille dépasse de la précédente
+ * d'assez pour montrer son glyphe. Quand la place jusqu'au bord de
+ * l'écran ne suffit plus (7 notifications et plus), le diamètre
+ * rétrécit plutôt que de tronquer l'empilement : toutes les cartes
+ * restent représentées, aucune n'est remplacée par un compteur.
+ * [availableDp] est la distance du centre de la pastille secondaire
+ * au bord utilisable de l'écran, côté extérieur.
+ */
+internal data class StackPastilleGeometry(val diameterDp: Float, val stepDp: Float)
+
+internal fun stackPastilleGeometry(
+    count: Int,
+    circleSizeDp: Float,
+    availableDp: Float
+): StackPastilleGeometry {
+    if (count <= 0 || circleSizeDp <= 0f) return StackPastilleGeometry(circleSizeDp, 0f)
+    val overlapRatio = 0.62f
+    // count pas + un rayon doivent tenir dans la place disponible.
+    val fitDiameter = availableDp / (overlapRatio * count + 0.5f)
+    val diameter = minOf(circleSizeDp, fitDiameter)
+        .coerceAtLeast(minOf(16f, circleSizeDp))
+    val step = minOf(
+        overlapRatio * diameter,
+        (availableDp - diameter / 2f) / count
+    ).coerceAtLeast(4f)
+    return StackPastilleGeometry(diameter, step)
+}
+
 internal data class NotchGroupGeometry(
     val mainLeft: Float,
     val earLeft: Float,

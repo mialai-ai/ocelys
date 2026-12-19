@@ -176,6 +176,13 @@ object TapSwap {
     const val CUTOUT_EDGE_THIRD = 4
     const val CUTOUT_EDGE_PILL = 5
 
+    // BUG-049 : pastilles rondes empilées à côté de la secondaire
+    // (cartes au-delà des trois emplacements dessinés). Un id par
+    // position dans l'empilement, loin des ids fixes ci-dessus.
+    const val CUTOUT_STACK_BASE = 100
+
+    fun stackCutoutId(position: Int): Int = CUTOUT_STACK_BASE + position
+
     const val MIN_SHELL_SCALE = 0.02f
 
     // Fade windows for the live card on the real shell. The gap between outgoing and incoming is
