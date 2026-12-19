@@ -292,15 +292,6 @@ private fun GesturesActionsGroup(
             onClick = { onNavigateTo(FeatureDetailSection.EdgeGestures) }
         )
 
-        GroupRowDivider()
-
-        ClickableRowItem(
-            label = stringResource(R.string.home_actions_title),
-            infoDescription = stringResource(R.string.home_actions_desc),
-            icon = Icons.Rounded.Bolt,
-            iconTint = MaterialTheme.colorScheme.secondary,
-            onClick = { onNavigateTo(FeatureDetailSection.ActionsLibrary) }
-        )
     }
 }
 

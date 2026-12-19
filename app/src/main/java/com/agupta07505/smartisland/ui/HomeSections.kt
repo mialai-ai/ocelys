@@ -73,10 +73,6 @@ private val HOME_SECTIONS = listOf(
         R.string.home_elements_title, R.string.home_elements_desc, Icons.Rounded.Layers
     ),
     HomeSection(
-        FeatureDetailSection.ActionsLibrary,
-        R.string.home_actions_title, R.string.home_actions_desc, Icons.Rounded.Bolt
-    ),
-    HomeSection(
         FeatureDetailSection.Tools,
         R.string.home_tools_title, R.string.home_tools_desc, Icons.Rounded.PlaylistPlay
     ),

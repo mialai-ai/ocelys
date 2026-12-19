@@ -50,7 +50,6 @@ import com.agupta07505.smartisland.service.SmartIslandNotificationListenerServic
 import com.agupta07505.smartisland.ui.glass.LocalLiquidGlass
 import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.ui.sections.AboutSection
-import com.agupta07505.smartisland.ui.sections.ActionsLibrarySection
 import com.agupta07505.smartisland.ui.sections.EditingProfile
 import com.agupta07505.smartisland.ui.sections.LayoutMode
 import com.agupta07505.smartisland.ui.sections.AppProfilesSection
@@ -163,7 +162,6 @@ private fun DetailHeader(
     val isGlass = LocalLiquidGlass.current
     val title = when (section) {
         FeatureDetailSection.Island -> stringResource(R.string.detail_title_island)
-        FeatureDetailSection.ActionsLibrary -> stringResource(R.string.detail_title_actions)
         FeatureDetailSection.Appearance -> stringResource(R.string.detail_title_appearance)
         FeatureDetailSection.NotificationRules -> stringResource(R.string.detail_title_notifications_privacy)
         FeatureDetailSection.AppShortcuts -> stringResource(R.string.detail_title_app_shortcuts)
@@ -269,11 +267,6 @@ private fun ColumnScope.DetailBody(
                     onNavigateTo = onNavigateTo
                 )
             }
-        }
-        FeatureDetailSection.ActionsLibrary -> {
-            ActionsLibrarySection(
-                onOpenShortcuts = { onNavigateTo(FeatureDetailSection.AppShortcuts) }
-            )
         }
         FeatureDetailSection.Appearance -> {
             AppearanceGroup(

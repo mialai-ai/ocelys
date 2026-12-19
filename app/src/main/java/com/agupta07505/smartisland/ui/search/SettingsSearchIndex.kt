@@ -727,7 +727,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
     )
     add(
         "home.actions", actionsScreen,
-        detail(FeatureDetailSection.ActionsLibrary), actionsScreen, Icons.Rounded.Bolt,
+        detail(FeatureDetailSection.Demos), str(R.string.detail_title_demos), Icons.Rounded.Bolt,
         str(R.string.home_actions_desc),
         listOf("actions", "catalogue", "bibliotheque", "favoris", "favorites", "recents")
     )
@@ -936,7 +936,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
     actionLabels.forEachIndexed { index, labelRes ->
         add(
             "action.$index", str(labelRes),
-            detail(FeatureDetailSection.ActionsLibrary), actionsScreen, Icons.Rounded.Bolt,
+            detail(FeatureDetailSection.Demos), str(R.string.detail_title_demos), Icons.Rounded.Bolt,
             str(R.string.home_actions_desc),
             listOf("action", "geste", "gesture", "catalogue")
         )

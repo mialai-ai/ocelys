@@ -119,7 +119,6 @@ internal fun StudioTab.visibleTab(showDemoSection: Boolean): StudioTab =
 
 internal enum class FeatureDetailSection {
     Island,
-    ActionsLibrary,
     Appearance,
     NotificationRules,
     AppShortcuts,
