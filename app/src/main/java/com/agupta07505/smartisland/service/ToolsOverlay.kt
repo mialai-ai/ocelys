@@ -286,7 +286,15 @@ class ToolsPanelController(
             } else {
                 gravity = Gravity.CENTER
             }
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            // BUG-057 : ADJUST_RESIZE + hauteur WRAP_CONTENT +
+            // gravité centre faisait ouvrir puis refermer le
+            // clavier au premier appui (redimensionnement de la
+            // fenêtre overlay, perte de focus). ADJUST_PAN déplace
+            // la carte bornée sans la redimensionner : un seul
+            // appui, clavier stable.
+            softInputMode =
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
         }
         runCatching { windowManager.addView(view, params) }
             .onSuccess {
@@ -943,7 +951,23 @@ class ToolsPanelController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) }
-            setOnFocusChangeListener { _, hasFocus ->
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setOnFocusChangeListener { view, hasFocus ->
+                if (hasFocus) {
+                    // BUG-057 : demande explicite du clavier dès le
+                    // premier focus, sans attendre un deuxième appui.
+                    view.post {
+                        val imm = context.getSystemService(
+                            android.view.inputmethod.InputMethodManager::class.java
+                        )
+                        imm?.showSoftInput(
+                            view,
+                            android.view.inputmethod
+                                .InputMethodManager.SHOW_IMPLICIT
+                        )
+                    }
+                }
                 bg.setStroke(
                     dp(1),
                     if (hasFocus) Color.argb(170, 103, 232, 249)
