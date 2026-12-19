@@ -2366,4 +2366,5 @@
     <string name="message_ok">OK</string>
     <string name="shortcut_split_no_foreground">Écran partagé : ouvrez d\'abord l\'application à placer en haut, puis relancez l\'action depuis cette application. Depuis l\'accueil ou Ocelys, Android ne sait pas quelle application partager.</string>
     <string name="shortcut_split_refused">Écran partagé refusé par le système : l\'application au premier plan ne le permet peut-être pas, ou MIUI refuse la bascule demandée par Ocelys. Repli manuel : récents, appui long sur l\'application, puis Écran partagé.</string>
+    <string name="gesture_action_failed">Cette action n\'a pas pu être exécutée. Ocelys continue de fonctionner ; réessayez ou vérifiez son réglage.</string>
 </resources>

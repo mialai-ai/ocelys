@@ -119,6 +119,9 @@ class EdgeGestureExecutor(
                 service, hapticEvent, choice.action
             )
         }
+        // BUG-051 : aucune action ne doit planter le service.
+        // Un échec inattendu devient un message lisible.
+        runCatching {
         when (choice.action) {
             GestureAction.NONE -> Unit
             GestureAction.BACK ->
@@ -181,6 +184,9 @@ class EdgeGestureExecutor(
             GestureAction.GRAVITY_TRIGGER -> gravityTrigger()
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
+        }
+        }.onFailure {
+            toast(service.getString(R.string.gesture_action_failed))
         }
     }
 
@@ -434,27 +440,51 @@ class EdgeGestureExecutor(
      * gestionnaire compatible), jamais de silence.
      */
     private fun openFolder(choice: GestureActionChoice) {
-        val uri = runCatching { Uri.parse(choice.target) }.getOrNull()
-        if (uri == null || choice.target.isBlank()) {
+        // BUG-051 (crash systématique) : avant, ClipData.newUri()
+        // interrogeait le fournisseur pour le type d'une URI
+        // d'arbre SAF, hors de tout runCatching ; l'exception du
+        // fournisseur plantait Ocelys à chaque fois. Maintenant :
+        // URI de document construite depuis l'arbre, ClipData
+        // manuel sans interrogation, tout est protégé, repli sur
+        // l'URI d'arbre, puis échec propre et lisible.
+        val treeUri = runCatching { Uri.parse(choice.target) }.getOrNull()
+        if (treeUri == null || choice.target.isBlank()) {
             toast(service.getString(R.string.gesture_no_folder))
             return
         }
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(
-                uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+        val documentUri = runCatching {
+            android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                treeUri,
+                android.provider.DocumentsContract.getTreeDocumentId(treeUri)
             )
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-            clipData = android.content.ClipData.newUri(
-                service.contentResolver, choice.label, uri
-            )
-        }
-        runCatching { service.startActivity(intent) }
-            .onFailure {
-                toast(service.getString(R.string.gesture_folder_unavailable))
+        }.getOrNull()
+        val candidates = listOfNotNull(documentUri, treeUri).distinct()
+        var opened = false
+        for (uri in candidates) {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(
+                    uri,
+                    android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+                )
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                )
+                clipData = android.content.ClipData(
+                    choice.label.ifBlank { "Dossier" },
+                    arrayOf(
+                        android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+                    ),
+                    android.content.ClipData.Item(uri)
+                )
             }
+            opened = runCatching { service.startActivity(intent) }.isSuccess
+            if (opened) break
+        }
+        if (!opened) {
+            toast(service.getString(R.string.gesture_folder_unavailable))
+        }
     }
 
     private fun openFile(choice: GestureActionChoice) {
