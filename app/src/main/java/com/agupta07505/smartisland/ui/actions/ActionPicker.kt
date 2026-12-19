@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
@@ -214,7 +215,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.STOP_MACRO -> Icons.Rounded.Stop
     GestureAction.CLIPBOARD_PANEL -> Icons.Rounded.ContentPaste
     GestureAction.PASTE_TEXT -> Icons.Rounded.ContentPaste
-    GestureAction.TASKS_PANEL -> Icons.Rounded.Checklist
+    GestureAction.TASKS_PANEL -> Icons.Rounded.CheckCircle
     GestureAction.NOTES_PANEL -> Icons.Rounded.NoteAlt
     GestureAction.VOLUME_PANEL -> Icons.Rounded.VolumeUp
     GestureAction.BRIGHTNESS_PANEL -> Icons.Rounded.Brightness6

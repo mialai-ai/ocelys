@@ -8,6 +8,7 @@
 package com.agupta07505.smartisland.ui.search
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Bolt
@@ -807,7 +808,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
     add(
         "tools.haptics", str(R.string.haptic_patterns_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
-        Icons.Rounded.Vibration, str(R.string.haptic_patterns_desc),
+        Icons.Rounded.GraphicEq, str(R.string.haptic_patterns_desc),
         listOf("motifs haptiques", "haptic patterns", "vibration", "double tic", "intensite"), "tools.haptics"
     )
     add(

@@ -345,10 +345,7 @@ object TasksOrgReader {
     fun hasPermission(context: Context): Boolean =
         context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    fun hasWritePermission(context: Context): Boolean =
-            PackageManager.PERMISSION_GRANTED
-
-    /** API v0 présente : seule voie d'écriture vérifiée. */
+    /** API v0 présente (lecture seule, panneau abandonné). */
     fun apiAvailable(context: Context): Boolean =
         context.packageManager.resolveContentProvider(API_AUTHORITY, 0) != null
 
