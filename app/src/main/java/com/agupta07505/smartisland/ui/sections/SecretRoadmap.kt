@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.agupta07505.smartisland.util.OcelysMessage
 
 enum class RoadmapState(val label: String) {
     Done("Fait"), Upcoming("À venir"), Discarded("Écarté")
@@ -361,16 +362,12 @@ fun SecretRoadmapDialog(onDismiss: () -> Unit) {
                     out.write(roadmapChoicesCsv(choices).toByteArray(Charsets.UTF_8))
                 } ?: error("flux indisponible")
             }.isSuccess
-            Toast.makeText(
-                context,
-                if (ok) "Liste exportée en CSV" else "Export CSV impossible",
-                Toast.LENGTH_LONG
-            ).show()
+            OcelysMessage.show(context, if (ok) "Liste exportée en CSV" else "Export CSV impossible", long = true)
         }
     }
     fun shareCsv() {
         if (choices.isEmpty()) {
-            Toast.makeText(context, "Coche d'abord au moins une idée", Toast.LENGTH_LONG).show()
+            OcelysMessage.show(context, "Coche d'abord au moins une idée", long = true)
             return
         }
         runCatching {
@@ -391,7 +388,7 @@ fun SecretRoadmapDialog(onDismiss: () -> Unit) {
             }
             context.startActivity(Intent.createChooser(intent, "Partager la liste CSV"))
         }.onFailure {
-            Toast.makeText(context, "Partage CSV impossible", Toast.LENGTH_LONG).show()
+            OcelysMessage.show(context, "Partage CSV impossible", long = true)
         }
     }
 
@@ -465,10 +462,7 @@ fun SecretRoadmapDialog(onDismiss: () -> Unit) {
                     OutlinedButton(
                         onClick = {
                             if (choices.isEmpty()) {
-                                Toast.makeText(
-                                    context, "Coche d'abord au moins une idée",
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                OcelysMessage.show(context, "Coche d'abord au moins une idée", long = true)
                             } else {
                                 saveLauncher.launch(roadmapCsvFileName())
                             }

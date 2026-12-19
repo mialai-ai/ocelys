@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.agupta07505.smartisland.util.OcelysMessage
 
 private const val TAG = "UtilityActions"
 
@@ -420,7 +421,7 @@ object UtilityActions {
     }
 
     private fun toast(context: Context, res: Int) {
-        main.post { Toast.makeText(context, res, Toast.LENGTH_SHORT).show() }
+        main.post { OcelysMessage.show(context, res, long = false) }
     }
 
     private const val BRIGHTNESS_MAX = 255

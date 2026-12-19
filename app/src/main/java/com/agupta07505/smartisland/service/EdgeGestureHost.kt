@@ -361,6 +361,7 @@ class EdgeGestureHost(
 
     fun stop() {
         cancelCompound()
+        com.agupta07505.smartisland.util.OcelysMessage.dismiss()
         screenshotPins.cancel()
         shakeDetector.stop()
         elements.cancelGravity()
@@ -579,6 +580,7 @@ class EdgeGestureHost(
         // Quiescence : enchaînement annulé, panneau fermé (tiroir
         // compris), rien ne reste attaché ni ne réveille en veille.
         cancelCompound()
+        com.agupta07505.smartisland.util.OcelysMessage.dismiss()
         executor.closePanelIfOpen()
         // Quiescence : enregistrement, rejeu et cartes de
         // confirmation coupés écran éteint, rien ne tourne en veille.

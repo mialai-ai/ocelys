@@ -83,6 +83,7 @@ import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.agupta07505.smartisland.util.OcelysMessage
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -99,7 +100,7 @@ fun VisualAutomationSection() {
         VisualAutomationStore.save(context, next)
 
     fun toast(message: String) =
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        OcelysMessage.show(context, message, long = true)
 
     fun testRule(rule: VisualRule) {
         // Vérification immédiate sur la dernière capture d'écran texte,

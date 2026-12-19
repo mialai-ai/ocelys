@@ -64,6 +64,7 @@ import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
+import com.agupta07505.smartisland.util.OcelysMessage
 
 @Composable
 fun PinsSection() {
@@ -146,11 +147,7 @@ fun PinsSection() {
                             save(
                                 pins.copy(enabled = false, consentGiven = false)
                             )
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.pins_consent_revoked),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            OcelysMessage.show(context, context.getString(R.string.pins_consent_revoked), long = false)
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -182,14 +179,7 @@ fun PinsSection() {
                                 current.pins.count { it.floating } >=
                                 PinsSettings.MAX_FLOATING
                             ) {
-                                Toast.makeText(
-                                    context,
-                                    context.getString(
-                                        R.string.pins_floating_cap,
-                                        PinsSettings.MAX_FLOATING
-                                    ),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                OcelysMessage.show(context, context.getString( R.string.pins_floating_cap, PinsSettings.MAX_FLOATING ), long = false)
                             } else {
                                 save(
                                     current.copy(enabled = true)

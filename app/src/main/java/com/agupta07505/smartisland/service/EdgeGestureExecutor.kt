@@ -33,6 +33,7 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.util.TorchController
+import com.agupta07505.smartisland.util.OcelysMessage
 
 /**
  * Exécute les actions des gestes de bord (catalogue Orbit 0.9.0, partie
@@ -393,20 +394,34 @@ class EdgeGestureExecutor(
      */
     private fun toggleSplitScreen() {
         val foreground = foregroundPackageProvider()
+        val homePackages = runCatching {
+            service.packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+            ).map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet())
         if (foreground.isNullOrBlank() ||
             foreground == service.packageName ||
-            foreground == "com.android.systemui"
+            foreground == "com.android.systemui" ||
+            foreground in homePackages
         ) {
-            toast(service.getString(R.string.shortcut_split_unavailable))
+            // BUG-050/030 : raison précise et lisible en entier,
+            // plus le toast tronqué.
+            toast(service.getString(R.string.shortcut_split_no_foreground))
             return
         }
-        val done = runCatching {
+        fun attempt(): Boolean = runCatching {
             service.performGlobalAction(
                 AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
             )
         }.getOrDefault(false)
-        if (!done) {
-            toast(service.getString(R.string.shortcut_split_unavailable))
+        if (!attempt()) {
+            // Un seul nouvel essai : MIUI répond parfois faux le
+            // temps que l'application se stabilise au premier plan.
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!attempt()) {
+                    toast(service.getString(R.string.shortcut_split_refused))
+                }
+            }, 700L)
         }
     }
 
@@ -563,7 +578,7 @@ class EdgeGestureExecutor(
     }
 
     private fun toast(message: String) {
-        Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
+        OcelysMessage.show(service, message, long = false)
     }
 
     private fun adjustVolume(direction: Int) {

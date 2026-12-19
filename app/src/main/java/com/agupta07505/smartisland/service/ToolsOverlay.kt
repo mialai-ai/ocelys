@@ -84,6 +84,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import com.agupta07505.smartisland.util.OcelysMessage
 
 class ToolsPanelController(
     private val context: Context,
@@ -466,7 +467,7 @@ class ToolsPanelController(
         (value * context.resources.displayMetrics.density).toInt()
 
     private fun toast(message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        OcelysMessage.show(context, message, long = false)
     }
 
     // ---------- Style Ocelys ----------

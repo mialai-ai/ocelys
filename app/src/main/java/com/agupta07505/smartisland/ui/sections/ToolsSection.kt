@@ -85,6 +85,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import com.agupta07505.smartisland.util.OcelysMessage
 
 /** Actions qui demandent de choisir une cible (macro, profil, texte). */
 internal fun actionNeedsToolTarget(action: GestureAction): Boolean =
@@ -604,9 +605,7 @@ private fun SavedTextRow(entry: SavedText, onCopy: () -> Unit, onDelete: () -> U
 private fun copyText(context: Context, text: String) {
     val manager = context.getSystemService(ClipboardManager::class.java)
     manager?.setPrimaryClip(ClipData.newPlainText("Ocelys", text))
-    Toast.makeText(
-        context, context.getString(R.string.tools_copied), Toast.LENGTH_SHORT
-    ).show()
+    OcelysMessage.show(context, context.getString(R.string.tools_copied), long = false)
 }
 
 
@@ -1188,11 +1187,7 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                             app.packageName in tools.favoriteApps -> Unit
                             tools.favoriteApps.size >=
                                 ToolsSettings.MAX_FAVORITE_APPS ->
-                                Toast.makeText(
-                                    context,
-                                    R.string.tools_favorites_full,
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                OcelysMessage.show(context, R.string.tools_favorites_full, long = false)
                             else -> update(
                                 tools.copy(
                                     favoriteApps =

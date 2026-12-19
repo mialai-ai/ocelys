@@ -15,6 +15,7 @@ import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import com.agupta07505.smartisland.model.IslandNotificationAction
+import com.agupta07505.smartisland.util.OcelysMessage
 
 /** Swallows a missing or OEM-restricted destination instead of crashing. */
 fun Context.safeStartActivity(
@@ -38,7 +39,7 @@ fun Context.safeStartActivity(
     if (fallbackIntent != null && launch(fallbackIntent)) return true
 
     if (errorMessage != null) {
-        Toast.makeText(this, errorMessage, Toast.LENGTH_SHORT).show()
+        OcelysMessage.show(this, errorMessage, long = false)
     }
     return false
 }

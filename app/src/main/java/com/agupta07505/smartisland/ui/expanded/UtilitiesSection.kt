@@ -82,6 +82,7 @@ import com.agupta07505.smartisland.ui.UtilityNavigation
 import com.agupta07505.smartisland.util.PickerRequest
 import com.agupta07505.smartisland.util.UtilityActions
 import com.agupta07505.smartisland.util.quietly
+import com.agupta07505.smartisland.util.OcelysMessage
 
 internal val UTILITY_CELL_HEIGHT = 56.dp
 
@@ -187,7 +188,7 @@ internal fun UtilitiesContainer(settings: SmartIslandSettings, modifier: Modifie
         // First press (or the app is gone): choose a calculator once, then it is remembered
         val choices = UtilityActions.calculatorApps(context)
         when (choices.size) {
-            0 -> Toast.makeText(context, R.string.utility_no_calculator, Toast.LENGTH_SHORT).show()
+            0 -> OcelysMessage.show(context, R.string.utility_no_calculator, long = false)
             1 -> { rememberCalculator(choices[0].packageName); openCalculator(choices[0].packageName) }
             else -> calculatorChoices = choices
         }

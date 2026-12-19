@@ -39,6 +39,7 @@ import com.agupta07505.smartisland.util.OemDeviceRules
 import com.agupta07505.smartisland.util.TimerClock
 import com.agupta07505.smartisland.util.TimerStopwatchParser
 import kotlinx.coroutines.delay
+import com.agupta07505.smartisland.util.OcelysMessage
 
 @Composable
 fun TimerExpanded(
@@ -226,7 +227,7 @@ private fun MiuiTimerButtons(
 
             if (currentNotification == null || action == null || pendingIntent == null) {
                 AppLogRecorder.w("TimerExpanded", "no Clock pause/resume action available")
-                Toast.makeText(context, "Clock Pause/Resume action unavailable", Toast.LENGTH_SHORT).show()
+                OcelysMessage.show(context, "Clock Pause/Resume action unavailable", long = false)
             } else {
                 triggerAction(context, currentNotification.packageName, pendingIntent, action.title,
                     currentNotification.contentIntent)

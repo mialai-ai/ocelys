@@ -2362,4 +2362,8 @@
     <string name="app_drawer_all_section">Toutes les applications (%1$d)</string>
     <string name="app_drawer_more">Liste raccourcie pour rester fluide : affinez la recherche pour retrouver les autres applications.</string>
     <string name="app_drawer_close_hint">Fermeture : croix, toucher à l\'extérieur, retour, ou automatiquement. L\'urgence Haut-Bas-Haut-Bas coupe aussi le tiroir.</string>
+    <string name="message_close">Fermer</string>
+    <string name="message_ok">OK</string>
+    <string name="shortcut_split_no_foreground">Écran partagé : ouvrez d\'abord l\'application à placer en haut, puis relancez l\'action depuis cette application. Depuis l\'accueil ou Ocelys, Android ne sait pas quelle application partager.</string>
+    <string name="shortcut_split_refused">Écran partagé refusé par le système : l\'application au premier plan ne le permet peut-être pas, ou MIUI refuse la bascule demandée par Ocelys. Repli manuel : récents, appui long sur l\'application, puis Écran partagé.</string>
 </resources>

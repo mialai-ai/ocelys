@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.agupta07505.smartisland.util.OcelysMessage
 
 @Composable
 internal fun SettingsDivider(alpha: Float = 0.3f, modifier: Modifier = Modifier) {
@@ -137,7 +138,7 @@ internal fun AppAvatar(
 internal fun fileTimestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
 internal fun Context.showToast(text: CharSequence, long: Boolean = false) {
-    Toast.makeText(this, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+    OcelysMessage.show(this, text, long = true)
 }
 
 internal suspend fun Context.showToastOnMain(text: CharSequence, long: Boolean = false) {

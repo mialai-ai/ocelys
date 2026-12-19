@@ -62,6 +62,7 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import com.agupta07505.smartisland.util.OcelysMessage
 
 class ScreenshotPinController(
     private val service: AccessibilityService,
@@ -208,7 +209,7 @@ class ScreenshotPinController(
         (value * service.resources.displayMetrics.density).toInt()
 
     private fun toast(message: String) {
-        Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
+        OcelysMessage.show(service, message, long = false)
     }
 
     // ---------- Sélecteur de zone, fenêtre bornée et temporaire ----------

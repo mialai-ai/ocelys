@@ -57,6 +57,7 @@ import com.agupta07505.smartisland.model.VisualAutomationSettings
 import com.agupta07505.smartisland.model.VisualLogEntry
 import com.agupta07505.smartisland.model.VisualLogOutcome
 import com.agupta07505.smartisland.model.VisualRule
+import com.agupta07505.smartisland.util.OcelysMessage
 
 class VisualAutomationEngine(
     private val service: AccessibilityService,
@@ -1005,7 +1006,7 @@ class VisualAutomationEngine(
     }
 
     private fun toast(message: String) {
-        Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
+        OcelysMessage.show(service, message, long = false)
     }
 
     private companion object {

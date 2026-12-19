@@ -71,6 +71,7 @@ import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.ui.components.SegmentedOptionBar
 import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
 import kotlin.math.roundToInt
+import com.agupta07505.smartisland.util.OcelysMessage
 
 @Composable
 private fun gravityStyleLabel(style: GravityStyle): String = stringResource(
@@ -142,19 +143,11 @@ fun GravitySection() {
                     onClick = {
                         demoRuns++
                         if (emergencyStopped) {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.gravity_demo_stopped),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            OcelysMessage.show(context, context.getString(R.string.gravity_demo_stopped), long = true)
                             return@Button
                         }
                         if (!context.isOverlayAccessibilityServiceEnabled()) {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.demos_execute_needs_service),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            OcelysMessage.show(context, context.getString(R.string.demos_execute_needs_service), long = false)
                             return@Button
                         }
                         // Démo sans secouer : active l'interrupteur si
@@ -169,17 +162,9 @@ fun GravitySection() {
                                 context,
                                 GestureActionChoice(GestureAction.GRAVITY_TRIGGER)
                             )
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.gravity_demo_sent),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            OcelysMessage.show(context, context.getString(R.string.gravity_demo_sent), long = false)
                         } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.gravity_demo_preview_only),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            OcelysMessage.show(context, context.getString(R.string.gravity_demo_preview_only), long = true)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

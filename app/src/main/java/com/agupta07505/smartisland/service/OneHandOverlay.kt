@@ -66,6 +66,7 @@ import com.agupta07505.smartisland.model.OneHandSide
 import com.agupta07505.smartisland.model.ToolsSettings
 import kotlin.math.abs
 import kotlin.math.max
+import com.agupta07505.smartisland.util.OcelysMessage
 
 class OneHandOverlayController(
     private val service: AccessibilityService
@@ -771,7 +772,7 @@ class OneHandOverlayController(
     }
 
     private fun toast(message: String) {
-        Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
+        OcelysMessage.show(service, message, long = false)
     }
 
     /** Curseur : anneau cyan bordé de sombre, lisible sur fond clair. */

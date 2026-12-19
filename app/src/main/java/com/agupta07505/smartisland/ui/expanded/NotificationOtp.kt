@@ -41,6 +41,7 @@ import com.agupta07505.smartisland.model.OtpChip
 import com.agupta07505.smartisland.ui.bounceClick
 import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.ui.IslandText as Text
+import com.agupta07505.smartisland.util.OcelysMessage
 
 /**
  * Copy code, offered in place of the Open link chip and the suggested replies on a one-time code message. It fires the
@@ -66,7 +67,7 @@ internal fun CopyCodeChip(notification: IslandNotification, chip: OtpChip, onCop
                         notification.contentIntent
                     )
                 }
-                if (done) onCopied() else Toast.makeText(context, R.string.otp_copy_failed, Toast.LENGTH_SHORT).show()
+                if (done) onCopied() else OcelysMessage.show(context, R.string.otp_copy_failed, long = false)
             }
             .padding(start = 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -105,7 +106,7 @@ private fun copyCode(context: Context, code: String): Boolean =
         clipboard.setPrimaryClip(clip)
         // Android 13 and later confirm a copy themselves
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(context, R.string.otp_copied, Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(context, R.string.otp_copied, long = false)
         }
         true
     } ?: false

@@ -31,6 +31,7 @@ import com.agupta07505.smartisland.util.UtilityWidgets
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
+import com.agupta07505.smartisland.util.OcelysMessage
 
 /** See-through activity in its own task holding only the dialog, so choosing never brings the settings screen up. */
 @AndroidEntryPoint
@@ -123,7 +124,7 @@ internal fun UtilityPickerHost(
     val cell = remember { firstEmptyUtilityCell(UtilityLayout.decode(firstLayout)) }
     if (cell == null) {
         LaunchedEffect(Unit) {
-            Toast.makeText(context, R.string.utilities_editor_full, Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(context, R.string.utilities_editor_full, long = false)
             onClose()
         }
         return

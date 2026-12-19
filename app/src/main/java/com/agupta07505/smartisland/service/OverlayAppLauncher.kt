@@ -34,6 +34,7 @@ import com.agupta07505.smartisland.util.LmoFreeform
 import com.agupta07505.smartisland.util.UtilityBridge
 import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.util.sendIntentWithOptions
+import com.agupta07505.smartisland.util.OcelysMessage
 
 /**
  * Notification taps, shortcut actions, floating windows (system freeform and LMO Freeform), split screen and the
@@ -117,7 +118,7 @@ internal class OverlayAppLauncher(
                             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             startActivity(launchIntent)
                         } else {
-                            Toast.makeText(service, "Can't open ${notification.appName}", Toast.LENGTH_SHORT).show()
+                            OcelysMessage.show(service, "Can't open ${notification.appName}", long = false)
                         }
                     }
                 }
@@ -130,7 +131,7 @@ internal class OverlayAppLauncher(
     fun launchApp(packageName: String) {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         if (launchIntent == null) {
-            Toast.makeText(service, "App is no longer available", Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(service, "App is no longer available", long = false)
             return
         }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -213,7 +214,7 @@ internal class OverlayAppLauncher(
         val settings = viewModel.settings.value
         val launched = when (floatingWindowRoute(settings.floatingWindowEnabled, settings.floatingWindowMode)) {
             FloatingWindowRoute.Off -> {
-                Toast.makeText(service, getString(R.string.shortcut_floating_window_off), Toast.LENGTH_SHORT).show()
+                OcelysMessage.show(service, getString(R.string.shortcut_floating_window_off), long = false)
                 false
             }
             FloatingWindowRoute.Lmo -> openPackageInLmoFreeform(packageName)
@@ -226,7 +227,7 @@ internal class OverlayAppLauncher(
     private fun openPackageInSystemFreeform(packageName: String): Boolean {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         if (launchIntent == null) {
-            Toast.makeText(service, "App is no longer available", Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(service, "App is no longer available", long = false)
             return false
         }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -239,12 +240,12 @@ internal class OverlayAppLauncher(
     private fun openPackageInLmoFreeform(packageName: String): Boolean {
         val lmo = LmoFreeform
         if (!lmo.isInstalled(service)) {
-            Toast.makeText(service, "LMO Freeform is not installed on this device.", Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(service, "LMO Freeform is not installed on this device.", long = false)
             return false
         }
         val component = lmo.launcherComponent(packageManager, packageName)
         if (component == null) {
-            Toast.makeText(service, "App is no longer available", Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(service, "App is no longer available", long = false)
             return false
         }
         val sent = runCatchingLogged(TAG, "Failed to ask LMO Freeform for a window") {
@@ -256,7 +257,7 @@ internal class OverlayAppLauncher(
     private fun openAppInSplitScreen(packageName: String) {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         if (launchIntent == null) {
-            Toast.makeText(service, "App is no longer available", Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(service, "App is no longer available", long = false)
             viewModel.collapse()
             return
         }
@@ -266,7 +267,7 @@ internal class OverlayAppLauncher(
             SplitPlan.PairWithForeground -> {
                 // The open app goes to one half first
                 if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-                    Toast.makeText(service, getString(R.string.shortcut_split_unavailable), Toast.LENGTH_LONG).show()
+                    OcelysMessage.show(service, getString(R.string.shortcut_split_refused), long = true)
                     return
                 }
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -288,11 +289,7 @@ internal class OverlayAppLauncher(
                     if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
                         windowHandler.postDelayed({
                             if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-                                Toast.makeText(
-                                    service,
-                                    getString(R.string.shortcut_split_unavailable),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                OcelysMessage.show(service, getString(R.string.shortcut_split_refused), long = true)
                             }
                         }, SPLIT_RETRY_DELAY_MS)
                     }
@@ -372,7 +369,7 @@ internal class OverlayAppLauncher(
                     startActivity(launchIntent, bundle)
                     started = true
                 } else {
-                    Toast.makeText(service, "Can't open ${notification.appName}", Toast.LENGTH_SHORT).show()
+                    OcelysMessage.show(service, "Can't open ${notification.appName}", long = false)
                 }
             }
         }
@@ -381,7 +378,7 @@ internal class OverlayAppLauncher(
 
     private fun openInLmoFreeform(notification: IslandNotification): Boolean {
         if (!LmoFreeform.isInstalled(service)) {
-            Toast.makeText(service, "LMO Freeform is not installed on this device.", Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(service, "LMO Freeform is not installed on this device.", long = false)
             return false
         }
         return openInLmoFallback(notification)
@@ -392,7 +389,7 @@ internal class OverlayAppLauncher(
         val component = notification.contentIntent?.let { lmo.pendingIntentActivity(it) }
             ?: lmo.launcherComponent(packageManager, notification.packageName)
         if (component == null) {
-            Toast.makeText(service, "Can't open ${notification.appName}", Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(service, "Can't open ${notification.appName}", long = false)
             return false
         }
         return runCatchingLogged(TAG, "Failed to ask LMO Freeform for a window") {

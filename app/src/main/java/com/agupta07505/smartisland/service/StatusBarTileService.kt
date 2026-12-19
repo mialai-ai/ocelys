@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.agupta07505.smartisland.util.OcelysMessage
 
 @AndroidEntryPoint
 class StatusBarTileService : TileService() {
@@ -82,11 +83,7 @@ class StatusBarTileService : TileService() {
                     // A restored backup can leave the setting on: the tile can still switch it off
                     StatusBarSwitch.set(repository, false)
                 } else {
-                    Toast.makeText(
-                        this@StatusBarTileService,
-                        R.string.feature_unavailable_orbit,
-                        Toast.LENGTH_LONG
-                    ).show()
+                    OcelysMessage.show(this@StatusBarTileService, R.string.feature_unavailable_orbit, long = true)
                 }
             }
         }

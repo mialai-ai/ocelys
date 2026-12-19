@@ -67,6 +67,7 @@ import com.agupta07505.smartisland.model.withSentReply
 import com.agupta07505.smartisland.ui.bounceClick
 import com.agupta07505.smartisland.util.deliverReply
 import com.agupta07505.smartisland.ui.IslandText as Text
+import com.agupta07505.smartisland.util.OcelysMessage
 
 /**
  * Hands [text] to the app's reply action, the same way for the reply box and for a suggested reply.
@@ -135,7 +136,7 @@ internal fun SuggestedReplyChips(notification: IslandNotification) {
                                 it.withSentReply(reply)
                             }
                         } else {
-                            Toast.makeText(context, R.string.reply_unavailable, Toast.LENGTH_SHORT).show()
+                            OcelysMessage.show(context, R.string.reply_unavailable, long = false)
                         }
                     }
                     .padding(horizontal = 12.dp),
@@ -171,7 +172,7 @@ internal fun ReplyRow(
             val target = notification.actionIntents.replyTarget()
             if (target == null) {
                 // The app took its reply action away while the box was open: nothing is sent, nothing is lost
-                Toast.makeText(context, R.string.reply_unavailable, Toast.LENGTH_SHORT).show()
+                OcelysMessage.show(context, R.string.reply_unavailable, long = false)
             } else {
                 val sentText = replyText
                 if (sendRemoteReply(context, target, sentText)) {
@@ -186,7 +187,7 @@ internal fun ReplyRow(
                     onReplyTextChange("")
                 } else {
                     // The intent was cancelled or refused: the box stays open and the draft stays as typed
-                    Toast.makeText(context, R.string.reply_unavailable, Toast.LENGTH_SHORT).show()
+                    OcelysMessage.show(context, R.string.reply_unavailable, long = false)
                 }
             }
         }

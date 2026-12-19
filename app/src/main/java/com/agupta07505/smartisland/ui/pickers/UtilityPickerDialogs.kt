@@ -64,6 +64,7 @@ import com.agupta07505.smartisland.util.quietly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.agupta07505.smartisland.util.OcelysMessage
 
 private class PendingWidget(val id: Int, val info: AppWidgetProviderInfo, val row: Int, val col: Int)
 
@@ -137,7 +138,7 @@ fun UtilityAddFlow(
         val spot = widgetSpot(current, p.row, p.col, p.id)
         if (spot == null) {
             UtilityWidgets.deleteId(context, p.id)
-            Toast.makeText(context, R.string.utilities_editor_full, Toast.LENGTH_SHORT).show()
+            OcelysMessage.show(context, R.string.utilities_editor_full, long = false)
             onClose()
             return
         }

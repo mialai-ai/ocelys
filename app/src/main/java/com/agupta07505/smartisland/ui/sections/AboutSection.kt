@@ -78,6 +78,7 @@ import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.components.ClickableRowItem
 import com.agupta07505.smartisland.ui.glass.Card
 import com.agupta07505.smartisland.util.runCatchingLogged
+import com.agupta07505.smartisland.util.OcelysMessage
 
 private const val TAG = "AboutSection"
 
@@ -131,11 +132,7 @@ fun AboutSection(
         onVersionLongPress = {
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             clipboard?.setPrimaryClip(ClipData.newPlainText("Version Ocelys", currentVersion))
-            Toast.makeText(
-                context,
-                "Version $currentVersion copiée",
-                Toast.LENGTH_SHORT
-            ).show()
+            OcelysMessage.show(context, "Version $currentVersion copiée", long = false)
         })
         PrivacyShieldCard()
         AboutLinksCard(context = context, currentVersion = currentVersion)

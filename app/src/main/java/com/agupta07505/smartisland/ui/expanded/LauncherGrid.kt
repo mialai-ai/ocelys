@@ -61,6 +61,7 @@ import com.agupta07505.smartisland.util.PickerRequest
 import com.agupta07505.smartisland.util.quietly
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import com.agupta07505.smartisland.util.OcelysMessage
 
 @Composable
 internal fun LauncherGrid(
@@ -258,11 +259,7 @@ private fun BoxScope.OpenFolderPanel(
                                 draggedApp = null
                                 if (lifted && !folderPanelBounds.contains(pointer)) {
                                     if (PinnedApps.dragOutUnpins(pinnedOrder)) {
-                                        Toast.makeText(
-                                            context,
-                                            context.getString(R.string.pinned_folder_full_unpinned, member.label),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        OcelysMessage.show(context, context.getString(R.string.pinned_folder_full_unpinned, member.label), long = false)
                                     }
                                     reorderPinned(PinnedApps.dragOut(pinnedOrder, folder, memberPkg))
                                     openFolder = null

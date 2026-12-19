@@ -20,6 +20,7 @@ import android.widget.Toast
 import com.agupta07505.smartisland.di.SmartIslandRepositories
 import com.agupta07505.smartisland.model.IslandMode
 import kotlinx.coroutines.delay
+import com.agupta07505.smartisland.util.OcelysMessage
 
 object HotspotUtil {
     private const val TETHERING_WIFI = 0
@@ -158,6 +159,6 @@ object HotspotUtil {
             if (launched) return
         }
 
-        Toast.makeText(context, "Opening Hotspot settings...", Toast.LENGTH_SHORT).show()
+        OcelysMessage.show(context, "Opening Hotspot settings...", long = false)
     }
 }

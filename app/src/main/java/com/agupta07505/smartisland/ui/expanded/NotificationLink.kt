@@ -41,6 +41,7 @@ import com.agupta07505.smartisland.util.LinkOpener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.agupta07505.smartisland.ui.IslandText as Text
+import com.agupta07505.smartisland.util.OcelysMessage
 
 private const val LINK_ICON_PX = 64
 
@@ -75,7 +76,7 @@ internal fun OpenLinkChip(link: String, handler: LinkHandler?, onOpened: () -> U
                 if (LinkOpener.open(context, link, handler)) {
                     onOpened()
                 } else {
-                    Toast.makeText(context, R.string.link_unavailable, Toast.LENGTH_SHORT).show()
+                    OcelysMessage.show(context, R.string.link_unavailable, long = false)
                 }
             }
             .padding(start = 6.dp, end = 12.dp),
