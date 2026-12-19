@@ -90,7 +90,8 @@ import java.util.Locale
 internal fun actionNeedsToolTarget(action: GestureAction): Boolean =
     action == GestureAction.RUN_MACRO ||
         action == GestureAction.SWITCH_PROFILE ||
-        action == GestureAction.PASTE_TEXT
+        action == GestureAction.PASTE_TEXT ||
+        action == GestureAction.RUN_SEQUENCE
 
 /** Dialogue de choix de cible, partagé par Gestes, Éléments et Macros. */
 @Composable
@@ -102,6 +103,11 @@ internal fun ToolTargetPickerDialog(
     val context = LocalContext.current
     LaunchedEffect(Unit) { ToolsStore.load(context) }
     val tools by ToolsStore.settings.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        com.agupta07505.smartisland.data.VisualAutomationStore.load(context)
+    }
+    val visual by com.agupta07505.smartisland.data.VisualAutomationStore
+        .settings.collectAsStateWithLifecycle()
     val options: List<Pair<String, String>> = when (action) {
         GestureAction.RUN_MACRO -> tools.macros.mapIndexed { index, macro ->
             macro.id to macro.name.ifBlank {
@@ -115,6 +121,11 @@ internal fun ToolTargetPickerDialog(
         }
         GestureAction.PASTE_TEXT -> tools.savedTexts.map { entry ->
             entry.id to entry.title.ifBlank { entry.text.take(60) }
+        }
+        GestureAction.RUN_SEQUENCE -> visual.sequences.mapIndexed { index, seq ->
+            seq.id to seq.name.ifBlank {
+                context.getString(R.string.sequence_unnamed, index + 1)
+            }
         }
         else -> emptyList()
     }
@@ -217,6 +228,10 @@ private fun MacrosCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 searchKey = "tools.macros"
             )
             SettingsDescription(stringResource(R.string.tools_macro_guard))
+            // BUG-039 : macro manuelle vs automatisation/séquence.
+            SettingsDescription(
+                stringResource(R.string.tools_macros_distinction)
+            )
             if (tools.macros.isEmpty()) {
                 SettingsDescription(stringResource(R.string.tools_macro_empty))
             }
@@ -1230,6 +1245,18 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 },
                 searchKey = "tools.historyPanel"
             )
+            // BUG-043 : panneau bas de contrôle de l'île, opt-in.
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_island_control),
+                subtitle = stringResource(
+                    R.string.tools_panel_island_control_desc
+                ),
+                checked = tools.islandControlPanelEnabled,
+                onCheckedChange = {
+                    update(tools.copy(islandControlPanelEnabled = it))
+                },
+                searchKey = "tools.islandControl"
+            )
             AppSwitchRow(
                 title = stringResource(R.string.tools_panel_breezy),
                 subtitle = stringResource(R.string.tools_panel_breezy_desc),
@@ -1335,7 +1362,9 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.Reminder to
                     R.string.tools_reminder_title,
                 com.agupta07505.smartisland.model.PanelKind.History to
-                    R.string.tools_history_title
+                    R.string.tools_history_title,
+                com.agupta07505.smartisland.model.PanelKind.IslandControl to
+                    R.string.tools_panel_island_control
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(

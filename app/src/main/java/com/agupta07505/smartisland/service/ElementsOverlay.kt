@@ -443,14 +443,21 @@ private class ElementView(
         )
     }
 
-    private fun fireAction(choice: GestureActionChoice) {
+    private fun fireAction(choice: GestureActionChoice, doubleTap: Boolean = false) {
+        val loaded = ElementsStore.load(context)
         EdgeGestureFeedback.showAt(
             context,
             params.x + width / 2f,
             params.y + height / 2f,
             element.colorArgb.toInt(),
             // Relu au déclenchement, comme les gestes de bord.
-            ElementsStore.load(context).animationFor(element)
+            loaded.animationFor(element),
+            // BUG-038 : style distinct seulement au double tap.
+            if (doubleTap) {
+                loaded.doubleTapAnimationFor(element)
+            } else {
+                com.agupta07505.smartisland.model.DoubleTapAnimation.Same
+            }
         )
         onAction(choice)
     }
@@ -749,7 +756,7 @@ private class ElementView(
                         ) {
                             openMenu(arcDrag = false)
                         } else {
-                            fireAction(element.doubleTap)
+                            fireAction(element.doubleTap, doubleTap = true)
                         }
                     } else if (doubleTapConfigured) {
                         pendingTapAtMs = event.eventTime

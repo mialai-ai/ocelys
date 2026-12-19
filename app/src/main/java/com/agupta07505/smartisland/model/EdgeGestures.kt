@@ -25,6 +25,17 @@ enum class GestureTrigger {
 enum class GestureAnimation { NONE, CLASSIC, HALO, BOUNCE }
 
 /**
+ * BUG-038 (animation spéciale double tap) : retour distinct quand un
+ * double tap se déclenche, pour le distinguer d'un tap simple ou
+ * d'un glissement. [Same] garde l'animation d'activation habituelle
+ * (ancien comportement). Réglage global + exception par zone et par
+ * élément, comme l'animation d'activation. L'île n'a pas de
+ * déclencheur double tap dans l'architecture actuelle (le tap
+ * ouvre/replie), donc seuls gestes et éléments sont concernés.
+ */
+enum class DoubleTapAnimation { Same, DoubleRing, PulsePair, Burst }
+
+/**
  * Catalogue d'actions Orbit. Les noms sont ceux de la 0.9.0 (compatibilité
  * des sauvegardes) ; [supported] dit ce que la refonte sait exécuter.
  * Widgets, macros, presse-papiers et profils ne sont pas encore
@@ -86,7 +97,12 @@ enum class GestureAction(val supported: Boolean = true) {
     // BUG-034 : saisie rapide d'un pense-bête épinglé en notification.
     REMINDER_PANEL,
     // BUG-037 : panneau historique des notifications (local, opt-in).
-    HISTORY_PANEL;
+    HISTORY_PANEL,
+    // BUG-043 : panneau bas de contrôle de l'île aux pouces.
+    ISLAND_CONTROL_PANEL,
+    // BUG-039 : enregistrer / rejouer une séquence de clics.
+    RECORD_SEQUENCE,
+    RUN_SEQUENCE;
 
     companion object {
         fun fromName(name: String?): GestureAction =
@@ -133,7 +149,9 @@ data class GestureZone(
     val longPress: GestureActionChoice = GestureActionChoice(),
     val doubleTap: GestureActionChoice = GestureActionChoice(),
     /** Surcharge d'animation pour cette zone ; null = comme le global. */
-    val animationOverride: GestureAnimation? = null
+    val animationOverride: GestureAnimation? = null,
+    /** Surcharge d'animation double tap ; null = comme le global. */
+    val doubleTapAnimationOverride: DoubleTapAnimation? = null
 ) {
     val key: String get() = "${edge.name}_$segment"
 
@@ -200,6 +218,9 @@ data class GestureZone(
         put("longPress", longPress.toJson())
         put("doubleTap", doubleTap.toJson())
         animationOverride?.let { put("animationOverride", it.name) }
+        doubleTapAnimationOverride?.let {
+            put("doubleTapAnimationOverride", it.name)
+        }
     }
 }
 
@@ -228,6 +249,8 @@ data class EdgeGestureSettings(
      */
     val disableLowerSideZonesWithKeyboard: Boolean = false,
     val doubleTapDelayMs: Float = 320f,
+    /** BUG-038 : animation spéciale du double tap, globale. */
+    val doubleTapAnimation: DoubleTapAnimation = DoubleTapAnimation.DoubleRing,
     val zones: List<GestureZone> = defaultZones()
 ) {
     fun zone(edge: GestureEdge, segment: Int): GestureZone =
@@ -237,6 +260,10 @@ data class EdgeGestureSettings(
     /** Style effectif d'une zone : surcharge si présente, sinon global. */
     fun animationFor(zone: GestureZone): GestureAnimation =
         zone.animationOverride ?: animation
+
+    /** Animation double tap effective d'une zone. */
+    fun doubleTapAnimationFor(zone: GestureZone): DoubleTapAnimation =
+        zone.doubleTapAnimationOverride ?: doubleTapAnimation
 
     fun withZone(updated: GestureZone): EdgeGestureSettings =
         copy(zones = zones.map { if (it.key == updated.key) updated else it })
@@ -259,6 +286,7 @@ data class EdgeGestureSettings(
         put("activeInApp", activeInApp)
         put("disableLowerSideZonesWithKeyboard", disableLowerSideZonesWithKeyboard)
         put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
+        put("doubleTapAnimation", doubleTapAnimation.name)
         put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
     }
 
@@ -322,7 +350,13 @@ data class EdgeGestureSettings(
                         doubleTap = GestureActionChoice.fromJson(zoneJson.optJSONObject("doubleTap")),
                         animationOverride = GestureAnimation.entries.firstOrNull {
                             it.name == zoneJson.optString("animationOverride", "")
-                        }
+                        },
+                        doubleTapAnimationOverride =
+                            DoubleTapAnimation.entries.firstOrNull {
+                                it.name == zoneJson.optString(
+                                    "doubleTapAnimationOverride", ""
+                                )
+                            }
                     )
                 }
             }
@@ -357,6 +391,9 @@ data class EdgeGestureSettings(
                     defaults.disableLowerSideZonesWithKeyboard
                 ),
                 doubleTapDelayMs = json.floatOr("doubleTapDelayMs", defaults.doubleTapDelayMs, 180f, 600f),
+                doubleTapAnimation = DoubleTapAnimation.entries.firstOrNull {
+                    it.name == json.optString("doubleTapAnimation", "")
+                } ?: defaults.doubleTapAnimation,
                 zones = defaults.zones.map { zonesByKey[it.key] ?: it }
             )
         }

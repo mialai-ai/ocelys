@@ -171,8 +171,31 @@ internal const val PILL_SWIPE_TOUCH_GAP_MS = 250L
 
 internal const val SWIPE_SWITCH_BOUNCE_SKIP_MS = 600L
 
+/**
+ * BUG-047 (île : on ne voit que 2 notifications), cause prouvée :
+ * le correctif BUG-029 avait mis le pager à 1 page par carte, mais
+ * le pager n'est pas défilable au doigt quand des actions de
+ * balayage horizontales sont actives (CardPager), et le balayage
+ * développé par défaut vaut « événement suivant/précédent », qui
+ * saute d'application en application (nextEventTarget regroupe par
+ * app). Avec par exemple 5 notifications de 2 applications, le
+ * balayage ne montrait donc jamais que 2 cartes, une par
+ * application, plus la bulle secondaire. Île développée, balayer
+ * doit parcourir la file carte par carte, toutes applications
+ * confondues, sans rien fermer : « événement suivant » y vaut
+ * « notification suivante ». La distinction événement/notification
+ * (BUG-031) reste entière pour les actions du catalogue assignées
+ * à un geste ou un élément, hors balayage de la carte ouverte.
+ */
 internal fun expandedSideAction(settings: SmartIslandSettings, dragX: Float): SwipeAction =
-    SwipeAction.fromId(if (dragX < 0f) settings.swipeLeftAction else settings.swipeRightAction, SwipeAction.None)
+    when (val action = SwipeAction.fromId(
+        if (dragX < 0f) settings.swipeLeftAction else settings.swipeRightAction,
+        SwipeAction.None
+    )) {
+        SwipeAction.NextEvent -> SwipeAction.NextNotification
+        SwipeAction.PreviousEvent -> SwipeAction.PreviousNotification
+        else -> action
+    }
 
 internal fun commitExpandedSwipe(
     action: SwipeAction,

@@ -36,6 +36,8 @@ import com.agupta07505.smartisland.model.GestureAnimation
 import com.agupta07505.smartisland.model.GestureEdge
 import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.GestureZone
+import com.agupta07505.smartisland.model.DoubleTapAnimation
+import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -522,9 +524,16 @@ private class GestureZoneView(
         }
         // Relu au déclenchement : un changement de style vaut tout de
         // suite, sans redémarrage du service.
+        val loaded = EdgeGestureStore.load(context)
         EdgeGestureFeedback.showEdge(
             context, zone.edge, downRawX, downRawY, accentColor,
-            EdgeGestureStore.load(context).animationFor(zone)
+            loaded.animationFor(zone),
+            // BUG-038 : style distinct seulement au double tap.
+            if (trigger == GestureTrigger.DOUBLE_TAP) {
+                loaded.doubleTapAnimationFor(zone)
+            } else {
+                DoubleTapAnimation.Same
+            }
         )
         onGesture(zone, trigger)
     }
@@ -550,9 +559,12 @@ object EdgeGestureFeedback {
         centerX: Float,
         centerY: Float,
         color: Int,
-        style: GestureAnimation
+        style: GestureAnimation,
+        doubleTapStyle: DoubleTapAnimation = DoubleTapAnimation.Same
     ) {
-        if (style == GestureAnimation.NONE) return
+        if (style == GestureAnimation.NONE &&
+            doubleTapStyle == DoubleTapAnimation.Same
+        ) return
         show(context) { canvas, progress, width, height, density ->
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
             val eased = if (style == GestureAnimation.BOUNCE) {
@@ -611,14 +623,112 @@ object EdgeGestureFeedback {
                 }
                 else -> Unit
             }
+            drawDoubleTapMark(
+                canvas, centerX, centerY, color, doubleTapStyle, progress, density
+            )
         }
     }
 
     /** BUG-007 : retour d'activation d'un bouton/barre, centré sur lui. */
-    fun showAt(context: Context, centerX: Float, centerY: Float, color: Int, style: GestureAnimation) {
-        if (style == GestureAnimation.NONE) return
+    fun showAt(
+        context: Context,
+        centerX: Float,
+        centerY: Float,
+        color: Int,
+        style: GestureAnimation,
+        doubleTapStyle: DoubleTapAnimation = DoubleTapAnimation.Same
+    ) {
+        if (style == GestureAnimation.NONE &&
+            doubleTapStyle == DoubleTapAnimation.Same
+        ) return
         show(context) { canvas, progress, _, _, density ->
             drawRing(canvas, centerX, centerY, 30f * density, color, style, progress, density)
+            drawDoubleTapMark(
+                canvas, centerX, centerY, color, doubleTapStyle, progress, density
+            )
+        }
+    }
+
+    /**
+     * BUG-038 : marque du double tap, dessinée par-dessus le retour
+     * habituel — deux anneaux concentriques décalés, deux impulsions
+     * successives, ou un éclat de points. Fenêtre non tactile
+     * existante, aucun coût au repos.
+     */
+    private fun drawDoubleTapMark(
+        canvas: Canvas,
+        centerX: Float,
+        centerY: Float,
+        color: Int,
+        style: DoubleTapAnimation,
+        progress: Float,
+        density: Float
+    ) {
+        if (style == DoubleTapAnimation.Same) return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        when (style) {
+            DoubleTapAnimation.DoubleRing -> {
+                paint.style = Paint.Style.STROKE
+                for (ring in 0..1) {
+                    val local = ((progress - ring * 0.22f) / 0.78f)
+                        .coerceIn(0f, 1f)
+                    paint.strokeWidth = max(2f, (5f - 3f * local) * density)
+                    paint.alpha = ((1f - local) * 255).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(
+                        centerX, centerY,
+                        (18f + 44f * local + ring * 14f) * density, paint
+                    )
+                }
+            }
+            DoubleTapAnimation.PulsePair -> {
+                paint.style = Paint.Style.FILL
+                for (pulse in 0..1) {
+                    val local = ((progress - pulse * 0.35f) / 0.65f)
+                        .coerceIn(0f, 1f)
+                    paint.alpha = ((1f - local) * 200).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(
+                        centerX, centerY,
+                        (12f + 30f * local) * density, paint
+                    )
+                }
+                paint.alpha = 255
+                canvas.drawCircle(centerX, centerY, 6f * density, paint)
+            }
+            DoubleTapAnimation.Burst -> {
+                paint.style = Paint.Style.FILL
+                paint.alpha = ((1f - progress) * 255).toInt().coerceIn(0, 255)
+                for (i in 0 until 8) {
+                    val angle = i * Math.PI / 4
+                    val dist = (16f + 42f * progress) * density
+                    canvas.drawCircle(
+                        centerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                        centerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                        (5f - 2f * progress) * density, paint
+                    )
+                }
+            }
+            DoubleTapAnimation.Same -> Unit
+        }
+    }
+
+    /** Aperçu du double tap depuis les réglages. */
+    fun showDoubleTapPreview(
+        context: Context,
+        style: DoubleTapAnimation,
+        color: Int
+    ) {
+        if (style == DoubleTapAnimation.Same) return
+        val metrics = context.resources.displayMetrics
+        val type = if (Settings.canDrawOverlays(context)) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        }
+        show(context, type) { canvas, progress, _, _, density ->
+            drawDoubleTapMark(
+                canvas, metrics.widthPixels / 2f, metrics.heightPixels / 3f,
+                color, style, progress, density
+            )
         }
     }
 
@@ -734,6 +844,14 @@ object EdgeGestureFeedback {
         ).apply { gravity = Gravity.TOP or Gravity.START }
         if (!runCatching { windowManager.addView(view, params) }.isSuccess) return
         currentView = view
+        // Animations réduites du système : marque fixe brève, aucun
+        // mouvement (BUG-038, et retour d'activation en général).
+        if (SystemAnimScale.animationsOff()) {
+            view.progress = 0.35f
+            view.invalidate()
+            handler.postDelayed({ dismiss(windowManager) }, 160L)
+            return
+        }
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = DURATION_MS
             interpolator = DecelerateInterpolator()

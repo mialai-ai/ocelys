@@ -75,9 +75,14 @@ class EdgeGestureHost(
 
     // Automatisation visuelle (phase 3) : même service, même exécuteur
     // du catalogue mutualisé, aucun scan sans règle active.
-    private val visualAutomation = VisualAutomationEngine(service) { choice ->
-        executor.execute(choice)
-    }
+    /** BUG-039 : posé par le service, force les types d'événements. */
+    var onEventTypesChanged: () -> Unit = {}
+
+    private val visualAutomation = VisualAutomationEngine(
+        service,
+        executeCatalog = { choice -> executor.execute(choice) },
+        onEventTypesChanged = { onEventTypesChanged() }
+    )
 
     private var settings: EdgeGestureSettings = EdgeGestureSettings.Default
     private var elementsSettings: ElementsSettings = ElementsSettings.Default
@@ -126,9 +131,21 @@ class EdgeGestureHost(
         visualAutomation.isArmedNow() ||
             com.agupta07505.smartisland.util.HotspotSettingsAutomation.hotspotOn
 
+    /** BUG-039 : clics demandés seulement pendant un enregistrement. */
+    fun needsClickEvents(): Boolean = visualAutomation.needsClickEvents()
+
     /** Exécution réelle depuis l'onglet Actions des démonstrations. */
     private val demoActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_RECORD_SEQUENCE) {
+                visualAutomation.startRecording()
+                return
+            }
+            if (intent?.action == ACTION_RUN_SEQUENCE) {
+                val id = intent.getStringExtra(EXTRA_SEQUENCE_ID).orEmpty()
+                if (id.isNotBlank()) visualAutomation.runSequence(id)
+                return
+            }
             if (intent?.action == ACTION_VISUAL_TEST) {
                 // Test d'une règle visuelle : voir sans exécuter.
                 val ruleId = intent.getStringExtra(EXTRA_VISUAL_RULE_ID).orEmpty()
@@ -173,8 +190,15 @@ class EdgeGestureHost(
         screenOn = service.getSystemService(android.os.PowerManager::class.java)
             ?.isInteractive != false
         executor.pinScreenshotHandler = { screenshotPins.start() }
+        executor.recordSequenceHandler = { visualAutomation.toggleRecording() }
+        executor.runSequenceHandler = { id -> visualAutomation.runSequence(id) }
+        executor.stopSequenceHandler = { visualAutomation.stopSequence() }
         runCatching {
-            val filter = IntentFilter(ACTION_DEMO_EXECUTE).apply { addAction(ACTION_VISUAL_TEST) }
+            val filter = IntentFilter(ACTION_DEMO_EXECUTE).apply {
+                addAction(ACTION_VISUAL_TEST)
+                addAction(ACTION_RECORD_SEQUENCE)
+                addAction(ACTION_RUN_SEQUENCE)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 service.registerReceiver(
                     demoActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED
@@ -465,6 +489,9 @@ class EdgeGestureHost(
      */
     fun onScreenOff() {
         screenOn = false
+        // Quiescence : enregistrement, rejeu et cartes de
+        // confirmation coupés écran éteint, rien ne tourne en veille.
+        visualAutomation.stop()
         keyboardOpen = false
         shakeDetector.stop()
         profileTimerJob?.cancel()

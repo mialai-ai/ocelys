@@ -151,7 +151,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(65, "E. Actions, macros et automatisation", "Actions audio étendues : modes de sonnerie, profils Ne pas déranger, micro muet, haut-parleur", RoadmapState.Upcoming),
     RoadmapItem(66, "E. Actions, macros et automatisation", "Rotation verrouillée portrait/paysage, écran partagé et réglages image dans l'image", RoadmapState.Upcoming),
     RoadmapItem(67, "E. Actions, macros et automatisation", "Macros avancées : conditions, boucles bornées, variables, confirmation avant étape sensible", RoadmapState.Upcoming),
-    RoadmapItem(68, "E. Actions, macros et automatisation", "Macros de taps et glissers enregistrés via l'accessibilité, avec avertissements renforcés", RoadmapState.Upcoming),
+    RoadmapItem(68, "E. Actions, macros et automatisation", "Séquences de clics et appuis longs enregistrées via l'accessibilité (glissers non capturés, limite dite), confirmation avant sauvegarde et avant rejeu sensible, jamais de mot de passe ni de texte saisi", RoadmapState.Done),
     RoadmapItem(69, "E. Actions, macros et automatisation", "Déclencheurs automatiques : charge, niveau batterie, Bluetooth, casque, horaire, jour de semaine", RoadmapState.Upcoming),
     RoadmapItem(70, "E. Actions, macros et automatisation", "Déclencheurs capteurs : secousse, retournement, proximité/poche, avec garde-fous batterie", RoadmapState.Upcoming),
     RoadmapItem(71, "E. Actions, macros et automatisation", "Profils instantanés complets de réglages et profils temporaires à expiration", RoadmapState.Upcoming),
@@ -212,7 +212,9 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     // Grand chantier phase 1/4, après 1.4.2.
     RoadmapItem(123, "L. Grand chantier phase 1", "Écriture Tasks.org opt-in strict (cocher, ajouter, modifier une tâche à la fois, aucune suppression, confirmation et annulation quand sûre), texte des paramètres copiable, écran partagé honnête sur MIUI, raccourci vers un dossier", RoadmapState.Done),
     // Grand chantier phase 2/3, après 1.4.2.
-    RoadmapItem(124, "M. Grand chantier phase 2", "Pense-bête par geste épinglé en notification locale, intégré aux panneaux tâches/notes/Tasks.org, terminé seulement sur action explicite, texte jamais exporté ; agenda prochains événements ; panneau historique des notifications avec recherche et effacement confirmé, rien exporté ; applications favorites en tête du panneau récentes", RoadmapState.Done)
+    RoadmapItem(124, "M. Grand chantier phase 2", "Pense-bête par geste épinglé en notification locale, intégré aux panneaux tâches/notes/Tasks.org, terminé seulement sur action explicite, texte jamais exporté ; agenda prochains événements ; panneau historique des notifications avec recherche et effacement confirmé, rien exporté ; applications favorites en tête du panneau récentes", RoadmapState.Done),
+    // Grand chantier phase 3/3, après 1.4.2.
+    RoadmapItem(125, "N. Grand chantier phase 3", "Animation spéciale double tap gestes/éléments (global + exceptions, aperçu, animations réduites) ; macros vs automatisation clarifiées et séquences de clics enregistrées par geste avec garde-fous ; panneau bas de contrôle de l'île aux pouces ; île : toutes les notifications parcourables avec compteur 1/5 et démo 5 notifications ; notification permanente héritée supprimée, service d'accessibilité lié suffisant", RoadmapState.Done)
 )
 
 /**
@@ -225,7 +227,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
  */
 fun roadmapPriority(item: RoadmapItem): Int = when {
     item.state == RoadmapState.Discarded -> 5
-    item.number in 1..10 || item.number in 14..28 || item.number in 114..124 -> 1
+    item.number in 1..10 || item.number in 14..28 || item.number in 114..125 -> 1
     item.number in 11..12 || item.number in 29..58 -> 2
     item.number in 59..90 -> 3
     else -> 4

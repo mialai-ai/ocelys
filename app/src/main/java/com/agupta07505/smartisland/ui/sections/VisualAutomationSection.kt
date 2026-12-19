@@ -69,6 +69,9 @@ import com.agupta07505.smartisland.model.VisualMatchMode
 import com.agupta07505.smartisland.model.VisualRule
 import com.agupta07505.smartisland.service.ScreenTextCaptureStore
 import com.agupta07505.smartisland.service.sendVisualRuleTest
+import com.agupta07505.smartisland.service.sendRecordSequence
+import com.agupta07505.smartisland.service.sendRunSequence
+import com.agupta07505.smartisland.model.RecordedSequence
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
@@ -128,6 +131,28 @@ fun VisualAutomationSection() {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SettingsDescription(stringResource(R.string.visual_desc))
+
+        // BUG-039 : distinguer clairement macro manuelle,
+        // automatisation visuelle et séquence enregistrée.
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SettingsGroupTitle(
+                    stringResource(R.string.visual_distinction_title)
+                )
+                SettingsDescription(
+                    stringResource(R.string.visual_distinction_macro)
+                )
+                SettingsDescription(
+                    stringResource(R.string.visual_distinction_rule)
+                )
+                SettingsDescription(
+                    stringResource(R.string.visual_distinction_sequence)
+                )
+            }
+        }
 
         SettingsCard {
             Column(
@@ -277,6 +302,74 @@ fun VisualAutomationSection() {
             }
         }
 
+        // BUG-039 : séquences de clics enregistrées.
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingsGroupTitle(stringResource(R.string.recorder_title))
+                SettingsDescription(stringResource(R.string.recorder_desc))
+                AppSwitchRow(
+                    title = stringResource(R.string.recorder_enable),
+                    subtitle = stringResource(R.string.recorder_enable_desc),
+                    checked = settings.recorderEnabled,
+                    onCheckedChange = {
+                        save(
+                            VisualAutomationStore.load(context)
+                                .copy(recorderEnabled = it)
+                        )
+                    },
+                    searchKey = "visual.recorder"
+                )
+                Button(
+                    onClick = { sendRecordSequence(context) },
+                    enabled = settings.recorderEnabled &&
+                        context.isOverlayAccessibilityServiceEnabled(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.recorder_start))
+                }
+                SettingsDescription(
+                    stringResource(R.string.recorder_start_hint)
+                )
+                if (settings.sequences.isEmpty()) {
+                    SettingsDescription(
+                        stringResource(R.string.sequence_empty_list)
+                    )
+                }
+                settings.sequences.forEachIndexed { index, sequence ->
+                    SequenceRow(
+                        sequence = sequence,
+                        index = index,
+                        onToggle = { enabled ->
+                            save(
+                                VisualAutomationStore.load(context)
+                                    .withSequence(
+                                        sequence.copy(enabled = enabled)
+                                    )
+                            )
+                        },
+                        onRename = { name ->
+                            save(
+                                VisualAutomationStore.load(context)
+                                    .withSequence(
+                                        sequence.copy(name = name.take(80))
+                                    )
+                            )
+                        },
+                        onRun = { sendRunSequence(context, sequence.id) },
+                        onDelete = {
+                            save(
+                                VisualAutomationStore.load(context)
+                                    .withoutSequence(sequence.id)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
         SettingsCard {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -394,6 +487,13 @@ private fun VisualLogRow(entry: VisualLogEntry) {
             VisualLogOutcome.ConfirmationExpired -> R.string.visual_outcome_expired
             VisualLogOutcome.ClickFailed -> R.string.visual_outcome_failed
             VisualLogOutcome.Test -> R.string.visual_outcome_test
+            VisualLogOutcome.Recorded -> R.string.visual_outcome_recorded
+            VisualLogOutcome.SequenceExecuted ->
+                R.string.visual_outcome_sequence_executed
+            VisualLogOutcome.SequenceRefused ->
+                R.string.visual_outcome_sequence_refused
+            VisualLogOutcome.SequenceFailed ->
+                R.string.visual_outcome_sequence_failed
         }
     )
     val time = remember(entry.atMs) {
@@ -815,6 +915,66 @@ private fun VisualRuleEditor(
                     GestureAction.OPEN_SETTING, key, label
                 )
             }
+        )
+    }
+}
+
+
+@Composable
+private fun SequenceRow(
+    sequence: RecordedSequence,
+    index: Int,
+    onToggle: (Boolean) -> Unit,
+    onRename: (String) -> Unit,
+    onRun: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = sequence.name,
+                onValueChange = onRename,
+                label = {
+                    Text(
+                        sequence.name.ifBlank {
+                            stringResource(R.string.sequence_unnamed, index + 1)
+                        }
+                    )
+                },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            IconButton(onClick = onRun) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.sequence_run)
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = stringResource(R.string.sequence_delete)
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                R.string.sequence_steps_summary,
+                sequence.steps.size,
+                sequence.steps.joinToString(", ") { it.label }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        AppSwitchRow(
+            title = stringResource(R.string.sequence_run),
+            checked = sequence.enabled,
+            onCheckedChange = onToggle
         )
     }
 }

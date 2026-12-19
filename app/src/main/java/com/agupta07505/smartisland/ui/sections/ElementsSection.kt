@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -82,6 +83,7 @@ import com.agupta07505.smartisland.model.FloatingElement
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.model.GestureAnimation
+import com.agupta07505.smartisland.model.DoubleTapAnimation
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
@@ -229,6 +231,10 @@ fun ElementsSection() {
                     selected = settings.activationAnimation,
                     onSelect = { update(settings.copy(activationAnimation = it)) }
                 )
+                GlobalDoubleTapChips(
+                    selected = settings.doubleTapAnimation,
+                    onSelect = { update(settings.copy(doubleTapAnimation = it)) }
+                )
             }
         }
 
@@ -275,6 +281,7 @@ fun ElementsSection() {
         settings.elements.forEachIndexed { index, element ->
             ElementCard(
                 globalAnimation = settings.activationAnimation,
+                globalDoubleTapAnimation = settings.doubleTapAnimation,
                 element = element,
                 index = index,
                 expanded = selectedId == element.id,
@@ -315,7 +322,7 @@ fun ElementsSection() {
                     }
                     GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
-                    GestureAction.PASTE_TEXT -> {
+                    GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE -> {
                         pendingCallback = callback
                         pendingAction = action
                     }
@@ -364,6 +371,7 @@ fun ElementsSection() {
 @Composable
 private fun ElementCard(
     globalAnimation: GestureAnimation,
+    globalDoubleTapAnimation: DoubleTapAnimation,
     element: FloatingElement,
     index: Int,
     expanded: Boolean,
@@ -516,6 +524,13 @@ private fun ElementCard(
                     selected = element.animationOverride,
                     globalAnimation = globalAnimation,
                     onSelect = { onUpdate(element.copy(animationOverride = it)) }
+                )
+                ElementDoubleTapChips(
+                    selected = element.doubleTapAnimationOverride,
+                    globalStyle = globalDoubleTapAnimation,
+                    onSelect = {
+                        onUpdate(element.copy(doubleTapAnimationOverride = it))
+                    }
                 )
                 if (!element.isHandle) {
                     SliderSettingItem(
@@ -890,6 +905,87 @@ private fun ElementAnimationChips(
                 selected = selected == animation,
                 onClick = { onSelect(animation) },
                 label = { Text(elementAnimationLabel(animation)) }
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun doubleTapStyleLabel(style: DoubleTapAnimation): String =
+    stringResource(
+        when (style) {
+            DoubleTapAnimation.Same -> R.string.double_tap_animation_same
+            DoubleTapAnimation.DoubleRing ->
+                R.string.double_tap_animation_double_ring
+            DoubleTapAnimation.PulsePair ->
+                R.string.double_tap_animation_pulse_pair
+            DoubleTapAnimation.Burst -> R.string.double_tap_animation_burst
+        }
+    )
+
+/** BUG-038 : style global du double tap des éléments, avec aperçu. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GlobalDoubleTapChips(
+    selected: DoubleTapAnimation,
+    onSelect: (DoubleTapAnimation) -> Unit
+) {
+    val context = LocalContext.current
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    SettingsGroupTitle(stringResource(R.string.double_tap_animation_title))
+    ScopeBadge(isException = null, effectiveValue = doubleTapStyleLabel(selected))
+    SettingsDescription(stringResource(R.string.double_tap_animation_desc))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DoubleTapAnimation.entries.forEach { style ->
+            FilterChip(
+                selected = selected == style,
+                onClick = {
+                    onSelect(style)
+                    com.agupta07505.smartisland.service.EdgeGestureFeedback
+                        .showDoubleTapPreview(context, style, accent)
+                },
+                label = { Text(doubleTapStyleLabel(style)) }
+            )
+        }
+    }
+    OutlinedButton(
+        onClick = {
+            com.agupta07505.smartisland.service.EdgeGestureFeedback
+                .showDoubleTapPreview(context, selected, accent)
+        },
+        enabled = selected != DoubleTapAnimation.Same,
+        modifier = Modifier.fillMaxWidth()
+    ) { Text(stringResource(R.string.double_tap_animation_preview)) }
+}
+
+/** BUG-038 : exception double tap par élément, retour au global évident. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ElementDoubleTapChips(
+    selected: DoubleTapAnimation?,
+    globalStyle: DoubleTapAnimation,
+    onSelect: (DoubleTapAnimation?) -> Unit
+) {
+    SettingsGroupTitle(stringResource(R.string.double_tap_animation_element))
+    ScopeBadge(
+        isException = selected != null,
+        effectiveValue = doubleTapStyleLabel(selected ?: globalStyle)
+    )
+    if (selected != null) {
+        SettingsDescription(stringResource(R.string.scope_back_to_global))
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = selected == null,
+            onClick = { onSelect(null) },
+            label = { Text(stringResource(R.string.like_global)) }
+        )
+        DoubleTapAnimation.entries.forEach { style ->
+            FilterChip(
+                selected = selected == style,
+                onClick = { onSelect(style) },
+                label = { Text(doubleTapStyleLabel(style)) }
             )
         }
     }

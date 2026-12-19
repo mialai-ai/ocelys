@@ -797,6 +797,15 @@ class IslandViewModel(
                 expanded.collect { isExpanded ->
                     if (isExpanded) {
                         // Every way of expanding (tap, auto-expand, swipe) ends up here
+                        // BUG-047 : quelle que soit la voie d'ouverture
+                        // (tap, geste, auto-ouverture sur nouvelle
+                        // notification), les cartes rangées après leur
+                        // pulse reviennent dans la file développée.
+                        // Avant, seul le geste les révélait : ouverte
+                        // autrement, l'île ne montrait que les cartes
+                        // encore visibles (la grande + la bulle), et il
+                        // fallait en fermer une pour voir les autres.
+                        revealStoredBesideLive()
                         imports.requestShadeImport()
                         imports.requestSameAppCards()
                         if (!isInputActive.value) {
@@ -1281,6 +1290,64 @@ class IslandViewModel(
             notificationRepo.sendCommand(SmartIslandCommand.CancelNotification(notification.key))
         }
         collapse()
+    }
+
+    /**
+     * BUG-043 (panneau bas de contrôle) : ouvrir l'île depuis le
+     * panneau, cartes rangées révélées, même si aucune carte
+     * n'était encore visible (état vide expliqué côté panneau).
+     * Retourne false si l'île ne peut pas s'ouvrir (volet ouvert,
+     * application exemptée…), sans rien forcer.
+     */
+    fun openForControlPanel(): Boolean {
+        if (feed.allCards().isEmpty()) return false
+        revealStoredBesideLive()
+        if (expanded.value) {
+            resetAutoCollapseTimer()
+            return true
+        }
+        return openFromGesture(null)
+    }
+
+    /**
+     * BUG-043 : ignorer depuis le panneau bas. Contrairement à
+     * [dismissCurrentNotification], l'île reste ouverte sur la
+     * carte suivante s'il en reste une : c'est tout l'intérêt du
+     * contrôle aux pouces, enchaîner sans rouvrir.
+     */
+    fun dismissCurrentKeepingIslandOpen() {
+        val list = visibleNotifications.value
+        val index = selectedIndex.value
+        if (index !in list.indices) return
+        val notification = list[index]
+        notificationRepo.removeNotification(notification.key)
+        notificationRepo.sendCommand(SmartIslandCommand.CancelNotification(notification.key))
+        if (list.size <= 1) {
+            collapse()
+        } else {
+            // La file se resserre : garder un index valide, le
+            // pager et le compteur suivent.
+            selectedIndex.value = index.coerceAtMost(list.size - 2)
+            resetAutoCollapseTimer()
+        }
+    }
+
+    /**
+     * BUG-043 : répondre depuis le panneau bas ouvre la boîte de
+     * réponse existante de l'île pour la carte courante (même
+     * mécanisme que la reprise après appel). False si la
+     * notification ne propose pas de réponse.
+     */
+    fun replyToCurrentFromPanel(): Boolean {
+        val card = visibleNotifications.value.getOrNull(selectedIndex.value)
+            ?: return false
+        if (card.actionIntents.none { it.hasRemoteInput && it.pendingIntent != null }) {
+            return false
+        }
+        if (!expanded.value && !openForControlPanel()) return false
+        replyDrafts.resume.value = card.key
+        resetAutoCollapseTimer()
+        return true
     }
 
     fun dismissAllNotifications() {

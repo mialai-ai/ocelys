@@ -31,7 +31,11 @@ data class MacroStep(
             if (json == null) return null
             val choice = GestureActionChoice.fromJson(json.optJSONObject("choice"))
             // Garde-fou : pas de macro dans une macro, pas d'action inconnue.
-            if (!choice.action.supported || choice.action == GestureAction.RUN_MACRO) {
+            if (!choice.action.supported ||
+                choice.action == GestureAction.RUN_MACRO ||
+                choice.action == GestureAction.RECORD_SEQUENCE ||
+                choice.action == GestureAction.RUN_SEQUENCE
+            ) {
                 return null
             }
             return MacroStep(
@@ -282,7 +286,7 @@ data class ReminderItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History }
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History, IslandControl }
 
 /** Côté du pouce pour le pavé du mode une main (1.3.0). */
 enum class OneHandSide { Left, Right }
@@ -349,6 +353,8 @@ data class ToolsSettings(
      *  désactivé par défaut ; ne change pas l'enregistrement
      *  existant, il ne fait qu'afficher l'historique local. */
     val historyPanelEnabled: Boolean = false,
+    /** Panneau bas de contrôle de l'île (BUG-043) : opt-in. */
+    val islandControlPanelEnabled: Boolean = false,
     /** Applications favorites du panneau récentes (BUG-041) :
      *  noms de paquets, ordre d'ajout, persistées localement. */
     val favoriteApps: List<String> = emptyList(),
@@ -373,6 +379,7 @@ data class ToolsSettings(
         PanelKind.ScreenTranslate -> translateScreenEnabled
         PanelKind.Reminder -> reminderEnabled
         PanelKind.History -> historyPanelEnabled
+        PanelKind.IslandControl -> islandControlPanelEnabled
     }
 
     fun isFavoriteApp(packageName: String): Boolean =
@@ -442,6 +449,7 @@ data class ToolsSettings(
         put("reminderEnabled", reminderEnabled)
         put("reminders", JSONArray().apply { reminders.forEach { put(it.toJson()) } })
         put("historyPanelEnabled", historyPanelEnabled)
+        put("islandControlPanelEnabled", islandControlPanelEnabled)
         put("favoriteApps", JSONArray().apply { favoriteApps.forEach { put(it) } })
         put("caffeineEnabled", caffeineEnabled)
         put("caffeineMinutes", caffeineMinutes.toDouble())
@@ -553,6 +561,8 @@ data class ToolsSettings(
                     ReminderItem.fromJson(it)
                 }.distinctBy { it.id },
                 historyPanelEnabled = json.boolOr("historyPanelEnabled", false),
+                islandControlPanelEnabled =
+                    json.boolOr("islandControlPanelEnabled", false),
                 favoriteApps = run {
                     val array = json.optJSONArray("favoriteApps")
                     if (array == null) emptyList() else

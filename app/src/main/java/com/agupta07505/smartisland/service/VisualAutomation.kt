@@ -49,6 +49,8 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.VisualAutomationStore
 import com.agupta07505.smartisland.model.GestureActionChoice
+import com.agupta07505.smartisland.model.RecordedSequence
+import com.agupta07505.smartisland.model.RecordedStep
 import com.agupta07505.smartisland.model.VisualActionKind
 import com.agupta07505.smartisland.model.VisualAutomationPolicy
 import com.agupta07505.smartisland.model.VisualAutomationSettings
@@ -59,7 +61,9 @@ import com.agupta07505.smartisland.model.VisualRule
 class VisualAutomationEngine(
     private val service: AccessibilityService,
     /** Exécute une action du catalogue mutualisé (exécuteur existant). */
-    private val executeCatalog: (GestureActionChoice) -> Unit
+    private val executeCatalog: (GestureActionChoice) -> Unit,
+    /** BUG-039 : les types d'événements demandés changent (clics). */
+    private val onEventTypesChanged: () -> Unit = {}
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var settings: VisualAutomationSettings = VisualAutomationSettings.Default
@@ -87,6 +91,11 @@ class VisualAutomationEngine(
 
     fun onSettingsChanged(updated: VisualAutomationSettings) {
         settings = updated
+        if (!updated.recorderEnabled && recording) {
+            // Interrupteur coupé pendant un enregistrement : on
+            // jette tout, rien n'est gardé en silence.
+            cancelRecording(announce = false)
+        }
         if (!updated.enabled) {
             // Désactivation : la demande en cours disparaît, rien ne
             // peut plus se déclencher ; les règles sont conservées.
@@ -102,6 +111,11 @@ class VisualAutomationEngine(
         testRuleId = null
         present.clear()
         dismissConfirmation(logOutcome = null)
+        // Urgence / arrêt du service : enregistrement et rejeu
+        // coupés, cartes retirées, rien ne survit en arrière-plan.
+        if (recording) cancelRecording(announce = false)
+        dismissSequenceCard()
+        stopSequence(announce = false)
     }
 
     fun armTest(ruleId: String) {
@@ -112,6 +126,17 @@ class VisualAutomationEngine(
 
     fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val type = event?.eventType ?: return
+        // BUG-039 : pendant un enregistrement, seuls les clics
+        // comptent ; l'automatisation visuelle ne scanne pas en
+        // même temps (pas d'interférence, pas de double coût).
+        if (recording) {
+            if (type == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+            ) {
+                captureClick(event, type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)
+            }
+            return
+        }
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) return
@@ -125,6 +150,11 @@ class VisualAutomationEngine(
     }
 
     fun isArmedNow(): Boolean = isArmed()
+
+    /** BUG-039 : événements de clic demandés seulement en enregistrement. */
+    fun needsClickEvents(): Boolean = recording
+
+    fun isRecordingNow(): Boolean = recording
 
     private fun isArmed(): Boolean =
         settings.activeRules.isNotEmpty() || testRuleId != null
@@ -339,6 +369,473 @@ class VisualAutomationEngine(
         return false
     }
 
+
+    // --- BUG-039 : enregistrement et rejeu de séquences ---
+    //
+    // Capture bornée : clics et appuis longs seulement, libellé et
+    // application de l'élément, délai entre étapes. Jamais un champ
+    // mot de passe, jamais un champ de saisie (donc jamais le texte
+    // tapé), jamais notre propre fenêtre ni l'interface système,
+    // jamais un code à chiffres seul. Plafond d'étapes et de durée,
+    // arrêt évident dans la pilule, annulation à tout moment,
+    // confirmation avant sauvegarde, journal local. Les événements
+    // de clic ne sont demandés au système que pendant
+    // l'enregistrement (voir needsClickEvents et le service).
+
+    private var recording = false
+    private val recordedSteps = mutableListOf<RecordedStep>()
+    private var lastRecordedAtMs = 0L
+    private var recordingView: View? = null
+    private var recordingCountView: TextView? = null
+    private val recordingTimeout = Runnable {
+        if (recording) {
+            toast(service.getString(R.string.recorder_timeout))
+            stopRecording()
+        }
+    }
+    private var pendingSequence: RecordedSequence? = null
+    private var sequenceCardView: View? = null
+    private val sequenceCardTimeout = Runnable {
+        // Sauvegarde comme rejeu : sans réponse, rien ne se garde
+        // ni ne s'exécute, la carte disparaît.
+        if (pendingSequence != null) {
+            pendingSequence = null
+            toast(service.getString(R.string.recorder_expired))
+        }
+        dismissSequenceCard()
+    }
+    private var runningSequence: RecordedSequence? = null
+    private var sequenceStepIndex = 0
+    private var sequenceRetries = 0
+    private val sequenceRunnable = Runnable { runNextSequenceStep() }
+
+    /** Action du catalogue : démarrer, ou arrêter si déjà en cours. */
+    fun toggleRecording() {
+        if (recording) stopRecording() else startRecording()
+    }
+
+    fun startRecording() {
+        if (recording) return
+        if (!settings.recorderEnabled) {
+            toast(service.getString(R.string.recorder_disabled))
+            return
+        }
+        if (EmergencyStop.isStopped(service)) return
+        recording = true
+        recordedSteps.clear()
+        lastRecordedAtMs = SystemClock.elapsedRealtime()
+        showRecordingPill()
+        handler.removeCallbacks(recordingTimeout)
+        handler.postDelayed(recordingTimeout, RECORDING_MAX_MS)
+        onEventTypesChanged()
+        toast(service.getString(R.string.recorder_start_hint))
+    }
+
+    fun stopRecording() {
+        if (!recording) return
+        recording = false
+        handler.removeCallbacks(recordingTimeout)
+        dismissRecordingPill()
+        onEventTypesChanged()
+        if (recordedSteps.isEmpty()) {
+            toast(service.getString(R.string.recorder_empty))
+            return
+        }
+        val sequence = RecordedSequence(
+            name = "",
+            steps = recordedSteps.toList()
+        )
+        recordedSteps.clear()
+        pendingSequence = sequence
+        showSaveConfirmation(sequence)
+    }
+
+    fun cancelRecording(announce: Boolean = true) {
+        if (!recording && recordingView == null) return
+        recording = false
+        recordedSteps.clear()
+        handler.removeCallbacks(recordingTimeout)
+        dismissRecordingPill()
+        onEventTypesChanged()
+        if (announce) toast(service.getString(R.string.recorder_cancelled))
+    }
+
+    private fun captureClick(event: AccessibilityEvent, longClick: Boolean) {
+        if (EmergencyStop.isStopped(service)) {
+            cancelRecording(announce = false)
+            return
+        }
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg.isEmpty() || pkg == service.packageName || pkg == SYSTEM_UI) {
+            return
+        }
+        val node = runCatching { event.source }.getOrNull() ?: return
+        val label = runCatching {
+            if (node.isPassword || node.isEditable) return@runCatching ""
+            val className = node.className?.toString().orEmpty()
+            if (className.contains("EditText")) return@runCatching ""
+            node.contentDescription?.toString()?.trim().orEmpty()
+                .ifBlank { node.text?.toString()?.trim().orEmpty() }
+        }.getOrDefault("")
+        if (label.isBlank()) return
+        // Un code à chiffres seul (OTP, PIN affiché) n'est jamais gardé.
+        if (label.length in 4..8 && label.all { it.isDigit() }) return
+        val now = SystemClock.elapsedRealtime()
+        val delay = if (recordedSteps.isEmpty()) {
+            400L
+        } else {
+            (now - lastRecordedAtMs).coerceIn(0L, RecordedStep.MAX_DELAY_MS)
+        }
+        lastRecordedAtMs = now
+        recordedSteps += RecordedStep(
+            label = label.take(RecordedStep.MAX_LABEL_CHARS),
+            packageName = pkg,
+            longClick = longClick,
+            delayBeforeMs = delay
+        )
+        updateRecordingPill()
+        if (recordedSteps.size >= RecordedSequence.MAX_STEPS) {
+            toast(service.getString(R.string.recorder_cap_reached))
+            stopRecording()
+        }
+    }
+
+    private fun showRecordingPill() {
+        val windowManager = service.getSystemService(
+            Context.WINDOW_SERVICE
+        ) as? WindowManager ?: return
+        val density = service.resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val pill = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.rgb(24, 24, 28))
+                setStroke(dp(1), Color.argb(120, 255, 120, 120))
+            }
+        }
+        recordingCountView = TextView(service).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        pill.addView(recordingCountView)
+        pill.addView(Button(service).apply {
+            text = service.getString(R.string.recorder_stop)
+            setOnClickListener { stopRecording() }
+        })
+        pill.addView(Button(service).apply {
+            text = service.getString(R.string.recorder_cancel)
+            setOnClickListener { cancelRecording() }
+        })
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(110)
+        }
+        runCatching { windowManager.addView(pill, params) }
+            .onSuccess {
+                recordingView = pill
+                updateRecordingPill()
+            }
+            .onFailure {
+                // Sans pilule d'arrêt visible, pas d'enregistrement.
+                recording = false
+                recordedSteps.clear()
+                onEventTypesChanged()
+            }
+    }
+
+    private fun updateRecordingPill() {
+        recordingCountView?.text = service.getString(
+            R.string.recorder_recording
+        ) + " · " + service.getString(
+            R.string.recorder_steps_count, recordedSteps.size
+        )
+    }
+
+    private fun dismissRecordingPill() {
+        val view = recordingView ?: return
+        recordingView = null
+        recordingCountView = null
+        val windowManager = service.getSystemService(
+            Context.WINDOW_SERVICE
+        ) as? WindowManager
+        if (view.parent != null) {
+            runCatching { windowManager?.removeView(view) }
+        }
+    }
+
+    private fun showSaveConfirmation(sequence: RecordedSequence) {
+        val summary = sequence.steps.take(8)
+            .joinToString(", ") { it.label } +
+            if (sequence.steps.size > 8) ", …" else ""
+        showSequenceCard(
+            title = service.getString(R.string.recorder_confirm_title),
+            text = service.getString(
+                R.string.recorder_confirm_text, sequence.steps.size, summary
+            ),
+            acceptLabel = service.getString(R.string.recorder_save),
+            refuseLabel = service.getString(R.string.recorder_discard),
+            onAccept = {
+                pendingSequence = null
+                val current = VisualAutomationStore.load(service)
+                val named = sequence.copy(
+                    name = service.getString(
+                        R.string.sequence_unnamed, current.sequences.size + 1
+                    )
+                )
+                VisualAutomationStore.save(service, current.withSequence(named))
+                settings = VisualAutomationStore.load(service)
+                logSequence(named, VisualLogOutcome.Recorded)
+                toast(service.getString(R.string.recorder_saved))
+            },
+            onRefuse = {
+                pendingSequence = null
+                toast(service.getString(R.string.recorder_cancelled))
+            }
+        )
+    }
+
+    /** Rejeu sur demande explicite ; confirmation si sensible. */
+    fun runSequence(sequenceId: String) {
+        if (EmergencyStop.isStopped(service)) return
+        val sequence = settings.sequences.firstOrNull { it.id == sequenceId }
+        if (!settings.recorderEnabled || sequence == null ||
+            !sequence.enabled || sequence.steps.isEmpty()
+        ) {
+            toast(service.getString(R.string.sequence_not_found))
+            return
+        }
+        if (sequence.needsRunConfirmation) {
+            val sensitive = sequence.steps
+                .filter { it.looksSensitive }
+                .joinToString(", ") { it.label }
+            showSequenceCard(
+                title = service.getString(R.string.sequence_confirm_run_title),
+                text = service.getString(
+                    R.string.sequence_confirm_run_text, sensitive
+                ),
+                acceptLabel = service.getString(
+                    R.string.sequence_confirm_run_accept
+                ),
+                refuseLabel = service.getString(R.string.recorder_cancel),
+                onAccept = { executeSequence(sequence) },
+                onRefuse = {
+                    logSequence(sequence, VisualLogOutcome.SequenceRefused)
+                    toast(service.getString(R.string.sequence_refused))
+                }
+            )
+        } else {
+            executeSequence(sequence)
+        }
+    }
+
+    private fun executeSequence(sequence: RecordedSequence) {
+        stopSequence(announce = false)
+        runningSequence = sequence
+        sequenceStepIndex = 0
+        sequenceRetries = 0
+        toast(service.getString(R.string.sequence_running))
+        handler.postDelayed(sequenceRunnable, 350L)
+    }
+
+    fun stopSequence(announce: Boolean = true) {
+        handler.removeCallbacks(sequenceRunnable)
+        if (runningSequence != null && announce) {
+            toast(service.getString(R.string.sequence_stopped))
+        }
+        runningSequence = null
+        sequenceStepIndex = 0
+        sequenceRetries = 0
+    }
+
+    private fun runNextSequenceStep() {
+        val sequence = runningSequence ?: return
+        if (EmergencyStop.isStopped(service)) {
+            stopSequence(announce = false)
+            return
+        }
+        val step = sequence.steps.getOrNull(sequenceStepIndex)
+        if (step == null) {
+            runningSequence = null
+            logSequence(sequence, VisualLogOutcome.SequenceExecuted)
+            toast(service.getString(R.string.sequence_done))
+            return
+        }
+        val rule = VisualRule(
+            query = step.label,
+            matchMode = com.agupta07505.smartisland.model.VisualMatchMode.Exact,
+            packageName = step.packageName
+        )
+        val match = freshMatch(rule)
+        val clicked = match != null && if (step.longClick) {
+            longClickNode(match.node)
+        } else {
+            clickNode(match.node)
+        }
+        if (!clicked) {
+            // Réessais bornés : l'écran peut encore se charger.
+            if (sequenceRetries < SEQUENCE_MAX_RETRIES) {
+                sequenceRetries++
+                handler.postDelayed(sequenceRunnable, SEQUENCE_RETRY_MS)
+                return
+            }
+            runningSequence = null
+            logSequence(sequence, VisualLogOutcome.SequenceFailed, step.label)
+            toast(service.getString(R.string.sequence_failed, step.label))
+            return
+        }
+        sequenceRetries = 0
+        sequenceStepIndex++
+        val next = sequence.steps.getOrNull(sequenceStepIndex)
+        val delay = next?.delayBeforeMs?.coerceIn(250L, RecordedStep.MAX_DELAY_MS)
+            ?: 250L
+        handler.postDelayed(sequenceRunnable, delay)
+    }
+
+    private fun longClickNode(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        var hops = 0
+        while (current != null && hops <= MAX_CLICK_PARENT_HOPS) {
+            val target = current
+            if (target.isEnabled && target.isLongClickable) {
+                val done = runCatching {
+                    target.performAction(
+                        AccessibilityNodeInfo.ACTION_LONG_CLICK
+                    )
+                }.getOrDefault(false)
+                if (done) return true
+            }
+            current = runCatching { target.parent }.getOrNull()
+            hops++
+        }
+        return false
+    }
+
+    private fun logSequence(
+        sequence: RecordedSequence,
+        outcome: VisualLogOutcome,
+        matchedText: String = ""
+    ) {
+        VisualAutomationStore.appendLog(
+            service,
+            VisualLogEntry(
+                ruleId = sequence.id,
+                ruleName = sequence.name,
+                packageName = sequence.steps.firstOrNull()?.packageName.orEmpty(),
+                matchedText = matchedText.take(MAX_MATCHED_CHARS),
+                actionLabel = service.getString(
+                    R.string.gesture_action_run_sequence
+                ),
+                outcome = outcome
+            )
+        )
+    }
+
+    /** Carte bornée partagée sauvegarde/rejeu, jamais plein écran. */
+    private fun showSequenceCard(
+        title: String,
+        text: String,
+        acceptLabel: String,
+        refuseLabel: String,
+        onAccept: () -> Unit,
+        onRefuse: () -> Unit
+    ) {
+        dismissSequenceCard()
+        val windowManager = service.getSystemService(
+            Context.WINDOW_SERVICE
+        ) as? WindowManager ?: return
+        val density = service.resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val screenWidth = service.resources.displayMetrics.widthPixels
+        val width = minOf(dp(340), (screenWidth * 0.88f).toInt())
+        val card = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.rgb(24, 24, 28))
+                setStroke(dp(1), Color.argb(90, 255, 255, 255))
+            }
+        }
+        card.addView(TextView(service).apply {
+            this.text = title
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        card.addView(TextView(service).apply {
+            this.text = text
+            setTextColor(Color.rgb(210, 210, 216))
+            textSize = 14f
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        val buttons = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        buttons.addView(Button(service).apply {
+            this.text = refuseLabel
+            setOnClickListener {
+                dismissSequenceCard()
+                onRefuse()
+            }
+        })
+        buttons.addView(Button(service).apply {
+            this.text = acceptLabel
+            setOnClickListener {
+                dismissSequenceCard()
+                onAccept()
+            }
+        })
+        card.addView(buttons)
+        val params = WindowManager.LayoutParams(
+            width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(96)
+        }
+        runCatching { windowManager.addView(card, params) }
+            .onSuccess {
+                sequenceCardView = card
+                handler.removeCallbacks(sequenceCardTimeout)
+                handler.postDelayed(sequenceCardTimeout, CONFIRM_TIMEOUT_MS * 3)
+            }
+            .onFailure {
+                // Sans confirmation visible, rien ne se garde ni
+                // ne s'exécute en silence.
+                pendingSequence = null
+            }
+    }
+
+    private fun dismissSequenceCard() {
+        handler.removeCallbacks(sequenceCardTimeout)
+        val view = sequenceCardView ?: return
+        sequenceCardView = null
+        val windowManager = service.getSystemService(
+            Context.WINDOW_SERVICE
+        ) as? WindowManager
+        if (view.parent != null) {
+            runCatching { windowManager?.removeView(view) }
+        }
+    }
+
     // --- Confirmation bornée, jamais plein écran, jamais focale ---
 
     private fun showConfirmation(match: Match) {
@@ -522,10 +1019,16 @@ class VisualAutomationEngine(
         const val MAX_DEPTH = 40
         const val MAX_MATCHED_CHARS = 200
         const val MAX_CLICK_PARENT_HOPS = 6
+        const val RECORDING_MAX_MS = 5 * 60_000L
+        const val SEQUENCE_MAX_RETRIES = 6
+        const val SEQUENCE_RETRY_MS = 500L
     }
 }
 
 const val ACTION_VISUAL_TEST = "dev.miai.orbittouch.VISUAL_TEST"
+const val ACTION_RECORD_SEQUENCE = "dev.miai.orbittouch.RECORD_SEQUENCE"
+const val ACTION_RUN_SEQUENCE = "dev.miai.orbittouch.RUN_SEQUENCE"
+const val EXTRA_SEQUENCE_ID = "sequenceId"
 const val EXTRA_VISUAL_RULE_ID = "ruleId"
 
 /** Arme le test d'une règle : le service signale l'élément vu, sans agir. */
@@ -534,5 +1037,21 @@ fun sendVisualRuleTest(context: Context, ruleId: String) {
         Intent(ACTION_VISUAL_TEST)
             .setPackage(context.packageName)
             .putExtra(EXTRA_VISUAL_RULE_ID, ruleId)
+    )
+}
+
+/** Démarre un enregistrement depuis l'écran Automatisation visuelle. */
+fun sendRecordSequence(context: Context) {
+    context.sendBroadcast(
+        Intent(ACTION_RECORD_SEQUENCE).setPackage(context.packageName)
+    )
+}
+
+/** Rejoue une séquence depuis l'écran Automatisation visuelle. */
+fun sendRunSequence(context: Context, sequenceId: String) {
+    context.sendBroadcast(
+        Intent(ACTION_RUN_SEQUENCE)
+            .setPackage(context.packageName)
+            .putExtra(EXTRA_SEQUENCE_ID, sequenceId)
     )
 }

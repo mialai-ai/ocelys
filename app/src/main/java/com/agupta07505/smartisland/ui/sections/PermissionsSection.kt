@@ -200,6 +200,21 @@ fun PermissionsSection(
             }
         }
 
+        // BUG-048 : pourquoi il n'y a plus de notification permanente.
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingsGroupTitle(
+                    stringResource(R.string.perm_no_foreground_title)
+                )
+                SettingsDescription(
+                    stringResource(R.string.perm_no_foreground_desc)
+                )
+            }
+        }
+
         PermissionCard(
             title = stringResource(R.string.perm_accessibility_title),
             description = stringResource(R.string.perm_accessibility_desc),

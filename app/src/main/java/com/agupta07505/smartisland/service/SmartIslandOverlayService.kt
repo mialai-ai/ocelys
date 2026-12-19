@@ -133,6 +133,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     // onScreenOffQuiesce / onScreenOnResume.
     @Volatile private var screenOn = true
     private var contentEventsWanted: Boolean? = null
+    private var clickEventsWanted = false
 
     private var eventMonitors: OverlayEventMonitors? = null
 
@@ -255,14 +256,24 @@ class SmartIslandOverlayService : AccessibilityService() {
         lastEventTypesCheckMs = now
         // Écran éteint : aucun événement demandé au système.
         val wanted = screenOn && edgeGestures?.needsContentEvents() == true
-        if (!force && contentEventsWanted == wanted) return
+        // BUG-039 : clics seulement pendant un enregistrement de
+        // séquence explicite ; écran éteint, toujours aucun événement.
+        val clicksWanted = screenOn && edgeGestures?.needsClickEvents() == true
+        if (!force && contentEventsWanted == wanted &&
+            clickEventsWanted == clicksWanted
+        ) return
         contentEventsWanted = wanted
+        clickEventsWanted = clicksWanted
         runCatchingLogged(TAG, "eventTypes update failed") {
             val info = serviceInfo ?: return@runCatchingLogged
             info.eventTypes = if (!screenOn) 0 else
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOWS_CHANGED or
-                if (wanted) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
+                (if (wanted) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0) or
+                (if (clicksWanted) {
+                    AccessibilityEvent.TYPE_VIEW_CLICKED or
+                        AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+                } else 0)
             info.notificationTimeout = 200L
             serviceInfo = info
         }
@@ -613,6 +624,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         )
         if (viewModelHolder.ready) viewModel.collapse()
         edgeGestures?.emergencyStop()
+        IslandControlBridge.clear()
         removeCollapsedWindow()
         EmergencyStop.updateDiagnostic {
             it.copy(lastTriggerAtMs = System.currentTimeMillis(), sequenceProgress = 0)
@@ -634,6 +646,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                 // pas un simple refresh qui pouvait retrouver les
                 // caches d'état d'avant l'urgence et ne rien recréer.
                 edgeGestures?.reactivateOverlays()
+                installIslandControlBridge()
                 if (!destroyed && viewModelHolder.ready &&
                     viewModel.displaySettings.value.enabled
                 ) {
@@ -750,6 +763,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         faceUnlock.start(isLockScreenActive)
         startStateCollectors()
         startLayoutRefreshCollectors()
+        installIslandControlBridge()
         startFullscreenHide(resolvedWindowManager)
         // Ocelys edge gestures (optional, off by default)
         ensureEdgeGestures()
@@ -763,11 +777,46 @@ class SmartIslandOverlayService : AccessibilityService() {
      * création initiale aurait échoué. Vérification nulle, aucun
      * coût permanent.
      */
+    /**
+     * BUG-043 : actions du panneau bas de contrôle de l'île.
+     * Réinstallées à chaque connexion (le ViewModel peut être
+     * nouveau), retirées à la déliaison, à la destruction et à
+     * l'arrêt d'urgence Haut-Bas-Haut-Bas.
+     */
+    private fun installIslandControlBridge() {
+        if (!viewModelHolder.ready) return
+        IslandControlBridge.state = {
+            IslandControlState(
+                cards = viewModel.visibleNotifications.value,
+                selectedIndex = viewModel.selectedIndex.value
+            )
+        }
+        IslandControlBridge.openIsland = { viewModel.openForControlPanel() }
+        IslandControlBridge.next = { viewModel.switchNotification(true) }
+        IslandControlBridge.previous = { viewModel.switchNotification(false) }
+        IslandControlBridge.dismissCurrent = {
+            viewModel.dismissCurrentKeepingIslandOpen()
+        }
+        IslandControlBridge.openCurrent = {
+            viewModel.visibleNotifications.value
+                .getOrNull(viewModel.selectedIndex.value)
+                ?.let { launcher.openNotification(it) }
+        }
+        IslandControlBridge.replyCurrent = {
+            viewModel.replyToCurrentFromPanel()
+        }
+    }
+
     private fun ensureEdgeGestures() {
         if (destroyed || edgeGestures != null) return
         runCatchingLogged(TAG, "Edge gestures start failed") {
             edgeGestures = EdgeGestureHost(this, serviceScope, gestureAccent, notificationRepository)
-                .also { it.start() }
+                .also { host ->
+                    host.onEventTypesChanged = {
+                        updateAccessibilityEventTypes(force = true)
+                    }
+                    host.start()
+                }
         }
     }
 
@@ -1077,6 +1126,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         SystemServiceRecovery.resetAccessibilityRefreshAttempt()
         launcher.installUtilityBridge()
+        installIslandControlBridge()
         InAppStopwatch.restore(this)
         InAppTimer.restore(this)
         AppLogRecorder.i("OverlayLifecycle", "overlay service bound (pid=${Process.myPid()})")
@@ -1104,6 +1154,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         fullscreenHide?.stop()
         SystemServiceRecovery.resetAccessibilityRefreshAttempt()
         UtilityBridge.clear()
+        IslandControlBridge.clear()
         AppLogRecorder.w("OverlayLifecycle", "overlay service unbound by the system")
         return true
     }
@@ -1191,6 +1242,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         destroyed = true
         isSystemConnected = false
         UtilityBridge.clear()
+        IslandControlBridge.clear()
         SystemAnimScale.stop(this)
         fullscreenProbe?.stop()
         fullscreenHide?.stop()

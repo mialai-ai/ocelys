@@ -113,7 +113,9 @@ data class FloatingElement(
     val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
     val menuEntries: List<ElementMenuEntry> = emptyList(),
     /** Surcharge d'animation pour cet élément ; null = comme le global. */
-    val animationOverride: GestureAnimation? = null
+    val animationOverride: GestureAnimation? = null,
+    /** Surcharge d'animation double tap ; null = comme le global. */
+    val doubleTapAnimationOverride: DoubleTapAnimation? = null
 ) {
     val isHandle: Boolean get() = type == ElementType.ArcMenu || type == ElementType.Dock
 
@@ -151,6 +153,9 @@ data class FloatingElement(
         put("menuStyle", menuStyle.name)
         put("menuEntries", JSONArray().apply { menuEntries.forEach { put(it.toJson()) } })
         animationOverride?.let { put("animationOverride", it.name) }
+        doubleTapAnimationOverride?.let {
+            put("doubleTapAnimationOverride", it.name)
+        }
     }
 
     companion object {
@@ -233,7 +238,13 @@ data class FloatingElement(
                 menuEntries = entries,
                 animationOverride = GestureAnimation.entries.firstOrNull {
                     it.name == json.optString("animationOverride", "")
-                }
+                },
+                doubleTapAnimationOverride =
+                    DoubleTapAnimation.entries.firstOrNull {
+                        it.name == json.optString(
+                            "doubleTapAnimationOverride", ""
+                        )
+                    }
             )
         }
     }
@@ -246,11 +257,17 @@ data class ElementsSettings(
     val magneticSnap: Boolean = false,
     val activationAnimation: GestureAnimation = GestureAnimation.HALO,
     val doubleTapDelayMs: Float = 320f,
+    /** BUG-038 : animation spéciale du double tap, globale. */
+    val doubleTapAnimation: DoubleTapAnimation = DoubleTapAnimation.DoubleRing,
     val elements: List<FloatingElement> = emptyList()
 ) {
     /** Style effectif d'un élément : surcharge si présente, sinon global. */
     fun animationFor(element: FloatingElement): GestureAnimation =
         element.animationOverride ?: activationAnimation
+
+    /** Animation double tap effective d'un élément. */
+    fun doubleTapAnimationFor(element: FloatingElement): DoubleTapAnimation =
+        element.doubleTapAnimationOverride ?: doubleTapAnimation
 
     fun withElement(updated: FloatingElement): ElementsSettings =
         copy(elements = elements.map { if (it.id == updated.id) updated else it })
@@ -262,6 +279,7 @@ data class ElementsSettings(
         put("magneticSnap", magneticSnap)
         put("activationAnimation", activationAnimation.name)
         put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
+        put("doubleTapAnimation", doubleTapAnimation.name)
         put("elements", JSONArray().apply { elements.forEach { put(it.toJson()) } })
     }
 
@@ -285,6 +303,9 @@ data class ElementsSettings(
                     it.name == json.optString("activationAnimation", "")
                 } ?: GestureAnimation.HALO,
                 doubleTapDelayMs = json.floatOr("doubleTapDelayMs", 320f, 180f, 600f),
+                doubleTapAnimation = DoubleTapAnimation.entries.firstOrNull {
+                    it.name == json.optString("doubleTapAnimation", "")
+                } ?: DoubleTapAnimation.DoubleRing,
                 elements = elements
             )
         }

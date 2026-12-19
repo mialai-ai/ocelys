@@ -56,6 +56,11 @@ class EdgeGestureExecutor(
     /** Branchement capture épingles, posé par l'hôte au démarrage. */
     var pinScreenshotHandler: () -> Unit = {}
 
+    /** BUG-039 : branchements séquences, posés par l'hôte. */
+    var recordSequenceHandler: () -> Unit = {}
+    var runSequenceHandler: (String) -> Unit = {}
+    var stopSequenceHandler: () -> Unit = {}
+
     private val caffeine = CaffeineController(service) { active, minutesLeft ->
         val settings = ToolsStore.load(service)
         if (active && settings.caffeineIndicator) {
@@ -147,6 +152,10 @@ class EdgeGestureExecutor(
             GestureAction.CAFFEINE -> toggleCaffeine()
             GestureAction.REMINDER_PANEL -> panels.toggle(PanelKind.Reminder)
             GestureAction.HISTORY_PANEL -> panels.toggle(PanelKind.History)
+            GestureAction.ISLAND_CONTROL_PANEL ->
+                panels.toggle(PanelKind.IslandControl)
+            GestureAction.RECORD_SEQUENCE -> recordSequenceHandler()
+            GestureAction.RUN_SEQUENCE -> runSequenceHandler(choice.target)
             GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)
             GestureAction.PIN_SCREEN_TEXT -> pinScreenshotHandler()
             GestureAction.COPY_SCREEN_TEXT -> copyScreenText()
@@ -224,8 +233,13 @@ class EdgeGestureExecutor(
         macroJob = macroScope.launch {
             try {
                 for (step in macro.steps.take(24)) {
-                    // Garde-fou : jamais de macro récursive.
-                    if (step.choice.action != GestureAction.RUN_MACRO) {
+                    // Garde-fou : jamais de macro récursive, jamais
+                    // d'enregistrement/rejeu de séquence depuis une
+                    // macro (déclenchement manuel explicite seulement).
+                    if (step.choice.action != GestureAction.RUN_MACRO &&
+                        step.choice.action != GestureAction.RECORD_SEQUENCE &&
+                        step.choice.action != GestureAction.RUN_SEQUENCE
+                    ) {
                         execute(step.choice)
                     }
                     val delayMs = step.delayAfterMs.toLong().coerceIn(0L, 10_000L)
@@ -239,6 +253,8 @@ class EdgeGestureExecutor(
     }
 
     private fun stopMacro() {
+        // Arrêter vaut aussi pour un rejeu de séquence en cours.
+        stopSequenceHandler()
         if (macroJob?.isActive == true) {
             macroJob?.cancel()
             macroJob = null

@@ -86,6 +86,26 @@ if "val historyPanelEnabled: Boolean = false" not in tools_model:
     errors.append("Panneau historique non désactivé par défaut")
 if "fun toBackupJson" not in tools_model or "fromBackupJson" not in tools_model:
     errors.append("Sauvegarde outils sans exclusion du contenu sensible")
+# BUG-048 : plus de service de premier plan ni de notification
+# permanente héritée du clone. Le service d'accessibilité lié par
+# Android suffit ; la réapparition doit faire échouer la CI.
+overlay_fg=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/OverlayForeground.kt").read_text()
+if "startForeground" in overlay_fg or "Smart Island is active" in overlay_fg:
+    errors.append("Notification permanente de premier plan réapparue (BUG-048)")
+if "FOREGROUND_SERVICE" in manifest or "foregroundServiceType" in manifest:
+    errors.append("Service de premier plan réapparu dans le manifeste (BUG-048)")
+# Phase 3 : panneau bas et enregistrement opt-in désactivés par
+# défaut, capture sans mot de passe/saisie dans le moteur.
+if "val islandControlPanelEnabled: Boolean = false" not in tools_model:
+    errors.append("Panneau bas de contrôle non désactivé par défaut")
+visual_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/VisualAutomation.kt").read_text()
+if "val recorderEnabled: Boolean = false" not in visual_model:
+    errors.append("Enregistrement de séquences non désactivé par défaut")
+visual_engine=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/VisualAutomation.kt").read_text()
+if "node.isPassword" not in visual_engine or "node.isEditable" not in visual_engine:
+    errors.append("Capture de séquence sans refus mot de passe/saisie")
+if "needsRunConfirmation" not in visual_model:
+    errors.append("Rejeu de séquence sans confirmation du sensible")
 for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:

@@ -14,6 +14,9 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +31,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import com.agupta07505.smartisland.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -192,6 +206,57 @@ fun IslandExpandedContent(
             if (pickerLayerShown) {
                 PortraitPicker(split, currentNotification, portraitPickerOpen, swap, settings, onSiblingSelected,
                     onSiblingPickerClose)
+            }
+            // BUG-047 : compteur de file visible dès 2 cartes, avec
+            // flèches carte par carte. Sans lui, rien ne disait
+            // combien de notifications attendaient derrière la
+            // carte ouverte et la bulle secondaire. Pilule bornée
+            // en bas de la carte, elle ne change ni la hauteur ni
+            // la géométrie de la coquille.
+            if (cardLayerShown && !portraitPickerOpen && notifications.size > 1) {
+                val current = selectedIndex.coerceIn(0, notifications.lastIndex)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 6.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    val previousLabel = stringResource(R.string.island_counter_previous)
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = previousLabel,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                            .semantics { contentDescription = previousLabel }
+                            .clickable {
+                                onPageSelected(
+                                    Math.floorMod(current - 1, notifications.size)
+                                )
+                            }
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.island_control_counter,
+                            current + 1, notifications.size
+                        ),
+                        color = Color.White,
+                        fontSize = 12.sp
+                    )
+                    val nextLabel = stringResource(R.string.island_counter_next)
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = nextLabel,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                            .semantics { contentDescription = nextLabel }
+                            .clickable {
+                                onPageSelected((current + 1) % notifications.size)
+                            }
+                    )
+                }
             }
         }
     }

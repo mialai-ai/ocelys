@@ -108,6 +108,9 @@ object ActionCatalog {
         gesture(GestureAction.TRANSLATE_SCREEN_TEXT, ActionCategory.Tools),
         gesture(GestureAction.REMINDER_PANEL, ActionCategory.Tools),
         gesture(GestureAction.HISTORY_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.ISLAND_CONTROL_PANEL, ActionCategory.Island),
+        gesture(GestureAction.RECORD_SEQUENCE, ActionCategory.Tools),
+        gesture(GestureAction.RUN_SEQUENCE, ActionCategory.Tools),
         gesture(GestureAction.ONE_HAND_TOGGLE, ActionCategory.Tools),
         gesture(GestureAction.GRAVITY_TRIGGER, ActionCategory.Tools)
     ) + SwipeAction.entries

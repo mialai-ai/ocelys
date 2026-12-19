@@ -124,7 +124,9 @@ data class VisualRule(
 
 /** Issue d'un déclenchement, affichée telle quelle dans le journal. */
 enum class VisualLogOutcome {
-    Executed, Confirmed, Refused, ConfirmationExpired, ClickFailed, Test
+    Executed, Confirmed, Refused, ConfirmationExpired, ClickFailed, Test,
+    // BUG-039 : séquences enregistrées, même journal local.
+    Recorded, SequenceExecuted, SequenceRefused, SequenceFailed
 }
 
 data class VisualLogEntry(
@@ -170,10 +172,102 @@ data class VisualLogEntry(
     }
 }
 
+/**
+ * BUG-039 : une étape de séquence enregistrée. Seuls le libellé de
+ * l'élément cliqué, son application et le délai sont gardés :
+ * jamais un champ mot de passe, jamais un champ de saisie, jamais
+ * le texte tapé (le moteur refuse ces nœuds à la capture).
+ */
+data class RecordedStep(
+    val label: String = "",
+    val packageName: String = "",
+    val longClick: Boolean = false,
+    /** Délai avant cette étape, borné à la capture et au rejeu. */
+    val delayBeforeMs: Long = 400L
+) {
+    val looksSensitive: Boolean
+        get() = label.isBlank() ||
+            VisualAutomationPolicy.looksDestructive(label)
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("label", label)
+        put("packageName", packageName)
+        put("longClick", longClick)
+        put("delayBeforeMs", delayBeforeMs)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject?): RecordedStep? {
+            if (json == null) return null
+            val label = json.optString("label", "").trim().take(MAX_LABEL_CHARS)
+            if (label.isBlank()) return null
+            return RecordedStep(
+                label = label,
+                packageName = json.optString("packageName", "").take(200),
+                longClick = json.opt("longClick") as? Boolean ?: false,
+                delayBeforeMs = json.optLong("delayBeforeMs", 400L)
+                    .coerceIn(0L, MAX_DELAY_MS)
+            )
+        }
+
+        const val MAX_LABEL_CHARS = 120
+        const val MAX_DELAY_MS = 10_000L
+    }
+}
+
+/**
+ * BUG-039 : séquence de clics enregistrée par l'utilisateur,
+ * rejouée seulement sur demande explicite (action du catalogue ou
+ * bouton). Confirmation forcée au rejeu si une étape semble
+ * sensible/destructrice : jamais d'exécution silencieuse
+ * destructive.
+ */
+data class RecordedSequence(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val enabled: Boolean = true,
+    val steps: List<RecordedStep> = emptyList(),
+    val createdAtMs: Long = System.currentTimeMillis()
+) {
+    val needsRunConfirmation: Boolean
+        get() = steps.any { it.looksSensitive }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("enabled", enabled)
+        put("createdAtMs", createdAtMs)
+        put("steps", JSONArray().apply { steps.forEach { put(it.toJson()) } })
+    }
+
+    companion object {
+        const val MAX_STEPS = 24
+
+        fun fromJson(json: JSONObject?): RecordedSequence? {
+            if (json == null) return null
+            val array = json.optJSONArray("steps") ?: return null
+            val steps = (0 until minOf(array.length(), MAX_STEPS))
+                .mapNotNull { RecordedStep.fromJson(array.optJSONObject(it)) }
+            if (steps.isEmpty()) return null
+            return RecordedSequence(
+                id = json.optString("id", "").take(64)
+                    .ifBlank { UUID.randomUUID().toString() },
+                name = json.optString("name", "").take(80),
+                enabled = json.opt("enabled") as? Boolean ?: true,
+                steps = steps,
+                createdAtMs = json.optLong("createdAtMs", 0L)
+            )
+        }
+    }
+}
+
 data class VisualAutomationSettings(
     /** Interrupteur général : désactivé par défaut, règles conservées. */
     val enabled: Boolean = false,
     val rules: List<VisualRule> = emptyList(),
+    /** BUG-039 : enregistrement de séquences, opt-in séparé. */
+    val recorderEnabled: Boolean = false,
+    val sequences: List<RecordedSequence> = emptyList(),
     /** Journal local, du plus récent au plus ancien. Jamais exporté. */
     val log: List<VisualLogEntry> = emptyList()
 ) {
@@ -193,12 +287,29 @@ data class VisualAutomationSettings(
     fun withoutRule(id: String): VisualAutomationSettings =
         copy(rules = rules.filterNot { it.id == id })
 
+    fun withSequence(sequence: RecordedSequence): VisualAutomationSettings {
+        val next = if (sequences.any { it.id == sequence.id }) {
+            sequences.map { if (it.id == sequence.id) sequence else it }
+        } else {
+            (sequences + sequence).take(MAX_SEQUENCES)
+        }
+        return copy(sequences = next)
+    }
+
+    fun withoutSequence(id: String): VisualAutomationSettings =
+        copy(sequences = sequences.filterNot { it.id == id })
+
     fun withLog(entry: VisualLogEntry): VisualAutomationSettings =
         copy(log = (listOf(entry) + log).take(MAX_LOG))
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
         put("rules", JSONArray().apply { rules.forEach { put(it.toJson()) } })
+        put("recorderEnabled", recorderEnabled)
+        put(
+            "sequences",
+            JSONArray().apply { sequences.forEach { put(it.toJson()) } }
+        )
         put("log", JSONArray().apply { log.forEach { put(it.toJson()) } })
     }
 
@@ -209,12 +320,20 @@ data class VisualAutomationSettings(
     fun toBackupJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
         put("rules", JSONArray().apply { rules.forEach { put(it.toJson()) } })
+        // Les séquences voyagent (libellés confirmés à la sauvegarde,
+        // dit dans la confirmation) ; le journal, jamais.
+        put("recorderEnabled", recorderEnabled)
+        put(
+            "sequences",
+            JSONArray().apply { sequences.forEach { put(it.toJson()) } }
+        )
         put("logExcluded", true)
     }
 
     companion object {
         val Default = VisualAutomationSettings()
         const val MAX_RULES = 24
+        const val MAX_SEQUENCES = 24
         const val MAX_LOG = 100
 
         fun fromJson(json: JSONObject?): VisualAutomationSettings {
@@ -229,9 +348,19 @@ data class VisualAutomationSettings(
                 (0 until minOf(logArray.length(), MAX_LOG))
                     .mapNotNull { VisualLogEntry.fromJson(logArray.optJSONObject(it)) }
                     .distinctBy { it.id }
+            val sequencesArray = json.optJSONArray("sequences")
+            val sequences = if (sequencesArray == null) emptyList() else
+                (0 until minOf(sequencesArray.length(), MAX_SEQUENCES))
+                    .mapNotNull {
+                        RecordedSequence.fromJson(sequencesArray.optJSONObject(it))
+                    }
+                    .distinctBy { it.id }
             return VisualAutomationSettings(
                 enabled = json.opt("enabled") as? Boolean ?: false,
                 rules = rules,
+                recorderEnabled =
+                    json.opt("recorderEnabled") as? Boolean ?: false,
+                sequences = sequences,
                 log = log
             )
         }
@@ -279,7 +408,13 @@ object VisualAutomationPolicy {
         GestureAction.ONE_HAND_TOGGLE,
         // La gravité est un effet ludique manuel : jamais déclenché
         // par une règle automatique.
-        GestureAction.GRAVITY_TRIGGER
+        GestureAction.GRAVITY_TRIGGER,
+        // Pense-bête, panneau de contrôle et enregistrement/rejeu de
+        // séquence sont des gestes manuels : jamais par une règle.
+        GestureAction.REMINDER_PANEL,
+        GestureAction.ISLAND_CONTROL_PANEL,
+        GestureAction.RECORD_SEQUENCE,
+        GestureAction.RUN_SEQUENCE
     )
 
     /**

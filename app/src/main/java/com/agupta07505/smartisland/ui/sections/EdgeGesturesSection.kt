@@ -86,6 +86,7 @@ import com.agupta07505.smartisland.model.EdgeGestureSettings
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.model.GestureAnimation
+import com.agupta07505.smartisland.model.DoubleTapAnimation
 import com.agupta07505.smartisland.model.GestureEdge
 import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.GestureZone
@@ -337,6 +338,57 @@ fun EdgeGesturesSection() {
                         }
                     }
                 }
+                Text(
+                    text = stringResource(R.string.double_tap_animation_zone),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                ScopeBadge(
+                    isException = selectedZone.doubleTapAnimationOverride != null,
+                    effectiveValue = doubleTapAnimationLabel(
+                        settings.doubleTapAnimationFor(selectedZone)
+                    )
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(
+                        label = stringResource(R.string.like_global),
+                        selected = selectedZone.doubleTapAnimationOverride == null,
+                        configured = false,
+                        configuredLabel = null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            update(
+                                settings.withZone(
+                                    selectedZone.copy(
+                                        doubleTapAnimationOverride = null
+                                    )
+                                )
+                            )
+                        }
+                    )
+                }
+                DoubleTapAnimation.entries.chunked(2).forEach { rowStyles ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowStyles.forEach { style ->
+                            ChoiceChip(
+                                label = doubleTapAnimationLabel(style),
+                                selected =
+                                    selectedZone.doubleTapAnimationOverride == style,
+                                configured = false,
+                                configuredLabel = null,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    update(
+                                        settings.withZone(
+                                            selectedZone.copy(
+                                                doubleTapAnimationOverride = style
+                                            )
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -439,6 +491,10 @@ fun EdgeGesturesSection() {
                 AnimationRow(
                     selected = settings.animation,
                     onSelect = { update(settings.copy(animation = it)) }
+                )
+                DoubleTapAnimationRow(
+                    selected = settings.doubleTapAnimation,
+                    onSelect = { update(settings.copy(doubleTapAnimation = it)) }
                 )
                 AppSwitchRow(
                     title = stringResource(R.string.gestures_show_zones),
@@ -554,7 +610,7 @@ fun EdgeGesturesSection() {
                     GestureAction.OPEN_FOLDER -> folderPicker.launch(null)
                     GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
-                    GestureAction.PASTE_TEXT ->
+                    GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE ->
                         pendingAction = action
                     else -> update(
                         settings.withZone(
@@ -1122,6 +1178,63 @@ private fun triggerLabel(trigger: GestureTrigger): String = stringResource(
 )
 
 @Composable
+private fun doubleTapAnimationLabel(style: DoubleTapAnimation): String =
+    stringResource(
+        when (style) {
+            DoubleTapAnimation.Same -> R.string.double_tap_animation_same
+            DoubleTapAnimation.DoubleRing -> R.string.double_tap_animation_double_ring
+            DoubleTapAnimation.PulsePair -> R.string.double_tap_animation_pulse_pair
+            DoubleTapAnimation.Burst -> R.string.double_tap_animation_burst
+        }
+    )
+
+/** BUG-038 : style global du double tap, aperçu immédiat au choix. */
+@Composable
+private fun DoubleTapAnimationRow(
+    selected: DoubleTapAnimation,
+    onSelect: (DoubleTapAnimation) -> Unit
+) {
+    val context = LocalContext.current
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.double_tap_animation_title),
+            style = MaterialTheme.typography.labelLarge
+        )
+        ScopeBadge(
+            isException = null,
+            effectiveValue = doubleTapAnimationLabel(selected)
+        )
+        SettingsDescription(stringResource(R.string.double_tap_animation_desc))
+        DoubleTapAnimation.entries.chunked(2).forEach { rowStyles ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowStyles.forEach { style ->
+                    ChoiceChip(
+                        label = doubleTapAnimationLabel(style),
+                        selected = selected == style,
+                        configured = false,
+                        configuredLabel = null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onSelect(style)
+                            EdgeGestureFeedback.showDoubleTapPreview(
+                                context, style, accent
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                EdgeGestureFeedback.showDoubleTapPreview(context, selected, accent)
+            },
+            enabled = selected != DoubleTapAnimation.Same,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(stringResource(R.string.double_tap_animation_preview)) }
+    }
+}
+
 private fun animationLabel(animation: GestureAnimation): String = stringResource(
     when (animation) {
         GestureAnimation.NONE -> R.string.gesture_animation_none

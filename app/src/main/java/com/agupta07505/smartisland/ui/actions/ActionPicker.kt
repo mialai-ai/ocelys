@@ -176,6 +176,9 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.TRANSLATE_SCREEN_TEXT -> R.string.gesture_action_translate_screen_text
     GestureAction.REMINDER_PANEL -> R.string.gesture_action_reminder_panel
     GestureAction.HISTORY_PANEL -> R.string.gesture_action_history_panel
+    GestureAction.ISLAND_CONTROL_PANEL -> R.string.gesture_action_island_control_panel
+    GestureAction.RECORD_SEQUENCE -> R.string.gesture_action_record_sequence
+    GestureAction.RUN_SEQUENCE -> R.string.gesture_action_run_sequence
     GestureAction.ONE_HAND_TOGGLE -> R.string.gesture_action_one_hand
     GestureAction.GRAVITY_TRIGGER -> R.string.gesture_action_gravity
     else -> R.string.gesture_action_unavailable
@@ -226,6 +229,9 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.TRANSLATE_SCREEN_TEXT -> Icons.Rounded.Translate
     GestureAction.REMINDER_PANEL -> Icons.Rounded.PushPin
     GestureAction.HISTORY_PANEL -> Icons.Rounded.History
+    GestureAction.ISLAND_CONTROL_PANEL -> Icons.Rounded.Notifications
+    GestureAction.RECORD_SEQUENCE -> Icons.Rounded.PlayCircle
+    GestureAction.RUN_SEQUENCE -> Icons.Rounded.PlayArrow
     GestureAction.ONE_HAND_TOGGLE -> Icons.Rounded.TouchApp
     GestureAction.GRAVITY_TRIGGER -> Icons.Rounded.AutoAwesome
     else -> Icons.Rounded.Block

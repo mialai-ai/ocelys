@@ -819,7 +819,19 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         "home.visual_automation", str(R.string.visual_title),
         detail(FeatureDetailSection.VisualAutomation), str(R.string.home_visual_title),
         Icons.Rounded.Visibility, str(R.string.home_visual_desc),
-        listOf("automatisation visuelle", "visual automation", "quand je vois", "bouton", "regle", "rule", "appuie", "click", "declencheur", "trigger")
+        listOf("automatisation visuelle", "visual automation", "quand je vois", "bouton", "regle", "rule", "appuie", "click", "declencheur", "trigger", "enregistrer des clics", "sequence", "macro", "rejouer")
+    )
+    add(
+        "tools.islandControl", str(R.string.tools_panel_island_control),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.PlaylistPlay, str(R.string.tools_panel_island_control_desc),
+        listOf("panneau bas", "controle ile", "pouces", "notification suivante", "repondre", "ignorer"), "tools.islandControl"
+    )
+    add(
+        "visual.recorder", str(R.string.recorder_title),
+        detail(FeatureDetailSection.VisualAutomation), str(R.string.home_visual_title),
+        Icons.Rounded.Visibility, str(R.string.recorder_desc),
+        listOf("enregistrer", "sequence", "clics", "rejouer", "macro"), "visual.recorder"
     )
     add(
         "home.appearance", str(R.string.home_appearance_title),

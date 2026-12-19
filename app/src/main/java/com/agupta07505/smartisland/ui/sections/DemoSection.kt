@@ -87,6 +87,8 @@ fun DemoSection(
 
         PulseScenarioCard(notificationRepository, settings.enabled, context)
 
+        MultiNotificationDemoCard(notificationRepository, settings.enabled)
+
         ExtrasDemoCard(settings, notificationRepository)
 
         val faceIdState by FaceIdController.state.collectAsState()
@@ -142,6 +144,67 @@ private fun DemoControlsCard(
                     if (showingKeys.isEmpty()) stringResource(R.string.demo_clear_all_empty)
                     else stringResource(R.string.demo_clear_all_count, showingKeys.size)
                 )
+            }
+        }
+    }
+}
+
+/**
+ * BUG-047 (île : on ne voit que 2 notifications) : scénario de
+ * régression permanent. Cinq notifications, dont trois de la même
+ * application — le cas qui ne montrait que 2 cartes quand le
+ * balayage développé sautait d'application en application. Le
+ * compteur doit afficher 1 / 5 et toutes les cartes doivent être
+ * parcourables sans en fermer aucune. Cartes de démonstration
+ * locales, retirées par « Tout effacer » comme les autres.
+ */
+@Composable
+private fun MultiNotificationDemoCard(
+    notificationRepository: INotificationRepository?,
+    enabled: Boolean
+) {
+    val context = LocalContext.current
+    SettingsCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingsGroupTitle(stringResource(R.string.demo_multi_notif_title))
+            Text(
+                text = stringResource(R.string.demo_multi_notif_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilledTonalButton(
+                onClick = {
+                    val repo = notificationRepository ?: return@FilledTonalButton
+                    val now = System.currentTimeMillis()
+                    val apps = listOf(
+                        "demo.messages" to R.string.demo_multi_notif_app_a,
+                        "demo.messages" to R.string.demo_multi_notif_app_a,
+                        "demo.messages" to R.string.demo_multi_notif_app_a,
+                        "demo.mail" to R.string.demo_multi_notif_app_b,
+                        "demo.agenda" to R.string.demo_multi_notif_app_c
+                    )
+                    apps.forEachIndexed { index, (pkg, labelRes) ->
+                        repo.postNotification(
+                            IslandNotification(
+                                key = "demo_multi_" + (index + 1),
+                                packageName = pkg,
+                                appName = context.getString(labelRes),
+                                title = context.getString(
+                                    R.string.demo_multi_notif_item, index + 1
+                                ),
+                                text = context.getString(R.string.demo_multi_notif_text),
+                                timeMillis = now + index
+                            ),
+                            autoExpand = index == apps.lastIndex
+                        )
+                    }
+                },
+                enabled = notificationRepository != null && enabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.demo_multi_notif_show))
             }
         }
     }

@@ -212,6 +212,12 @@ class ToolsPanelController(
         // empiler deux fenêtres tactiles.
         removeCurrentNow()
         currentKind = kind
+        // BUG-043 : le panneau bas ouvre l'île en même temps, cartes
+        // rangées révélées. Si l'île ne peut pas s'ouvrir, le
+        // panneau l'explique au lieu de rester muet.
+        if (kind == PanelKind.IslandControl) {
+            IslandControlBridge.openIsland?.invoke()
+        }
         val metrics = context.resources.displayMetrics
         // Largeur adaptée au contenu : petite pilule pour les réglages
         // rapides, carte douce bornée pour les listes. Hauteur au
@@ -222,7 +228,8 @@ class ToolsPanelController(
             PanelKind.Recents, PanelKind.TasksOrg -> 340
             PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins,
             PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
-            PanelKind.Reminder, PanelKind.History -> 380
+            PanelKind.Reminder, PanelKind.History,
+            PanelKind.IslandControl -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
         val width = min(
@@ -268,7 +275,14 @@ class ToolsPanelController(
                 (if (needsFocus) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE),
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.CENTER
+            // BUG-043 : contrôle aux pouces, ancré en bas, borné à
+            // la carte ; les autres panneaux restent centrés.
+            if (kind == PanelKind.IslandControl) {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                y = dp(24)
+            } else {
+                gravity = Gravity.CENTER
+            }
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         runCatching { windowManager.addView(view, params) }
@@ -276,7 +290,12 @@ class ToolsPanelController(
                 panelView = view
                 panelParams = params
                 autoCloseHandler.removeCallbacks(autoCloseRunnable)
-                autoCloseHandler.postDelayed(autoCloseRunnable, 90_000L)
+                autoCloseHandler.postDelayed(
+                    autoCloseRunnable,
+                    // Panneau de contrôle : fermeture auto plus
+                    // courte, il ne doit pas traîner sous les pouces.
+                    if (kind == PanelKind.IslandControl) 30_000L else 90_000L
+                )
                 view.post {
                     // Fermé ou remplacé entre-temps : ne pas relancer
                     // l'animation d'ouverture sur une fenêtre partie.
@@ -527,6 +546,7 @@ class ToolsPanelController(
                         PanelKind.Breezy, PanelKind.TasksOrg, PanelKind.Pins,
                         PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
                         PanelKind.Reminder, PanelKind.History -> ""
+                        PanelKind.IslandControl -> "◉"
                     }
                     gravity = Gravity.CENTER
                     setTextColor(ACCENT)
@@ -557,6 +577,7 @@ class ToolsPanelController(
                         PanelKind.ScreenTranslate -> R.string.translate_screen_title
                         PanelKind.Reminder -> R.string.tools_reminder_title
                         PanelKind.History -> R.string.tools_history_title
+                        PanelKind.IslandControl -> R.string.island_control_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -589,6 +610,7 @@ class ToolsPanelController(
                 content, withInput = true, standalone = true
             )
             PanelKind.History -> buildHistory(content)
+            PanelKind.IslandControl -> buildIslandControl(content)
         }
         if (compact) {
             card.addView(content)
@@ -684,6 +706,106 @@ class ToolsPanelController(
             super.onMeasure(
                 widthMeasureSpec,
                 MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
+            )
+        }
+    }
+
+    /**
+     * BUG-043 : contenu du panneau bas. Instantané relu à chaque
+     * construction ; après une action, le panneau se reconstruit
+     * (refresh borné) pour montrer la carte et le compteur à jour.
+     * Répondre n'apparaît que si la notification propose une
+     * réponse, sinon la raison est écrite.
+     */
+    private fun buildIslandControl(content: LinearLayout) {
+        val state = IslandControlBridge.state?.invoke()
+        if (state == null) {
+            content.addView(
+                bodyText(context.getString(R.string.island_control_unavailable))
+            )
+            return
+        }
+        val current = state.current
+        if (current == null) {
+            content.addView(
+                bodyText(context.getString(R.string.island_control_empty))
+            )
+            return
+        }
+        content.addView(label(current.appName))
+        content.addView(bodyText(current.title.ifBlank { current.appName }))
+        if (current.text.isNotBlank()) {
+            content.addView(
+                TextView(context).apply {
+                    text = current.text
+                    setTextColor(Color.argb(190, 255, 255, 255))
+                    textSize = 13.5f
+                    maxLines = 3
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, dp(2), 0, dp(6))
+                }
+            )
+        }
+        content.addView(
+            TextView(context).apply {
+                text = context.getString(
+                    R.string.island_control_counter,
+                    state.selectedIndex.coerceIn(0, state.cards.lastIndex) + 1,
+                    state.cards.size
+                )
+                setTextColor(ACCENT)
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, dp(4))
+            }
+        )
+        fun refreshSoon() {
+            handler.postDelayed({
+                if (isShowing(PanelKind.IslandControl)) refresh()
+            }, 140L)
+        }
+        fun weighted(button: Button): Button = button.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
+        }
+        val navRow = row()
+        navRow.addView(weighted(smallButton(R.string.island_control_previous) {
+            IslandControlBridge.previous?.invoke()
+            refreshSoon()
+        }))
+        navRow.addView(weighted(smallButton(R.string.island_control_next, primary = true) {
+            IslandControlBridge.next?.invoke()
+            refreshSoon()
+        }))
+        content.addView(navRow)
+        val actionRow = row()
+        actionRow.addView(weighted(smallButton(R.string.island_control_dismiss) {
+            IslandControlBridge.dismissCurrent?.invoke()
+            refreshSoon()
+        }))
+        actionRow.addView(weighted(smallButton(R.string.island_control_open) {
+            IslandControlBridge.openCurrent?.invoke()
+            close()
+        }))
+        if (state.canReply) {
+            actionRow.addView(weighted(smallButton(R.string.island_control_reply) {
+                if (IslandControlBridge.replyCurrent?.invoke() == true) {
+                    close()
+                } else {
+                    refreshSoon()
+                }
+            }))
+        }
+        content.addView(actionRow)
+        if (!state.canReply) {
+            content.addView(
+                label(context.getString(R.string.island_control_no_reply))
             )
         }
     }
