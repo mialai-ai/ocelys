@@ -110,7 +110,10 @@ enum class GestureAction(val supported: Boolean = true) {
     // (favoris, récentes, toutes les applications).
     APP_DRAWER_PANEL,
     // DEMANDE-005 : ouvrir une application en fenêtre flottante.
-    OPEN_APP_FLOATING;
+    OPEN_APP_FLOATING,
+    // BUG-030 : ouvrir une ou deux applications choisies en écran
+    // partagé (target = "haut|bas" ou "haut" seul, voir SplitPair).
+    OPEN_SPLIT_PAIR;
 
     companion object {
         fun fromName(name: String?): GestureAction =

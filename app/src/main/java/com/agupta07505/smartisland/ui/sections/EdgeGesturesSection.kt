@@ -670,6 +670,7 @@ fun EdgeGesturesSection() {
                     GestureAction.OPEN_FILE -> filePicker.launch(arrayOf("*/*"))
                     GestureAction.OPEN_FOLDER -> folderPicker.launch(null)
                     GestureAction.OPEN_APP, GestureAction.OPEN_APP_FLOATING,
+                    GestureAction.OPEN_SPLIT_PAIR,
                     GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
                     GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE ->
@@ -690,6 +691,14 @@ fun EdgeGesturesSection() {
         if (actionNeedsToolTarget(action)) {
             ToolTargetPickerDialog(
                 action = action,
+                onDismiss = { pendingAction = null },
+                onSelect = { choice ->
+                    pendingAction = null
+                    update(settings.withZone(selectedZone.withChoice(selectedTrigger, choice)))
+                }
+            )
+        } else if (action == GestureAction.OPEN_SPLIT_PAIR) {
+            SplitPairPickerDialog(
                 onDismiss = { pendingAction = null },
                 onSelect = { choice ->
                     pendingAction = null
@@ -1087,6 +1096,10 @@ private fun AnimationRow(
 internal fun AppPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (LaunchableApp) -> Unit,
+    // BUG-030 : titre et en-tête optionnels (choix en deux étapes
+    // de l'écran partagé : haut, puis bas ou application actuelle).
+    title: String? = null,
+    header: (@Composable () -> Unit)? = null,
     // Exclusion délibérée et expliquée dans le dialogue, réservée
     // aux listes où Ocelys n'aurait aucun effet (portée d'une règle
     // d'automatisation visuelle : le moteur ignore notre fenêtre).
@@ -1111,9 +1124,10 @@ internal fun AppPickerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.gesture_app_picker_title)) },
+        title = { Text(title ?: stringResource(R.string.gesture_app_picker_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                header?.invoke()
                 if (excludeOwnPackage) {
                     Text(
                         text = stringResource(

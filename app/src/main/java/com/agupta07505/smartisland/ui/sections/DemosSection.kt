@@ -302,6 +302,7 @@ private fun ActionDemoCard() {
                         actionNeedsToolTarget(action) -> pendingTarget = action
                         action == GestureAction.OPEN_APP ||
                             action == GestureAction.OPEN_APP_FLOATING ||
+                            action == GestureAction.OPEN_SPLIT_PAIR ||
                             action == GestureAction.OPEN_SETTING -> pendingPicker = action
                         else -> requestExecute(GestureActionChoice(action))
                     }
@@ -350,7 +351,15 @@ private fun ActionDemoCard() {
         )
     }
     pendingPicker?.let { action ->
-        if ((action == GestureAction.OPEN_APP ||
+        if (action == GestureAction.OPEN_SPLIT_PAIR) {
+            SplitPairPickerDialog(
+                onDismiss = { pendingPicker = null },
+                onSelect = { choice ->
+                    pendingPicker = null
+                    requestExecute(choice)
+                }
+            )
+        } else if ((action == GestureAction.OPEN_APP ||
                     action == GestureAction.OPEN_APP_FLOATING)) {
             AppPickerDialog(
                 onDismiss = { pendingPicker = null },

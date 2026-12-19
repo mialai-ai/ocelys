@@ -254,48 +254,39 @@ internal class OverlayAppLauncher(
         return sent
     }
 
+    /**
+     * BUG-030 : raccourci « écran partagé » d'une application de
+     * l'île. Même séquence fiable que l'action catalogue, via le
+     * tremplin SplitLaunchActivity : l'application ouverte reste
+     * en haut et celle choisie va en bas ; sans application ouverte
+     * (accueil), celle choisie va en bas et la deuxième moitié se
+     * choisit sur place dans la liste affichée en haut. L'ancien
+     * enchaînement (bascule d'accessibilité puis lancement adjacent
+     * depuis le service) est abandonné : « adjacent » se rapporte à
+     * l'activité qui lance, un service n'a pas de moitié d'écran.
+     */
     private fun openAppInSplitScreen(packageName: String) {
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        if (launchIntent == null) {
+        if (packageManager.getLaunchIntentForPackage(packageName) == null) {
             OcelysMessage.show(service, "App is no longer available", long = false)
             viewModel.collapse()
             return
         }
         val plan = splitScreenPlan(viewModel.foregroundPackage.value, homePackageNames(), packageName)
         viewModel.collapse()
-        when (plan) {
-            SplitPlan.PairWithForeground -> {
-                // The open app goes to one half first
-                if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-                    OcelysMessage.show(service, getString(R.string.shortcut_split_refused), long = true)
-                    return
-                }
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
-                windowHandler.postDelayed({
-                    runCatchingLogged(TAG, "Failed to launch app next to the open one") { startActivity(launchIntent) }
-                }, SPLIT_LAUNCH_DELAY_MS)
-            }
-            SplitPlan.LaunchThenSystemPicker -> {
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatchingLogged(TAG, "Failed to launch app for split screen") {
-                    startActivity(launchIntent)
-                }
-                // BUG-030 (MIUI) : l'application lancée met parfois
-                // plus de 600 ms à passer au premier plan ; basculer
-                // trop tôt visait l'écran d'accueil et échouait.
-                // Délai allongé et un seul nouvel essai si le système
-                // refuse, puis message honnête avec repli manuel.
-                windowHandler.postDelayed({
-                    if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-                        windowHandler.postDelayed({
-                            if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-                                OcelysMessage.show(service, getString(R.string.shortcut_split_refused), long = true)
-                            }
-                        }, SPLIT_RETRY_DELAY_MS)
-                    }
-                }, SPLIT_PICKER_DELAY_MS)
-            }
+        val intent = when (plan) {
+            SplitPlan.PairWithForeground -> SplitLaunchActivity.pairIntent(
+                service,
+                top = viewModel.foregroundPackage.value.orEmpty(),
+                bottom = packageName
+            )
+            SplitPlan.LaunchThenSystemPicker ->
+                SplitLaunchActivity.chooseSecondIntent(service, packageName)
         }
+        runCatchingLogged(TAG, "Failed to start split screen trampoline") {
+            startActivity(intent)
+        } ?: OcelysMessage.show(
+            service, getString(R.string.split_launch_refused), long = true
+        )
         notificationRepository.removeNotificationsForPackage(packageName)
     }
 
@@ -400,8 +391,5 @@ internal class OverlayAppLauncher(
     private companion object {
         const val TAG = "SmartIslandOverlayService"
         const val WINDOWING_MODE_FREEFORM = 5
-        const val SPLIT_LAUNCH_DELAY_MS = 450L
-        const val SPLIT_PICKER_DELAY_MS = 900L
-        const val SPLIT_RETRY_DELAY_MS = 700L
     }
 }

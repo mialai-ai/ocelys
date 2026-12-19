@@ -283,7 +283,8 @@ internal fun TwoFingerGesturesCard(
                 val action = item.entry.gestureAction ?: GestureAction.NONE
                 if (actionNeedsToolTarget(action) ||
                     action == GestureAction.OPEN_APP ||
-                    action == GestureAction.OPEN_APP_FLOATING
+                    action == GestureAction.OPEN_APP_FLOATING ||
+                    action == GestureAction.OPEN_SPLIT_PAIR
                 ) {
                     pendingTarget = pickerKey to action
                 } else {
@@ -297,7 +298,15 @@ internal fun TwoFingerGesturesCard(
         )
     }
     pendingTarget?.let { (pickerKey, action) ->
-        if (action == GestureAction.OPEN_APP ||
+        if (action == GestureAction.OPEN_SPLIT_PAIR) {
+            SplitPairPickerDialog(
+                onDismiss = { pendingTarget = null },
+                onSelect = { choice ->
+                    pendingTarget = null
+                    update(applyTwoFingerChoice(tools, pickerKey, choice))
+                }
+            )
+        } else if (action == GestureAction.OPEN_APP ||
             action == GestureAction.OPEN_APP_FLOATING
         ) {
             AppPickerDialog(

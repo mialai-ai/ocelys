@@ -376,6 +376,7 @@ fun ElementsSection() {
                         folderPicker.launch(null)
                     }
                     GestureAction.OPEN_APP, GestureAction.OPEN_APP_FLOATING,
+                    GestureAction.OPEN_SPLIT_PAIR,
                     GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
                     GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE -> {
@@ -392,6 +393,15 @@ fun ElementsSection() {
         if (actionNeedsToolTarget(action)) {
             ToolTargetPickerDialog(
                 action = action,
+                onDismiss = { pendingAction = null; pendingCallback = null },
+                onSelect = { choice ->
+                    pendingAction = null
+                    pendingCallback?.invoke(choice)
+                    pendingCallback = null
+                }
+            )
+        } else if (action == GestureAction.OPEN_SPLIT_PAIR) {
+            SplitPairPickerDialog(
                 onDismiss = { pendingAction = null; pendingCallback = null },
                 onSelect = { choice ->
                     pendingAction = null

@@ -19,4 +19,10 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+    <!-- Tremplin écran partagé : opaque et plein écran, c'est son état
+         plein écran qui déclenche l'entrée en écran partagé. -->
+    <style name="Theme.SmartIsland.SplitLaunch" parent="Theme.SmartIsland">
+        <item name="android:windowBackground">#101014</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

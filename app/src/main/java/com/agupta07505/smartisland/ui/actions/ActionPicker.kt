@@ -172,6 +172,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.RECENTS_PANEL -> R.string.gesture_action_recents_panel
     GestureAction.BREEZY_PANEL -> R.string.gesture_action_breezy_panel
     GestureAction.OPEN_APP_FLOATING -> R.string.gesture_action_open_app_floating
+    GestureAction.OPEN_SPLIT_PAIR -> R.string.gesture_action_open_split_pair
     GestureAction.SWITCH_PROFILE -> R.string.gesture_action_switch_profile
     GestureAction.CAFFEINE -> R.string.gesture_action_caffeine
     GestureAction.PINS_PANEL -> R.string.gesture_action_pins_panel
@@ -226,6 +227,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.RECENTS_PANEL -> Icons.Rounded.Apps
     GestureAction.BREEZY_PANEL -> Icons.Rounded.Cloud
     GestureAction.OPEN_APP_FLOATING -> Icons.Rounded.PictureInPictureAlt
+    GestureAction.OPEN_SPLIT_PAIR -> Icons.Rounded.Splitscreen
     GestureAction.SWITCH_PROFILE -> Icons.Rounded.Person
     GestureAction.CAFFEINE -> Icons.Rounded.Coffee
     GestureAction.PINS_PANEL -> Icons.Rounded.PushPin

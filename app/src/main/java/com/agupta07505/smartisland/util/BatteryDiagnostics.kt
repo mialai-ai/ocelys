@@ -37,7 +37,7 @@ object BatteryDiagnostics {
     @Volatile
     private var startedAtMs: Long = 0L
 
-    fun setEnabled(value: Boolean) {
+    fun updateEnabled(value: Boolean) {
         if (value && !enabled) {
             reset()
             startedAtMs = System.currentTimeMillis()

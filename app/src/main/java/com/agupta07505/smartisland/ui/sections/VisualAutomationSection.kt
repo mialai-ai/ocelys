@@ -864,7 +864,8 @@ private fun VisualRuleEditor(
                 when {
                     actionNeedsToolTarget(action) -> pendingToolTarget = action
                     action == GestureAction.OPEN_APP ||
-                        action == GestureAction.OPEN_APP_FLOATING ->
+                        action == GestureAction.OPEN_APP_FLOATING ||
+                        action == GestureAction.OPEN_SPLIT_PAIR ->
                         pendingAppTarget = action.name
                     action == GestureAction.OPEN_SETTING ->
                         pendingSettingTarget = true
@@ -899,7 +900,15 @@ private fun VisualRuleEditor(
         )
     }
     pendingAppTarget?.let { pendingName ->
-        AppPickerDialog(
+        if (pendingName == GestureAction.OPEN_SPLIT_PAIR.name) {
+            SplitPairPickerDialog(
+                onDismiss = { pendingAppTarget = null },
+                onSelect = { picked ->
+                    pendingAppTarget = null
+                    choice = picked
+                }
+            )
+        } else AppPickerDialog(
             onDismiss = { pendingAppTarget = null },
             onSelect = { app ->
                 pendingAppTarget = null

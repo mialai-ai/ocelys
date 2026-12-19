@@ -605,7 +605,7 @@ private fun BatteryDiagnosticsCard() {
                 Switch(
                     checked = enabled,
                     onCheckedChange = { value ->
-                        BatteryDiagnostics.setEnabled(value)
+                        BatteryDiagnostics.updateEnabled(value)
                         enabled = value
                     }
                 )

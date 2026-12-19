@@ -153,6 +153,17 @@
             </intent-filter>
         </activity>
 
+        <!-- BUG-030 : tremplin écran partagé (plein écran, tâche propre,
+             aucune permission). Voir SplitLaunchActivity. -->
+        <activity
+            android:name=".service.SplitLaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|layoutDirection|locale"
+            android:theme="@style/Theme.SmartIsland.SplitLaunch" />
+
         <!-- The island's own pickers. -->
         <activity
             android:name=".ui.pickers.PickerActivity"

@@ -168,6 +168,7 @@ class EdgeGestureExecutor(
             GestureAction.RECENTS_PANEL -> panels.toggle(PanelKind.AppDrawer)
             GestureAction.BREEZY_PANEL -> panels.toggle(PanelKind.Breezy)
             GestureAction.OPEN_APP_FLOATING -> openAppFloating(choice.target)
+            GestureAction.OPEN_SPLIT_PAIR -> openSplitPair(choice.target)
             GestureAction.PASTE_TEXT -> pasteSavedText(choice.target)
             GestureAction.SWITCH_PROFILE -> switchProfile(choice.target)
             GestureAction.CAFFEINE -> toggleCaffeine()
@@ -438,6 +439,62 @@ class EdgeGestureExecutor(
     }
 
     /**
+     * BUG-030 : ouvrir une ou deux applications choisies en écran
+     * partagé, comme les applications dédiées. La séquence fiable
+     * vit dans SplitLaunchActivity (tremplin plein écran +
+     * lancement adjacent, mécanisme Android 12L+) ; ici on résout
+     * seulement la paire : deux applications choisies, ou une
+     * choisie (en haut) + celle ouverte au moment du geste (en bas).
+     * Aucune permission nouvelle.
+     */
+    private fun openSplitPair(target: String) {
+        val pair = com.agupta07505.smartisland.model
+            .decodeSplitPairTarget(target)
+        if (pair == null) {
+            toast(service.getString(R.string.split_pair_bad_target))
+            return
+        }
+        val homePackages = runCatching {
+            service.packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+            ).map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet())
+        when (val resolution = com.agupta07505.smartisland.model.resolveSplitPair(
+            pair, foregroundPackageProvider(), homePackages, service.packageName
+        )) {
+            is com.agupta07505.smartisland.model.SplitPairResolution.Ready ->
+                runCatching {
+                    service.startActivity(
+                        SplitLaunchActivity.pairIntent(
+                            service, resolution.top, resolution.bottom
+                        )
+                    )
+                }.onFailure {
+                    toast(service.getString(R.string.split_launch_refused))
+                }
+            is com.agupta07505.smartisland.model.SplitPairResolution.Blocked -> {
+                when (resolution.problem) {
+                    com.agupta07505.smartisland.model.SplitPairProblem
+                        .NoForegroundApp -> {
+                        toast(
+                            service.getString(
+                                R.string.split_pair_no_foreground
+                            )
+                        )
+                        openApp(pair.first)
+                    }
+                    com.agupta07505.smartisland.model.SplitPairProblem
+                        .SameAsForeground -> toast(
+                        service.getString(
+                            R.string.split_pair_same_as_foreground
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * BUG-030 (écran partagé Android 13/MIUI) : avant, le résultat
      * de l'action globale était ignoré, donc un refus MIUI ou une
      * application non redimensionnable ne donnait aucun retour
@@ -462,6 +519,20 @@ class EdgeGestureExecutor(
             // BUG-050/030 : raison précise et lisible en entier,
             // plus le toast tronqué.
             toast(service.getString(R.string.shortcut_split_no_foreground))
+            return
+        }
+        // BUG-030 : la bascule n'agit que si le système l'expose
+        // dans ses actions d'accessibilité ; MIUI peut ne pas la
+        // proposer, auquel cas performGlobalAction rend faux (ou
+        // pire, vrai sans effet). Le dire et pointer vers l'action
+        // « une ou deux applications », qui ne dépend pas d'elle.
+        val exposed = android.os.Build.VERSION.SDK_INT < 30 || runCatching {
+            service.systemActions.any {
+                it.id == AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+            }
+        }.getOrDefault(true)
+        if (!exposed) {
+            toast(service.getString(R.string.split_toggle_unavailable))
             return
         }
         fun attempt(): Boolean = runCatching {

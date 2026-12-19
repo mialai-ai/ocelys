@@ -2495,4 +2495,16 @@
     <string name="custom_icon_builtin_copy_text">Copie de texte</string>
     <string name="custom_icon_builtin_one_hand">Une main</string>
     <string name="custom_icon_builtin_check">Coche</string>
+    <string name="gesture_action_open_split_pair">Écran partagé : une ou deux applications</string>
+    <string name="split_pair_pick_first">Application du haut</string>
+    <string name="split_pair_pick_second">Application du bas</string>
+    <string name="split_pair_with_current">Une seule : avec l\'application ouverte au moment du geste (en bas)</string>
+    <string name="split_pair_no_foreground">Écran partagé : aucune application ouverte à mettre en bas. Ouvrez d\'abord une application, ou choisissez deux applications dans l\'action. La première application a été ouverte en plein écran.</string>
+    <string name="split_pair_same_as_foreground">Écran partagé : c\'est déjà l\'application ouverte. Choisissez une deuxième application dans l\'action, ou lancez le geste depuis une autre application.</string>
+    <string name="split_pair_bad_target">Écran partagé : choisissez d\'abord une ou deux applications dans les réglages de l\'action.</string>
+    <string name="split_launch_opening">Ouverture en écran partagé…</string>
+    <string name="split_launch_choose_second">Choisissez la deuxième application</string>
+    <string name="split_launch_app_missing">Écran partagé : une des applications choisies n\'est plus disponible.</string>
+    <string name="split_launch_refused">Écran partagé refusé par le système : l\'application ne permet peut-être pas le multi-fenêtre, ou MIUI a ignoré la demande. Repli manuel : récents, appui long sur l\'application, puis Écran partagé.</string>
+    <string name="split_toggle_unavailable">Écran partagé : ce téléphone n\'expose pas la bascule d\'accessibilité. Utilisez l\'action « Écran partagé : une ou deux applications », ou les récents (appui long, puis Écran partagé).</string>
 </resources>
