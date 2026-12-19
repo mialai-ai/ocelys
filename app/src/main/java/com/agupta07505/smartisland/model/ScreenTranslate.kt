@@ -77,6 +77,46 @@ object ScreenTranslator {
         out
     }
 
+    enum class Detected { French, English, Unknown }
+
+    private val FRENCH_WORDS = setOf(
+        "le", "la", "les", "des", "une", "un", "et", "est", "dans",
+        "pour", "avec", "vous", "tu", "je", "ne", "pas", "sur",
+        "qui", "que", "aux", "du", "de", "en", "au", "ce", "cette",
+        "votre", "vos", "mon", "ma", "mes", "être", "avoir", "faire",
+        "puis", "rien", "tout", "tous", "plus", "si", "se", "il",
+        "elle", "nous", "ils", "mais", "ou", "comme", "chez", "sans"
+    )
+    private val ENGLISH_WORDS = setOf(
+        "the", "a", "an", "and", "is", "in", "for", "with", "you",
+        "your", "to", "of", "on", "this", "that", "it", "are", "be",
+        "not", "no", "yes", "please", "tap", "click", "open", "close",
+        "search", "settings", "back", "next", "done", "cancel", "save"
+    )
+
+    /**
+     * BUG-056 : détection prudente. Un texte déjà en français ne
+     * doit jamais être « traduit » en franglais, et inversement.
+     * Mots-outils + accents ; en cas de doute, Unknown et le sens
+     * choisi par l'utilisateur s'applique.
+     */
+    fun detect(text: String): Detected {
+        val words = WORD.findAll(text.take(MAX_CHARS))
+            .take(400).map { normalize(it.value) }.toList()
+        if (words.isEmpty()) return Detected.Unknown
+        var french = words.count { it in FRENCH_WORDS }
+        var english = words.count { it in ENGLISH_WORDS }
+        // Accents français : indice fort, borné.
+        french += text.count { it in "àâäéèêëîïôöùûüç" }.coerceAtMost(6)
+        return when {
+            french >= 2 && french > english * 2 -> Detected.French
+            english >= 2 && english > french * 2 -> Detected.English
+            french >= 3 && english == 0 -> Detected.French
+            english >= 3 && french == 0 -> Detected.English
+            else -> Detected.Unknown
+        }
+    }
+
     /** Nombre d'entrées du dictionnaire, pour l'écran de réglages. */
     fun dictionarySize(): Int = enToFr.size
 
@@ -92,6 +132,16 @@ object ScreenTranslator {
      */
     fun translate(text: String, direction: TranslateDirection): AssistedTranslation {
         val source = text.take(MAX_CHARS)
+        // BUG-056 : déjà dans la langue d'arrivée = inchangé.
+        val detected = detect(source)
+        if ((direction == TranslateDirection.EnToFr &&
+                detected == Detected.French) ||
+            (direction == TranslateDirection.FrToEn &&
+                detected == Detected.English)
+        ) {
+            val total = WORD.findAll(source).take(MAX_WORDS).count()
+            return AssistedTranslation(source, total, total)
+        }
         val dict = if (direction == TranslateDirection.EnToFr) enToFr else frToEn
         val matches = WORD.findAll(source).take(MAX_WORDS).toList()
         if (matches.isEmpty()) return AssistedTranslation(source, 0, 0)

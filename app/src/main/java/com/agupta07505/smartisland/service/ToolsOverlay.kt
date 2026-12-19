@@ -3521,6 +3521,22 @@ class ToolsPanelController(
             capture.selection?.takeIf { it.isNotBlank() }?.let { add(it) }
             addAll(capture.candidates)
         }
+        val detected = ScreenTranslator.detect(
+            originals.joinToString(" ")
+        )
+        if ((direction == TranslateDirection.EnToFr &&
+                detected == ScreenTranslator.Detected.French) ||
+            (direction == TranslateDirection.FrToEn &&
+                detected == ScreenTranslator.Detected.English)
+        ) {
+            content.addView(label(context.getString(
+                if (detected == ScreenTranslator.Detected.French) {
+                    R.string.translate_screen_already_french
+                } else {
+                    R.string.translate_screen_already_english
+                }
+            )))
+        }
         val translations = originals.map {
             ScreenTranslator.translate(it, direction)
         }
