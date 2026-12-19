@@ -235,6 +235,7 @@ settingsObj.put("widgetIslandCloseSeconds", widgetIslandCloseSeconds)
 settingsObj.put("idleAlarmHideBeyond12h", idleAlarmHideBeyond12h)
 settingsObj.put("batteryOnlyWhenCharging", batteryOnlyWhenCharging)
 settingsObj.put("idleBeatOnlyOnChange", idleBeatOnlyOnChange)
+settingsObj.put("ecoModeEnabled", ecoModeEnabled)
 settingsObj.put("idleWidgetTempUnit", idleWidgetTempUnit)
 settingsObj.put("idleWidgetWindUnit", idleWidgetWindUnit)
 }

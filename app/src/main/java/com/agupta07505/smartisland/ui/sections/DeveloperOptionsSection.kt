@@ -170,6 +170,18 @@ fun DeveloperOptionsSection(
             onCheckedChange = { FullscreenProbe.enabled.value = it }
         )
 
+        DevToggleCard(
+            title = "Mode éco (batterie)",
+            description = "Coupe flou, ombre, dégradé et fonds pochette/notification, " +
+                "fige l'icône météo et ralentit les widgets de repos. " +
+                "Vos réglages ne sont pas modifiés : désactiver restaure tout. " +
+                "Désactivé par défaut.",
+            checked = settings.ecoModeEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { repository.setEcoModeEnabled(enabled) }
+            }
+        )
+
         BatteryDiagnosticsCard()
 
         RecordLogsCard(
@@ -577,7 +589,7 @@ private fun BatteryDiagnosticsCard() {
         elapsed = BatteryDiagnostics.elapsedSeconds()
         if (!enabled) return@LaunchedEffect
         while (isActive) {
-            delay(1000L)
+            delay(5000L)
             snapshot = BatteryDiagnostics.snapshot()
             elapsed = BatteryDiagnostics.elapsedSeconds()
         }

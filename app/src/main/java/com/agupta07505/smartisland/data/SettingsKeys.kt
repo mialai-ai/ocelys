@@ -196,6 +196,7 @@ internal object SettingsKeys {
     val IdleAlarmHideBeyond12h = booleanPreferencesKey("idle_alarm_hide_beyond_12h")
     val BatteryOnlyWhenCharging = booleanPreferencesKey("battery_only_when_charging")
     val IdleBeatOnlyOnChange = booleanPreferencesKey("idle_beat_only_on_change")
+    val EcoModeEnabled = booleanPreferencesKey("eco_mode_enabled")
     val IdleWidgetTempUnit = stringPreferencesKey("idle_widget_temp_unit")
     val IdleWidgetWindUnit = stringPreferencesKey("idle_widget_wind_unit")
     val WeatherLocationSource = stringPreferencesKey("weather_location_source")

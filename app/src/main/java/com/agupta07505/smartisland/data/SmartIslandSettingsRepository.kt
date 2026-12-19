@@ -525,6 +525,7 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
     suspend fun setIdleAlarmHideBeyond12h(value: Boolean) = put(SettingsKeys.IdleAlarmHideBeyond12h, value)
     suspend fun setBatteryOnlyWhenCharging(value: Boolean) = put(SettingsKeys.BatteryOnlyWhenCharging, value)
     suspend fun setIdleBeatOnlyOnChange(value: Boolean) = put(SettingsKeys.IdleBeatOnlyOnChange, value)
+    suspend fun setEcoModeEnabled(value: Boolean) = put(SettingsKeys.EcoModeEnabled, value)
     suspend fun setWidgetIslandCloseSeconds(value: Int) = putMapped(SettingsKeys.WidgetIslandCloseSeconds,
             value) { WidgetIslandTimer.normalize(it) }
     suspend fun setWidgetIslandBatteryMetric(value: String) = editSafely {

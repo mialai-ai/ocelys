@@ -27,11 +27,16 @@ internal class NotificationCountRefresher(
     private val appLabels: AppLabelCache,
     private val isConnected: () -> Boolean,
     private val readShade: () -> List<StatusBarNotification>?,
-    private val islandNotifications: () -> List<IslandNotification>
+    private val islandNotifications: () -> List<IslandNotification>,
+    private val wanted: () -> Boolean = { true }
 ) {
     private val refreshJob = AtomicReference<Job?>(null)
 
     fun schedule() {
+        // BUG-020 : le seul consommateur est le widget de repos
+        // Notifications, désactivé par défaut ; sans lui, aucune
+        // relecture IPC du volet à chaque notification.
+        if (!wanted()) return
         // callers run on several threads: the swap leaves exactly 1 pending refresh
         refreshJob.getAndSet(scope.launch {
             delay(DEBOUNCE_MS)

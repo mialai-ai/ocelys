@@ -608,7 +608,7 @@ internal class IslandCardFeed(
         visibleNotifications,
         landscapeWidgetPill
     ) { raw, state, cards, widgetPill ->
-        raw.forOrientation(state, hasContent = pillOnIsland(cards.isNotEmpty(), widgetPill),
+        raw.forEco().forOrientation(state, hasContent = pillOnIsland(cards.isNotEmpty(), widgetPill),
             hasCards = cards.isNotEmpty())
     }.stateIn(
         scope = scope,

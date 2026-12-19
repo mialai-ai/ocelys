@@ -455,6 +455,7 @@ internal fun SmartIslandSettings.readJsonIdleWidgets(r: BackupReader): SmartIsla
         idleAlarmHideBeyond12h = obj.optBoolean("idleAlarmHideBeyond12h", defaults.idleAlarmHideBeyond12h),
         batteryOnlyWhenCharging = obj.optBoolean("batteryOnlyWhenCharging", defaults.batteryOnlyWhenCharging),
         idleBeatOnlyOnChange = obj.optBoolean("idleBeatOnlyOnChange", defaults.idleBeatOnlyOnChange),
+        ecoModeEnabled = obj.optBoolean("ecoModeEnabled", defaults.ecoModeEnabled),
         widgetIslandCloseSeconds = WidgetIslandTimer.normalize(
             obj.optInt("widgetIslandCloseSeconds", defaults.widgetIslandCloseSeconds)
         ),

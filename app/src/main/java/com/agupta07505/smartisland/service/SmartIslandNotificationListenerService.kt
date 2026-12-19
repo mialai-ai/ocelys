@@ -528,7 +528,17 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             appLabels = appLabels,
             isConnected = { isSystemConnected },
             readShade = { activeNotifications?.toList() },
-            islandNotifications = { notificationRepository.notifications.value }
+            islandNotifications = { notificationRepository.notifications.value },
+            wanted = {
+                currentSettings.enabled &&
+                    (currentSettings.idleWidgetsEnabled ||
+                        currentSettings.idleWidgetsEnabledLandscape) &&
+                    com.agupta07505.smartisland.model.IdleWidgets.parse(
+                        currentSettings.idleWidgetIds
+                    ).contains(
+                        com.agupta07505.smartisland.model.IdleWidgetKind.Notifications
+                    )
+            }
         )
     }
 

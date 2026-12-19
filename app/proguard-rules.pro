@@ -49,3 +49,20 @@
 -keepnames class androidx.compose.foundation.text.selection.*
 -keepnames class androidx.compose.foundation.text.contextmenu.**
 -keepnames class androidx.compose.ui.platform.AndroidTextToolbar
+
+# BUG-020 release R8 : les noms d'enums sont des données persistées
+# (JSON gestes/éléments/outils/profils relus par it.name) : ni renommage
+# ni unboxing, sinon réglages réinitialisés en silence.
+-keepclassmembers enum com.agupta07505.smartisland.** {
+    <fields>;
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+# Noms stockés par Android hors APK (services activés, tuiles épinglées)
+# et settingsActivity en dur dans accessibility_service_config.xml.
+-keepnames class com.agupta07505.smartisland.MainActivity
+-keepnames class com.agupta07505.smartisland.service.SmartIslandOverlayService
+-keepnames class com.agupta07505.smartisland.service.SmartIslandNotificationListenerService
+-keepnames class com.agupta07505.smartisland.service.StatusBarTileService
+-keepnames class com.agupta07505.smartisland.service.OcelysIslandTileService
+-keepnames class com.agupta07505.smartisland.service.OcelysTorchTileService

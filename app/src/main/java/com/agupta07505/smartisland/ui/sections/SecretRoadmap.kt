@@ -185,7 +185,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(98, "G. Personnalisation, réglages et sauvegarde", "Verrouillage des réglages par biométrie ou code, mode privé avec flou des panneaux", RoadmapState.Upcoming),
     RoadmapItem(99, "G. Personnalisation, réglages et sauvegarde", "Tutoriel interactif et assistant de calibration spécial MIUI", RoadmapState.Upcoming),
     RoadmapItem(100, "G. Personnalisation, réglages et sauvegarde", "Accessibilité renforcée : grandes cibles, contraste, palettes daltonisme, animations réduites, TalkBack", RoadmapState.Upcoming),
-    RoadmapItem(101, "G. Personnalisation, réglages et sauvegarde", "Diagnostic performance et batterie, mode éco et niveaux de qualité d'animation", RoadmapState.Upcoming),
+    RoadmapItem(101, "G. Personnalisation, réglages et sauvegarde", "Diagnostic performance et batterie, mode éco et niveaux de qualité d'animation", RoadmapState.Done),
     RoadmapItem(102, "G. Personnalisation, réglages et sauvegarde", "Rapport de diagnostic exportable sans données personnelles", RoadmapState.Upcoming),
     RoadmapItem(103, "G. Personnalisation, réglages et sauvegarde", "Traductions complètes, aide intégrée et documentation utilisateur", RoadmapState.Upcoming),
     RoadmapItem(104, "G. Personnalisation, réglages et sauvegarde", "Version release signée, distribution F-Droid/GitHub et durcissement avant v1 publique", RoadmapState.Upcoming),

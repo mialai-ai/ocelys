@@ -51,7 +51,7 @@ internal class OverlayFullscreenHide(
         val detector = FullscreenDetector(
             service = service,
             windowManager = windowManager,
-            wanted = { !isDestroyed() && viewModel.settingsSnapshot().hideInFullscreen },
+            wanted = { !isDestroyed() && viewModel.settingsSnapshot().let { it.enabled && it.hideInFullscreen } },
             eligible = {
                 val landscape = service.resources.configuration.orientation ==
                     Configuration.ORIENTATION_LANDSCAPE

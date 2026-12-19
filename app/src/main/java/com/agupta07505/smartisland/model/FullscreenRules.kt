@@ -32,9 +32,9 @@ object FullscreenRules {
     // BUG-020 (batterie) : sondage de secours seulement. Le chemin
     // réactif, ce sont les événements de fenêtres (refresh, borné à
     // ~3 lectures/s dans FullscreenDetector) ; le sondage périodique
-    // ne sert qu'au cas où aucun événement n'arrive, 3 s suffisent :
-    // 60 lectures de la liste des fenêtres/min -> 20/min.
-    const val POLL_MS = 3000L
+    // ne sert qu'au cas où aucun événement n'arrive, 10 s suffisent :
+    // 60 lectures/min à l'origine -> 20/min en 1.7.0 -> 6/min.
+    const val POLL_MS = 10000L
 
     fun isStatusBar(window: SystemWindowBounds, screenWidth: Int, screenHeight: Int): Boolean =
         window.top <= 1 &&

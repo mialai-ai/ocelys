@@ -381,6 +381,7 @@ private fun SmartIslandSettings.writeIdleWidgets(prefs: MutablePreferences) {
     prefs[SettingsKeys.IdleAlarmHideBeyond12h] = idleAlarmHideBeyond12h
     prefs[SettingsKeys.BatteryOnlyWhenCharging] = batteryOnlyWhenCharging
     prefs[SettingsKeys.IdleBeatOnlyOnChange] = idleBeatOnlyOnChange
+    prefs[SettingsKeys.EcoModeEnabled] = ecoModeEnabled
     prefs[SettingsKeys.WidgetIslandBatteryMetric] = widgetIslandBatteryMetric
         .takeIf { it in WidgetIslandContent.VALID_BATTERY_METRICS } ?: WidgetIslandContent.BATTERY_WATT
     prefs[SettingsKeys.IdleGlyphFont] = idleGlyphFont.takeIf { it.isEmpty()

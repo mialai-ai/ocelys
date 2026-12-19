@@ -29,6 +29,7 @@ val signingStoreFile = providers.environmentVariable("SIGNING_STORE_FILE")
 val signingStorePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD")
 val signingKeyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS")
 val signingKeyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD")
+val orbitDebugKeystore = providers.environmentVariable("ORBIT_DEBUG_KEYSTORE")
 val hasReleaseSigning = signingStoreFile.isPresent &&
     signingStorePassword.isPresent &&
     signingKeyAlias.isPresent &&
@@ -42,8 +43,8 @@ android {
         applicationId = "dev.miai.orbittouch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "1.7.0"
+        versionCode = 49
+        versionName = "1.7.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -78,9 +79,8 @@ android {
     signingConfigs {
         // Ocelys refonte: reuse the pinned debug key restored by CI.
         getByName("debug") {
-            val orbitKeystore = providers.environmentVariable("ORBIT_DEBUG_KEYSTORE")
-            if (orbitKeystore.isPresent) {
-                storeFile = file(orbitKeystore.get())
+            if (orbitDebugKeystore.isPresent) {
+                storeFile = file(orbitDebugKeystore.get())
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
@@ -100,6 +100,11 @@ android {
         release {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (orbitDebugKeystore.isPresent) {
+                // BUG-020 : release R8 signée par la même clé épinglée
+                // restaurée et vérifiée par la CI. Installation par-dessus
+                // le debug installé, réglages conservés, non-debuggable.
+                signingConfig = signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true
             isShrinkResources = true

@@ -241,6 +241,8 @@ data class SmartIslandSettings(
     val idleAlarmHideBeyond12h: Boolean = false,
     val batteryOnlyWhenCharging: Boolean = false,
     val idleBeatOnlyOnChange: Boolean = false,
+    /** BUG-020 / idée 101 : mode éco, désactivé par défaut, surcouche non destructive (voir forEco). */
+    val ecoModeEnabled: Boolean = false,
     val idleGlyphFont: String = "",
     /** Size of the idle glyphs in percent of the normal size (see model/IdleSlots). */
     val idleGlyphScale: Int = IdleSlots.DEFAULT_GLYPH_SCALE,
@@ -459,6 +461,26 @@ data class SmartIslandSettings(
 
     val expandedBlurMode: ExpandedBlurMode
         get() = if (expandedBlurEnabled) ExpandedBlurMode.Card else ExpandedBlurMode.Off
+
+    /**
+     * BUG-020 / idée 101 : copie effective du mode éco, jamais stockée.
+     * Coupe les rendus coûteux (flou, ombre, dégradé, fonds pochette et
+     * notification, icône météo animée) et ralentit les widgets de repos,
+     * sans toucher aux réglages enregistrés : désactiver l'éco restaure
+     * exactement l'état antérieur.
+     */
+    fun forEco(): SmartIslandSettings = if (!ecoModeEnabled) this else copy(
+        enableShadow = false,
+        expandedBlurEnabled = false,
+        mediaBlurEnabled = false,
+        expandedGradientEnabled = false,
+        enableMusicArtworkBackground = false,
+        enableNotificationBackdrop = false,
+        weatherIconAnimated = false,
+        idleGlyphTickSeconds = maxOf(idleGlyphTickSeconds, 5f),
+        idleWidgetCycleSeconds = (idleWidgetCycleSeconds * 2).coerceAtMost(60),
+        idleBeatOnlyOnChange = true
+    )
 
     fun forMedia(): SmartIslandSettings = copy(
         opacity = mediaOpacity,

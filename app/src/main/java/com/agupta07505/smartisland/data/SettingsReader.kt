@@ -557,6 +557,7 @@ private fun SmartIslandSettings.readIdleWidgets(prefs: Preferences): SmartIsland
         idleAlarmHideBeyond12h = prefs[SettingsKeys.IdleAlarmHideBeyond12h] ?: defaults.idleAlarmHideBeyond12h,
         batteryOnlyWhenCharging = prefs[SettingsKeys.BatteryOnlyWhenCharging] ?: defaults.batteryOnlyWhenCharging,
         idleBeatOnlyOnChange = prefs[SettingsKeys.IdleBeatOnlyOnChange] ?: defaults.idleBeatOnlyOnChange,
+        ecoModeEnabled = prefs[SettingsKeys.EcoModeEnabled] ?: defaults.ecoModeEnabled,
         widgetIslandCloseSeconds = WidgetIslandTimer.normalize(
             prefs[SettingsKeys.WidgetIslandCloseSeconds] ?: defaults.widgetIslandCloseSeconds
         ),

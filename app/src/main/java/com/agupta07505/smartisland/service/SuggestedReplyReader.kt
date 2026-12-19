@@ -33,6 +33,10 @@ internal class SuggestedReplyReader(
      * posted, so the cards on the island are updated when the ranking changes
      */
     fun refresh(rankingMap: RankingMap) {
+        // BUG-020 : réponses suggérées et puce copier-code coupées par
+        // défaut ; sans elles, ne pas relire toutes les notifications
+        // actives à chaque changement de classement.
+        if (!settings().showSuggestedReplies) return
         val repository = repository()
         val cards = repository.notifications.value.filter { it.mode == IslandMode.Notification }
         if (cards.isEmpty()) return

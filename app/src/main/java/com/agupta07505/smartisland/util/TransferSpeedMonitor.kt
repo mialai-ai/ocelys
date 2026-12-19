@@ -149,6 +149,18 @@ class TransferSpeedMonitor(
         var calmSamples = 0
         while (true) {
             delay(if (calmSamples >= CALM_SAMPLES_BEFORE_SLOW) SAMPLE_SLOW_MS else SAMPLE_MS)
+            if (!shouldWatch()) {
+                // BUG-020 : ne pas lire les compteurs ni remettre le
+                // calme à zéro quand rien ne doit être surveillé
+                // (musique, carte déjà là, événement coupé, écran éteint).
+                tracker.reset()
+                clearCard()
+                delay(IDLE_EXTRA_MS)
+                lastRx = TrafficStats.getTotalRxBytes()
+                lastTx = TrafficStats.getTotalTxBytes()
+                lastAt = SystemClock.elapsedRealtime()
+                continue
+            }
             BatteryDiagnostics.onTransferSample()
             val now = SystemClock.elapsedRealtime()
             val rx = TrafficStats.getTotalRxBytes()
@@ -161,14 +173,6 @@ class TransferSpeedMonitor(
             lastTx = tx
             lastAt = now
             if (rx < 0L || tx < 0L || elapsed <= 0L) continue
-
-            if (!shouldWatch()) {
-                tracker.reset()
-                clearCard()
-                calmSamples = 0
-                delay(IDLE_EXTRA_MS)
-                continue
-            }
 
             val rawRxPerSec = deltaRx * 1000L / elapsed
             val rawTxPerSec = deltaTx * 1000L / elapsed
