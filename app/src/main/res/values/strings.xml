@@ -2392,4 +2392,6 @@
         <item quantity="other">%1$d sous-tâches (touchez pour leurs détails)</item>
     </plurals>
     <string name="macros_automation_desc">Tout ce qui enchaîne des actions au même endroit : macros manuelles ci-dessous, puis automatisation visuelle et séquences enregistrées. Les panneaux sont dans « Panneaux et actions », avec la configuration des autres actions.</string>
+    <string name="demos_enable_first">Cette fonctionnalité est désactivée. Activez-la ici, sans quitter la démo, puis le test part tout de suite.</string>
+    <string name="demos_enable_and_test">Activer et tester maintenant</string>
 </resources>

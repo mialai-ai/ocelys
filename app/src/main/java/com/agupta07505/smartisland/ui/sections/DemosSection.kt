@@ -140,6 +140,63 @@ fun DemosSection(
     }
 }
 
+
+/**
+ * BUG-055 : tester depuis la démo sans aller activer ailleurs.
+ * Si la fonctionnalité de l'action est désactivée, la démo propose
+ * « Activer et tester » sur place ; l'activation est explicite,
+ * le réglage reste ensuite modifiable dans son menu. Null = déjà
+ * actif ou pas d'interrupteur simple (épingles, gravité : leur
+ * consentement propre reste dans leur menu, dit à l'exécution).
+ */
+private fun demoEnableUpdate(
+    context: android.content.Context,
+    action: GestureAction
+): com.agupta07505.smartisland.model.ToolsSettings? {
+    val tools = ToolsStore.load(context)
+    val updated = when (action) {
+        GestureAction.RUN_MACRO ->
+            if (tools.macrosEnabled) null else tools.copy(macrosEnabled = true)
+        GestureAction.CLIPBOARD_PANEL ->
+            if (tools.clipboardEnabled) null else tools.copy(clipboardEnabled = true)
+        GestureAction.SWITCH_PROFILE ->
+            if (tools.profilesEnabled) null else tools.copy(profilesEnabled = true)
+        GestureAction.TASKS_PANEL ->
+            if (tools.tasksPanelEnabled) null else tools.copy(tasksPanelEnabled = true)
+        GestureAction.NOTES_PANEL ->
+            if (tools.notesPanelEnabled) null else tools.copy(notesPanelEnabled = true)
+        GestureAction.VOLUME_PANEL ->
+            if (tools.volumePanelEnabled) null else tools.copy(volumePanelEnabled = true)
+        GestureAction.BRIGHTNESS_PANEL ->
+            if (tools.brightnessPanelEnabled) null
+            else tools.copy(brightnessPanelEnabled = true)
+        GestureAction.AGENDA_PANEL ->
+            if (tools.agendaPanelEnabled) null else tools.copy(agendaPanelEnabled = true)
+        GestureAction.RECENTS_PANEL ->
+            if (tools.recentsPanelEnabled) null else tools.copy(recentsPanelEnabled = true)
+        GestureAction.BREEZY_PANEL ->
+            if (tools.breezyPanelEnabled) null else tools.copy(breezyPanelEnabled = true)
+        GestureAction.TASKSORG_PANEL ->
+            if (tools.tasksOrgPanelEnabled) null
+            else tools.copy(tasksOrgPanelEnabled = true)
+        GestureAction.REMINDER_PANEL ->
+            if (tools.reminderEnabled) null else tools.copy(reminderEnabled = true)
+        GestureAction.HISTORY_PANEL ->
+            if (tools.historyPanelEnabled) null else tools.copy(historyPanelEnabled = true)
+        GestureAction.ISLAND_CONTROL_PANEL ->
+            if (tools.islandControlPanelEnabled) null
+            else tools.copy(islandControlPanelEnabled = true)
+        GestureAction.APP_DRAWER_PANEL ->
+            if (tools.appDrawerEnabled) null else tools.copy(appDrawerEnabled = true)
+        GestureAction.CAFFEINE ->
+            if (tools.caffeineEnabled) null else tools.copy(caffeineEnabled = true)
+        GestureAction.ONE_HAND_TOGGLE ->
+            if (tools.oneHandEnabled) null else tools.copy(oneHandEnabled = true)
+        else -> null
+    }
+    return updated
+}
+
 private val SENSITIVE_DEMO_ACTIONS = setOf(
     GestureAction.LOCK_SCREEN,
     GestureAction.POWER_MENU,
@@ -165,12 +222,19 @@ private fun ActionDemoCard() {
     var confirmChoice by remember { mutableStateOf<GestureActionChoice?>(null) }
     var pendingTarget by remember { mutableStateOf<GestureAction?>(null) }
     var pendingPicker by remember { mutableStateOf<GestureAction?>(null) }
+    var pendingEnable by remember { mutableStateOf<GestureActionChoice?>(null) }
 
-    fun execute(choice: GestureActionChoice) {
+    fun execute(choice: GestureActionChoice, afterEnable: Boolean = false) {
         if (!context.isOverlayAccessibilityServiceEnabled()) {
             result = context.getString(R.string.demos_execute_needs_service)
             return
         }
+        if (!afterEnable && demoEnableUpdate(context, choice.action) != null) {
+            pendingEnable = choice
+            result = context.getString(R.string.demos_enable_first)
+            return
+        }
+        pendingEnable = null
         sendDemoAction(context, choice)
         result = context.getString(
             R.string.demos_execute_sent,
@@ -217,6 +281,19 @@ private fun ActionDemoCard() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            pendingEnable?.let { choice ->
+                FilledTonalButton(
+                    onClick = {
+                        demoEnableUpdate(context, choice.action)?.let {
+                            ToolsStore.save(context, it)
+                        }
+                        execute(choice, afterEnable = true)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.demos_enable_and_test))
+                }
+            }
             FilledTonalButton(
                 onClick = {
                     val action = selected?.entry?.gestureAction ?: return@FilledTonalButton
@@ -301,6 +378,7 @@ private fun ToolsDemoCard() {
     var selectedName by rememberSaveable { mutableStateOf("") }
     var result by rememberSaveable { mutableStateOf("") }
     var pendingTarget by remember { mutableStateOf<GestureAction?>(null) }
+    var pendingEnable by remember { mutableStateOf<GestureActionChoice?>(null) }
     val options = listOf(
         GestureAction.RUN_MACRO to R.string.tools_macros_title,
         GestureAction.CLIPBOARD_PANEL to R.string.tools_clipboard_title,
@@ -323,11 +401,17 @@ private fun ToolsDemoCard() {
         GestureAction.GRAVITY_TRIGGER to R.string.gravity_title
     )
 
-    fun execute(choice: GestureActionChoice) {
+    fun execute(choice: GestureActionChoice, afterEnable: Boolean = false) {
         if (!context.isOverlayAccessibilityServiceEnabled()) {
             result = context.getString(R.string.demos_execute_needs_service)
             return
         }
+        if (!afterEnable && demoEnableUpdate(context, choice.action) != null) {
+            pendingEnable = choice
+            result = context.getString(R.string.demos_enable_first)
+            return
+        }
+        pendingEnable = null
         sendDemoAction(context, choice)
         result = context.getString(
             R.string.tools_demo_sent,
@@ -369,6 +453,19 @@ private fun ToolsDemoCard() {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+            }
+            pendingEnable?.let { choice ->
+                FilledTonalButton(
+                    onClick = {
+                        demoEnableUpdate(context, choice.action)?.let {
+                            ToolsStore.save(context, it)
+                        }
+                        execute(choice, afterEnable = true)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.demos_enable_and_test))
+                }
             }
             FilledTonalButton(
                 onClick = {
