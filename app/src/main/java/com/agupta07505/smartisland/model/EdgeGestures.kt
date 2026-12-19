@@ -102,7 +102,9 @@ enum class GestureAction(val supported: Boolean = true) {
     ISLAND_CONTROL_PANEL,
     // BUG-039 : enregistrer / rejouer une séquence de clics.
     RECORD_SEQUENCE,
-    RUN_SEQUENCE;
+    RUN_SEQUENCE,
+    // Idée 50 : tiroir d'applications en superposition.
+    APP_DRAWER_PANEL;
 
     companion object {
         fun fromName(name: String?): GestureAction =

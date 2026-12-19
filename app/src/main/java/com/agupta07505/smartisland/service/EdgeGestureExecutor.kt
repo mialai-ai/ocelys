@@ -102,7 +102,22 @@ class EdgeGestureExecutor(
     }
 
 
-    fun execute(choice: GestureActionChoice) {
+    /**
+     * [hapticEvent] : source du déclenchement (geste de bord ou
+     * élément) pour le motif haptique par événement/action (idée 37).
+     * Null pour les exécutions internes (macros, démos) : pas de
+     * vibration en cascade. Si les motifs sont désactivés, rien ne
+     * change, le retour habituel des vues a déjà eu lieu.
+     */
+    fun execute(
+        choice: GestureActionChoice,
+        hapticEvent: com.agupta07505.smartisland.model.HapticEvent? = null
+    ) {
+        if (hapticEvent != null && choice.action != GestureAction.NONE) {
+            com.agupta07505.smartisland.util.HapticPatterns.play(
+                service, hapticEvent, choice.action
+            )
+        }
         when (choice.action) {
             GestureAction.NONE -> Unit
             GestureAction.BACK ->
@@ -154,6 +169,7 @@ class EdgeGestureExecutor(
             GestureAction.HISTORY_PANEL -> panels.toggle(PanelKind.History)
             GestureAction.ISLAND_CONTROL_PANEL ->
                 panels.toggle(PanelKind.IslandControl)
+            GestureAction.APP_DRAWER_PANEL -> panels.toggle(PanelKind.AppDrawer)
             GestureAction.RECORD_SEQUENCE -> recordSequenceHandler()
             GestureAction.RUN_SEQUENCE -> runSequenceHandler(choice.target)
             GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)

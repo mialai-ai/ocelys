@@ -311,6 +311,7 @@ private fun ToolsDemoCard() {
         GestureAction.BRIGHTNESS_PANEL to R.string.tools_panel_brightness,
         GestureAction.AGENDA_PANEL to R.string.tools_panel_agenda,
         GestureAction.RECENTS_PANEL to R.string.tools_panel_recents,
+        GestureAction.APP_DRAWER_PANEL to R.string.app_drawer_title,
         GestureAction.BREEZY_PANEL to R.string.tools_panel_breezy,
         GestureAction.TASKSORG_PANEL to R.string.tools_panel_tasksorg,
         GestureAction.REMINDER_PANEL to R.string.tools_panel_reminder,

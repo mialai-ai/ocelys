@@ -51,7 +51,9 @@ import kotlin.math.sin
 
 class ElementsOverlayController(
     private val context: Context,
-    private val onAction: (GestureActionChoice) -> Unit,
+    /** Action d'un élément ; second paramètre = clé d'étape composée
+     *  (idée 33) quand le déclencheur est connu, sinon null (menu). */
+    private val onAction: (GestureActionChoice, String?) -> Unit,
     private val onPositionChanged: (FloatingElement, Float, Float) -> Unit
 ) {
     private val windowManager =
@@ -73,14 +75,16 @@ class ElementsOverlayController(
     fun update(
         settings: ElementsSettings,
         visible: Boolean,
-        swipeHoldMs: Float = 350f
+        swipeHoldMs: Float = 350f,
+        compoundKeys: Set<String> = emptySet()
     ) {
         // Durée du glissé long partagée avec les gestes de bord
         // (BUG-019), fournie par l'hôte ; lue à l'armement via le
         // fournisseur passé aux vues, sans reconstruire les fenêtres.
         this.swipeHoldMs = swipeHoldMs
         val metrics = context.resources.displayMetrics
-        val state = "$settings|$visible|${metrics.widthPixels}x${metrics.heightPixels}"
+        val state = "$settings|$visible|${metrics.widthPixels}x${metrics.heightPixels}|" +
+            compoundKeys.sorted().joinToString(",")
         if (state == lastState) return
         lastState = state
         gravityAnimator.cancel(restore = false)
@@ -125,11 +129,18 @@ class ElementsOverlayController(
                 doubleTapDelayMs = { doubleTapDelayMs },
                 swipeHoldMs = { swipeHoldMs },
                 activationAnimation = { activationAnimation },
-                onAction = { choice ->
-                    if (vibration) {
-                        // Retour haptique déjà joué par la vue touchée.
+                compoundTriggers = compoundKeys.mapNotNull { key ->
+                    if (com.agupta07505.smartisland.model.CompoundStepKey
+                            .elementIdOf(key) == element.id
+                    ) {
+                        com.agupta07505.smartisland.model.CompoundStepKey
+                            .triggerOf(key)
+                    } else {
+                        null
                     }
-                    onAction(choice)
+                }.toSet(),
+                onAction = { choice, compoundKey ->
+                    onAction(choice, compoundKey)
                 },
                 onOpenMenu = { anchorX, anchorY, arcDrag ->
                     openMenu(element, anchorX, anchorY, screenWidth, screenHeight, arcDrag)
@@ -230,7 +241,7 @@ class ElementsOverlayController(
             arcDrag = arcDrag,
             onAction = { choice ->
                 closeMenu()
-                onAction(choice)
+                onAction(choice, null)
             },
             onClose = { closeMenu() }
         )
@@ -278,7 +289,10 @@ private class ElementView(
     private val swipeHoldMs: () -> Float = { 350f },
     private val activationAnimation: () -> com.agupta07505.smartisland.model.GestureAnimation =
         { com.agupta07505.smartisland.model.GestureAnimation.HALO },
-    private val onAction: (GestureActionChoice) -> Unit,
+    /** Étapes composées utilisant cet élément (idée 33). */
+    private val compoundTriggers: Set<com.agupta07505.smartisland.model.GestureTrigger> =
+        emptySet(),
+    private val onAction: (GestureActionChoice, String?) -> Unit,
     private val onOpenMenu: (Float, Float, Boolean) -> Unit,
     private val onArcDrag: (Float, Float) -> Unit,
     private val onArcRelease: () -> Unit,
@@ -346,8 +360,13 @@ private class ElementView(
             element.menuEntries.isNotEmpty()
         ) {
             openMenu(arcDrag = false)
-        } else if (element.swipeHold.action != GestureAction.NONE) {
-            fireAction(element.swipeHold)
+        } else if (element.swipeHold.action != GestureAction.NONE ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD)
+        ) {
+            fireAction(
+                element.swipeHold,
+                trigger = com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD
+            )
         }
     }
     private val pendingTapRunnable = Runnable {
@@ -363,6 +382,18 @@ private class ElementView(
             longFired = true
             haptic()
             openMenu(arcDrag = false)
+        } else if (hasCompound(
+                com.agupta07505.smartisland.model.GestureTrigger.LONG_PRESS
+            ) && !element.isHandle
+        ) {
+            // Étape composée en appui long : elle prime sur le
+            // déplacement, sinon elle ne pourrait jamais partir.
+            longFired = true
+            haptic()
+            fireAction(
+                element.longPress,
+                trigger = com.agupta07505.smartisland.model.GestureTrigger.LONG_PRESS
+            )
         } else if (element.movable && !element.isHandle) {
             dragging = true
             haptic()
@@ -370,7 +401,10 @@ private class ElementView(
         } else if (element.longPress.action != GestureAction.NONE) {
             longFired = true
             haptic()
-            fireAction(element.longPress)
+            fireAction(
+                element.longPress,
+                trigger = com.agupta07505.smartisland.model.GestureTrigger.LONG_PRESS
+            )
         } else if (element.menuEntries.isNotEmpty()) {
             longFired = true
             haptic()
@@ -428,7 +462,11 @@ private class ElementView(
     }
 
     private fun haptic() {
-        if (vibration()) {
+        // Motifs haptiques actifs : l'exécuteur joue le motif de
+        // l'action, pas de double vibration ici.
+        if (vibration() &&
+            !com.agupta07505.smartisland.util.HapticPatterns.enabled(context)
+        ) {
             com.agupta07505.smartisland.util.VibrationGate.perform(
                 this, HapticFeedbackConstants.VIRTUAL_KEY
             )
@@ -443,7 +481,15 @@ private class ElementView(
         )
     }
 
-    private fun fireAction(choice: GestureActionChoice, doubleTap: Boolean = false) {
+    private fun hasCompound(
+        trigger: com.agupta07505.smartisland.model.GestureTrigger
+    ): Boolean = trigger in compoundTriggers
+
+    private fun fireAction(
+        choice: GestureActionChoice,
+        doubleTap: Boolean = false,
+        trigger: com.agupta07505.smartisland.model.GestureTrigger? = null
+    ) {
         val loaded = ElementsStore.load(context)
         EdgeGestureFeedback.showAt(
             context,
@@ -459,7 +505,13 @@ private class ElementView(
                 com.agupta07505.smartisland.model.DoubleTapAnimation.Same
             }
         )
-        onAction(choice)
+        onAction(
+            choice,
+            trigger?.let {
+                com.agupta07505.smartisland.model.CompoundStepKey
+                    .element(element.id, it)
+            }
+        )
     }
 
     private fun performTap() {
@@ -467,7 +519,12 @@ private class ElementView(
             element.isHandle -> openMenu(arcDrag = false)
             element.menuTrigger == ElementMenuTrigger.Tap &&
                 element.menuEntries.isNotEmpty() -> openMenu(arcDrag = false)
-            element.tap.action != GestureAction.NONE -> fireAction(element.tap)
+            element.tap.action != GestureAction.NONE ||
+                hasCompound(com.agupta07505.smartisland.model.GestureTrigger.TAP) ->
+                fireAction(
+                    element.tap,
+                    trigger = com.agupta07505.smartisland.model.GestureTrigger.TAP
+                )
             element.menuTrigger == ElementMenuTrigger.Auto &&
                 element.menuEntries.isNotEmpty() &&
                 element.menuStyle != ElementMenuStyle.None -> openMenu(arcDrag = false)
@@ -490,9 +547,33 @@ private class ElementView(
             else -> element.swipeUp
         }
 
+    private fun gestureTriggerOf(
+        trigger: ElementMenuTrigger
+    ): com.agupta07505.smartisland.model.GestureTrigger = when (trigger) {
+        ElementMenuTrigger.SwipeUp ->
+            com.agupta07505.smartisland.model.GestureTrigger.SWIPE_UP
+        ElementMenuTrigger.SwipeDown ->
+            com.agupta07505.smartisland.model.GestureTrigger.SWIPE_DOWN
+        ElementMenuTrigger.SwipeLeft ->
+            com.agupta07505.smartisland.model.GestureTrigger.SWIPE_LEFT
+        ElementMenuTrigger.SwipeRight ->
+            com.agupta07505.smartisland.model.GestureTrigger.SWIPE_RIGHT
+        ElementMenuTrigger.SwipeLong ->
+            com.agupta07505.smartisland.model.GestureTrigger.SWIPE_LONG
+        ElementMenuTrigger.SwipeHold ->
+            com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD
+        ElementMenuTrigger.DoubleTap ->
+            com.agupta07505.smartisland.model.GestureTrigger.DOUBLE_TAP
+        ElementMenuTrigger.LongPress ->
+            com.agupta07505.smartisland.model.GestureTrigger.LONG_PRESS
+        else -> com.agupta07505.smartisland.model.GestureTrigger.TAP
+    }
+
     private fun hasLongSwipe(): Boolean =
         element.swipeLong.action != GestureAction.NONE ||
             element.swipeHold.action != GestureAction.NONE ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_LONG) ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD) ||
             element.menuTrigger == ElementMenuTrigger.SwipeLong ||
             element.menuTrigger == ElementMenuTrigger.SwipeHold
 
@@ -631,6 +712,10 @@ private class ElementView(
                     // Glissement long (distance) : environ 120 dp.
                     if (distance > 120f * density &&
                         (element.swipeLong.action != GestureAction.NONE ||
+                            hasCompound(
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_LONG
+                            ) ||
                             element.menuTrigger == ElementMenuTrigger.SwipeLong)
                     ) {
                         swipeFired = true
@@ -642,12 +727,20 @@ private class ElementView(
                         ) {
                             openMenu(arcDrag = false)
                         } else {
-                            fireAction(element.swipeLong)
+                            fireAction(
+                                element.swipeLong,
+                                trigger = com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_LONG
+                            )
                         }
                         return true
                     }
                     // Glissé long (temps) : glisser puis maintenir.
                     if (element.swipeHold.action != GestureAction.NONE ||
+                        hasCompound(
+                            com.agupta07505.smartisland.model
+                                .GestureTrigger.SWIPE_HOLD
+                        ) ||
                         element.menuTrigger == ElementMenuTrigger.SwipeHold
                     ) {
                         if (swipeCandidate != null && !swipeHoldArmed) {
@@ -673,12 +766,13 @@ private class ElementView(
                             haptic()
                             openMenu(arcDrag = false)
                         } else if (choice != null &&
-                            choice.action != GestureAction.NONE
+                            (choice.action != GestureAction.NONE ||
+                                hasCompound(gestureTriggerOf(trigger)))
                         ) {
                             swipeFired = true
                             handler.removeCallbacks(longPressRunnable)
                             haptic()
-                            fireAction(choice)
+                            fireAction(choice, trigger = gestureTriggerOf(trigger))
                         }
                     }
                 } else if (distance <= 32f * density) {
@@ -721,8 +815,10 @@ private class ElementView(
                         element.menuEntries.isNotEmpty()
                     ) {
                         openMenu(arcDrag = false)
-                    } else if (choice.action != GestureAction.NONE) {
-                        fireAction(choice)
+                    } else if (choice.action != GestureAction.NONE ||
+                        hasCompound(gestureTriggerOf(trigger))
+                    ) {
+                        fireAction(choice, trigger = gestureTriggerOf(trigger))
                     }
                     return true
                 }
@@ -743,6 +839,10 @@ private class ElementView(
                     val delayMs = doubleTapDelayMs().toLong().coerceIn(180L, 600L)
                     val doubleTapConfigured = !element.isHandle &&
                         (element.doubleTap.action != GestureAction.NONE ||
+                            hasCompound(
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.DOUBLE_TAP
+                            ) ||
                             (element.menuTrigger == ElementMenuTrigger.DoubleTap &&
                                 element.menuEntries.isNotEmpty()))
                     if (doubleTapConfigured &&
@@ -756,7 +856,12 @@ private class ElementView(
                         ) {
                             openMenu(arcDrag = false)
                         } else {
-                            fireAction(element.doubleTap, doubleTap = true)
+                            fireAction(
+                                element.doubleTap,
+                                doubleTap = true,
+                                trigger = com.agupta07505.smartisland.model
+                                    .GestureTrigger.DOUBLE_TAP
+                            )
                         }
                     } else if (doubleTapConfigured) {
                         pendingTapAtMs = event.eventTime

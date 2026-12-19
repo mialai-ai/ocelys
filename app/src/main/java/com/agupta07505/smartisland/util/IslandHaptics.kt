@@ -20,6 +20,33 @@ object IslandHaptics {
     fun play(context: Context, strength: HapticStrength, kind: HapticKind) {
         // Pas de vibration en mode silencieux, si le réglage est actif.
         if (!VibrationGate.shouldVibrate(context)) return
+        // Motifs haptiques (idée 37) : si la fonctionnalité est active
+        // et qu'un motif non classique est effectif pour cet événement
+        // de l'île, il remplace le retour habituel. Force « désactivé »
+        // reste désactivé, motif ou non.
+        if (strength != HapticStrength.OFF && HapticPatterns.enabled(context)) {
+            val tools = com.agupta07505.smartisland.data.ToolsStore.load(context)
+            val event = when (kind) {
+                HapticKind.Expand ->
+                    com.agupta07505.smartisland.model.HapticEvent.IslandExpand
+                HapticKind.Collapse ->
+                    com.agupta07505.smartisland.model.HapticEvent.IslandCollapse
+                HapticKind.Swipe ->
+                    com.agupta07505.smartisland.model.HapticEvent.IslandSwipe
+                HapticKind.Hold ->
+                    com.agupta07505.smartisland.model.HapticEvent.IslandHold
+                HapticKind.Merge ->
+                    com.agupta07505.smartisland.model.HapticEvent.IslandMerge
+                HapticKind.Lock ->
+                    com.agupta07505.smartisland.model.HapticEvent.IslandLock
+            }
+            if (tools.hapticPatternFor(event) !=
+                com.agupta07505.smartisland.model.HapticPattern.Classic
+            ) {
+                HapticPatterns.play(context, event)
+                return
+            }
+        }
         val spec = strength.spec(kind) ?: return
         runCatchingLogged("IslandHaptics", "Haptic effect failed") {
             val vibrator = vibratorOf(context) ?: return

@@ -98,6 +98,11 @@ if "FOREGROUND_SERVICE" in manifest or "foregroundServiceType" in manifest:
 # défaut, capture sans mot de passe/saisie dans le moteur.
 if "val islandControlPanelEnabled: Boolean = false" not in tools_model:
     errors.append("Panneau bas de contrôle non désactivé par défaut")
+# 1.6.0 : gestes composés, motifs haptiques et tiroir opt-in
+# désactivés par défaut ; aucune permission nouvelle (liste blanche).
+for field in ["compoundGesturesEnabled", "hapticPatternsEnabled", "appDrawerEnabled"]:
+    if f"val {field}: Boolean = false" not in tools_model:
+        errors.append(f"{field} non désactivé par défaut (1.6.0)")
 visual_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/VisualAutomation.kt").read_text()
 if "val recorderEnabled: Boolean = false" not in visual_model:
     errors.append("Enregistrement de séquences non désactivé par défaut")

@@ -57,10 +57,16 @@ class EdgeGestureOverlayController(
 
     private var lastState: String? = null
 
-    fun update(settings: EdgeGestureSettings, accentColor: Int, visible: Boolean) {
+    fun update(
+        settings: EdgeGestureSettings,
+        accentColor: Int,
+        visible: Boolean,
+        compoundKeys: Set<String> = emptySet()
+    ) {
         val metrics = context.resources.displayMetrics
         val state = "$settings|$accentColor|$visible|" +
-            "${metrics.widthPixels}x${metrics.heightPixels}"
+            "${metrics.widthPixels}x${metrics.heightPixels}|" +
+            compoundKeys.sorted().joinToString(",")
         if (state == lastState) return
         lastState = state
         // Retrait interne seulement : le cache d'état vient d'être posé
@@ -83,8 +89,26 @@ class EdgeGestureOverlayController(
         val thicknessPx = (settings.thicknessDp * density).toInt().coerceAtLeast(8)
 
         settings.zones.filter { it.enabled }.forEach { zone ->
-            if (!zone.hasAnyAction() && !settings.showZones) return@forEach
-            val view = GestureZoneView(context, zone, settings, accentColor, onGesture)
+            // Gestes composés (idée 33) : une zone sans action directe
+            // existe quand même si une étape d'enchaînement l'utilise.
+            val compoundTriggers = compoundKeys.mapNotNull { key ->
+                val zoneKey = com.agupta07505.smartisland.model
+                    .CompoundStepKey.edgeZone(key)
+                if (zoneKey == (zone.edge to zone.segment)) {
+                    com.agupta07505.smartisland.model
+                        .CompoundStepKey.triggerOf(key)
+                } else {
+                    null
+                }
+            }.toSet()
+            if (!zone.hasAnyAction() && !settings.showZones &&
+                compoundTriggers.isEmpty()
+            ) {
+                return@forEach
+            }
+            val view = GestureZoneView(
+                context, zone, settings, accentColor, onGesture, compoundTriggers
+            )
             val params = layoutParams(
                 zone = zone,
                 screenWidth = screenWidth,
@@ -189,8 +213,16 @@ private class GestureZoneView(
     private val zone: GestureZone,
     private val settings: EdgeGestureSettings,
     private val accentColor: Int,
-    private val onGesture: (GestureZone, GestureTrigger) -> Unit
+    private val onGesture: (GestureZone, GestureTrigger) -> Unit,
+    /** Déclencheurs utilisés comme étapes d'un geste composé (idée 33),
+     *  reconnus même sans action directe. */
+    private val compoundTriggers: Set<GestureTrigger> = emptySet()
 ) : View(context) {
+
+    /** Vrai si ce déclencheur doit être reconnu : action directe ou étape composée. */
+    private fun has(trigger: GestureTrigger): Boolean =
+        zone.choiceFor(trigger).action != GestureAction.NONE ||
+            trigger in compoundTriggers
 
     private val density = resources.displayMetrics.density
     private val thresholdPx = settings.thresholdDp * density
@@ -218,7 +250,7 @@ private class GestureZoneView(
     private var pendingTapAtMs = 0L
     private val pendingTapRunnable = Runnable {
         pendingTapAtMs = 0L
-        if (zone.tap.action != GestureAction.NONE) fire(GestureTrigger.TAP)
+        if (has(GestureTrigger.TAP)) fire(GestureTrigger.TAP)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -279,7 +311,7 @@ private class GestureZoneView(
     }
 
     private val longPressRunnable = Runnable {
-        if (!triggered && zone.longPress.action != GestureAction.NONE) {
+        if (!triggered && has(GestureTrigger.LONG_PRESS)) {
             triggered = true
             fire(GestureTrigger.LONG_PRESS)
         }
@@ -330,7 +362,7 @@ private class GestureZoneView(
                     handler.removeCallbacks(longPressRunnable)
                 }
                 updateProgress(dx, dy)
-                if (!triggered && zone.swipeHold.action != GestureAction.NONE &&
+                if (!triggered && has(GestureTrigger.SWIPE_HOLD) &&
                     hypot(dx, dy) >= thresholdPx
                 ) {
                     if (!holdArmed) {
@@ -355,20 +387,19 @@ private class GestureZoneView(
                 if (!triggered &&
                     duration < TAP_MAX_MS &&
                     hypot(dx, dy) < TOUCH_SLOP_DP * density &&
-                    (zone.tap.action != GestureAction.NONE ||
-                        zone.doubleTap.action != GestureAction.NONE)
+                    (has(GestureTrigger.TAP) || has(GestureTrigger.DOUBLE_TAP))
                 ) {
                     triggered = true
                     val delayMs = settings.doubleTapDelayMs.toLong()
                         .coerceIn(180L, 600L)
-                    if (zone.doubleTap.action != GestureAction.NONE &&
+                    if (has(GestureTrigger.DOUBLE_TAP) &&
                         pendingTapAtMs > 0L &&
                         event.eventTime - pendingTapAtMs <= delayMs
                     ) {
                         handler.removeCallbacks(pendingTapRunnable)
                         pendingTapAtMs = 0L
                         fire(GestureTrigger.DOUBLE_TAP)
-                    } else if (zone.doubleTap.action != GestureAction.NONE) {
+                    } else if (has(GestureTrigger.DOUBLE_TAP)) {
                         // Attendre un éventuel second tap avant le tap simple.
                         pendingTapAtMs = event.eventTime
                         handler.removeCallbacks(pendingTapRunnable)
@@ -398,7 +429,7 @@ private class GestureZoneView(
 
     private fun updateProgress(dx: Float, dy: Float) {
         val distance = hypot(dx, dy)
-        val hasLong = zone.swipeLong.action != GestureAction.NONE
+        val hasLong = has(GestureTrigger.SWIPE_LONG)
         progress = if (hasLong) {
             (distance / longThresholdPx).coerceIn(0f, 1f)
         } else {
@@ -445,13 +476,13 @@ private class GestureZoneView(
     private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
         val distance = hypot(dx, dy)
         if (distance < thresholdPx) return
-        if (!released && zone.swipeHold.action != GestureAction.NONE) return
+        if (!released && has(GestureTrigger.SWIPE_HOLD)) return
         val inward = inwardDistance(dx, dy)
         val along = alongDistance(dx, dy)
         val direction = directionOf(dx, dy)
         val inwardDirection = inwardTrigger()
         val directional = zone.choiceFor(direction)
-        val hasLong = zone.swipeLong.action != GestureAction.NONE
+        val hasLong = has(GestureTrigger.SWIPE_LONG)
         val mostlyInward = inward >= thresholdPx && inward > abs(along) * 0.6f
 
         when {
@@ -460,16 +491,15 @@ private class GestureZoneView(
                 handler.removeCallbacks(longPressRunnable)
                 fire(GestureTrigger.SWIPE_LONG)
             }
-            direction != inwardDirection &&
-                directional.action != GestureAction.NONE -> {
+            direction != inwardDirection && has(direction) -> {
                 triggered = true
                 handler.removeCallbacks(longPressRunnable)
                 fire(direction)
             }
             mostlyInward && (!hasLong || released) -> {
                 val trigger = when {
-                    directional.action != GestureAction.NONE -> direction
-                    zone.swipe.action != GestureAction.NONE -> GestureTrigger.SWIPE
+                    has(direction) -> direction
+                    has(GestureTrigger.SWIPE) -> GestureTrigger.SWIPE
                     else -> null
                 }
                 if (trigger != null) {
@@ -479,7 +509,7 @@ private class GestureZoneView(
                 }
             }
             released && hasLong && distance >= longThresholdPx &&
-                directional.action == GestureAction.NONE -> {
+                !has(direction) -> {
                 triggered = true
                 fire(GestureTrigger.SWIPE_LONG)
             }
@@ -517,7 +547,11 @@ private class GestureZoneView(
             handler.removeCallbacks(pendingTapRunnable)
             pendingTapAtMs = 0L
         }
-        if (settings.vibration) {
+        // Motifs haptiques actifs : l'exécuteur joue le motif de
+        // l'action, pas de double vibration ici.
+        if (settings.vibration &&
+            !com.agupta07505.smartisland.util.HapticPatterns.enabled(context)
+        ) {
             com.agupta07505.smartisland.util.VibrationGate.perform(
                 this, HapticFeedbackConstants.LONG_PRESS
             )

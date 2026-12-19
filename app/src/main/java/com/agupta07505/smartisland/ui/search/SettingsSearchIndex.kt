@@ -798,6 +798,24 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("cafeine", "caffeine", "ecran allume", "keep screen on"), "tools.caffeine"
     )
     add(
+        "tools.compound", str(R.string.compound_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.Gesture, str(R.string.compound_desc),
+        listOf("gestes composes", "compound", "enchainement", "sequence de gestes", "aller retour", "crochet"), "tools.compound"
+    )
+    add(
+        "tools.haptics", str(R.string.haptic_patterns_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.Vibration, str(R.string.haptic_patterns_desc),
+        listOf("motifs haptiques", "haptic patterns", "vibration", "double tic", "intensite"), "tools.haptics"
+    )
+    add(
+        "tools.appDrawer", str(R.string.app_drawer_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.Apps, str(R.string.app_drawer_desc),
+        listOf("tiroir", "applications", "app drawer", "lanceur", "recherche applications", "favoris"), "tools.appDrawer"
+    )
+    add(
         "home.app_profiles", str(R.string.detail_title_app_profiles),
         detail(FeatureDetailSection.AppProfiles), str(R.string.home_app_profiles_title),
         Icons.Rounded.Apps, str(R.string.home_app_profiles_desc),

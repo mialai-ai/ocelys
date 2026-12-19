@@ -171,6 +171,9 @@ fun ToolsSection() {
         SettingsDescription(stringResource(R.string.tools_desc))
         EmergencyCard()
         MacrosCard(tools, ::update)
+        CompoundGesturesCard(tools, ::update)
+        HapticPatternsCard(tools, ::update)
+        AppDrawerCard(tools, ::update)
         ClipboardCard(tools, ::update)
         OneHandCard(tools, ::update)
         ProfilesCard(tools, ::update)
@@ -1364,7 +1367,9 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.History to
                     R.string.tools_history_title,
                 com.agupta07505.smartisland.model.PanelKind.IslandControl to
-                    R.string.tools_panel_island_control
+                    R.string.tools_panel_island_control,
+                com.agupta07505.smartisland.model.PanelKind.AppDrawer to
+                    R.string.app_drawer_title
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(

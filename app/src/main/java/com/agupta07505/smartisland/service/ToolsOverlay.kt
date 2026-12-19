@@ -141,6 +141,16 @@ class ToolsPanelController(
     private var historyLoading: Boolean = false
     private var historyPendingDeleteId: Long? = null
     private var historyClearPending: Boolean = false
+    /**
+     * Tiroir d'applications (idée 50) : recherche et liste en mémoire
+     * seulement, chargées hors fil principal à l'ouverture, effacées
+     * à la fermeture. Aucun suivi nouveau : favoris existants et
+     * récentes seulement si leur suivi opt-in est déjà actif.
+     */
+    private var drawerQuery: String = ""
+    private var drawerApps: List<com.agupta07505.smartisland.data.LaunchableApp>? = null
+    private var drawerLoading: Boolean = false
+
     private var tasksOrgPendingToggle: TasksOrgPendingToggle? = null
     private var tasksOrgBanner: TasksOrgBanner? = null
     private var tasksOrgBusy: Boolean = false
@@ -229,7 +239,7 @@ class ToolsPanelController(
             PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins,
             PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
             PanelKind.Reminder, PanelKind.History,
-            PanelKind.IslandControl -> 380
+            PanelKind.IslandControl, PanelKind.AppDrawer -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
         val width = min(
@@ -264,6 +274,7 @@ class ToolsPanelController(
         // sauter la carte pendant son animation.
         val needsFocus = kind == PanelKind.Tasks || kind == PanelKind.Notes ||
             kind == PanelKind.Reminder || kind == PanelKind.History ||
+            kind == PanelKind.AppDrawer ||
             (kind == PanelKind.TasksOrg && tasksOrgDraft != null)
         val params = WindowManager.LayoutParams(
             width,
@@ -362,6 +373,11 @@ class ToolsPanelController(
         ) {
             ScreenTextCaptureStore.clear()
         }
+        if (currentKind == PanelKind.AppDrawer) {
+            drawerQuery = ""
+            drawerApps = null
+            drawerLoading = false
+        }
         if (currentKind == PanelKind.History) {
             historyEntries = null
             historyQuery = ""
@@ -394,6 +410,7 @@ class ToolsPanelController(
             (closingKind == PanelKind.Tasks || closingKind == PanelKind.Notes ||
                 closingKind == PanelKind.Reminder ||
                 closingKind == PanelKind.History ||
+                closingKind == PanelKind.AppDrawer ||
                 closingKind == PanelKind.TasksOrg)
         ) {
             params.flags = params.flags or
@@ -517,6 +534,7 @@ class ToolsPanelController(
             PanelKind.ScreenTranslate -> R.drawable.ic_translate
             PanelKind.Reminder -> R.drawable.ic_reminder
             PanelKind.History -> R.drawable.ic_history
+            PanelKind.AppDrawer -> R.drawable.ic_app_drawer
             else -> null
         }
         if (integrationDrawable != null) {
@@ -545,7 +563,8 @@ class ToolsPanelController(
                         PanelKind.Recents -> "▦"
                         PanelKind.Breezy, PanelKind.TasksOrg, PanelKind.Pins,
                         PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
-                        PanelKind.Reminder, PanelKind.History -> ""
+                        PanelKind.Reminder, PanelKind.History,
+                        PanelKind.AppDrawer -> ""
                         PanelKind.IslandControl -> "◉"
                     }
                     gravity = Gravity.CENTER
@@ -578,6 +597,7 @@ class ToolsPanelController(
                         PanelKind.Reminder -> R.string.tools_reminder_title
                         PanelKind.History -> R.string.tools_history_title
                         PanelKind.IslandControl -> R.string.island_control_title
+                        PanelKind.AppDrawer -> R.string.app_drawer_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -611,6 +631,7 @@ class ToolsPanelController(
             )
             PanelKind.History -> buildHistory(content)
             PanelKind.IslandControl -> buildIslandControl(content)
+            PanelKind.AppDrawer -> buildAppDrawer(content)
         }
         if (compact) {
             card.addView(content)
@@ -1578,7 +1599,8 @@ class ToolsPanelController(
         packageName: String,
         appLabel: String,
         subtitle: String?,
-        favorite: Boolean
+        favorite: Boolean,
+        drawerLaunch: Boolean = false
     ): View {
         val pm = context.packageManager
         val row = row(card = true)
@@ -1612,10 +1634,28 @@ class ToolsPanelController(
         row.addView(favoriteStar(packageName, appLabel, favorite))
         row.setOnClickListener {
             val launch = pm.getLaunchIntentForPackage(packageName)
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(launch) }
+            if (launch == null) {
+                // Tiroir : échec dit franchement, panneau gardé ouvert.
+                if (drawerLaunch) {
+                    toast(context.getString(R.string.gesture_app_not_found))
+                    return@setOnClickListener
+                }
+                close()
+                return@setOnClickListener
             }
+            if (drawerLaunch) {
+                com.agupta07505.smartisland.util.HapticPatterns.play(
+                    context,
+                    com.agupta07505.smartisland.model.HapticEvent.AppDrawerLaunch
+                )
+            }
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(launch) }
+                .onFailure {
+                    if (drawerLaunch) {
+                        toast(context.getString(R.string.gesture_app_not_found))
+                    }
+                }
             close()
         }
         return row
@@ -1745,6 +1785,164 @@ class ToolsPanelController(
                 refresh()
             })
         }
+    }
+
+    /** Normalisation de recherche : minuscules, accents retirés. */
+    private fun drawerNormalize(text: String): String =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .lowercase(java.util.Locale.FRENCH)
+
+    /**
+     * Tiroir d'applications (idée 50) : même panneau borné et arrondi
+     * que les autres (fermeture croix, toucher extérieur, retour,
+     * automatique, urgence Haut-Bas-Haut-Bas), jamais plein écran.
+     * Recherche insensible aux accents, favoris et récentes en tête
+     * si activés/disponibles, puis toutes les applications lançables
+     * par ordre alphabétique. Liste bornée à l'affichage pour rester
+     * fluide ; la recherche retrouve le reste.
+     */
+    private fun buildAppDrawer(content: LinearLayout) {
+        val tools = ToolsStore.load(context)
+        content.addView(label(
+            context.getString(R.string.app_drawer_desc)
+        ).apply { textSize = 12.5f })
+        val listContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val searchInput = editText(R.string.app_drawer_search_hint).apply {
+            filters = arrayOf(InputFilter.LengthFilter(80))
+            maxLines = 1
+            setText(drawerQuery)
+            setSelection(text.length)
+        }
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(
+                s: CharSequence?, start: Int, count: Int, after: Int
+            ) = Unit
+
+            override fun onTextChanged(
+                s: CharSequence?, start: Int, before: Int, count: Int
+            ) = Unit
+
+            override fun afterTextChanged(s: Editable?) {
+                drawerQuery = s?.toString().orEmpty()
+                renderDrawerList(listContainer, tools)
+            }
+        })
+        content.addView(searchInput)
+        content.addView(listContainer)
+        renderDrawerList(listContainer, tools)
+        if (drawerApps == null && !drawerLoading) {
+            drawerLoading = true
+            Thread {
+                val apps = runCatching {
+                    com.agupta07505.smartisland.data.AppShortcutProvider
+                        .installedApps(context)
+                }.getOrDefault(emptyList())
+                handler.post {
+                    drawerLoading = false
+                    if (isShowing(PanelKind.AppDrawer)) {
+                        drawerApps = apps
+                        renderDrawerList(listContainer, ToolsStore.load(context))
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun renderDrawerList(
+        container: LinearLayout,
+        tools: ToolsSettings
+    ) {
+        container.removeAllViews()
+        val apps = drawerApps
+        if (apps == null) {
+            container.addView(label(
+                context.getString(R.string.app_drawer_loading)
+            ))
+            return
+        }
+        if (apps.isEmpty()) {
+            container.addView(label(
+                context.getString(R.string.app_drawer_empty)
+            ))
+            return
+        }
+        val query = drawerNormalize(drawerQuery.trim())
+        val byPackage = apps.associateBy { it.packageName }
+        fun matches(app: com.agupta07505.smartisland.data.LaunchableApp): Boolean =
+            query.isBlank() ||
+                drawerNormalize(app.label).contains(query) ||
+                drawerNormalize(app.packageName).contains(query)
+        var shown = 0
+        val maxShown = 120
+        fun addRow(app: com.agupta07505.smartisland.data.LaunchableApp) {
+            if (shown >= maxShown) return
+            shown += 1
+            container.addView(
+                appRow(
+                    app.packageName, app.label, null,
+                    favorite = tools.isFavoriteApp(app.packageName),
+                    drawerLaunch = true
+                )
+            )
+        }
+        if (query.isBlank() && tools.appDrawerShowFavorites) {
+            val favorites = tools.favoriteApps.mapNotNull { byPackage[it] }
+            if (favorites.isNotEmpty()) {
+                container.addView(sectionLabel(
+                    context.getString(R.string.tools_recents_favorites_section)
+                ))
+                favorites.forEach { addRow(it) }
+            }
+        }
+        if (query.isBlank() && tools.appDrawerShowRecents &&
+            tools.recentsTrackingEnabled
+        ) {
+            val recents = RecentAppsStore.entries(context)
+                .mapNotNull { byPackage[it.packageName] }
+                .distinctBy { it.packageName }
+                .take(8)
+            if (recents.isNotEmpty()) {
+                container.addView(sectionLabel(
+                    context.getString(R.string.tools_recents_section)
+                ))
+                recents.forEach { addRow(it) }
+            }
+        }
+        val filtered = apps.filter { matches(it) }
+        if (filtered.isEmpty()) {
+            container.addView(label(
+                context.getString(R.string.app_drawer_no_result, drawerQuery.trim())
+            ))
+            return
+        }
+        container.addView(sectionLabel(
+            context.getString(R.string.app_drawer_all_section, filtered.size)
+        ))
+        var lastLetter: String? = null
+        for (app in filtered) {
+            if (shown >= maxShown) break
+            if (query.isBlank()) {
+                val letter = drawerNormalize(app.label)
+                    .firstOrNull { it.isLetterOrDigit() }
+                    ?.uppercaseChar()?.toString() ?: "#"
+                if (letter != lastLetter) {
+                    lastLetter = letter
+                    container.addView(sectionLabel(letter))
+                }
+            }
+            addRow(app)
+        }
+        if (filtered.size > maxShown || shown >= maxShown) {
+            container.addView(label(
+                context.getString(R.string.app_drawer_more)
+            ))
+        }
+        container.addView(label(
+            context.getString(R.string.app_drawer_close_hint)
+        ).apply { textSize = 12f })
     }
 
     /**

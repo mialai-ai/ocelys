@@ -286,7 +286,7 @@ data class ReminderItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History, IslandControl }
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History, IslandControl, AppDrawer }
 
 /** Côté du pouce pour le pavé du mode une main (1.3.0). */
 enum class OneHandSide { Left, Right }
@@ -358,6 +358,25 @@ data class ToolsSettings(
     /** Applications favorites du panneau récentes (BUG-041) :
      *  noms de paquets, ordre d'ajout, persistées localement. */
     val favoriteApps: List<String> = emptyList(),
+    /** Gestes composés (idée 33) : opt-in, désactivés par défaut. */
+    val compoundGesturesEnabled: Boolean = false,
+    val compoundGestures: List<CompoundGesture> = emptyList(),
+    /** Motifs haptiques (idée 37) : opt-in ; désactivés, les
+     *  vibrations restent exactement celles d'avant. */
+    val hapticPatternsEnabled: Boolean = false,
+    /** Motif global ; les exceptions par événement/action priment. */
+    val hapticGlobalPattern: HapticPattern = HapticPattern.Classic,
+    /** Exceptions par événement (nom HapticEvent -> nom HapticPattern). */
+    val hapticEventPatterns: Map<String, String> = emptyMap(),
+    /** Exceptions par action (nom GestureAction -> nom HapticPattern). */
+    val hapticActionPatterns: Map<String, String> = emptyMap(),
+    /** Intensité des motifs, en pour cent (20 à 150). */
+    val hapticIntensityPercent: Float = 100f,
+    /** Tiroir d'applications (idée 50) : opt-in, désactivé par défaut. */
+    val appDrawerEnabled: Boolean = false,
+    /** Sections favorites/récentes en tête du tiroir, si disponibles. */
+    val appDrawerShowFavorites: Boolean = true,
+    val appDrawerShowRecents: Boolean = true,
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
@@ -380,6 +399,15 @@ data class ToolsSettings(
         PanelKind.Reminder -> reminderEnabled
         PanelKind.History -> historyPanelEnabled
         PanelKind.IslandControl -> islandControlPanelEnabled
+        PanelKind.AppDrawer -> appDrawerEnabled
+    }
+
+    /** Motif effectif : exception d'action, sinon d'événement, sinon global. */
+    fun hapticPatternFor(event: HapticEvent, action: GestureAction? = null): HapticPattern {
+        val byAction = action?.let { hapticActionPatterns[it.name] }
+        val name = byAction ?: hapticEventPatterns[event.name]
+        return HapticPattern.entries.firstOrNull { it.name == name }
+            ?: hapticGlobalPattern
     }
 
     fun isFavoriteApp(packageName: String): Boolean =
@@ -451,6 +479,22 @@ data class ToolsSettings(
         put("historyPanelEnabled", historyPanelEnabled)
         put("islandControlPanelEnabled", islandControlPanelEnabled)
         put("favoriteApps", JSONArray().apply { favoriteApps.forEach { put(it) } })
+        put("compoundGesturesEnabled", compoundGesturesEnabled)
+        put("compoundGestures", JSONArray().apply {
+            compoundGestures.forEach { put(it.toJson()) }
+        })
+        put("hapticPatternsEnabled", hapticPatternsEnabled)
+        put("hapticGlobalPattern", hapticGlobalPattern.name)
+        put("hapticEventPatterns", JSONObject().apply {
+            hapticEventPatterns.forEach { (k, v) -> put(k, v) }
+        })
+        put("hapticActionPatterns", JSONObject().apply {
+            hapticActionPatterns.forEach { (k, v) -> put(k, v) }
+        })
+        put("hapticIntensityPercent", hapticIntensityPercent.toDouble())
+        put("appDrawerEnabled", appDrawerEnabled)
+        put("appDrawerShowFavorites", appDrawerShowFavorites)
+        put("appDrawerShowRecents", appDrawerShowRecents)
         put("caffeineEnabled", caffeineEnabled)
         put("caffeineMinutes", caffeineMinutes.toDouble())
         put("caffeineIndicator", caffeineIndicator)
@@ -479,6 +523,7 @@ data class ToolsSettings(
         const val MAX_NOTES = 64
         const val MAX_REMINDERS = 32
         const val MAX_FAVORITE_APPS = 24
+        const val MAX_COMPOUND_GESTURES = 24
 
         /**
          * Import de sauvegarde : les réglages importés s'appliquent,
@@ -487,6 +532,20 @@ data class ToolsSettings(
          * sauvegarde, donc l'import ne doit jamais les effacer en
          * silence). Même principe que les épingles.
          */
+        /** Carte de motifs relue en tolérant : clés et valeurs inconnues ignorées. */
+        private fun patternMap(
+            json: JSONObject,
+            key: String,
+            validKeys: Set<String>
+        ): Map<String, String> {
+            val obj = json.optJSONObject(key) ?: return emptyMap()
+            val validValues = HapticPattern.entries.map { it.name }.toSet()
+            return validKeys.mapNotNull { entryKey ->
+                val value = obj.optString(entryKey, "")
+                if (value in validValues) entryKey to value else null
+            }.toMap()
+        }
+
         fun fromBackupJson(json: JSONObject?, current: ToolsSettings): ToolsSettings =
             fromJson(json).copy(
                 reminders = current.reminders,
@@ -576,6 +635,31 @@ data class ToolsSettings(
                             }
                             .distinct()
                 },
+                compoundGesturesEnabled =
+                    json.boolOr("compoundGesturesEnabled", false),
+                compoundGestures = list("compoundGestures", MAX_COMPOUND_GESTURES) {
+                    CompoundGesture.fromJson(it)
+                }.distinctBy { it.id },
+                hapticPatternsEnabled =
+                    json.boolOr("hapticPatternsEnabled", false),
+                hapticGlobalPattern = HapticPattern.entries.firstOrNull {
+                    it.name == json.optString("hapticGlobalPattern", "")
+                } ?: HapticPattern.Classic,
+                hapticEventPatterns = patternMap(
+                    json, "hapticEventPatterns",
+                    HapticEvent.entries.map { it.name }.toSet()
+                ),
+                hapticActionPatterns = patternMap(
+                    json, "hapticActionPatterns",
+                    GestureAction.entries.map { it.name }.toSet()
+                ),
+                hapticIntensityPercent =
+                    json.floatOr("hapticIntensityPercent", 100f, 20f, 150f),
+                appDrawerEnabled = json.boolOr("appDrawerEnabled", false),
+                appDrawerShowFavorites =
+                    json.boolOr("appDrawerShowFavorites", true),
+                appDrawerShowRecents =
+                    json.boolOr("appDrawerShowRecents", true),
                 caffeineEnabled = json.boolOr("caffeineEnabled", false),
                 caffeineMinutes = json.floatOr("caffeineMinutes", 30f, 1f, 240f),
                 caffeineIndicator = json.boolOr("caffeineIndicator", true)

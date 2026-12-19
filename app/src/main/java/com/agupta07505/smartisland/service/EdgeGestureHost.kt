@@ -69,8 +69,76 @@ class EdgeGestureHost(
         oneHandToggle = { oneHand.toggle() },
         gravityTrigger = { triggerGravity() }
     )
+    // Gestes composés (idée 33) : moteur d'enchaînement, aucun coût
+    // au repos, annulé par l'urgence, l'écran éteint et l'arrêt.
+    private val compoundMatcher =
+        com.agupta07505.smartisland.model.CompoundGestureMatcher()
+
+    private fun compoundKeys(): Set<String> {
+        val tools = ToolsStore.load(service)
+        if (!tools.compoundGesturesEnabled) return emptySet()
+        return tools.compoundGestures.filter { it.isUsable }
+            .flatMap { it.steps }.toSet()
+    }
+
+    /**
+     * Une étape vient d'être reconnue : avance les enchaînements,
+     * montre la progression avec annulation, exécute l'action finale
+     * si un enchaînement se termine. L'action directe de l'étape,
+     * elle, est exécutée par l'appelant comme avant.
+     */
+    private fun onCompoundStep(key: String) {
+        val tools = ToolsStore.load(service)
+        if (!tools.compoundGesturesEnabled) return
+        if (EmergencyStop.isStopped(service) || !screenOn) {
+            compoundMatcher.cancel()
+            CompoundFeedback.dismiss(service)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val completed = compoundMatcher.onStep(
+            tools.compoundGestures, key, now
+        )
+        if (completed != null) {
+            CompoundFeedback.dismiss(service)
+            com.agupta07505.smartisland.util.HapticPatterns.play(
+                service,
+                com.agupta07505.smartisland.model.HapticEvent.CompoundComplete,
+                completed.choice.action
+            )
+            executor.execute(completed.choice)
+            return
+        }
+        val progress = compoundMatcher.activeProgress(
+            tools.compoundGestures, now
+        )
+        if (progress == null) {
+            CompoundFeedback.dismiss(service)
+        } else {
+            com.agupta07505.smartisland.util.HapticPatterns.play(
+                service,
+                com.agupta07505.smartisland.model.HapticEvent.CompoundStep
+            )
+            CompoundFeedback.show(service, progress) {
+                compoundMatcher.cancel()
+            }
+        }
+    }
+
+    private fun cancelCompound() {
+        compoundMatcher.cancel()
+        CompoundFeedback.dismiss(service)
+    }
+
     private val overlay = EdgeGestureOverlayController(service) { zone, trigger ->
-        executor.execute(zone.choiceFor(trigger))
+        onCompoundStep(
+            com.agupta07505.smartisland.model.CompoundStepKey
+                .edge(zone, trigger)
+        )
+        executor.execute(
+            zone.choiceFor(trigger),
+            com.agupta07505.smartisland.model.HapticEvent.Gesture
+        )
     }
 
     // Automatisation visuelle (phase 3) : même service, même exécuteur
@@ -166,7 +234,13 @@ class EdgeGestureHost(
     }
     private val elements = ElementsOverlayController(
         context = service,
-        onAction = { choice -> executor.execute(choice) },
+        onAction = { choice, compoundKey ->
+            compoundKey?.let { onCompoundStep(it) }
+            executor.execute(
+                choice,
+                com.agupta07505.smartisland.model.HapticEvent.Element
+            )
+        },
         onPositionChanged = { element, xPercent, yPercent ->
             ElementsStore.save(
                 service,
@@ -276,6 +350,7 @@ class EdgeGestureHost(
     }
 
     fun stop() {
+        cancelCompound()
         screenshotPins.cancel()
         shakeDetector.stop()
         elements.cancelGravity()
@@ -359,7 +434,9 @@ class EdgeGestureHost(
 
     fun emergencyStop() {
         // Urgence Haut-Bas-Haut-Bas prioritaire : gravité annulée et
-        // capteur coupé, comme tous les overlays.
+        // capteur coupé, comme tous les overlays. Enchaînement composé
+        // annulé, panneau (tiroir compris) fermé par executor.shutdown.
+        cancelCompound()
         screenshotPins.cancel()
         shakeDetector.stop()
         elements.cancelGravity()
@@ -489,6 +566,10 @@ class EdgeGestureHost(
      */
     fun onScreenOff() {
         screenOn = false
+        // Quiescence : enchaînement annulé, panneau fermé (tiroir
+        // compris), rien ne reste attaché ni ne réveille en veille.
+        cancelCompound()
+        executor.closePanelIfOpen()
         // Quiescence : enregistrement, rejeu et cartes de
         // confirmation coupés écran éteint, rien ne tourne en veille.
         visualAutomation.stop()
@@ -562,11 +643,15 @@ class EdgeGestureHost(
         } else {
             effectiveGestures
         }
-        overlay.update(keyboardFiltered, accentColor.value.toInt(), visible)
+        overlay.update(
+            keyboardFiltered, accentColor.value.toInt(), visible,
+            compoundKeys = compoundKeys()
+        )
         val elementsVisible = elementsSettings.activeInApp || !inApp
         elements.update(
             effectiveElements, elementsVisible,
-            swipeHoldMs = settings.swipeHoldMs
+            swipeHoldMs = settings.swipeHoldMs,
+            compoundKeys = compoundKeys()
         )
         // Épingles : visibles d'une app à l'autre, sauf exception
         // « panneaux interdits » de l'app au premier plan (phase 1).
