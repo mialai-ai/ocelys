@@ -99,35 +99,6 @@ class ToolsPanelController(
     private var currentKind: PanelKind? = null
 
     /**
-     * BUG-044 : sous-tâches dépliées/repliées du panneau Tasks.org,
-     * par identifiant de tâche. Mémoire seulement (rien sur disque),
-     * déplié par défaut comme dans l'application Tasks.org.
-     */
-
-    /** Brouillon d'ajout/édition Tasks.org, mémoire seulement :
-     *  la fermeture auto du panneau ne perd pas la saisie, rouvrir
-     *  le panneau la retrouve ; Annuler/Enregistrer l'efface. */
-        var title: String,
-        var notes: String,
-        var dueText: String,
-        var dueAllDay: Boolean,
-        var listId: Long?,
-        var listName: String?,
-        var confirmPending: Boolean = false
-    )
-
-        val completed: Boolean,
-        val childCount: Int
-    )
-
-        val message: String,
-    )
-
-    /** BUG-053 : tâche dont les détails sont ouverts dans le
-     *  panneau (mémoire seulement). Toucher une tâche ouvre
-     *  toujours ses détails ici, écriture active ou non. */
-
-    /**
      * Panneau historique (BUG-037) : recherche et résultats en
      * mémoire seulement, effacés à la fermeture du panneau.
      * Lecture bornée hors fil principal, à l'ouverture/recherche.
