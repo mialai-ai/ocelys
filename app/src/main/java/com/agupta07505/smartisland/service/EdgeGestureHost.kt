@@ -62,6 +62,11 @@ class EdgeGestureHost(
     // par l'urgence et par les exceptions « panneaux interdits ».
     private val oneHand = OneHandOverlayController(service)
     private var oneHandAllowed: Boolean = true
+    // Bande de statistiques (DEMANDE-011) : fenêtre non tactile,
+    // minuteur seulement bande visible et écran allumé, coupée par
+    // l'urgence, l'écran éteint et les exceptions « panneaux
+    // interdits » comme les épingles et le mode une main.
+    private val statsStrip = StatsStripOverlayController(service)
     private val executor = EdgeGestureExecutor(
         service, { previousPackage }, notificationRepository,
         foregroundPackageProvider = {
@@ -227,6 +232,9 @@ class EdgeGestureHost(
             elements.removeAll()
             pins.invalidate()
             pins.removeAll()
+            // La bande ne doit pas se photographier elle-même.
+            statsStrip.invalidate()
+            statsStrip.removeAll()
         },
         onAfterCapture = { refresh() }
     )
@@ -417,6 +425,7 @@ class EdgeGestureHost(
         profileTimerJob = null
         visualAutomation.stop()
         oneHand.removeAll()
+        statsStrip.removeAll()
         executor.shutdown()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
@@ -430,6 +439,7 @@ class EdgeGestureHost(
         elements.invalidate()
         pins.invalidate()
         oneHand.invalidate()
+        statsStrip.invalidate()
         refresh()
     }
 
@@ -517,6 +527,9 @@ class EdgeGestureHost(
         pins.removeAll()
         // Urgence Haut-Bas-Haut-Bas : le mode une main est coupé aussi.
         oneHand.removeAll()
+        // Urgence Haut-Bas-Haut-Bas : la bande de statistiques aussi,
+        // minuteur compris.
+        statsStrip.removeAll()
     }
 
     private fun updateShakeDetector() {
@@ -620,6 +633,7 @@ class EdgeGestureHost(
         elements.invalidate()
         pins.invalidate()
         oneHand.invalidate()
+        statsStrip.invalidate()
         visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
         updateShakeDetector()
         restartProfileTimer()
@@ -653,6 +667,9 @@ class EdgeGestureHost(
         elements.removeAll()
         pins.removeAll()
         oneHand.removeAll()
+        // Quiescence : bande retirée et minuteur arrêté écran
+        // éteint, aucune lecture de statistiques en veille.
+        statsStrip.removeAll()
     }
 
     fun onScreenOn() {
@@ -672,6 +689,7 @@ class EdgeGestureHost(
             elements.removeAll()
             pins.removeAll()
             oneHand.removeAll()
+            statsStrip.removeAll()
             return
         }
         val calendar = Calendar.getInstance()
@@ -737,6 +755,14 @@ class EdgeGestureHost(
         // les épingles ; réglages appliqués à chaud s'il est ouvert.
         oneHandAllowed = appOverride?.panels != false
         oneHand.onSettingsChanged(toolsSettings, oneHandAllowed)
+        // Bande de statistiques : visible aussi dans Ocelys, comme
+        // aperçu direct pendant le réglage (non tactile, elle ne
+        // gêne aucun toucher) ; coupée par l'exception
+        // « panneaux interdits » de l'app au premier plan.
+        statsStrip.update(
+            toolsSettings,
+            allowed = appOverride?.panels != false
+        )
     }
 }
 

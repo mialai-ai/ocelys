@@ -425,6 +425,10 @@ data class ToolsSettings(
     val appIconChoices: Map<String, String> = emptyMap(),
     /** Exceptions par action du catalogue : nom GestureAction -> choix. */
     val actionIconChoices: Map<String, String> = emptyMap(),
+    /** Bande de statistiques (DEMANDE-011) : opt-in, désactivée
+     *  par défaut ; contenu/position dans StatsStripSettings,
+     *  opacité en exception du global des panneaux ci-dessous. */
+    val statsStrip: StatsStripSettings = StatsStripSettings.Default,
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
@@ -531,6 +535,11 @@ data class ToolsSettings(
         (panelOpacityPercent[ONE_HAND_OPACITY_KEY] ?: globalPanelOpacityPercent)
             .coerceIn(40f, 100f)
 
+    /** Opacité de la bande de statistiques : exception, sinon le global. */
+    fun statsStripOpacityPercent(): Float =
+        (panelOpacityPercent[STATS_STRIP_OPACITY_KEY] ?: globalPanelOpacityPercent)
+            .coerceIn(40f, 100f)
+
     /** Profil gagnant : condition remplie, priorité la plus haute. */
     fun activeProfile(
         minuteOfDay: Int,
@@ -629,6 +638,7 @@ data class ToolsSettings(
             actionIconChoices.entries.take(MAX_ACTION_ICON_CHOICES)
                 .forEach { (k, v) -> put(k, v) }
         })
+        put("statsStrip", statsStrip.toJson())
         put("caffeineEnabled", caffeineEnabled)
         put("caffeineMinutes", caffeineMinutes.toDouble())
         put("caffeineIndicator", caffeineIndicator)
@@ -649,6 +659,7 @@ data class ToolsSettings(
     companion object {
         val Default = ToolsSettings()
         const val ONE_HAND_OPACITY_KEY = "OneHand"
+        const val STATS_STRIP_OPACITY_KEY = "StatsStrip"
         const val MAX_MACROS = 32
         const val MAX_SAVED_TEXTS = 64
         const val MAX_HISTORY = 32
@@ -764,7 +775,8 @@ data class ToolsSettings(
                 panelOpacityPercent = run {
                     val obj = json.optJSONObject("panelOpacityPercent")
                     if (obj == null) emptyMap() else
-                        (PanelKind.entries.map { it.name } + ONE_HAND_OPACITY_KEY)
+                        (PanelKind.entries.map { it.name } +
+                                listOf(ONE_HAND_OPACITY_KEY, STATS_STRIP_OPACITY_KEY))
                             .mapNotNull { key ->
                                 val raw = obj.opt(key) as? Number
                                     ?: return@mapNotNull null
@@ -875,6 +887,9 @@ data class ToolsSettings(
                 ) { key ->
                     GestureAction.entries.any { it.name == key }
                 },
+                statsStrip = StatsStripSettings.fromJson(
+                    json.optJSONObject("statsStrip")
+                ),
                 caffeineEnabled = json.boolOr("caffeineEnabled", false),
                 caffeineMinutes = json.floatOr("caffeineMinutes", 30f, 1f, 240f),
                 caffeineIndicator = json.boolOr("caffeineIndicator", true)

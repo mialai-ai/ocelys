@@ -1,0 +1,380 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * DEMANDE-011 : fine bande flottante de statistiques locales.
+ * Garde-fous tactiles (BUG-005, tactile totalement bloqué) : la
+ * fenêtre est bornée à la bande elle-même et FLAG_NOT_TOUCHABLE en
+ * permanence — aucun toucher n'est jamais intercepté, elle ne peut
+ * ni bloquer ni gêner, même posée sur un bouton. Non focalisable,
+ * jamais plein écran. Retrait immédiat : désactivation, exception
+ * « panneaux interdits », écran éteint (quiescence), arrêt
+ * d'urgence Haut-Bas-Haut-Bas ou arrêt du service, via l'hôte.
+ * Batterie : le minuteur ne tourne que bande visible et écran
+ * allumé, au rythme choisi (2 à 30 s) ; aucun réveil, aucun
+ * écouteur permanent, texte redessiné seulement s'il change.
+ * Aucune permission nouvelle : batterie (intention système
+ * collante), RAM (ActivityManager), stockage (StatFs) et CPU
+ * (/proc/stat agrégé, seulement si Android laisse le lire ; sinon
+ * le segment est simplement absent, dit dans les réglages).
+ * Les valeurs sont lues localement et jamais conservées.
+ */
+
+package com.agupta07505.smartisland.service
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.StatFs
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.TextView
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.model.StatsStripAlignment
+import com.agupta07505.smartisland.model.StatsStripEdge
+import com.agupta07505.smartisland.model.StatsStripItem
+import com.agupta07505.smartisland.model.ToolsSettings
+import java.io.File
+import java.util.Locale
+import kotlin.math.roundToInt
+
+class StatsStripOverlayController(private val context: Context) {
+
+    private val windowManager =
+        context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val handler = Handler(Looper.getMainLooper())
+    private val reader = StatsReader(context)
+
+    private var view: TextView? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var tools: ToolsSettings = ToolsSettings.Default
+    private var lastKey: String? = null
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val current = view ?: return
+            if (!tools.statsStrip.enabled || current.parent == null) return
+            // Défense en profondeur : l'hôte coupe déjà écran
+            // éteint, mais si un réveil nous échappe, on s'arrête
+            // au lieu de continuer à lire des statistiques.
+            val interactive = (context.getSystemService(Context.POWER_SERVICE)
+                as? PowerManager)?.isInteractive != false
+            if (!interactive) {
+                removeAll()
+                return
+            }
+            refreshText()
+            handler.postDelayed(this, refreshDelayMs())
+        }
+    }
+
+    private fun refreshDelayMs(): Long =
+        (tools.statsStrip.refreshSeconds * 1_000f).toLong()
+            .coerceIn(2_000L, 30_000L)
+
+    /**
+     * Aligne la bande sur les réglages. [allowed] = pas d'exception
+     * « panneaux interdits » pour l'application au premier plan.
+     * L'hôte appelle ceci à chaque reconstruction ; si rien de ce
+     * qui concerne la bande n'a changé, on ne touche à rien et le
+     * minuteur continue sans être repoussé.
+     */
+    fun update(settings: ToolsSettings, allowed: Boolean) {
+        tools = settings
+        val strip = settings.statsStrip
+        if (!strip.enabled || !allowed) {
+            removeAll()
+            return
+        }
+        val metrics = context.resources.displayMetrics
+        val key = buildString {
+            append(strip.toJson()).append('|')
+            append(settings.statsStripOpacityPercent()).append('|')
+            append(settings.panelOledBlack).append('|')
+            append(metrics.widthPixels).append('x').append(metrics.heightPixels)
+        }
+        if (key == lastKey && view?.parent != null) return
+        lastKey = key
+        val band = view ?: buildView().also { view = it }
+        applyStyle(band, settings)
+        val layout = params ?: WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            // Jamais tactile, jamais focalisable : les touchers
+            // traversent la bande comme si elle n'existait pas.
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).also { params = it }
+        val vertical = when (strip.edge) {
+            StatsStripEdge.Top -> Gravity.TOP
+            StatsStripEdge.Bottom -> Gravity.BOTTOM
+        }
+        val horizontal = when (strip.alignment) {
+            StatsStripAlignment.Start -> Gravity.START
+            StatsStripAlignment.Center -> Gravity.CENTER_HORIZONTAL
+            StatsStripAlignment.End -> Gravity.END
+        }
+        layout.gravity = vertical or horizontal
+        layout.x = if (strip.alignment == StatsStripAlignment.Center) {
+            0
+        } else {
+            dp(strip.sideOffsetDp)
+        }
+        layout.y = dp(strip.edgeOffsetDp)
+        if (band.parent == null) {
+            if (!runCatching { windowManager.addView(band, layout) }.isSuccess) {
+                view = null
+                params = null
+                lastKey = null
+                return
+            }
+        } else {
+            runCatching { windowManager.updateViewLayout(band, layout) }
+        }
+        refreshText()
+        handler.removeCallbacks(tick)
+        handler.postDelayed(tick, refreshDelayMs())
+    }
+
+    fun invalidate() {
+        lastKey = null
+    }
+
+    /** Retrait immédiat et arrêt du minuteur (urgence, écran éteint…). */
+    fun removeAll() {
+        handler.removeCallbacks(tick)
+        lastKey = null
+        reader.resetTransient()
+        view?.let { band ->
+            band.animate().cancel()
+            if (band.parent != null) {
+                runCatching { windowManager.removeView(band) }
+            }
+        }
+        view = null
+        params = null
+    }
+
+    private fun refreshText() {
+        val band = view ?: return
+        val text = reader.text(tools.statsStrip.effectiveItems)
+        if (band.text?.toString() != text) {
+            band.text = text
+        }
+    }
+
+    private fun buildView(): TextView = TextView(context).apply {
+        isClickable = false
+        isFocusable = false
+        isFocusableInTouchMode = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        includeFontPadding = false
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(Color.WHITE)
+        elevation = dp(6f).toFloat()
+        setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+    }
+
+    private fun applyStyle(band: TextView, settings: ToolsSettings) {
+        val metrics = context.resources.displayMetrics
+        band.maxWidth = (metrics.widthPixels * 0.96f).toInt()
+        band.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            settings.statsStrip.textSizeSp.coerceIn(9f, 16f)
+        )
+        val alpha = (settings.statsStripOpacityPercent() * 255f / 100f)
+            .toInt().coerceIn(0, 255)
+        band.background = GradientDrawable().apply {
+            cornerRadius = dp(999f).toFloat()
+            // Même fond que les panneaux, noir pur OLED si choisi.
+            if (settings.panelOledBlack) {
+                setColor(Color.argb(alpha, 0, 0, 0))
+            } else {
+                setColor(Color.argb(alpha, 16, 19, 24))
+            }
+            setStroke(dp(1f), Color.argb(38, 255, 255, 255))
+        }
+    }
+
+    private fun dp(value: Float): Int =
+        (value * context.resources.displayMetrics.density).roundToInt()
+}
+
+/**
+ * Lecture locale des statistiques, sans permission nouvelle et
+ * sans rien conserver : seuls l'échantillon CPU précédent et le
+ * segment stockage (relu au plus toutes les 60 s) vivent en
+ * mémoire, effacés dès que la bande disparaît.
+ */
+private class StatsReader(private val context: Context) {
+
+    private var previousCpuTotal: Long = -1L
+    private var previousCpuIdle: Long = -1L
+    private var cpuRetryAtMs: Long = 0L
+    private var storageSegment: String? = null
+    private var storageReadAtMs: Long = 0L
+
+    fun resetTransient() {
+        previousCpuTotal = -1L
+        previousCpuIdle = -1L
+        cpuRetryAtMs = 0L
+        storageSegment = null
+        storageReadAtMs = 0L
+    }
+
+    fun text(items: List<StatsStripItem>): String {
+        val segments = items.mapNotNull { item ->
+            when (item) {
+                StatsStripItem.BatteryTemperature -> batteryTemperature()
+                StatsStripItem.BatteryLevel -> batteryLevel()
+                StatsStripItem.Ram -> ram()
+                StatsStripItem.Storage -> storage()
+                StatsStripItem.Cpu -> cpu()
+            }
+        }
+        return if (segments.isEmpty()) {
+            context.getString(R.string.stats_strip_unavailable)
+        } else {
+            segments.joinToString(" · ")
+        }
+    }
+
+    /** Intention batterie collante du système : aucun écouteur à tenir. */
+    private fun batteryIntent(): Intent? = runCatching {
+        context.registerReceiver(
+            null,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        )
+    }.getOrNull()
+
+    private fun batteryTemperature(): String? {
+        val intent = batteryIntent() ?: return null
+        if (!intent.hasExtra(BatteryManager.EXTRA_TEMPERATURE)) return null
+        val tenths = intent.getIntExtra(
+            BatteryManager.EXTRA_TEMPERATURE,
+            Int.MIN_VALUE
+        )
+        if (tenths == Int.MIN_VALUE) return null
+        val value = String.format(Locale.FRENCH, "%.1f", tenths / 10f)
+        return context.getString(R.string.stats_strip_temperature, value)
+    }
+
+    private fun batteryLevel(): String? {
+        val intent = batteryIntent() ?: return null
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return null
+        val percent = (level * 100f / scale).roundToInt().coerceIn(0, 100)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        return context.getString(
+            if (charging) {
+                R.string.stats_strip_battery_charging
+            } else {
+                R.string.stats_strip_battery_level
+            },
+            percent
+        )
+    }
+
+    private fun ram(): String? {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE)
+            as? ActivityManager ?: return null
+        val info = ActivityManager.MemoryInfo()
+        runCatching { manager.getMemoryInfo(info) }.getOrElse { return null }
+        if (info.totalMem <= 0L) return null
+        val usedPercent = ((info.totalMem - info.availMem) * 100f / info.totalMem)
+            .roundToInt().coerceIn(0, 100)
+        return context.getString(R.string.stats_strip_ram, usedPercent)
+    }
+
+    private fun storage(): String? {
+        val now = System.currentTimeMillis()
+        storageSegment?.let { cached ->
+            if (now - storageReadAtMs < STORAGE_CACHE_MS) return cached
+        }
+        val segment = runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val total = stat.totalBytes
+            val free = stat.availableBytes
+            if (total <= 0L) return@runCatching null
+            val freePercent = (free * 100f / total).roundToInt().coerceIn(0, 100)
+            val freeGb = free / 1_000_000_000f
+            val freeText = if (freeGb >= 10f) {
+                String.format(Locale.FRENCH, "%.0f", freeGb)
+            } else {
+                String.format(Locale.FRENCH, "%.1f", freeGb)
+            }
+            context.getString(R.string.stats_strip_storage, freeText, freePercent)
+        }.getOrNull()
+        storageSegment = segment
+        storageReadAtMs = now
+        return segment
+    }
+
+    /**
+     * CPU agrégé depuis /proc/stat, en différence entre deux
+     * lectures. Android/MIUI peut refuser la lecture sans root :
+     * dans ce cas le segment est absent (réessai au plus toutes
+     * les 60 s, jamais de boucle d'erreur), sans fausse valeur.
+     * Le premier échantillon ne donne pas encore de pourcentage :
+     * le segment apparaît au rafraîchissement suivant.
+     */
+    private fun cpu(): String? {
+        val now = System.currentTimeMillis()
+        if (now < cpuRetryAtMs) return null
+        val sample = runCatching {
+            val line = File("/proc/stat").bufferedReader().use { it.readLine() }
+                ?: return@runCatching null
+            val fields = line.split(Regex("\\s+"))
+            if (fields.firstOrNull() != "cpu" || fields.size < 9) {
+                return@runCatching null
+            }
+            val values = fields.drop(1).take(8).map { it.toLong() }
+            val idle = values[3] + values[4]
+            values.sum() to idle
+        }.getOrNull()
+        if (sample == null) {
+            cpuRetryAtMs = now + CPU_RETRY_MS
+            previousCpuTotal = -1L
+            previousCpuIdle = -1L
+            return null
+        }
+        val (total, idle) = sample
+        val previousTotal = previousCpuTotal
+        val previousIdle = previousCpuIdle
+        previousCpuTotal = total
+        previousCpuIdle = idle
+        if (previousTotal < 0L) return null
+        val totalDelta = total - previousTotal
+        val idleDelta = idle - previousIdle
+        if (totalDelta <= 0L) return null
+        val busyPercent = ((1f - idleDelta.toFloat() / totalDelta) * 100f)
+            .roundToInt().coerceIn(0, 100)
+        return context.getString(R.string.stats_strip_cpu, busyPercent)
+    }
+
+    private companion object {
+        const val STORAGE_CACHE_MS = 60_000L
+        const val CPU_RETRY_MS = 60_000L
+    }
+}

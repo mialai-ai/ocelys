@@ -178,6 +178,7 @@ fun ToolsSection() {
         OneHandCard(tools, ::update)
         ProfilesCard(tools, ::update)
         PanelsCard(tools, ::update)
+        StatsStripCard(tools, ::update)
         CaffeineCard(tools, ::update)
     }
 }

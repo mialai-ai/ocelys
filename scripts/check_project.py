@@ -158,6 +158,25 @@ for intro in ["label(context.getString(R.string.app_drawer_desc))",
               "label(context.getString(R.string.translate_screen_intro))"]:
     if intro in overlay:
         errors.append(f"Pavé d'explication revenu en haut d'un panneau : {intro} (DEMANDE-009)")
+# DEMANDE-011 : bande de statistiques opt-in désactivée par
+# défaut, fenêtre jamais tactile, minuteur arrêté au retrait
+# (urgence/écran éteint via l'hôte), export/import via le JSON
+# des outils, aucune permission nouvelle (liste blanche).
+stats_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/StatsStrip.kt").read_text()
+if "val enabled: Boolean = false" not in stats_model:
+    errors.append("Bande de statistiques non désactivée par défaut (DEMANDE-011)")
+if stats_model.count("StatsStripSettings") < 3 or "statsStrip" not in tools_model:
+    errors.append("Bande de statistiques absente du modèle ou de l'export/import (DEMANDE-011)")
+if tools_model.count("statsStrip") < 3:
+    errors.append("statsStrip absent de l'export/import des outils (DEMANDE-011)")
+stats_overlay=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/StatsStripOverlay.kt").read_text()
+if "FLAG_NOT_TOUCHABLE" not in stats_overlay or "FLAG_NOT_FOCUSABLE" not in stats_overlay:
+    errors.append("Bande de statistiques tactile ou focalisable (DEMANDE-011)")
+if "removeCallbacks(tick)" not in stats_overlay or "isInteractive" not in stats_overlay:
+    errors.append("Bande de statistiques sans arrêt du minuteur écran éteint (DEMANDE-011)")
+host=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureHost.kt").read_text()
+if host.count("statsStrip.removeAll()") < 4:
+    errors.append("Bande de statistiques non coupée par urgence/écran éteint/arrêt (DEMANDE-011)")
 for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:
