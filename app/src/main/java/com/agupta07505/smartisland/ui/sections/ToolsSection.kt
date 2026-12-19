@@ -169,9 +169,11 @@ fun ToolsSection() {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // DEMANDE-003 : les panneaux vivent avec la configuration
+        // des autres actions ; les macros ont rejoint
+        // l'automatisation. Aucun réglage déplacé en stockage.
         SettingsDescription(stringResource(R.string.tools_desc))
         EmergencyCard()
-        MacrosCard(tools, ::update)
         CompoundGesturesCard(tools, ::update)
         HapticPatternsCard(tools, ::update)
         AppDrawerCard(tools, ::update)
@@ -180,6 +182,27 @@ fun ToolsSection() {
         ProfilesCard(tools, ::update)
         PanelsCard(tools, ::update)
         CaffeineCard(tools, ::update)
+    }
+}
+
+/**
+ * DEMANDE-003 : macros affichées dans « Macros et automatisation »,
+ * avec l'automatisation visuelle et les séquences. Même carte,
+ * mêmes réglages stockés, recherche inchangée (tools.macros).
+ */
+@Composable
+fun MacrosAutomationSection() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { ToolsStore.load(context) }
+    val tools by ToolsStore.settings.collectAsStateWithLifecycle()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SettingsDescription(
+            stringResource(R.string.macros_automation_desc)
+        )
+        MacrosCard(tools) { updated -> ToolsStore.save(context, updated) }
     }
 }
 

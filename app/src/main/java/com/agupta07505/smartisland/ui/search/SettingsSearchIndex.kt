@@ -751,7 +751,8 @@ private fun SearchIndexBuilder.addOcelysEntries() {
     )
     add(
         "tools.macros", str(R.string.tools_macros_title),
-        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        detail(FeatureDetailSection.VisualAutomation),
+        str(R.string.home_visual_title),
         Icons.Rounded.PlaylistPlay, str(R.string.tools_macros_desc),
         listOf("macro", "sequence", "delai", "delay", "etapes", "steps"), "tools.macros"
     )

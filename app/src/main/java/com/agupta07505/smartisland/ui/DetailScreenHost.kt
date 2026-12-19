@@ -77,6 +77,7 @@ import com.agupta07505.smartisland.ui.sections.VisualAutomationSection
 import com.agupta07505.smartisland.ui.sections.StatusBarHideSection
 import com.agupta07505.smartisland.ui.sections.SupportSection
 import com.agupta07505.smartisland.ui.sections.TimingSection
+import com.agupta07505.smartisland.ui.sections.MacrosAutomationSection
 import com.agupta07505.smartisland.ui.sections.ToolsSection
 import com.agupta07505.smartisland.ui.sections.UpdatesAndDownloadsSection
 import com.agupta07505.smartisland.ui.sections.WeatherSettingsCard
@@ -347,7 +348,14 @@ private fun ColumnScope.DetailBody(
             GravitySection()
         }
         FeatureDetailSection.VisualAutomation -> {
-            VisualAutomationSection()
+            // DEMANDE-003 : macros + automatisation ensemble.
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                MacrosAutomationSection()
+                VisualAutomationSection()
+            }
         }
         FeatureDetailSection.BackupRestore -> {
             BackupRestoreSection(settings = settings, repository = repository)

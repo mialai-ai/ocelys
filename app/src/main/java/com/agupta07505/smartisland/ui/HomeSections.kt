@@ -81,6 +81,10 @@ private val HOME_SECTIONS = listOf(
         R.string.home_tools_title, R.string.home_tools_desc, Icons.Rounded.PlaylistPlay
     ),
     HomeSection(
+        FeatureDetailSection.VisualAutomation,
+        R.string.home_visual_title, R.string.home_visual_desc, Icons.Rounded.Visibility
+    ),
+    HomeSection(
         FeatureDetailSection.AppProfiles,
         R.string.home_app_profiles_title, R.string.home_app_profiles_desc, Icons.Rounded.Apps
     ),
@@ -91,10 +95,6 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.Gravity,
         R.string.home_gravity_title, R.string.home_gravity_desc, Icons.Rounded.AutoAwesome
-    ),
-    HomeSection(
-        FeatureDetailSection.VisualAutomation,
-        R.string.home_visual_title, R.string.home_visual_desc, Icons.Rounded.Visibility
     ),
     HomeSection(
         FeatureDetailSection.Appearance,

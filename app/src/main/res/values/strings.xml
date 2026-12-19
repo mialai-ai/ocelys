@@ -1716,7 +1716,7 @@
     <string name="tools_panel_recents_desc">Applications ouvertes récemment, notées localement par Ocelys seulement si le suivi ci-dessous est activé. Aucun accès aux statistiques d\'utilisation du système.</string>
     <string name="tools_recents_tracking">Suivre les applications récentes</string>
     <string name="tools_recents_tracking_desc">Opt-in strict, désactivé par défaut : rien n\'est observé tant qu\'il est éteint. Explication complète ci-dessous.</string>
-    <string name="tools_recents_tracking_off">Suivi désactivé : rien n\'est observé ni noté. Activez-le ci-dessous, ou dans Macros et panneaux, puis ouvrez quelques applications : la liste se remplira au fil de vos ouvertures, sans historique d\'avant l\'activation.</string>
+    <string name="tools_recents_tracking_off">Suivi désactivé : rien n\'est observé ni noté. Activez-le ci-dessous, ou dans Panneaux et actions, puis ouvrez quelques applications : la liste se remplira au fil de vos ouvertures, sans historique d\'avant l\'activation.</string>
     <string name="tools_recents_empty">Suivi activé, mais aucune application notée pour l\'instant : ouvrez une application, puis revenez ici. Ocelys ne connaît pas ce qui a été ouvert avant l\'activation.</string>
     <string name="tools_recents_hint">Notées localement quand elles passent au premier plan, suivi activé. Touchez une application pour l\'ouvrir.</string>
     <string name="tools_recents_clear">Effacer la liste</string>
@@ -1724,7 +1724,7 @@
     <string name="tools_tasksorg_hidden">masquée jusqu\'au %1$s</string>
     <string name="tools_tasksorg_cancelled">Annulée</string>
     <string name="tools_tasksorg_completed">Terminée</string>
-    <string name="tools_tasksorg_error">Lecture des tâches Tasks.org impossible pour l\'instant. Rouvrez ce panneau dans un moment ; si ça persiste, vérifiez la permission dans Macros et panneaux.</string>
+    <string name="tools_tasksorg_error">Lecture des tâches Tasks.org impossible pour l\'instant. Rouvrez ce panneau dans un moment ; si ça persiste, vérifiez la permission dans Panneaux et actions.</string>
     <string name="tools_tasksorg_unavailable">Tasks.org est installée, mais sa version ne donne pas accès à ses tâches aux autres applications. Mettez Tasks.org à jour, puis rouvrez ce panneau.</string>
     <string name="tools_recents_seen_at">dernier passage %1$s</string>
     <string name="tools_recents_enable">Activer le suivi local</string>
@@ -1735,7 +1735,7 @@
     <string name="tools_breezy_absent">Breezy Weather n\'est pas installée sur cet appareil.</string>
     <string name="tools_breezy_waiting">En attente de données : activez le partage de données dans Breezy Weather et autorisez Ocelys, puis actualisez la météo.</string>
     <string name="tools_breezy_updated">Mis à jour à %1$s</string>
-    <string name="idle_widgets_weather_breezy_off">Météo au repos alimentée par Breezy Weather : activez le panneau Météo Breezy Weather dans Macros et panneaux, puis le partage de données dans Breezy Weather. Aucun réseau côté Ocelys.</string>
+    <string name="idle_widgets_weather_breezy_off">Météo au repos alimentée par Breezy Weather : activez le panneau Météo Breezy Weather dans Panneaux et actions, puis le partage de données dans Breezy Weather. Aucun réseau côté Ocelys.</string>
     <string name="idle_widgets_weather_breezy_ok">Météo au repos alimentée par Breezy Weather en local, aucun réseau côté Ocelys.</string>
     <string name="tools_panel_tasksorg">Tâches Tasks.org</string>
     <string name="tools_panel_tasksorg_desc">Toutes vos tâches Tasks.org, toutes listes, terminées comprises (distinguées à l\'écran) : cases, sous-tâches dépliables, liste et description, lues localement en lecture seule avec votre permission. Écriture directe optionnelle et désactivée par défaut : seulement si vous l\'activez ci-dessous et accordez la permission, une tâche à la fois, jamais de suppression. Aucun réseau côté Ocelys.</string>
@@ -1744,7 +1744,7 @@
     <string name="tools_tasksorg_empty">Tasks.org ne renvoie aucune tâche pour l\'instant. Si vous en avez dans l\'application, vérifiez qu\'elle est à jour, puis rouvrez ce panneau.</string>
     <string name="tools_tasksorg_due">échéance %1$s</string>
     <string name="tools_tasksorg_grant">Accorder la lecture Tasks.org</string>
-    <string name="tools_tasksorg_readonly">Lecture seule dans Ocelys : touchez une tâche pour ses détails ici ; cocher, ajouter ou modifier se fait dans Tasks.org. L\'écriture directe est optionnelle et désactivée par défaut (Macros et panneaux).</string>
+    <string name="tools_tasksorg_readonly">Lecture seule dans Ocelys : touchez une tâche pour ses détails ici ; cocher, ajouter ou modifier se fait dans Tasks.org. L\'écriture directe est optionnelle et désactivée par défaut (Panneaux et actions).</string>
     <string name="tools_tasksorg_add">Ajouter dans Tasks.org</string>
     <string name="tools_tasksorg_open_task">Ouvrir dans Tasks.org pour cocher ou modifier : %1$s</string>
     <string name="tools_tasksorg_expand">Déplier les sous-tâches de %1$s</string>
@@ -2167,7 +2167,7 @@
     <string name="tools_reminder_channel">Pense-bêtes Ocelys</string>
     <string name="tools_reminder_channel_desc">Pense-bêtes épinglés par vos gestes, sans son, jusqu’à ce que vous les terminiez.</string>
     <string name="tools_reminder_posted">Pense-bête épinglé dans les notifications.</string>
-    <string name="tools_reminder_no_permission">Pense-bête enregistré, mais la permission notifications manque pour l’épingler : accordez-la dans Macros et panneaux. Rien n’est perdu.</string>
+    <string name="tools_reminder_no_permission">Pense-bête enregistré, mais la permission notifications manque pour l’épingler : accordez-la dans Panneaux et actions. Rien n’est perdu.</string>
     <string name="tools_reminder_full">Nombre maximal de pense-bêtes atteint (32) : terminez-en un d’abord. Celui-ci n’a pas été enregistré.</string>
     <string name="tools_panel_history">Panneau historique des notifications</string>
     <string name="tools_panel_history_desc">Affiche, avec recherche, l’historique local des notifications si vous l’avez activé. Lecture à l’ouverture seulement, rien n’est exporté.</string>
@@ -2239,7 +2239,7 @@
     <string name="demo_multi_notif_item">Notification de démonstration %1$d sur 5</string>
     <string name="demo_multi_notif_text">Parcourez la file avec les flèches du compteur ou en balayant la carte.</string>
     <string name="visual_distinction_title">Macro, automatisation, séquence : qui fait quoi ?</string>
-    <string name="visual_distinction_macro">Macro manuelle : une suite d’actions du catalogue que vous composez et lancez vous-même (écran Macros et panneaux). Elle ne regarde pas l’écran.</string>
+    <string name="visual_distinction_macro">Macro manuelle : une suite d’actions du catalogue que vous composez et lancez vous-même (écran Macros et automatisation). Elle ne regarde pas l’écran.</string>
     <string name="visual_distinction_rule">Automatisation visuelle : une règle qui réagit toute seule quand un élément vu à l’écran correspond au texte cherché, avec confirmation du sensible.</string>
     <string name="visual_distinction_sequence">Séquence enregistrée : vos clics capturés pendant un enregistrement explicite, rejoués seulement quand vous le demandez. Jamais de mot de passe ni de texte saisi.</string>
     <string name="tools_macros_distinction">Une macro est manuelle : vous la lancez, elle enchaîne des actions du catalogue sans regarder l’écran. Pour réagir à un élément vu à l’écran ou rejouer des clics enregistrés, voir Automatisation visuelle.</string>
@@ -2391,4 +2391,5 @@
         <item quantity="one">%1$d sous-tâche (touchez pour ses détails)</item>
         <item quantity="other">%1$d sous-tâches (touchez pour leurs détails)</item>
     </plurals>
+    <string name="macros_automation_desc">Tout ce qui enchaîne des actions au même endroit : macros manuelles ci-dessous, puis automatisation visuelle et séquences enregistrées. Les panneaux sont dans « Panneaux et actions », avec la configuration des autres actions.</string>
 </resources>
