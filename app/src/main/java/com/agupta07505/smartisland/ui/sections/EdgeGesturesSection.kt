@@ -1235,6 +1235,7 @@ private fun DoubleTapAnimationRow(
     }
 }
 
+@Composable
 private fun animationLabel(animation: GestureAnimation): String = stringResource(
     when (animation) {
         GestureAnimation.NONE -> R.string.gesture_animation_none
