@@ -38,6 +38,9 @@ object IslandControlBridge {
     @Volatile var openCurrent: (() -> Unit)? = null
     /** Ouvre la boîte de réponse de l'île pour la carte courante. */
     @Volatile var replyCurrent: (() -> Boolean)? = null
+    /** DEMANDE-006 : tant que le panneau est ouvert, l'île ne se
+     *  referme pas toute seule (compte à rebours retenu). */
+    @Volatile var holdIsland: ((Boolean) -> Unit)? = null
 
     fun clear() {
         state = null
@@ -47,5 +50,6 @@ object IslandControlBridge {
         dismissCurrent = null
         openCurrent = null
         replyCurrent = null
+        holdIsland = null
     }
 }

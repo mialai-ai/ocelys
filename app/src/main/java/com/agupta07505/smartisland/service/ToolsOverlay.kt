@@ -219,7 +219,10 @@ class ToolsPanelController(
         // rangées révélées. Si l'île ne peut pas s'ouvrir, le
         // panneau l'explique au lieu de rester muet.
         if (kind == PanelKind.IslandControl) {
-            IslandControlBridge.openIsland?.invoke()
+            // DEMANDE-006 : île ouverte et maintenue ouverte tant
+            // que le panneau vit ; relâchée à sa fermeture.
+            IslandControlBridge.holdIsland?.invoke(true)
+                ?: IslandControlBridge.openIsland?.invoke()
         }
         val metrics = context.resources.displayMetrics
         // Largeur adaptée au contenu : petite pilule pour les réglages
@@ -281,8 +284,19 @@ class ToolsPanelController(
             // BUG-043 : contrôle aux pouces, ancré en bas, borné à
             // la carte ; les autres panneaux restent centrés.
             if (kind == PanelKind.IslandControl) {
-                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                y = dp(24)
+                val saved = ToolsStore.load(context)
+                if (saved.islandControlXPercent >= 0f &&
+                    saved.islandControlYPercent >= 0f
+                ) {
+                    gravity = Gravity.TOP or Gravity.START
+                    x = (metrics.widthPixels *
+                        saved.islandControlXPercent / 100f).toInt()
+                    y = (metrics.heightPixels *
+                        saved.islandControlYPercent / 100f).toInt()
+                } else {
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    y = dp(24)
+                }
             } else {
                 gravity = Gravity.CENTER
             }
@@ -366,6 +380,9 @@ class ToolsPanelController(
      */
     fun close() {
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
+        if (currentKind == PanelKind.IslandControl) {
+            IslandControlBridge.holdIsland?.invoke(false)
+        }
         // Copier le texte de l'écran : la lecture ne survit pas au
         // panneau (fermeture manuelle, automatique ou d'urgence).
         if (currentKind == PanelKind.ScreenTextCopy ||
@@ -447,6 +464,11 @@ class ToolsPanelController(
 
     private fun removeCurrentNow() {
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
+        // Remplacement par un autre panneau : l'île n'est plus
+        // maintenue, sauf si le nouveau panneau est le contrôle.
+        if (currentKind == PanelKind.IslandControl) {
+            IslandControlBridge.holdIsland?.invoke(false)
+        }
         panelView?.let { view ->
             view.animate().cancel()
             removeNow(view)
@@ -735,6 +757,70 @@ class ToolsPanelController(
      * réponse, sinon la raison est écrite.
      */
     private fun buildIslandControl(content: LinearLayout) {
+        // DEMANDE-006 : poignée de déplacement, position mémorisée.
+        content.addView(TextView(context).apply {
+            text = context.getString(R.string.island_control_drag)
+            setTextColor(Color.argb(170, 255, 255, 255))
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(8))
+            contentDescription =
+                context.getString(R.string.island_control_drag)
+            var startRawX = 0f
+            var startRawY = 0f
+            var startX = 0
+            var startY = 0
+            setOnTouchListener { _, event ->
+                val view = panelView ?: return@setOnTouchListener false
+                val params = panelParams ?: return@setOnTouchListener false
+                val metrics = context.resources.displayMetrics
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        // Bascule en coordonnées absolues depuis la
+                        // position actuelle à l'écran.
+                        val loc = IntArray(2)
+                        view.getLocationOnScreen(loc)
+                        params.gravity = Gravity.TOP or Gravity.START
+                        params.x = loc[0]
+                        params.y = loc[1]
+                        startRawX = event.rawX
+                        startRawY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        runCatching {
+                            windowManager.updateViewLayout(view, params)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        params.x = (startX + (event.rawX - startRawX).toInt())
+                            .coerceIn(0, (metrics.widthPixels - view.width)
+                                .coerceAtLeast(0))
+                        params.y = (startY + (event.rawY - startRawY).toInt())
+                            .coerceIn(0, (metrics.heightPixels - view.height)
+                                .coerceAtLeast(0))
+                        runCatching {
+                            windowManager.updateViewLayout(view, params)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val tools = ToolsStore.load(context)
+                        ToolsStore.save(
+                            context,
+                            tools.copy(
+                                islandControlXPercent =
+                                    params.x * 100f / metrics.widthPixels,
+                                islandControlYPercent =
+                                    params.y * 100f / metrics.heightPixels
+                            )
+                        )
+                        true
+                    }
+                    else -> false
+                }
+            }
+        })
         val state = IslandControlBridge.state?.invoke()
         if (state == null) {
             content.addView(

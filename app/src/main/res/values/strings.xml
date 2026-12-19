@@ -2399,4 +2399,5 @@
     <string name="gesture_action_open_app_floating">Ouvrir une app en fenêtre flottante</string>
     <string name="gesture_no_app_floating">Aucune application associée à cette action flottante : choisissez-la dans le réglage de l\'action.</string>
     <string name="gesture_floating_refused">Fenêtre flottante refusée par le système pour cette application. Essayez l\'écran partagé, ou ouvrez-la normalement.</string>
+    <string name="island_control_drag">⠿ Glisser pour déplacer le panneau</string>
 </resources>

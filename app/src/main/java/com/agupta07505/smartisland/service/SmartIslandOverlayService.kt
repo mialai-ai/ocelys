@@ -792,6 +792,10 @@ class SmartIslandOverlayService : AccessibilityService() {
             )
         }
         IslandControlBridge.openIsland = { viewModel.openForControlPanel() }
+        IslandControlBridge.holdIsland = { held ->
+            viewModel.setAutoCollapseHeld(held)
+            if (held) viewModel.openForControlPanel()
+        }
         IslandControlBridge.next = { viewModel.switchNotification(true) }
         IslandControlBridge.previous = { viewModel.switchNotification(false) }
         IslandControlBridge.dismissCurrent = {

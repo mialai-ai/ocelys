@@ -351,6 +351,10 @@ data class ToolsSettings(
     val historyPanelEnabled: Boolean = false,
     /** Panneau bas de contrôle de l'île (BUG-043) : opt-in. */
     val islandControlPanelEnabled: Boolean = false,
+    /** DEMANDE-006 : position mémorisée du panneau contrôle île,
+     *  en % de l'écran ; -1 = bas centré par défaut. */
+    val islandControlXPercent: Float = -1f,
+    val islandControlYPercent: Float = -1f,
     /** Applications favorites du panneau récentes (BUG-041) :
      *  noms de paquets, ordre d'ajout, persistées localement. */
     val favoriteApps: List<String> = emptyList(),
@@ -471,6 +475,8 @@ data class ToolsSettings(
         put("reminders", JSONArray().apply { reminders.forEach { put(it.toJson()) } })
         put("historyPanelEnabled", historyPanelEnabled)
         put("islandControlPanelEnabled", islandControlPanelEnabled)
+        put("islandControlXPercent", islandControlXPercent.toDouble())
+        put("islandControlYPercent", islandControlYPercent.toDouble())
         put("favoriteApps", JSONArray().apply { favoriteApps.forEach { put(it) } })
         put("compoundGesturesEnabled", compoundGesturesEnabled)
         put("compoundGestures", JSONArray().apply {
@@ -613,6 +619,12 @@ data class ToolsSettings(
                 historyPanelEnabled = json.boolOr("historyPanelEnabled", false),
                 islandControlPanelEnabled =
                     json.boolOr("islandControlPanelEnabled", false),
+                islandControlXPercent =
+                    json.optDouble("islandControlXPercent", -1.0)
+                        .toFloat().coerceIn(-1f, 100f),
+                islandControlYPercent =
+                    json.optDouble("islandControlYPercent", -1.0)
+                        .toFloat().coerceIn(-1f, 100f),
                 favoriteApps = run {
                     val array = json.optJSONArray("favoriteApps")
                     if (array == null) emptyList() else
