@@ -557,8 +557,10 @@
     <string name="haptics_light">Léger</string>
     <string name="haptics_normal">Normal</string>
     <string name="haptics_strong">Fort</string>
-    <string name="haptics_silent_title">Pas de vibration en mode silencieux</string>
-    <string name="haptics_silent_desc">Activé par défaut. Quand le téléphone est en mode silencieux, Ocelys ne vibre pas : île, gestes de bord, éléments, panneaux, mode une main, automatisation, confirmation d\'urgence et minuteur compris. Le changement de mode sonore vaut immédiatement, sans redémarrage. En mode vibration, Ocelys vibre comme d\'habitude.</string>
+    <string name="haptics_dnd_title">Désactiver les vibrations en Ne pas déranger</string>
+    <string name="haptics_dnd_desc">Décoché par défaut. Quand Ne pas déranger est activé, Ocelys ne vibre pas : île, gestes de bord, éléments, panneaux, mode une main, automatisation, confirmation d\'urgence et minuteur compris, motifs haptiques et aperçus aussi. Indépendant de la coche silencieux ci-dessous : les deux peuvent être cochées en même temps, et chacune coupe les vibrations de son côté. Vaut immédiatement, sans redémarrage.</string>
+    <string name="haptics_silent_title">Désactiver les vibrations en silencieux</string>
+    <string name="haptics_silent_desc">Coché par défaut. Quand le téléphone est en mode silencieux, Ocelys ne vibre pas : île, gestes de bord, éléments, panneaux, mode une main, automatisation, confirmation d\'urgence et minuteur compris, motifs haptiques et aperçus aussi. Indépendant de la coche Ne pas déranger ci-dessus : les deux peuvent être cochées en même temps, et chacune coupe les vibrations de son côté. Vaut immédiatement, sans redémarrage. En mode vibration, Ocelys vibre comme d\'habitude, sauf si Ne pas déranger est activé avec sa coche cochée.</string>
     <string name="gesture_sensitivity_title">Sensibilité des gestes</string>
     <string name="gesture_sensitivity_desc">Facilité de déclenchement des balayages. Élevée nécessite un balayage plus court ; Faible un plus long et plus droit.</string>
     <string name="gesture_sensitivity_low">Faible</string>
@@ -1487,7 +1489,7 @@
     <string name="elements_magnetic_desc">Pendant le déplacement, colle l’élément aux bords et à une grille d’alignement.</string>
     <string name="elements_double_tap_delay">Délai du double tap</string>
     <string name="home_tools_title">Panneaux et actions</string>
-    <string name="home_tools_desc">Panneaux, tiroir, gestes composés, motifs haptiques, profils et caféine</string>
+    <string name="home_tools_desc">Panneaux, applications, gestes composés, motifs haptiques, profils et caféine</string>
     <string name="detail_title_tools">Panneaux et actions</string>
     <string name="tools_desc">Outils optionnels, désactivables séparément. Rien ne s’exécute ni n’est conservé sans ton choix.</string>
     <string name="tools_macros_title">Macros</string>
@@ -1617,7 +1619,7 @@
     <string name="elements_autohide_fade">Semi-transparent après le délai</string>
     <string name="elements_slider_autohide_opacity">Opacité une fois masqué</string>
     <string name="emergency_title">Arrêt d’urgence</string>
-    <string name="emergency_desc">Séquence Volume haut, bas, haut, bas en 5 à 10 secondes, sans rapidité : toutes les fenêtres flottantes d\'Ocelys (île, boutons, menus, gestes de bord) se coupent immédiatement, avec vibration. Réactivation uniquement depuis l\'application. Test et diagnostic des touches dans Démonstrations, onglet Urgence.</string>
+    <string name="emergency_desc">Séquence Volume haut, bas, haut, bas en 5 à 10 secondes, sans rapidité : toutes les fenêtres flottantes d\'Ocelys (île, boutons, menus, gestes de bord) se coupent immédiatement, avec vibration de confirmation (sauf si une coche vibrations de Gestes la coupe : Ne pas déranger ou silencieux). Réactivation uniquement depuis l\'application. Test et diagnostic des touches dans Démonstrations, onglet Urgence.</string>
     <string name="emergency_reactivate">Réactiver l\'île et les gestes</string>
     <string name="emergency_stopped">L\'île, les gestes et les fenêtres flottantes sont actuellement coupés par la séquence d\'urgence.</string>
     <string name="demos_cat_emergency">Urgence</string>
@@ -1716,7 +1718,7 @@
     <string name="tools_panel_recents_desc">Applications ouvertes récemment, notées localement par Ocelys seulement si le suivi ci-dessous est activé. Aucun accès aux statistiques d\'utilisation du système.</string>
     <string name="tools_recents_tracking">Suivre les applications récentes</string>
     <string name="tools_recents_tracking_desc">Opt-in strict, désactivé par défaut : rien n\'est observé tant qu\'il est éteint. Explication complète ci-dessous.</string>
-    <string name="tools_recents_tracking_off">Suivi désactivé : rien n\'est observé ni noté. Activez-le ci-dessous, ou dans Panneaux et actions, puis ouvrez quelques applications : la liste se remplira au fil de vos ouvertures, sans historique d\'avant l\'activation.</string>
+    <string name="tools_recents_tracking_off">Suivi désactivé : rien n\'est noté. Activez-le pour voir ici les applications ouvertes ensuite.</string>
     <string name="tools_recents_empty">Suivi activé, mais aucune application notée pour l\'instant : ouvrez une application, puis revenez ici. Ocelys ne connaît pas ce qui a été ouvert avant l\'activation.</string>
     <string name="tools_recents_hint">Notées localement quand elles passent au premier plan, suivi activé. Touchez une application pour l\'ouvrir.</string>
     <string name="tools_recents_clear">Effacer la liste</string>
@@ -1817,7 +1819,7 @@
     <string name="tools_panels_opacity_desc">Opacité du fond, panneau par panneau. Le texte reste lisible.</string>
     <string name="tools_panels_oled">Noir pur OLED des panneaux</string>
     <string name="tools_panels_oled_desc">Fond noir complet sans dégradé pour les panneaux flottants.</string>
-    <string name="gesture_action_recents_panel">Panneau applications récentes</string>
+    <string name="gesture_action_recents_panel">Panneau Applications</string>
     <string name="gesture_action_breezy_panel">Panneau météo Breezy Weather</string>
     <string name="gesture_action_tasksorg_panel">Panneau tâches Tasks.org</string>
     <string name="extras_breezy_card">Carte météo Breezy Weather</string>
@@ -2201,7 +2203,7 @@
     <string name="tools_recents_favorite_remove">Retirer %1$s des favorites</string>
     <string name="tools_recents_favorite_hint">Touchez l’étoile d’une application pour l’épingler en favorite, en tête de ce panneau.</string>
     <string name="tools_favorites_title">Applications favorites du panneau</string>
-    <string name="tools_favorites_desc">Affichées en tête du panneau applications récentes, même si le suivi des récentes est éteint. Ajoutez-en ici ou avec l’étoile dans le panneau. Liste locale, incluse dans la sauvegarde des réglages.</string>
+    <string name="tools_favorites_desc">Affichées en tête du panneau Applications, même si le suivi des récentes est éteint. Ajoutez-en ici ou avec l\'étoile dans le panneau. Liste locale, incluse dans la sauvegarde des réglages.</string>
     <string name="tools_favorites_add">Ajouter une application favorite</string>
     <string name="tools_favorites_empty">Aucune application favorite pour l’instant.</string>
     <string name="tools_favorites_full">Nombre maximal d’applications favorites atteint (24).</string>
@@ -2290,7 +2292,7 @@
     <string name="visual_outcome_sequence_failed">Rejeu arrêté, étape introuvable</string>
 
     <!-- 1.6.0 : gestes composés (33), motifs haptiques (37), tiroir (50) -->
-    <string name="gesture_action_app_drawer_panel">Tiroir d\'applications</string>
+    <string name="gesture_action_app_drawer_panel">Panneau Applications</string>
     <string name="compound_title">Gestes composés</string>
     <string name="compound_enable">Activer les gestes composés</string>
     <string name="compound_desc">Enchaînez 2 à 4 gestes de bord ou d\'éléments flottants, dans l\'ordre, pour déclencher une action du catalogue. Désactivé par défaut : sans l\'interrupteur, rien n\'est observé.</string>
@@ -2346,7 +2348,7 @@
     <string name="haptic_patterns_title">Motifs haptiques</string>
     <string name="haptic_patterns_enable">Activer les motifs haptiques</string>
     <string name="haptic_patterns_desc">Des vibrations distinctes par événement ou par action. Désactivé par défaut : sans l\'interrupteur, les vibrations restent exactement celles d\'avant.</string>
-    <string name="haptic_patterns_silent">Le mode silencieux sans vibration reste respecté, aperçu compris : en silencieux, rien ne vibre si ce réglage est actif dans Gestes.</string>
+    <string name="haptic_patterns_silent">Les deux coches de Gestes restent respectées, aperçu compris : rien ne vibre en Ne pas déranger si sa coche est active, ni en silencieux si la sienne l\'est.</string>
     <string name="haptic_global">Motif global</string>
     <string name="haptic_intensity">Intensité des motifs</string>
     <string name="haptic_preview">Aperçu du motif</string>
@@ -2371,22 +2373,23 @@
     <string name="haptic_event_element">Élément flottant</string>
     <string name="haptic_event_compound_step">Geste composé : étape</string>
     <string name="haptic_event_compound_complete">Geste composé : réussi</string>
-    <string name="haptic_event_drawer_launch">Tiroir : lancement d\'application</string>
+    <string name="haptic_event_drawer_launch">Panneau Applications : lancement d\'application</string>
     <string name="haptic_add_action_exception">Ajouter une exception par action</string>
-    <string name="app_drawer_title">Tiroir d\'applications</string>
-    <string name="app_drawer_enable">Activer le tiroir d\'applications</string>
-    <string name="app_drawer_desc">Panneau discret et arrondi avec recherche insensible aux accents, favoris et récentes en tête si disponibles, puis toutes les applications par ordre alphabétique. Désactivé par défaut : assignez ensuite l\'action « Tiroir d\'applications » à un geste, un élément ou un geste composé.</string>
-    <string name="app_drawer_show_favorites">Favoris en tête du tiroir</string>
-    <string name="app_drawer_show_recents">Récentes en tête du tiroir</string>
-    <string name="app_drawer_show_recents_desc">Seulement si le suivi des applications récentes est déjà activé : le tiroir ne crée aucun suivi nouveau.</string>
-    <string name="app_drawer_try">Essayer le tiroir maintenant</string>
+    <string name="app_drawer_title">Applications</string>
+    <string name="app_drawer_enable">Activer le panneau Applications</string>
+    <string name="app_drawer_desc">Un seul panneau : favoris, applications récentes et toutes vos applications par ordre alphabétique, avec recherche sans accents. Désactivé par défaut : assignez ensuite l\'action « Panneau Applications » à un geste, un élément ou un geste composé.</string>
+    <string name="app_drawer_show_favorites">Afficher les favoris</string>
+    <string name="app_drawer_show_recents">Afficher les récentes</string>
+    <string name="app_drawer_show_recents_desc">Seulement si le suivi des applications récentes ci-dessous est activé : ce panneau ne crée aucun suivi nouveau.</string>
+    <string name="app_drawer_try">Essayer le panneau maintenant</string>
     <string name="app_drawer_search_hint">Rechercher une application</string>
     <string name="app_drawer_loading">Chargement des applications…</string>
     <string name="app_drawer_empty">Aucune application lançable trouvée sur cet appareil.</string>
     <string name="app_drawer_no_result">Aucune application pour « %1$s ».</string>
     <string name="app_drawer_all_section">Toutes les applications (%1$d)</string>
     <string name="app_drawer_more">Liste raccourcie pour rester fluide : affinez la recherche pour retrouver les autres applications.</string>
-    <string name="app_drawer_close_hint">Fermeture : croix, toucher à l\'extérieur, retour, ou automatiquement. L\'urgence Haut-Bas-Haut-Bas coupe aussi le tiroir.</string>
+    <string name="app_drawer_close_hint">Fermeture : croix, toucher à l\'extérieur, retour, ou automatiquement. L\'urgence Haut-Bas-Haut-Bas coupe aussi ce panneau.</string>
+    <string name="tools_panel_info">À propos de ce panneau</string>
     <string name="message_close">Fermer</string>
     <string name="message_ok">OK</string>
     <string name="shortcut_split_no_foreground">Écran partagé : ouvrez d\'abord l\'application à placer en haut, puis relancez l\'action depuis cette application. Depuis l\'accueil ou Ocelys, Android ne sait pas quelle application partager.</string>
@@ -2462,7 +2465,7 @@
     <string name="custom_icons_preview_title">Aperçu</string>
     <string name="custom_icons_preview_desc">Vos favoris (ou les premières applications) avec le réglage actuel. Une application absente du pack garde son icône d\'origine.</string>
     <string name="custom_icons_per_app">Icônes par application</string>
-    <string name="custom_icons_per_app_desc">Exception pour une application : suit le pack global, icône d\'origine, icône vectorielle Ocelys ou icône précise du pack. Vaut pour le tiroir, les favoris, les récentes et les tuiles de l\'île.</string>
+    <string name="custom_icons_per_app_desc">Exception pour une application : suit le pack global, icône d\'origine, icône vectorielle Ocelys ou icône précise du pack. Vaut pour le panneau Applications (favoris et récentes comprises) et les tuiles de l\'île.</string>
     <string name="custom_icons_per_action">Icônes par action du catalogue</string>
     <string name="custom_icons_per_action_desc">Exception pour une action : icône d\'origine du catalogue, vectorielle Ocelys ou icône précise du pack, visible dans le sélecteur d\'actions.</string>
     <string name="custom_icons_reset">Tout réinitialiser (pack et exceptions)</string>

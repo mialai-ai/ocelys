@@ -536,9 +536,14 @@ private fun SearchIndexBuilder.addGestureEntries() {
         listOf("haptic", "vibration", "vibrate", "buzz", "feedback", "strength"), "gestures.haptics"
     )
     add(
+        "gestures.haptics.dnd", str(R.string.haptics_dnd_title), gestures, gestureScreen, Icons.Rounded.Gesture,
+        str(R.string.haptics_dnd_desc),
+        listOf("ne pas déranger", "ne pas deranger", "dnd", "do not disturb", "vibration", "pas de vibration", "no vibration", "désactiver les vibrations"), "gestures.haptics.dnd"
+    )
+    add(
         "gestures.haptics.silent", str(R.string.haptics_silent_title), gestures, gestureScreen, Icons.Rounded.Gesture,
         str(R.string.haptics_silent_desc),
-        listOf("silencieux", "silent", "vibration", "pas de vibration", "no vibration", "mode sonore", "ringer"), "gestures.haptics.silent"
+        listOf("silencieux", "silent", "vibration", "pas de vibration", "no vibration", "mode sonore", "ringer", "désactiver les vibrations"), "gestures.haptics.silent"
     )
     add(
         "gestures.floating_window", str(R.string.floating_window_title), gestures, gestureScreen, Icons.Rounded.Gesture,
@@ -827,7 +832,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         "tools.appDrawer", str(R.string.app_drawer_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.Apps, str(R.string.app_drawer_desc),
-        listOf("tiroir", "applications", "app drawer", "lanceur", "recherche applications", "favoris"), "tools.appDrawer"
+        listOf("tiroir", "applications", "app drawer", "lanceur", "recherche applications", "favoris", "recentes", "applications recentes"), "tools.appDrawer"
     )
     add(
         "tools.customIcons", str(R.string.custom_icons_title),

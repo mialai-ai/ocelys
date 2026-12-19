@@ -158,7 +158,7 @@ object InAppTimer {
             AppLogRecorder.e(TAG, "Could not play the timer ringtone", e)
         }
         try {
-            // Même garde-fou : pas de vibration en mode silencieux.
+            // Même garde-fou : les deux coches vibrations (Ne pas déranger / silencieux).
             VibrationGate.vibrate(
                 app,
                 VibrationEffect.createWaveform(

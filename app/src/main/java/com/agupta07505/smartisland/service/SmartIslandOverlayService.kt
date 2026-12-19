@@ -1410,7 +1410,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                         if (style != GestureAnimation.NONE) {
                             EdgeGestureFeedback.showAt(
                                 this@SmartIslandOverlayService,
-                                rawX, rawY, gestureAccent.value, style
+                                rawX, rawY, gestureAccent.value.toInt(), style
                             )
                         }
                     }

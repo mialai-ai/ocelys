@@ -120,6 +120,44 @@ if "com.froxot.cuscon" not in manifest:
 icon_packs=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/IconPacks.kt").read_text()
 if "appfilter" not in icon_packs or "MAX_APPFILTER_ENTRIES" not in icon_packs:
     errors.append("Lecture appfilter bornée absente (idée 45)")
+# DEMANDE-008 : deux coches vibrations distinctes et combinables
+# (Ne pas déranger / silencieux). Silencieux coché par défaut
+# (choix 1.3.0 préservé), Ne pas déranger décoché par défaut
+# (rien d'imposé à la migration) ; la porte unique doit lire les
+# deux, export/import compris via le JSON des outils.
+if "val noVibrationInSilentMode: Boolean = true" not in tools_model:
+    errors.append("Coche vibrations silencieux plus cochée par défaut (DEMANDE-008)")
+if "val noVibrationInDndMode: Boolean = false" not in tools_model:
+    errors.append("Coche vibrations Ne pas déranger non décochée par défaut (DEMANDE-008)")
+for key in ["noVibrationInSilentMode", "noVibrationInDndMode"]:
+    if tools_model.count(key) < 3:
+        errors.append(f"{key} absent du modèle ou de l'export/import (DEMANDE-008)")
+vibration_gate=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/VibrationGate.kt").read_text()
+if "noVibrationInSilentMode" not in vibration_gate or "noVibrationInDndMode" not in vibration_gate:
+    errors.append("VibrationGate ne lit pas les deux coches vibrations (DEMANDE-008)")
+if "RINGER_MODE_SILENT" not in vibration_gate or "DndModes.filterActive" not in vibration_gate:
+    errors.append("VibrationGate sans contrôle silencieux + Ne pas déranger (DEMANDE-008)")
+# DEMANDE-009 : panneau Applications unique (récentes + tiroir
+# fusionnés), migration sans perte des anciens réglages/actions,
+# et plus de pavé d'explication en haut des panneaux (bouton « i »).
+catalog=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/ActionCatalog.kt").read_text()
+if "gesture(GestureAction.RECENTS_PANEL" in catalog:
+    errors.append("Ancienne action récentes encore proposée au catalogue (DEMANDE-009)")
+if "gesture(GestureAction.APP_DRAWER_PANEL" not in catalog:
+    errors.append("Action panneau Applications absente du catalogue (DEMANDE-009)")
+if "recentsPanelEnabled || appDrawerEnabled" not in tools_model:
+    errors.append("Migration panneau Applications sans OU des anciens interrupteurs (DEMANDE-009)")
+if "fun canonical()" not in tools_model:
+    errors.append("Alias panneau récentes sans canonicalisation (DEMANDE-009)")
+overlay=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ToolsOverlay.kt").read_text()
+if "panelExplanation" not in overlay or "tools_panel_info" not in overlay:
+    errors.append("Explications des panneaux sans bouton info replié (DEMANDE-009)")
+for intro in ["label(context.getString(R.string.app_drawer_desc))",
+              "label(context.getString(R.string.pins_panel_intro))",
+              "label(context.getString(R.string.copy_screen_intro))",
+              "label(context.getString(R.string.translate_screen_intro))"]:
+    if intro in overlay:
+        errors.append(f"Pavé d'explication revenu en haut d'un panneau : {intro} (DEMANDE-009)")
 for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:

@@ -176,8 +176,15 @@ object IconPacks {
         actionName: String
     ): Drawable? {
         if (!tools.customIconsEnabled) return null
-        val choice = tools.actionIconChoices[actionName]
-            ?.let { CustomIconChoice.decode(it) } ?: return null
+        // DEMANDE-009 : exception d'icône posée sur l'ancienne
+        // action récentes vaut pour le panneau Applications.
+        val encoded = tools.actionIconChoices[actionName]
+            ?: when (actionName) {
+                "APP_DRAWER_PANEL" -> tools.actionIconChoices["RECENTS_PANEL"]
+                "RECENTS_PANEL" -> tools.actionIconChoices["APP_DRAWER_PANEL"]
+                else -> null
+            }
+        val choice = encoded?.let { CustomIconChoice.decode(it) } ?: return null
         return choiceIcon(context, choice)
     }
 

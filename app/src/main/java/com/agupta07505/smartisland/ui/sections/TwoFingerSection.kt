@@ -75,7 +75,7 @@ private fun twoFingerGestureLabel(gesture: TwoFingerGesture): String =
     )
 
 @Composable
-private fun choiceLabel(choice: GestureActionChoice): String =
+private fun twoFingerChoiceLabel(choice: GestureActionChoice): String =
     choice.label.ifBlank { gestureActionLabel(choice.action) }
 
 /**
@@ -156,7 +156,7 @@ internal fun TwoFingerGesturesCard(
                         stringResource(
                             R.string.two_finger_action_row,
                             twoFingerGestureLabel(gesture),
-                            choiceLabel(choice)
+                            twoFingerChoiceLabel(choice)
                         )
                     )
                 }
@@ -223,7 +223,7 @@ internal fun TwoFingerGesturesCard(
                     )
                     ScopeBadge(
                         isException = isException,
-                        effectiveValue = choiceLabel(effective)
+                        effectiveValue = twoFingerChoiceLabel(effective)
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -392,7 +392,7 @@ private fun TwoFingerDemo(tools: ToolsSettings) {
                 stringResource(
                     R.string.two_finger_demo_result,
                     twoFingerGestureLabel(gesture),
-                    choiceLabel(choice)
+                    twoFingerChoiceLabel(choice)
                 )
             )
         }

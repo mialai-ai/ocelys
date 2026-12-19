@@ -280,7 +280,14 @@ internal fun CustomIconsCard(
                 update(
                     tools.copy(
                         actionIconChoices = if (encoded == null) {
-                            tools.actionIconChoices - action.name
+                            // DEMANDE-009 : retirer aussi l'alias
+                            // historique, sinon il réapparaît.
+                            tools.actionIconChoices - action.name -
+                                if (action == GestureAction.APP_DRAWER_PANEL) {
+                                    GestureAction.RECENTS_PANEL.name
+                                } else {
+                                    action.name
+                                }
                         } else {
                             tools.actionIconChoices +
                                 (action.name to encoded)
@@ -462,7 +469,11 @@ private fun PerActionIconDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = gestureActionLabel(action))
-                            if (action.name in tools.actionIconChoices) {
+                            if (action.name in tools.actionIconChoices ||
+                                (action == GestureAction.APP_DRAWER_PANEL &&
+                                    GestureAction.RECENTS_PANEL.name in
+                                    tools.actionIconChoices)
+                            ) {
                                 Text(
                                     text = stringResource(
                                         R.string.custom_icons_exception_badge
@@ -487,7 +498,12 @@ private fun PerActionIconDialog(
     editing?.let { action ->
         IconChoiceDialog(
             title = gestureActionLabel(action),
-            currentEncoded = tools.actionIconChoices[action.name],
+            currentEncoded = tools.actionIconChoices[action.name]
+                ?: if (action == GestureAction.APP_DRAWER_PANEL) {
+                    tools.actionIconChoices[GestureAction.RECENTS_PANEL.name]
+                } else {
+                    null
+                },
             packPackage = tools.customIconPackPackage,
             onChoice = { encoded ->
                 onChoice(action, encoded)

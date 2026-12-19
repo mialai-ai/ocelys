@@ -63,7 +63,12 @@ import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.HapticEvent
 import com.agupta07505.smartisland.model.HapticPattern
 import com.agupta07505.smartisland.model.ToolsSettings
+import com.agupta07505.smartisland.service.RecentAppsStore
 import com.agupta07505.smartisland.service.sendDemoAction
+import com.agupta07505.smartisland.util.OcelysMessage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
@@ -994,18 +999,22 @@ internal fun AppDrawerCard(
     update: (ToolsSettings) -> Unit
 ) {
     val context = LocalContext.current
+    var favoritePickerOpen by remember { mutableStateOf(false) }
     SettingsCard {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // DEMANDE-009 : un seul panneau Applications, un seul
+            // interrupteur. Il écrit les deux anciens champs
+            // (récentes + tiroir) : migration et import sans perte.
             SettingsGroupTitle(stringResource(R.string.app_drawer_title))
             AppSwitchRow(
                 title = stringResource(R.string.app_drawer_enable),
                 subtitle = stringResource(R.string.app_drawer_desc),
-                checked = tools.appDrawerEnabled,
+                checked = tools.appsPanelEnabled,
                 onCheckedChange = {
-                    update(tools.copy(appDrawerEnabled = it))
+                    update(tools.withAppsPanelEnabled(it))
                 },
                 searchKey = "tools.appDrawer"
             )
@@ -1026,10 +1035,106 @@ internal fun AppDrawerCard(
                     update(tools.copy(appDrawerShowRecents = it))
                 }
             )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_recents_tracking),
+                subtitle = stringResource(R.string.tools_recents_tracking_desc),
+                checked = tools.recentsTrackingEnabled,
+                onCheckedChange = {
+                    update(tools.copy(recentsTrackingEnabled = it))
+                    RecentAppsStore.onTrackingChanged(context, it)
+                },
+                searchKey = "tools.recents"
+            )
+            // Transparence (BUG-017) : mécanisme exact, limites et
+            // effacement, là où le suivi s'active.
+            SettingsDescription(stringResource(R.string.tools_recents_how))
+            if (tools.recentsTrackingEnabled) {
+                val since = RecentAppsStore.trackingSinceMs(context)
+                if (since > 0L) {
+                    SettingsDescription(stringResource(
+                        R.string.tools_recents_since,
+                        SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+                            .format(Date(since))
+                    ))
+                }
+            }
+            OutlinedButton(
+                onClick = { RecentAppsStore.clear(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.tools_recents_clear)) }
+            // Applications favorites (BUG-041) : en tête du panneau,
+            // indépendantes du suivi ; ajout ici ou par l'étoile du
+            // panneau, retrait ici ou dans le panneau.
+            SettingsGroupTitle(stringResource(R.string.tools_favorites_title))
+            SettingsDescription(stringResource(R.string.tools_favorites_desc))
+            if (tools.favoriteApps.isEmpty()) {
+                SettingsDescription(stringResource(R.string.tools_favorites_empty))
+            }
+            val favoriteLabels = remember(tools.favoriteApps) {
+                tools.favoriteApps.map { pkg ->
+                    pkg to (runCatching {
+                        context.packageManager.getApplicationLabel(
+                            context.packageManager.getApplicationInfo(pkg, 0)
+                        ).toString()
+                    }.getOrNull() ?: pkg)
+                }
+            }
+            favoriteLabels.forEach { (pkg, appLabel) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = appLabel,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    IconButton(
+                        onClick = {
+                            update(
+                                tools.copy(
+                                    favoriteApps = tools.favoriteApps - pkg
+                                )
+                            )
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = stringResource(
+                                R.string.tools_recents_favorite_remove, appLabel
+                            )
+                        )
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { favoritePickerOpen = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.tools_favorites_add)) }
+            if (favoritePickerOpen) {
+                AppPickerDialog(
+                    onDismiss = { favoritePickerOpen = false },
+                    onSelect = { app ->
+                        favoritePickerOpen = false
+                        when {
+                            app.packageName in tools.favoriteApps -> Unit
+                            tools.favoriteApps.size >=
+                                ToolsSettings.MAX_FAVORITE_APPS ->
+                                OcelysMessage.show(context, R.string.tools_favorites_full, long = false)
+                            else -> update(
+                                tools.copy(
+                                    favoriteApps =
+                                        tools.favoriteApps + app.packageName
+                                )
+                            )
+                        }
+                    }
+                )
+            }
             OutlinedButton(
                 onClick = {
-                    if (!tools.appDrawerEnabled) {
-                        update(tools.copy(appDrawerEnabled = true))
+                    if (!tools.appsPanelEnabled) {
+                        update(tools.withAppsPanelEnabled(true))
                     }
                     if (context.isOverlayAccessibilityServiceEnabled()) {
                         sendDemoAction(

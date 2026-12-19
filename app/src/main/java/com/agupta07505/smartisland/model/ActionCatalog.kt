@@ -98,7 +98,11 @@ object ActionCatalog {
         gesture(GestureAction.VOLUME_PANEL, ActionCategory.Tools),
         gesture(GestureAction.BRIGHTNESS_PANEL, ActionCategory.Tools),
         gesture(GestureAction.AGENDA_PANEL, ActionCategory.Tools),
-        gesture(GestureAction.RECENTS_PANEL, ActionCategory.Tools),
+        // DEMANDE-009 : RECENTS_PANEL n'est plus proposé, c'est un
+        // alias historique de APP_DRAWER_PANEL (panneau Applications
+        // unique). Les gestes/macros déjà réglés dessus restent
+        // lisibles et ouvrent le même panneau ; seul le catalogue
+        // ne le montre plus en double (même principe que BUG-031).
         gesture(GestureAction.BREEZY_PANEL, ActionCategory.Tools),
         gesture(GestureAction.SWITCH_PROFILE, ActionCategory.Tools),
         gesture(GestureAction.CAFFEINE, ActionCategory.Tools),

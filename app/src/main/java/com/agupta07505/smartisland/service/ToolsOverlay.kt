@@ -120,19 +120,23 @@ class ToolsPanelController(
 
 
     fun toggle(kind: PanelKind) {
-        if (panelView != null && currentKind == kind) {
+        // DEMANDE-009 : l'ancien panneau récentes et l'ancien
+        // tiroir basculent le même panneau Applications ; appuyer
+        // l'une des deux anciennes actions referme donc l'autre.
+        val canonical = kind.canonical()
+        if (panelView != null && currentKind == canonical) {
             close()
             return
         }
-        show(kind)
+        show(canonical)
     }
 
     fun show(kind: PanelKind) {
-        show(kind, animateOpen = true)
+        show(kind.canonical(), animateOpen = true)
     }
 
     fun isShowing(kind: PanelKind): Boolean =
-        panelView != null && currentKind == kind
+        panelView != null && currentKind == kind.canonical()
 
     /** BUG-042 : les panneaux sans saisie ne prennent plus le focus,
      *  le retour physique est donc géré par le service. */
@@ -158,7 +162,8 @@ class ToolsPanelController(
         if (override?.panels == false) close() else show(kind, animateOpen = false)
     }
 
-    private fun show(kind: PanelKind, animateOpen: Boolean) {
+    private fun show(rawKind: PanelKind, animateOpen: Boolean) {
+        val kind = rawKind.canonical()
         val settings = ToolsStore.load(context)
         // Épingles : interrupteur propre, pas celui des panneaux outils.
         val panelEnabled = if (kind == PanelKind.Pins) {
@@ -201,12 +206,12 @@ class ToolsPanelController(
         // contenu (WRAP_CONTENT), plafonnée par le défilement interne.
         val cardWidthDp = when (kind) {
             PanelKind.Volume, PanelKind.Brightness -> 320
-            PanelKind.Breezy, PanelKind.Agenda,
-            PanelKind.Recents -> 340
+            PanelKind.Breezy, PanelKind.Agenda -> 340
             PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins,
             PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
             PanelKind.Reminder, PanelKind.History,
-            PanelKind.IslandControl, PanelKind.AppDrawer -> 380
+            PanelKind.IslandControl, PanelKind.Recents,
+            PanelKind.AppDrawer -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
         val width = min(
@@ -489,6 +494,29 @@ class ToolsPanelController(
             if (stroke != null) setStroke(dp(1), stroke)
         }
 
+    /**
+     * DEMANDE-009 : explications autrefois affichées en pavé en
+     * haut du panneau, désormais derrière le bouton « i » (repliées
+     * par défaut). Null = panneau sans explication nécessaire.
+     * Les états vides et consignes indispensables (consentement,
+     * rien à copier…) restent affichés dans le panneau lui-même.
+     */
+    private fun panelExplanation(kind: PanelKind): String? = when (kind) {
+        PanelKind.AppDrawer, PanelKind.Recents ->
+            context.getString(R.string.app_drawer_desc) + "\n\n" +
+                context.getString(R.string.tools_recents_hint) + " " +
+                context.getString(R.string.tools_recents_favorite_hint)
+        PanelKind.History ->
+            context.getString(R.string.tools_history_privacy)
+        PanelKind.Pins ->
+            context.getString(R.string.pins_panel_intro)
+        PanelKind.ScreenTextCopy ->
+            context.getString(R.string.copy_screen_intro)
+        PanelKind.ScreenTranslate ->
+            context.getString(R.string.translate_screen_intro)
+        else -> null
+    }
+
     private fun buildPanel(kind: PanelKind): View {
         val tools = ToolsStore.load(context)
         // Opacité : exception de l'app au premier plan, sinon opacité
@@ -551,7 +579,7 @@ class ToolsPanelController(
                         PanelKind.Volume -> "♪"
                         PanelKind.Brightness -> "☀"
                         PanelKind.Agenda -> "◷"
-                        PanelKind.Recents -> "▦"
+                        PanelKind.Recents -> ""
                         PanelKind.Breezy, PanelKind.Pins,
                         PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
                         PanelKind.Reminder, PanelKind.History,
@@ -579,7 +607,7 @@ class ToolsPanelController(
                         PanelKind.Volume -> R.string.tools_panel_volume
                         PanelKind.Brightness -> R.string.tools_panel_brightness
                         PanelKind.Agenda -> R.string.tools_agenda_title
-                        PanelKind.Recents -> R.string.tools_panel_recents
+                        PanelKind.Recents -> R.string.app_drawer_title
                         PanelKind.Breezy -> R.string.tools_panel_breezy
                         PanelKind.Pins -> R.string.pins_title
                         PanelKind.ScreenTextCopy -> R.string.copy_screen_title
@@ -596,6 +624,30 @@ class ToolsPanelController(
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
+        // DEMANDE-009 : plus de pavé d'explication en haut des
+        // panneaux. L'info utile reste accessible, repliée, via le
+        // petit bouton « i » de l'en-tête ; elle s'affiche dans la
+        // zone défilante bornée, donc l'en-tête et la croix restent
+        // toujours visibles et tactiles.
+        val explanation = panelExplanation(kind)
+        val explanationView = explanation?.let { text ->
+            label(text).apply {
+                textSize = 12.5f
+                visibility = View.GONE
+            }
+        }
+        if (explanationView != null) {
+            header.addView(
+                glyphButton("i", R.string.tools_panel_info) {
+                    explanationView.visibility =
+                        if (explanationView.visibility == View.VISIBLE) {
+                            View.GONE
+                        } else {
+                            View.VISIBLE
+                        }
+                }
+            )
+        }
         header.addView(closeButton())
         card.addView(header)
 
@@ -603,6 +655,7 @@ class ToolsPanelController(
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(10), 0, 0)
         }
+        explanationView?.let { content.addView(it) }
         when (kind) {
             PanelKind.Clipboard -> buildClipboard(content)
             PanelKind.Tasks -> buildTasks(content)
@@ -610,7 +663,7 @@ class ToolsPanelController(
             PanelKind.Volume -> buildVolume(content)
             PanelKind.Brightness -> buildBrightness(content)
             PanelKind.Agenda -> buildAgenda(content)
-            PanelKind.Recents -> buildRecents(content)
+            PanelKind.Recents -> buildAppDrawer(content)
             PanelKind.Breezy -> buildBreezy(content)
             PanelKind.Pins -> buildPins(content)
             PanelKind.ScreenTextCopy -> buildScreenTextCopy(content)
@@ -1738,133 +1791,35 @@ class ToolsPanelController(
         return row
     }
 
-    /**
-     * Applications récentes et favorites (BUG-041). Les favorites
-     * sont en tête, indépendantes du suivi des récentes (elles
-     * restent visibles suivi éteint) ; étoile pour ajouter/retirer.
-     * Méthode des récentes inchangée et expliquée (BUG-017/036).
-     */
-    private fun buildRecents(content: LinearLayout) {
-        val tools = ToolsStore.load(context)
-        if (tools.customIconsEnabled) {
-            com.agupta07505.smartisland.util.IconPacks
-                .invalidateIfChanged(context, tools.customIconPackPackage)
-        }
-        val pm = context.packageManager
-        fun labelOf(packageName: String): String? = runCatching {
-            pm.getApplicationLabel(
-                pm.getApplicationInfo(packageName, 0)
-            ).toString()
-        }.getOrNull()
-
-        val favorites = tools.favoriteApps.mapNotNull { pkg ->
-            labelOf(pkg)?.let { pkg to it }
-        }
-        if (favorites.isNotEmpty()) {
-            content.addView(sectionLabel(
-                context.getString(R.string.tools_recents_favorites_section)
-            ))
-            favorites.forEach { (pkg, appLabel) ->
-                content.addView(appRow(pkg, appLabel, null, favorite = true))
-            }
-        }
-
-        if (!tools.recentsTrackingEnabled) {
-            // État vide expliqué, activation possible sur place (tap =
-            // opt-in explicite), pas seulement un renvoi aux réglages.
-            content.addView(sectionLabel(
-                context.getString(R.string.tools_recents_section)
-            ))
-            content.addView(label(context.getString(R.string.tools_recents_tracking_off)))
-            content.addView(smallButton(R.string.tools_recents_enable, primary = true) {
-                ToolsStore.save(
-                    context,
-                    ToolsStore.load(context).copy(recentsTrackingEnabled = true)
-                )
-                RecentAppsStore.onTrackingChanged(context, enabled = true)
-                refresh()
-            })
-            if (favorites.isEmpty()) {
-                content.addView(label(
-                    context.getString(R.string.tools_favorites_desc)
-                ))
-            }
-            return
-        }
-        content.addView(sectionLabel(
-            context.getString(R.string.tools_recents_section)
-        ))
-        // BUG-036 : la date du jour, en toutes lettres, en tête de la
-        // section récentes — avant, seules des heures dd/MM discrètes
-        // existaient, et rien du tout pour les entrées anciennes.
-        val todayFormat = SimpleDateFormat("EEEE d MMMM yyyy", Locale.getDefault())
-        content.addView(label(context.getString(
-            R.string.tools_recents_today, todayFormat.format(Date())
-        )).apply { textSize = 13f })
-        val since = RecentAppsStore.trackingSinceMs(context)
-        if (since > 0L) {
-            val format = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-            content.addView(label(context.getString(
-                R.string.tools_recents_since, format.format(Date(since))
-            )).apply { textSize = 12f })
-        }
-        // Lignes réellement affichables d'abord : une entrée périmée
-        // (application désinstallée) ne doit pas masquer l'état vide.
-        val entries = RecentAppsStore.entries(context).mapNotNull { entry ->
-            labelOf(entry.packageName)?.let { entry to it }
-        }
-        if (entries.isEmpty()) {
-            content.addView(label(context.getString(R.string.tools_recents_empty)))
+    /** « Vu aujourd'hui à 14:32 » / hier / date, pour les récentes. */
+    private fun recentSeenLabel(lastSeenMs: Long): String {
+        if (lastSeenMs <= 0L) {
+            return context.getString(R.string.tools_recents_seen_unknown)
         }
         val seenFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-        fun seenLabel(lastSeenMs: Long): String {
-            if (lastSeenMs <= 0L) {
-                return context.getString(R.string.tools_recents_seen_unknown)
-            }
-            val now = Calendar.getInstance()
-            val seen = Calendar.getInstance().apply { timeInMillis = lastSeenMs }
-            val sameDay = now.get(Calendar.YEAR) == seen.get(Calendar.YEAR) &&
-                now.get(Calendar.DAY_OF_YEAR) == seen.get(Calendar.DAY_OF_YEAR)
-            val yesterday = Calendar.getInstance().apply {
-                add(Calendar.DAY_OF_YEAR, -1)
-            }
-            val wasYesterday = yesterday.get(Calendar.YEAR) == seen.get(Calendar.YEAR) &&
-                yesterday.get(Calendar.DAY_OF_YEAR) == seen.get(Calendar.DAY_OF_YEAR)
-            return when {
-                sameDay -> context.getString(
-                    R.string.tools_recents_seen_today,
-                    timeFormat.format(Date(lastSeenMs))
-                )
-                wasYesterday -> context.getString(
-                    R.string.tools_recents_seen_yesterday,
-                    timeFormat.format(Date(lastSeenMs))
-                )
-                else -> context.getString(
-                    R.string.tools_recents_seen_at,
-                    seenFormat.format(Date(lastSeenMs))
-                )
-            }
+        val now = Calendar.getInstance()
+        val seen = Calendar.getInstance().apply { timeInMillis = lastSeenMs }
+        val sameDay = now.get(Calendar.YEAR) == seen.get(Calendar.YEAR) &&
+            now.get(Calendar.DAY_OF_YEAR) == seen.get(Calendar.DAY_OF_YEAR)
+        val yesterday = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, -1)
         }
-        entries.forEach { (entry, appLabel) ->
-            content.addView(
-                appRow(
-                    entry.packageName,
-                    appLabel,
-                    seenLabel(entry.lastSeenMs),
-                    favorite = tools.isFavoriteApp(entry.packageName)
-                )
+        val wasYesterday = yesterday.get(Calendar.YEAR) == seen.get(Calendar.YEAR) &&
+            yesterday.get(Calendar.DAY_OF_YEAR) == seen.get(Calendar.DAY_OF_YEAR)
+        return when {
+            sameDay -> context.getString(
+                R.string.tools_recents_seen_today,
+                timeFormat.format(Date(lastSeenMs))
             )
-        }
-        content.addView(label(context.getString(R.string.tools_recents_hint)))
-        content.addView(label(
-            context.getString(R.string.tools_recents_favorite_hint)
-        ))
-        if (entries.isNotEmpty()) {
-            content.addView(smallButton(R.string.tools_recents_clear) {
-                RecentAppsStore.clear(context)
-                refresh()
-            })
+            wasYesterday -> context.getString(
+                R.string.tools_recents_seen_yesterday,
+                timeFormat.format(Date(lastSeenMs))
+            )
+            else -> context.getString(
+                R.string.tools_recents_seen_at,
+                seenFormat.format(Date(lastSeenMs))
+            )
         }
     }
 
@@ -1875,13 +1830,16 @@ class ToolsPanelController(
             .lowercase(java.util.Locale.FRENCH)
 
     /**
-     * Tiroir d'applications (idée 50) : même panneau borné et arrondi
-     * que les autres (fermeture croix, toucher extérieur, retour,
-     * automatique, urgence Haut-Bas-Haut-Bas), jamais plein écran.
-     * Recherche insensible aux accents, favoris et récentes en tête
-     * si activés/disponibles, puis toutes les applications lançables
-     * par ordre alphabétique. Liste bornée à l'affichage pour rester
-     * fluide ; la recherche retrouve le reste.
+     * Panneau Applications unique (DEMANDE-009, fusion récentes +
+     * tiroir idée 50) : recherche sans accents en haut, puis
+     * favoris, récentes (suivi local opt-in inchangé, BUG-017/041)
+     * et toutes les applications lançables par ordre alphabétique.
+     * Même panneau borné et arrondi que les autres (croix, toucher
+     * extérieur, retour, fermeture auto, urgence), jamais plein
+     * écran. Icônes personnalisées Cuscon via appRow, comme avant.
+     * Liste bornée à l'affichage pour rester fluide ; la recherche
+     * retrouve le reste. Aucun pavé d'explication en haut : le
+     * bouton « i » de l'en-tête donne le mode d'emploi.
      */
     private fun buildAppDrawer(content: LinearLayout) {
         val tools = ToolsStore.load(context)
@@ -1889,9 +1847,6 @@ class ToolsPanelController(
             com.agupta07505.smartisland.util.IconPacks
                 .invalidateIfChanged(context, tools.customIconPackPackage)
         }
-        content.addView(label(
-            context.getString(R.string.app_drawer_desc)
-        ).apply { textSize = 12.5f })
         val listContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -1962,12 +1917,15 @@ class ToolsPanelController(
                 drawerNormalize(app.packageName).contains(query)
         var shown = 0
         val maxShown = 120
-        fun addRow(app: com.agupta07505.smartisland.data.LaunchableApp) {
+        fun addRow(
+            app: com.agupta07505.smartisland.data.LaunchableApp,
+            subtitle: String? = null
+        ) {
             if (shown >= maxShown) return
             shown += 1
             container.addView(
                 appRow(
-                    app.packageName, app.label, null,
+                    app.packageName, app.label, subtitle,
                     favorite = tools.isFavoriteApp(app.packageName),
                     drawerLaunch = true
                 )
@@ -1982,18 +1940,57 @@ class ToolsPanelController(
                 favorites.forEach { addRow(it) }
             }
         }
-        if (query.isBlank() && tools.appDrawerShowRecents &&
-            tools.recentsTrackingEnabled
-        ) {
-            val recents = RecentAppsStore.entries(context)
-                .mapNotNull { byPackage[it.packageName] }
-                .distinctBy { it.packageName }
-                .take(8)
-            if (recents.isNotEmpty()) {
-                container.addView(sectionLabel(
-                    context.getString(R.string.tools_recents_section)
+        if (query.isBlank() && tools.appDrawerShowRecents) {
+            container.addView(sectionLabel(
+                context.getString(R.string.tools_recents_section)
+            ))
+            if (!tools.recentsTrackingEnabled) {
+                // État expliqué en une phrase, activation sur place
+                // (tap = opt-in explicite), comme l'ancien panneau.
+                container.addView(label(
+                    context.getString(R.string.tools_recents_tracking_off)
                 ))
-                recents.forEach { addRow(it) }
+                container.addView(
+                    smallButton(R.string.tools_recents_enable, primary = true) {
+                        ToolsStore.save(
+                            context,
+                            ToolsStore.load(context)
+                                .copy(recentsTrackingEnabled = true)
+                        )
+                        RecentAppsStore.onTrackingChanged(context, enabled = true)
+                        refresh()
+                    }
+                )
+            } else {
+                val recents = RecentAppsStore.entries(context)
+                    .distinctBy { it.packageName }
+                    .mapNotNull { entry ->
+                        byPackage[entry.packageName]?.let { entry to it }
+                    }
+                    .take(12)
+                if (recents.isEmpty()) {
+                    container.addView(label(
+                        context.getString(R.string.tools_recents_empty)
+                    ))
+                }
+                recents.forEach { (entry, app) ->
+                    addRow(app, recentSeenLabel(entry.lastSeenMs))
+                }
+                val since = RecentAppsStore.trackingSinceMs(context)
+                if (since > 0L) {
+                    val format =
+                        SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+                    container.addView(label(context.getString(
+                        R.string.tools_recents_since,
+                        format.format(Date(since))
+                    )).apply { textSize = 12f })
+                }
+                if (recents.isNotEmpty()) {
+                    container.addView(smallButton(R.string.tools_recents_clear) {
+                        RecentAppsStore.clear(context)
+                        refresh()
+                    })
+                }
             }
         }
         val filtered = apps.filter { matches(it) }
@@ -2025,9 +2022,8 @@ class ToolsPanelController(
                 context.getString(R.string.app_drawer_more)
             ))
         }
-        container.addView(label(
-            context.getString(R.string.app_drawer_close_hint)
-        ).apply { textSize = 12f })
+        // DEMANDE-009 : plus de ligne « fermeture : … » en bas,
+        // la croix et le toucher extérieur se voient.
     }
 
     /**
@@ -2040,10 +2036,7 @@ class ToolsPanelController(
      * fermeture du panneau.
      */
     private fun buildHistory(content: LinearLayout) {
-        content.addView(label(
-            context.getString(R.string.tools_history_privacy)
-        ).apply { textSize = 12.5f })
-
+        // DEMANDE-009 : explication confidentialité derrière « i ».
         val searchInput = editText(R.string.tools_history_search_hint).apply {
             filters = arrayOf(InputFilter.LengthFilter(80))
             maxLines = 1
@@ -2302,7 +2295,7 @@ class ToolsPanelController(
         // Concept réel seulement : capture au premier plan + zone,
         // déclenchée par l'action dédiée dans l'autre application
         // (capturer depuis ce panneau photographierait le panneau).
-        content.addView(label(context.getString(R.string.pins_panel_intro)))
+        // DEMANDE-009 : mode d'emploi des épingles derrière « i ».
         if (!pins.consentGiven) {
             content.addView(label(context.getString(R.string.pins_consent_needed)))
         }
@@ -2325,8 +2318,7 @@ class ToolsPanelController(
      * mémoire seulement et est effacée à la fermeture du panneau.
      */
     private fun buildScreenTextCopy(content: LinearLayout) {
-        // Limite dite franchement, dans l'app comme dans le rapport.
-        content.addView(label(context.getString(R.string.copy_screen_intro)))
+        // DEMANDE-009 : limite dite franchement, derrière « i ».
         val capture = ScreenTextCaptureStore.last
         if (capture == null) {
             content.addView(label(context.getString(R.string.copy_screen_hint)))
@@ -2453,7 +2445,7 @@ class ToolsPanelController(
      * partagée), rien sur disque, rien exporté.
      */
     private fun buildScreenTranslate(content: LinearLayout) {
-        content.addView(label(context.getString(R.string.translate_screen_intro)))
+        // DEMANDE-009 : nature de la traduction derrière « i ».
         val settings = ToolsStore.load(context)
         val direction = if (settings.translateEnToFr) {
             TranslateDirection.EnToFr

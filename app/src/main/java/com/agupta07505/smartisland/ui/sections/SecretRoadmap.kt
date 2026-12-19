@@ -134,7 +134,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(47, "D. Éléments flottants, arc et dock", "Anneau de progression autour d'un bouton : minuteur, charge, téléchargement", RoadmapState.Upcoming),
     RoadmapItem(48, "D. Éléments flottants, arc et dock", "Menus à plusieurs niveaux, dossiers et recherche dans les grands menus", RoadmapState.Upcoming),
     RoadmapItem(49, "D. Éléments flottants, arc et dock", "Dock avec dossiers, favoris et applications récentes si l'accès d'usage est accordé", RoadmapState.Upcoming),
-    RoadmapItem(50, "D. Éléments flottants, arc et dock", "Tiroir d'applications en superposition : recherche sans accents, favoris, récentes, alphabétique (1.6.0)", RoadmapState.Done),
+    RoadmapItem(50, "D. Éléments flottants, arc et dock", "Panneau Applications unique : recherche sans accents, favoris, récentes, alphabétique (1.6.0, fusionné DEMANDE-009)", RoadmapState.Done),
     RoadmapItem(51, "D. Éléments flottants, arc et dock", "Entrées dock supplémentaires : contacts, dossiers, URL, réglages précis, fichiers récents choisis", RoadmapState.Upcoming),
     RoadmapItem(52, "D. Éléments flottants, arc et dock", "Arc à double couche : première couche au glisser, seconde à l'appui long ou au glisser prolongé", RoadmapState.Upcoming),
     RoadmapItem(53, "D. Éléments flottants, arc et dock", "Barres modulaires composées de mini-modules : volume, luminosité, média, batterie, torche", RoadmapState.Upcoming),

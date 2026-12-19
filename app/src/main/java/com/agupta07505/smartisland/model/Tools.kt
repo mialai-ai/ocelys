@@ -286,7 +286,21 @@ data class ReminderItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History, IslandControl, AppDrawer }
+/**
+ * Panneaux. DEMANDE-009 : [Recents] et [AppDrawer] sont le même
+ * panneau « Applications » (favoris, récentes, toutes les
+ * applications). [Recents] reste un alias historique pour les
+ * réglages déjà enregistrés (opacité, anciennes actions) ; le
+ * panneau réellement affiché est toujours [AppDrawer].
+ */
+enum class PanelKind {
+    Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents,
+    Breezy, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History,
+    IslandControl, AppDrawer;
+
+    /** Panneau réellement affiché : l'alias récentes ouvre Applications. */
+    fun canonical(): PanelKind = if (this == Recents) AppDrawer else this
+}
 
 /** Côté du pouce pour le pavé du mode une main (1.3.0). */
 enum class OneHandSide { Left, Right }
@@ -320,8 +334,17 @@ data class ToolsSettings(
     /**
      * Pas de vibration en mode silencieux (1.3.0) : activé par
      * défaut à la demande de Miai, désactivable dans Gestes.
+     * DEMANDE-008 : coche distincte de celle Ne pas déranger,
+     * les deux se combinent (chacune coupe de son côté).
      */
     val noVibrationInSilentMode: Boolean = true,
+    /**
+     * Pas de vibration en Ne pas déranger (DEMANDE-008) : coche
+     * distincte de celle du mode silencieux, désactivée par
+     * défaut pour ne rien imposer ni changer le comportement
+     * existant à la migration ; Miai la coche s'il la veut.
+     */
+    val noVibrationInDndMode: Boolean = false,
     /** Mode une main (1.3.0) : prototype opt-in, désactivé par défaut. */
     val oneHandEnabled: Boolean = false,
     val oneHandSide: OneHandSide = OneHandSide.Right,
@@ -386,9 +409,9 @@ data class ToolsSettings(
     /** Retour visuel au choix (idée 36) : style commun optionnel,
      *  null tant qu'il n'est pas choisi (réglages par famille gardés). */
     val visualFeedback: VisualFeedbackSettings = VisualFeedbackSettings.Default,
-    /** Tiroir d'applications (idée 50) : opt-in, désactivé par défaut. */
+    /** Ancien tiroir (idée 50), fusionné DEMANDE-009 : voir appsPanelEnabled. */
     val appDrawerEnabled: Boolean = false,
-    /** Sections favorites/récentes en tête du tiroir, si disponibles. */
+    /** Sections favoris/récentes en tête du panneau Applications. */
     val appDrawerShowFavorites: Boolean = true,
     val appDrawerShowRecents: Boolean = true,
     /** Icônes personnalisées (idée 45, packs type Cuscon) : opt-in,
@@ -406,6 +429,21 @@ data class ToolsSettings(
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
 ) {
+    /**
+     * DEMANDE-009, migration sans perte : le panneau Applications
+     * unique est actif si l'ancien panneau récentes OU l'ancien
+     * tiroir l'était. Les deux anciens interrupteurs restent
+     * stockés et exportés tels quels ; l'interrupteur unique des
+     * réglages les écrit ensemble, donc un ancien réglage importé
+     * plus tard retrouve le même état.
+     */
+    val appsPanelEnabled: Boolean
+        get() = recentsPanelEnabled || appDrawerEnabled
+
+    /** Écrit l'interrupteur unique dans les deux anciens champs. */
+    fun withAppsPanelEnabled(enabled: Boolean): ToolsSettings =
+        copy(recentsPanelEnabled = enabled, appDrawerEnabled = enabled)
+
     fun panelEnabled(kind: PanelKind): Boolean = when (kind) {
         PanelKind.Clipboard -> clipboardEnabled
         PanelKind.Tasks -> tasksPanelEnabled
@@ -413,7 +451,7 @@ data class ToolsSettings(
         PanelKind.Volume -> volumePanelEnabled
         PanelKind.Brightness -> brightnessPanelEnabled
         PanelKind.Agenda -> agendaPanelEnabled
-        PanelKind.Recents -> recentsPanelEnabled
+        PanelKind.Recents -> appsPanelEnabled
         PanelKind.Breezy -> breezyPanelEnabled
         // Épingles : interrupteur propre (PinsSettings), vérifié par le
         // contrôleur de panneaux ; pas de second interrupteur ici.
@@ -423,12 +461,22 @@ data class ToolsSettings(
         PanelKind.Reminder -> reminderEnabled
         PanelKind.History -> historyPanelEnabled
         PanelKind.IslandControl -> islandControlPanelEnabled
-        PanelKind.AppDrawer -> appDrawerEnabled
+        PanelKind.AppDrawer -> appsPanelEnabled
     }
 
     /** Motif effectif : exception d'action, sinon d'événement, sinon global. */
     fun hapticPatternFor(event: HapticEvent, action: GestureAction? = null): HapticPattern {
-        val byAction = action?.let { hapticActionPatterns[it.name] }
+        // DEMANDE-009 : exception posée sur l'ancienne action
+        // récentes vaut pour le panneau Applications unique.
+        val byAction = action?.let {
+            hapticActionPatterns[it.name] ?: when (it) {
+                GestureAction.APP_DRAWER_PANEL ->
+                    hapticActionPatterns[GestureAction.RECENTS_PANEL.name]
+                GestureAction.RECENTS_PANEL ->
+                    hapticActionPatterns[GestureAction.APP_DRAWER_PANEL.name]
+                else -> null
+            }
+        }
         val name = byAction ?: hapticEventPatterns[event.name]
         return HapticPattern.entries.firstOrNull { it.name == name }
             ?: hapticGlobalPattern
@@ -465,8 +513,18 @@ data class ToolsSettings(
     fun isFavoriteApp(packageName: String): Boolean =
         packageName in favoriteApps
 
-    fun opacityFor(kind: PanelKind): Float =
-        (panelOpacityPercent[kind.name] ?: globalPanelOpacityPercent).coerceIn(40f, 100f)
+    fun opacityFor(kind: PanelKind): Float {
+        // DEMANDE-009 : exception d'opacité du panneau Applications,
+        // avec repli sur l'ancienne exception « récentes » si le
+        // tiroir n'en avait pas (aucun réglage perdu à la fusion).
+        val override = if (kind.canonical() == PanelKind.AppDrawer) {
+            panelOpacityPercent[PanelKind.AppDrawer.name]
+                ?: panelOpacityPercent[PanelKind.Recents.name]
+        } else {
+            panelOpacityPercent[kind.name]
+        }
+        return (override ?: globalPanelOpacityPercent).coerceIn(40f, 100f)
+    }
 
     /** Opacité du pavé une main : exception éventuelle, sinon le global. */
     fun oneHandOpacityPercent(): Float =
@@ -510,6 +568,7 @@ data class ToolsSettings(
         put("translateScreenEnabled", translateScreenEnabled)
         put("translateEnToFr", translateEnToFr)
         put("noVibrationInSilentMode", noVibrationInSilentMode)
+        put("noVibrationInDndMode", noVibrationInDndMode)
         put("oneHandEnabled", oneHandEnabled)
         put("oneHandSide", oneHandSide.name)
         put("oneHandSensitivity", oneHandSensitivity.toDouble())
@@ -683,8 +742,14 @@ data class ToolsSettings(
                 copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
                 translateScreenEnabled = json.boolOr("translateScreenEnabled", false),
                 translateEnToFr = json.boolOr("translateEnToFr", true),
+                // Migration DEMANDE-008 : une ancienne sauvegarde
+                // sans la clé Ne pas déranger garde le choix
+                // silencieux tel quel et laisse Ne pas déranger
+                // décoché, comme avant (rien d'imposé).
                 noVibrationInSilentMode =
                     json.boolOr("noVibrationInSilentMode", true),
+                noVibrationInDndMode =
+                    json.boolOr("noVibrationInDndMode", false),
                 oneHandEnabled = json.boolOr("oneHandEnabled", false),
                 oneHandSide = OneHandSide.entries.firstOrNull {
                     it.name == json.optString("oneHandSide", "")
@@ -782,10 +847,19 @@ data class ToolsSettings(
                     json.optJSONObject("visualFeedback")
                 ),
                 appDrawerEnabled = json.boolOr("appDrawerEnabled", false),
+                // DEMANDE-009 : qui n'avait que l'ancien panneau
+                // récentes y voyait toujours favoris et récentes ;
+                // ces sections restent donc affichées après fusion.
+                // Si le tiroir était actif, son choix d'afficher ou
+                // non chaque section est respecté tel quel.
                 appDrawerShowFavorites =
-                    json.boolOr("appDrawerShowFavorites", true),
+                    json.boolOr("appDrawerShowFavorites", true) ||
+                        (json.boolOr("recentsPanelEnabled", false) &&
+                            !json.boolOr("appDrawerEnabled", false)),
                 appDrawerShowRecents =
-                    json.boolOr("appDrawerShowRecents", true),
+                    json.boolOr("appDrawerShowRecents", true) ||
+                        (json.boolOr("recentsPanelEnabled", false) &&
+                            !json.boolOr("appDrawerEnabled", false)),
                 customIconsEnabled =
                     json.boolOr("customIconsEnabled", false),
                 customIconPackPackage = json

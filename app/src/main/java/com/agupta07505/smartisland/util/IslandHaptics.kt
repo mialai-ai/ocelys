@@ -18,7 +18,7 @@ import com.agupta07505.smartisland.model.enumById
 /** Never throws: a phone without a motor does nothing. */
 object IslandHaptics {
     fun play(context: Context, strength: HapticStrength, kind: HapticKind) {
-        // Pas de vibration en mode silencieux, si le réglage est actif.
+        // Deux coches vibrations (Ne pas déranger / silencieux) : VibrationGate décide.
         if (!VibrationGate.shouldVibrate(context)) return
         // Motifs haptiques (idée 37) : si la fonctionnalité est active
         // et qu'un motif non classique est effectif pour cet événement

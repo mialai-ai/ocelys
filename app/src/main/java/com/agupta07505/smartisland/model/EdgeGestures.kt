@@ -80,6 +80,8 @@ enum class GestureAction(val supported: Boolean = true) {
     TASKS_PANEL,
     NOTES_PANEL,
     AGENDA_PANEL,
+    // DEMANDE-009 : alias historique du panneau Applications
+    // (APP_DRAWER_PANEL), conservé pour les réglages enregistrés.
     RECENTS_PANEL,
     BREEZY_PANEL,
     CAFFEINE,
@@ -104,7 +106,8 @@ enum class GestureAction(val supported: Boolean = true) {
     // BUG-039 : enregistrer / rejouer une séquence de clics.
     RECORD_SEQUENCE,
     RUN_SEQUENCE,
-    // Idée 50 : tiroir d'applications en superposition.
+    // Idée 50 + DEMANDE-009 : panneau Applications unique
+    // (favoris, récentes, toutes les applications).
     APP_DRAWER_PANEL,
     // DEMANDE-005 : ouvrir une application en fenêtre flottante.
     OPEN_APP_FLOATING;

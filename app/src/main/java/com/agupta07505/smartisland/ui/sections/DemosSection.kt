@@ -172,8 +172,11 @@ private fun demoEnableUpdate(
             else tools.copy(brightnessPanelEnabled = true)
         GestureAction.AGENDA_PANEL ->
             if (tools.agendaPanelEnabled) null else tools.copy(agendaPanelEnabled = true)
+        // DEMANDE-009 : les deux anciennes actions activent le
+        // panneau Applications unique (les deux anciens champs).
         GestureAction.RECENTS_PANEL ->
-            if (tools.recentsPanelEnabled) null else tools.copy(recentsPanelEnabled = true)
+            if (tools.appsPanelEnabled) null
+            else tools.withAppsPanelEnabled(true)
         GestureAction.BREEZY_PANEL ->
             if (tools.breezyPanelEnabled) null else tools.copy(breezyPanelEnabled = true)
         GestureAction.REMINDER_PANEL ->
@@ -184,7 +187,8 @@ private fun demoEnableUpdate(
             if (tools.islandControlPanelEnabled) null
             else tools.copy(islandControlPanelEnabled = true)
         GestureAction.APP_DRAWER_PANEL ->
-            if (tools.appDrawerEnabled) null else tools.copy(appDrawerEnabled = true)
+            if (tools.appsPanelEnabled) null
+            else tools.withAppsPanelEnabled(true)
         GestureAction.CAFFEINE ->
             if (tools.caffeineEnabled) null else tools.copy(caffeineEnabled = true)
         GestureAction.ONE_HAND_TOGGLE ->
@@ -387,7 +391,6 @@ private fun ToolsDemoCard() {
         GestureAction.VOLUME_PANEL to R.string.tools_panel_volume,
         GestureAction.BRIGHTNESS_PANEL to R.string.tools_panel_brightness,
         GestureAction.AGENDA_PANEL to R.string.tools_panel_agenda,
-        GestureAction.RECENTS_PANEL to R.string.tools_panel_recents,
         GestureAction.APP_DRAWER_PANEL to R.string.app_drawer_title,
         GestureAction.BREEZY_PANEL to R.string.tools_panel_breezy,
         GestureAction.REMINDER_PANEL to R.string.tools_panel_reminder,

@@ -6,9 +6,10 @@
  * Motifs haptiques distincts (idée 37, 1.6.0) : opt-in, désactivés
  * par défaut. Quand ils sont actifs, un motif global s'applique,
  * avec exceptions par événement et par action, et une intensité
- * réglable. Le mode silencieux sans vibration (VibrationGate) reste
- * le point de passage unique : aperçu compris, rien ne vibre en
- * silencieux si le réglage est actif. Motifs courts (≤ 320 ms au
+ * réglable. Les deux coches vibrations (Ne pas déranger et
+ * silencieux, DEMANDE-008) passent par VibrationGate, point de
+ * passage unique : aperçu compris, rien ne vibre dans le mode
+ * dont la coche est active. Motifs courts (≤ 320 ms au
  * total) : coût batterie négligeable, aucun minuteur, aucun réveil.
  */
 
@@ -45,7 +46,7 @@ object HapticPatterns {
         )
     }
 
-    /** Aperçu depuis les réglages : même garde-fou silencieux. */
+    /** Aperçu depuis les réglages : mêmes deux coches vibrations. */
     fun preview(context: Context, pattern: HapticPattern, intensityPercent: Float) {
         playPattern(context, pattern, intensityPercent)
     }

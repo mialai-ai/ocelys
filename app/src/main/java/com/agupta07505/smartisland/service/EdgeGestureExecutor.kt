@@ -163,7 +163,9 @@ class EdgeGestureExecutor(
             GestureAction.VOLUME_PANEL -> panels.toggle(PanelKind.Volume)
             GestureAction.BRIGHTNESS_PANEL -> panels.toggle(PanelKind.Brightness)
             GestureAction.AGENDA_PANEL -> panels.toggle(PanelKind.Agenda)
-            GestureAction.RECENTS_PANEL -> panels.toggle(PanelKind.Recents)
+            // DEMANDE-009 : ancienne action récentes = panneau
+            // Applications unique, comme l'action tiroir.
+            GestureAction.RECENTS_PANEL -> panels.toggle(PanelKind.AppDrawer)
             GestureAction.BREEZY_PANEL -> panels.toggle(PanelKind.Breezy)
             GestureAction.OPEN_APP_FLOATING -> openAppFloating(choice.target)
             GestureAction.PASTE_TEXT -> pasteSavedText(choice.target)

@@ -53,7 +53,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.ToolsStore
-import com.agupta07505.smartisland.service.RecentAppsStore
 import com.agupta07505.smartisland.service.ReminderNotifications
 import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.GestureAction
@@ -78,9 +77,7 @@ import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.service.sendDemoAction
 import com.agupta07505.smartisland.util.isOverlayAccessibilityServiceEnabled
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import com.agupta07505.smartisland.util.OcelysMessage
 
@@ -1084,7 +1081,6 @@ private fun OverrideRow(label: String, value: Boolean?, onChange: (Boolean?) -> 
 @Composable
 private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
     val context = LocalContext.current
-    var favoritePickerOpen by remember { mutableStateOf(false) }
     SettingsCard {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1119,108 +1115,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 checked = tools.agendaPanelEnabled,
                 onCheckedChange = { update(tools.copy(agendaPanelEnabled = it)) }
             )
-            AppSwitchRow(
-                title = stringResource(R.string.tools_panel_recents),
-                subtitle = stringResource(R.string.tools_panel_recents_desc),
-                checked = tools.recentsPanelEnabled,
-                onCheckedChange = { update(tools.copy(recentsPanelEnabled = it)) },
-                searchKey = "tools.recents"
-            )
-            AppSwitchRow(
-                title = stringResource(R.string.tools_recents_tracking),
-                subtitle = stringResource(R.string.tools_recents_tracking_desc),
-                checked = tools.recentsTrackingEnabled,
-                onCheckedChange = {
-                    update(tools.copy(recentsTrackingEnabled = it))
-                    RecentAppsStore.onTrackingChanged(context, it)
-                }
-            )
-            // Transparence (BUG-017) : mécanisme exact, limites et
-            // effacement, là où le suivi s'active.
-            SettingsDescription(stringResource(R.string.tools_recents_how))
-            if (tools.recentsTrackingEnabled) {
-                val since = RecentAppsStore.trackingSinceMs(context)
-                if (since > 0L) {
-                    SettingsDescription(stringResource(
-                        R.string.tools_recents_since,
-                        SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-                            .format(Date(since))
-                    ))
-                }
-            }
-            OutlinedButton(
-                onClick = { RecentAppsStore.clear(context) },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(stringResource(R.string.tools_recents_clear)) }
-            // Applications favorites (BUG-041) : en tête du panneau,
-            // indépendantes du suivi ; ajout ici ou par l'étoile du
-            // panneau, retrait ici ou dans le panneau.
-            SettingsGroupTitle(stringResource(R.string.tools_favorites_title))
-            SettingsDescription(stringResource(R.string.tools_favorites_desc))
-            if (tools.favoriteApps.isEmpty()) {
-                SettingsDescription(stringResource(R.string.tools_favorites_empty))
-            }
-            val favoriteLabels = remember(tools.favoriteApps) {
-                tools.favoriteApps.map { pkg ->
-                    pkg to (runCatching {
-                        context.packageManager.getApplicationLabel(
-                            context.packageManager.getApplicationInfo(pkg, 0)
-                        ).toString()
-                    }.getOrNull() ?: pkg)
-                }
-            }
-            favoriteLabels.forEach { (pkg, appLabel) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = appLabel,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    IconButton(
-                        onClick = {
-                            update(
-                                tools.copy(
-                                    favoriteApps = tools.favoriteApps - pkg
-                                )
-                            )
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            contentDescription = stringResource(
-                                R.string.tools_recents_favorite_remove, appLabel
-                            )
-                        )
-                    }
-                }
-            }
-            OutlinedButton(
-                onClick = { favoritePickerOpen = true },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(stringResource(R.string.tools_favorites_add)) }
-            if (favoritePickerOpen) {
-                AppPickerDialog(
-                    onDismiss = { favoritePickerOpen = false },
-                    onSelect = { app ->
-                        favoritePickerOpen = false
-                        when {
-                            app.packageName in tools.favoriteApps -> Unit
-                            tools.favoriteApps.size >=
-                                ToolsSettings.MAX_FAVORITE_APPS ->
-                                OcelysMessage.show(context, R.string.tools_favorites_full, long = false)
-                            else -> update(
-                                tools.copy(
-                                    favoriteApps =
-                                        tools.favoriteApps + app.packageName
-                                )
-                            )
-                        }
-                    }
-                )
-            }
             // Pense-bête par geste (BUG-034) : opt-in, explication
             // avant le choix, permission notifications déjà existante
             // demandée seulement sur appui explicite ci-dessous.
@@ -1300,8 +1194,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                     R.string.tools_panel_brightness,
                 com.agupta07505.smartisland.model.PanelKind.Agenda to
                     R.string.tools_panel_agenda,
-                com.agupta07505.smartisland.model.PanelKind.Recents to
-                    R.string.tools_panel_recents,
                 com.agupta07505.smartisland.model.PanelKind.Breezy to
                     R.string.tools_panel_breezy,
                 com.agupta07505.smartisland.model.PanelKind.Pins to
@@ -1338,7 +1230,21 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 stringResource(R.string.tools_panels_opacity_personal_section)
             )
             panelLabels.forEach { (kind, labelRes) ->
-                val override = tools.panelOpacityPercent[kind.name]
+                // DEMANDE-009 : l'exception Applications peut venir
+                // de l'ancien panneau récentes ; « comme le global »
+                // retire les deux anciennes clés.
+                val overrideKeys =
+                    if (kind == com.agupta07505.smartisland.model.PanelKind.AppDrawer) {
+                        listOf(
+                            kind.name,
+                            com.agupta07505.smartisland.model.PanelKind.Recents.name
+                        )
+                    } else {
+                        listOf(kind.name)
+                    }
+                val override = overrideKeys.firstNotNullOfOrNull {
+                    tools.panelOpacityPercent[it]
+                }
                 AppSwitchRow(
                     title = stringResource(labelRes) + " — " +
                         stringResource(R.string.like_global),
@@ -1358,7 +1264,7 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                         update(
                             tools.copy(
                                 panelOpacityPercent = if (likeGlobal) {
-                                    tools.panelOpacityPercent - kind.name
+                                    tools.panelOpacityPercent - overrideKeys.toSet()
                                 } else {
                                     tools.panelOpacityPercent +
                                         (kind.name to tools.opacityFor(kind))

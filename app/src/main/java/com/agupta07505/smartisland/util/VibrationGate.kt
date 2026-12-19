@@ -3,21 +3,31 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Pas de vibration en mode silencieux (1.3.0, demande de Miai) :
- * point de passage unique de toutes les vibrations d'Ocelys — île
- * (IslandHaptics), gestes de bord, éléments, panneaux et lanceur
- * (retours haptiques Compose), mode une main, automatisation (via
- * les actions qu'elle déclenche), confirmation d'urgence et
- * minuteur. Le mode sonore est relu à chaque vibration, jamais mis
- * en cache : passer en silencieux ou en sortir vaut immédiatement,
- * sans redémarrage. Seul le mode silencieux coupe ; le mode
- * vibration, lui, vibre évidemment. Réglage explicite dans Gestes,
- * carte Retour par vibration, activé par défaut, exporté/importé
- * avec les réglages Outils.
+ * Deux coches distinctes et combinables (DEMANDE-008, après le
+ * silencieux seul de la 1.3.0) : désactiver les vibrations en
+ * Ne pas déranger, et désactiver les vibrations en silencieux.
+ * Chacune coupe de son côté ; si les deux sont cochées, l'un ou
+ * l'autre mode suffit à couper. Point de passage unique de
+ * toutes les vibrations d'Ocelys — île (IslandHaptics), motifs
+ * haptiques (aperçu compris), gestes de bord, éléments,
+ * panneaux et lanceur (retours haptiques Compose), mode une
+ * main, automatisation (via les actions qu'elle déclenche),
+ * confirmation d'urgence et minuteur.
+ *
+ * Fluidité/batterie : aucun écouteur, aucun minuteur, aucun
+ * sondage. L'état du téléphone n'est lu qu'au moment même de
+ * vibrer, et seulement pour la ou les coches actives : passer
+ * en Ne pas déranger ou en silencieux (ou en sortir) vaut donc
+ * immédiatement, sans redémarrage. Le mode vibration, lui,
+ * vibre évidemment. Réglages explicites dans Gestes, carte
+ * Retour par vibration, exportés/importés avec les réglages
+ * Outils. En cas de lecture impossible, on laisse vibrer
+ * (même repli qu'avant pour le mode sonore).
  */
 
 package com.agupta07505.smartisland.util
 
+import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
@@ -26,18 +36,41 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.View
 import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.DndModes
 
 object VibrationGate {
 
-    /** Vrai si Ocelys peut vibrer maintenant, réglage et mode sonore lus à l'instant. */
+    /**
+     * Vrai si Ocelys peut vibrer maintenant. Les deux coches sont
+     * indépendantes : chacune ne lit l'état du téléphone que si
+     * elle est cochée, et chacune peut couper seule.
+     */
     fun shouldVibrate(context: Context): Boolean {
-        if (!ToolsStore.load(context).noVibrationInSilentMode) return true
-        val audio = context.getSystemService(AudioManager::class.java)
-            ?: return true
-        return audio.ringerMode != AudioManager.RINGER_MODE_SILENT
+        val tools = ToolsStore.load(context)
+        if (tools.noVibrationInSilentMode) {
+            val audio = context.getSystemService(AudioManager::class.java)
+            if (audio != null &&
+                audio.ringerMode == AudioManager.RINGER_MODE_SILENT
+            ) {
+                return false
+            }
+        }
+        if (tools.noVibrationInDndMode) {
+            val filter = quietly {
+                context.getSystemService(NotificationManager::class.java)
+                    ?.currentInterruptionFilter
+            }
+            // Même définition du Ne pas déranger que le reste
+            // d'Ocelys (widget au repos, carte d'état) : filtre
+            // prioritaire, silence total ou alarmes seulement.
+            if (filter != null && DndModes.filterActive(filter)) {
+                return false
+            }
+        }
+        return true
     }
 
-    /** Retour haptique d'une vue, coupé en mode silencieux si le réglage est actif. */
+    /** Retour haptique d'une vue, coupé selon les deux coches. */
     fun perform(view: View, constant: Int) {
         if (shouldVibrate(view.context)) {
             view.performHapticFeedback(constant)

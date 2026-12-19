@@ -69,6 +69,22 @@ fun HapticStrengthRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        // DEMANDE-008 : deux coches distinctes et combinables,
+        // dans l'ordre demandé par Miai. Chacune s'enregistre
+        // sans toucher à l'autre.
+        AppSwitchRow(
+            title = stringResource(R.string.haptics_dnd_title),
+            subtitle = stringResource(R.string.haptics_dnd_desc),
+            checked = tools.noVibrationInDndMode,
+            onCheckedChange = { enabled ->
+                ToolsStore.save(
+                    context,
+                    ToolsStore.load(context)
+                        .copy(noVibrationInDndMode = enabled)
+                )
+            },
+            searchKey = "gestures.haptics.dnd"
+        )
         AppSwitchRow(
             title = stringResource(R.string.haptics_silent_title),
             subtitle = stringResource(R.string.haptics_silent_desc),
