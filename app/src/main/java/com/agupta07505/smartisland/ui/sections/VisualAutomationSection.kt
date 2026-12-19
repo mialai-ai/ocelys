@@ -562,7 +562,7 @@ private fun VisualRuleEditor(
     var showActionPicker by rememberSaveable { mutableStateOf(false) }
     var showAppPicker by rememberSaveable { mutableStateOf(false) }
     var pendingToolTarget by remember { mutableStateOf<GestureAction?>(null) }
-    var pendingAppTarget by rememberSaveable { mutableStateOf(false) }
+    var pendingAppTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSettingTarget by rememberSaveable { mutableStateOf(false) }
 
     val capture = remember { ScreenTextCaptureStore.last }
@@ -863,7 +863,9 @@ private fun VisualRuleEditor(
                 val action = item.entry.gestureAction ?: return@SharedActionPickerDialog
                 when {
                     actionNeedsToolTarget(action) -> pendingToolTarget = action
-                    action == GestureAction.OPEN_APP -> pendingAppTarget = true
+                    action == GestureAction.OPEN_APP ||
+                        action == GestureAction.OPEN_APP_FLOATING ->
+                        pendingAppTarget = action.name
                     action == GestureAction.OPEN_SETTING ->
                         pendingSettingTarget = true
                     else -> choice = GestureActionChoice(action, label = item.label)
@@ -896,13 +898,14 @@ private fun VisualRuleEditor(
             }
         )
     }
-    if (pendingAppTarget) {
+    pendingAppTarget?.let { pendingName ->
         AppPickerDialog(
-            onDismiss = { pendingAppTarget = false },
+            onDismiss = { pendingAppTarget = null },
             onSelect = { app ->
-                pendingAppTarget = false
+                pendingAppTarget = null
                 choice = GestureActionChoice(
-                    GestureAction.OPEN_APP, app.packageName, app.label
+                    GestureAction.fromName(pendingName),
+                    app.packageName, app.label
                 )
             }
         )

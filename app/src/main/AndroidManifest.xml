@@ -32,10 +32,6 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Tasks.org, lecture opt-in : demandée seulement si le panneau est activé. -->
     <uses-permission android:name="org.tasks.permission.READ_TASKS" />
-    <!-- Tasks.org, écriture opt-in strict : déclarée mais demandée
-         seulement si le panneau est activé ET l'écriture explicitement
-         choisie dans les réglages. Jamais de suppression depuis Ocelys. -->
-    <uses-permission android:name="org.tasks.permission.WRITE_TASKS" />
 
     <queries>
         <package android:name="com.android.systemui" />

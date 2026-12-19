@@ -80,7 +80,6 @@ enum class GestureAction(val supported: Boolean = true) {
     AGENDA_PANEL,
     RECENTS_PANEL,
     BREEZY_PANEL,
-    TASKSORG_PANEL,
     CAFFEINE,
     INPUT_METHOD,
     PINS_PANEL,
@@ -104,7 +103,9 @@ enum class GestureAction(val supported: Boolean = true) {
     RECORD_SEQUENCE,
     RUN_SEQUENCE,
     // Idée 50 : tiroir d'applications en superposition.
-    APP_DRAWER_PANEL;
+    APP_DRAWER_PANEL,
+    // DEMANDE-005 : ouvrir une application en fenêtre flottante.
+    OPEN_APP_FLOATING;
 
     companion object {
         fun fromName(name: String?): GestureAction =

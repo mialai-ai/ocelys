@@ -430,7 +430,8 @@ internal fun CompoundGesturesCard(
                 actionPickerFor = null
                 val action = item.entry.gestureAction ?: GestureAction.NONE
                 if (actionNeedsToolTarget(action) ||
-                    action == GestureAction.OPEN_APP
+                    (action == GestureAction.OPEN_APP ||
+                    action == GestureAction.OPEN_APP_FLOATING)
                 ) {
                     pendingTarget = gestureId to action
                 } else {
@@ -446,7 +447,8 @@ internal fun CompoundGesturesCard(
         )
     }
     pendingTarget?.let { (gestureId, action) ->
-        if (action == GestureAction.OPEN_APP) {
+        if ((action == GestureAction.OPEN_APP ||
+                    action == GestureAction.OPEN_APP_FLOATING)) {
             AppPickerDialog(
                 onDismiss = { pendingTarget = null },
                 onSelect = { app ->

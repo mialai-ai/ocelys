@@ -2396,4 +2396,7 @@
     <string name="demos_enable_and_test">Activer et tester maintenant</string>
     <string name="translate_screen_already_french">Ce texte semble déjà en français : il est laissé tel quel, sans fausse traduction. Pour le passer en anglais, choisissez « Français vers anglais ».</string>
     <string name="translate_screen_already_english">Ce texte semble déjà en anglais : il est laissé tel quel. Pour le passer en français, choisissez « Anglais vers français ».</string>
+    <string name="gesture_action_open_app_floating">Ouvrir une app en fenêtre flottante</string>
+    <string name="gesture_no_app_floating">Aucune application associée à cette action flottante : choisissez-la dans le réglage de l\'action.</string>
+    <string name="gesture_floating_refused">Fenêtre flottante refusée par le système pour cette application. Essayez l\'écran partagé, ou ouvrez-la normalement.</string>
 </resources>

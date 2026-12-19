@@ -19,9 +19,6 @@ ALLOWED = {
  "android.permission.BLUETOOTH","android.permission.BLUETOOTH_CONNECT",
  # Tasks.org lecture opt-in (intégration locale, aucun réseau)
  "org.tasks.permission.READ_TASKS",
- # Tasks.org écriture opt-in strict : panneau actif + choix explicite,
- # une tâche à la fois, aucune suppression (contrôles ci-dessous)
- "org.tasks.permission.WRITE_TASKS",
 }
 manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
 for p in re.findall(r'uses-permission[^>]*android:name="([^"]+)"',manifest):
@@ -68,16 +65,15 @@ if "consentGiven" not in capture_code or "captureAllowed" not in pins_model:
 gravity_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Gravity.kt").read_text()
 if "val enabled: Boolean = false" not in gravity_model or "val shakeEnabled: Boolean = false" not in gravity_model:
     errors.append("Gravité ou secousse non désactivée par défaut")
-# Écriture Tasks.org : opt-in désactivé par défaut, et aucun appel de
-# suppression dans le code d'intégration (sécurité demandée par Miai).
+# DEMANDE-005 : panneau Tasks.org abandonné. Plus aucune écriture
+# Tasks.org : ni permission WRITE_TASKS, ni code d'écriture, ni
+# suppression. La lecture reste pour la carte île (opt-in).
 tools_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Tools.kt").read_text()
-if "val tasksOrgWriteEnabled: Boolean = false" not in tools_model:
-    errors.append("Écriture Tasks.org non désactivée par défaut")
 integrations=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/Integrations.kt").read_text()
+if "WRITE_TASKS" in manifest or "TasksOrgWriter" in integrations:
+    errors.append("Écriture Tasks.org revenue alors que le panneau est abandonné")
 if "contentResolver.delete" in integrations or ".delete(" in integrations:
     errors.append("Suppression Tasks.org interdite détectée dans Integrations.kt")
-if "tasksOrgWriteEnabled" not in integrations:
-    errors.append("Écriture Tasks.org sans vérification de l'opt-in")
 # Phase 2 : pense-bête et panneau historique opt-in désactivés par
 # défaut, et sauvegarde des outils sans contenu sensible.
 if "val reminderEnabled: Boolean = false" not in tools_model:

@@ -165,7 +165,7 @@ class EdgeGestureExecutor(
             GestureAction.AGENDA_PANEL -> panels.toggle(PanelKind.Agenda)
             GestureAction.RECENTS_PANEL -> panels.toggle(PanelKind.Recents)
             GestureAction.BREEZY_PANEL -> panels.toggle(PanelKind.Breezy)
-            GestureAction.TASKSORG_PANEL -> panels.toggle(PanelKind.TasksOrg)
+            GestureAction.OPEN_APP_FLOATING -> openAppFloating(choice.target)
             GestureAction.PASTE_TEXT -> pasteSavedText(choice.target)
             GestureAction.SWITCH_PROFILE -> switchProfile(choice.target)
             GestureAction.CAFFEINE -> toggleCaffeine()
@@ -370,6 +370,53 @@ class EdgeGestureExecutor(
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { service.startActivity(intent) }
             .onFailure { toast(service.getString(R.string.gesture_app_not_found)) }
+    }
+
+
+    /**
+     * DEMANDE-005 : ouvrir une application en fenêtre flottante.
+     * Même voie que les raccourcis de l'île : demande freeform au
+     * système (mode de fenêtrage + bornes), aucune autorisation en
+     * plus. Honnête : Android/MIUI peut ignorer la demande et
+     * ouvrir en plein écran, Ocelys ne peut pas le forcer sans
+     * root ; un refus franc donne un message lisible, jamais un
+     * plein écran silencieux présenté comme flottant.
+     */
+    private fun openAppFloating(packageName: String) {
+        if (packageName.isBlank()) {
+            toast(service.getString(R.string.gesture_no_app_floating))
+            return
+        }
+        val intent = service.packageManager
+            .getLaunchIntentForPackage(packageName)
+        if (intent == null) {
+            toast(service.getString(R.string.gesture_app_not_found))
+            return
+        }
+        intent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+        )
+        val options = android.app.ActivityOptions.makeBasic()
+        runCatching {
+            val metrics = service.resources.displayMetrics
+            val w = (metrics.widthPixels * 0.90f).toInt()
+            val h = (metrics.heightPixels * 0.65f).toInt()
+            val left = (metrics.widthPixels - w) / 2
+            val top = (metrics.heightPixels - h) / 2
+            options.setLaunchBounds(
+                android.graphics.Rect(left, top, left + w, top + h)
+            )
+        }
+        val bundle = options.toBundle() ?: android.os.Bundle()
+        // WINDOWING_MODE_FREEFORM = 5 (clé système, comme l'île).
+        bundle.putInt("android.activity.windowingMode", 5)
+        runCatching { service.startActivity(intent, bundle) }
+            .onFailure {
+                toast(
+                    service.getString(R.string.gesture_floating_refused)
+                )
+            }
     }
 
     private fun openPreviousApp() {

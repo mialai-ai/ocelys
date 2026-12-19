@@ -608,7 +608,8 @@ fun EdgeGesturesSection() {
                 when (action) {
                     GestureAction.OPEN_FILE -> filePicker.launch(arrayOf("*/*"))
                     GestureAction.OPEN_FOLDER -> folderPicker.launch(null)
-                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
+                    GestureAction.OPEN_APP, GestureAction.OPEN_APP_FLOATING,
+                    GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
                     GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE ->
                         pendingAction = action
@@ -634,7 +635,8 @@ fun EdgeGesturesSection() {
                     update(settings.withZone(selectedZone.withChoice(selectedTrigger, choice)))
                 }
             )
-        } else if (action == GestureAction.OPEN_APP) {
+        } else if ((action == GestureAction.OPEN_APP ||
+                    action == GestureAction.OPEN_APP_FLOATING)) {
             AppPickerDialog(
                 onDismiss = { pendingAction = null },
                 onSelect = { app ->

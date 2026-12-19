@@ -176,9 +176,6 @@ private fun demoEnableUpdate(
             if (tools.recentsPanelEnabled) null else tools.copy(recentsPanelEnabled = true)
         GestureAction.BREEZY_PANEL ->
             if (tools.breezyPanelEnabled) null else tools.copy(breezyPanelEnabled = true)
-        GestureAction.TASKSORG_PANEL ->
-            if (tools.tasksOrgPanelEnabled) null
-            else tools.copy(tasksOrgPanelEnabled = true)
         GestureAction.REMINDER_PANEL ->
             if (tools.reminderEnabled) null else tools.copy(reminderEnabled = true)
         GestureAction.HISTORY_PANEL ->
@@ -300,6 +297,7 @@ private fun ActionDemoCard() {
                     when {
                         actionNeedsToolTarget(action) -> pendingTarget = action
                         action == GestureAction.OPEN_APP ||
+                            action == GestureAction.OPEN_APP_FLOATING ||
                             action == GestureAction.OPEN_SETTING -> pendingPicker = action
                         else -> requestExecute(GestureActionChoice(action))
                     }
@@ -348,7 +346,8 @@ private fun ActionDemoCard() {
         )
     }
     pendingPicker?.let { action ->
-        if (action == GestureAction.OPEN_APP) {
+        if ((action == GestureAction.OPEN_APP ||
+                    action == GestureAction.OPEN_APP_FLOATING)) {
             AppPickerDialog(
                 onDismiss = { pendingPicker = null },
                 onSelect = { app ->
@@ -391,7 +390,6 @@ private fun ToolsDemoCard() {
         GestureAction.RECENTS_PANEL to R.string.tools_panel_recents,
         GestureAction.APP_DRAWER_PANEL to R.string.app_drawer_title,
         GestureAction.BREEZY_PANEL to R.string.tools_panel_breezy,
-        GestureAction.TASKSORG_PANEL to R.string.tools_panel_tasksorg,
         GestureAction.REMINDER_PANEL to R.string.tools_panel_reminder,
         GestureAction.HISTORY_PANEL to R.string.tools_panel_history,
         GestureAction.CAFFEINE to R.string.tools_caffeine_title,

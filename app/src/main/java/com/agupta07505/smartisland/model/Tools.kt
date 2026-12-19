@@ -286,7 +286,7 @@ data class ReminderItem(
     }
 }
 
-enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, TasksOrg, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History, IslandControl, AppDrawer }
+enum class PanelKind { Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents, Breezy, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History, IslandControl, AppDrawer }
 
 /** Côté du pouce pour le pavé du mode une main (1.3.0). */
 enum class OneHandSide { Left, Right }
@@ -311,10 +311,6 @@ data class ToolsSettings(
     /** Suivi local des applications récentes : opt-in strict, aucun usage-stats. */
     val recentsTrackingEnabled: Boolean = false,
     val breezyPanelEnabled: Boolean = false,
-    val tasksOrgPanelEnabled: Boolean = false,
-    /** Écriture Tasks.org opt-in (phase 1) : désactivée par défaut,
-     *  permission demandée seulement si panneau actif + ce choix. */
-    val tasksOrgWriteEnabled: Boolean = false,
     /** Copier le texte de l'écran (1.3.0) : opt-in, désactivé par défaut. */
     val copyScreenTextEnabled: Boolean = false,
     /** Traduction assistée locale (1.4.0) : opt-in, désactivé par défaut. */
@@ -390,7 +386,6 @@ data class ToolsSettings(
         PanelKind.Agenda -> agendaPanelEnabled
         PanelKind.Recents -> recentsPanelEnabled
         PanelKind.Breezy -> breezyPanelEnabled
-        PanelKind.TasksOrg -> tasksOrgPanelEnabled
         // Épingles : interrupteur propre (PinsSettings), vérifié par le
         // contrôleur de panneaux ; pas de second interrupteur ici.
         PanelKind.Pins -> false
@@ -454,8 +449,6 @@ data class ToolsSettings(
         put("recentsPanelEnabled", recentsPanelEnabled)
         put("recentsTrackingEnabled", recentsTrackingEnabled)
         put("breezyPanelEnabled", breezyPanelEnabled)
-        put("tasksOrgPanelEnabled", tasksOrgPanelEnabled)
-        put("tasksOrgWriteEnabled", tasksOrgWriteEnabled)
         put("copyScreenTextEnabled", copyScreenTextEnabled)
         put("translateScreenEnabled", translateScreenEnabled)
         put("translateEnToFr", translateEnToFr)
@@ -582,8 +575,6 @@ data class ToolsSettings(
                 recentsPanelEnabled = json.boolOr("recentsPanelEnabled", false),
                 recentsTrackingEnabled = json.boolOr("recentsTrackingEnabled", false),
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
-                tasksOrgPanelEnabled = json.boolOr("tasksOrgPanelEnabled", false),
-                tasksOrgWriteEnabled = json.boolOr("tasksOrgWriteEnabled", false),
                 copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
                 translateScreenEnabled = json.boolOr("translateScreenEnabled", false),
                 translateEnToFr = json.boolOr("translateEnToFr", true),

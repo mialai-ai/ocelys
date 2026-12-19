@@ -55,9 +55,6 @@ import com.agupta07505.smartisland.data.EmergencyStop
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.service.RecentAppsStore
 import com.agupta07505.smartisland.service.ReminderNotifications
-import com.agupta07505.smartisland.service.TasksOrgReader
-import com.agupta07505.smartisland.service.TasksOrgWriteState
-import com.agupta07505.smartisland.service.TasksOrgWriter
 import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
@@ -1285,74 +1282,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 onCheckedChange = { update(tools.copy(breezyPanelEnabled = it)) },
                 searchKey = "tools.breezy"
             )
-            AppSwitchRow(
-                title = stringResource(R.string.tools_panel_tasksorg),
-                subtitle = stringResource(R.string.tools_panel_tasksorg_desc),
-                checked = tools.tasksOrgPanelEnabled,
-                onCheckedChange = { update(tools.copy(tasksOrgPanelEnabled = it)) },
-                searchKey = "tools.tasksorg"
-            )
-            if (tools.tasksOrgPanelEnabled) {
-                Button(
-                    onClick = {
-                        (context as? android.app.Activity)?.requestPermissions(
-                            arrayOf(TasksOrgReader.PERMISSION), 4217
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.tools_tasksorg_grant)) }
-                // Écriture opt-in strict : explication avant le choix,
-                // permission demandée seulement après ce choix explicite
-                // (bouton ci-dessous), jamais automatiquement.
-                SettingsDescription(
-                    stringResource(R.string.tools_tasksorg_write_desc)
-                )
-                AppSwitchRow(
-                    title = stringResource(R.string.tools_tasksorg_write_enable),
-                    checked = tools.tasksOrgWriteEnabled,
-                    onCheckedChange = {
-                        update(tools.copy(tasksOrgWriteEnabled = it))
-                    },
-                    searchKey = "tools.tasksorg.write"
-                )
-                if (tools.tasksOrgWriteEnabled) {
-                    when (TasksOrgWriter.state(context)) {
-                        TasksOrgWriteState.Ready -> SettingsDescription(
-                            stringResource(R.string.tools_tasksorg_write_granted)
-                        )
-                        TasksOrgWriteState.ApiUnavailable ->
-                            SettingsDescription(
-                                stringResource(
-                                    R.string.tools_tasksorg_write_unavailable
-                                )
-                            )
-                        else -> {
-                            SettingsDescription(
-                                stringResource(
-                                    R.string.tools_tasksorg_write_waiting
-                                )
-                            )
-                            Button(
-                                onClick = {
-                                    (context as? android.app.Activity)
-                                        ?.requestPermissions(
-                                            arrayOf(
-                                                TasksOrgReader.WRITE_PERMISSION
-                                            ), 4218
-                                        )
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    stringResource(
-                                        R.string.tools_tasksorg_write_grant
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             SettingsGroupTitle(stringResource(R.string.tools_panels_opacity))
             SettingsDescription(stringResource(R.string.tools_panels_opacity_global_desc))
             val panelLabels = listOf(
@@ -1372,8 +1301,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                     R.string.tools_panel_recents,
                 com.agupta07505.smartisland.model.PanelKind.Breezy to
                     R.string.tools_panel_breezy,
-                com.agupta07505.smartisland.model.PanelKind.TasksOrg to
-                    R.string.tools_panel_tasksorg,
                 com.agupta07505.smartisland.model.PanelKind.Pins to
                     R.string.pins_title,
                 com.agupta07505.smartisland.model.PanelKind.ScreenTextCopy to

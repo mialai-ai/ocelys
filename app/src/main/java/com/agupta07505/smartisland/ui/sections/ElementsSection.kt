@@ -320,7 +320,8 @@ fun ElementsSection() {
                         pendingCallback = callback
                         folderPicker.launch(null)
                     }
-                    GestureAction.OPEN_APP, GestureAction.OPEN_SETTING,
+                    GestureAction.OPEN_APP, GestureAction.OPEN_APP_FLOATING,
+                    GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
                     GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE -> {
                         pendingCallback = callback
@@ -343,7 +344,8 @@ fun ElementsSection() {
                     pendingCallback = null
                 }
             )
-        } else if (action == GestureAction.OPEN_APP) {
+        } else if ((action == GestureAction.OPEN_APP ||
+                    action == GestureAction.OPEN_APP_FLOATING)) {
             AppPickerDialog(
                 onDismiss = { pendingAction = null; pendingCallback = null },
                 onSelect = { app ->
