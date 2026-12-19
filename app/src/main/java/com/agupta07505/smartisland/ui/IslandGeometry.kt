@@ -206,8 +206,15 @@ internal fun compactNotificationShapes(
 ): List<CompactNotificationShape> = when {
     notificationCount < 2 -> emptyList()
     !expanded -> listOf(CompactNotificationShape.Circle)
-    // Expanded: the next event's bubble becomes the collapsed cutout whatever the number of events, no bubble stays
-    // beside the card
+    // BUG-049 (pastilles rondes absentes, 1.5.0) : déployée avec au
+    // moins 3 cartes, l'île d'origine montre la mini-pilule au
+    // poinçon ET la pastille ronde d'une autre notification à côté.
+    // Ne garder que MiniPill rendait la pastille impossible
+    // (secondaryIsPill toujours vrai, tertiaire jamais montrée).
+    notificationCount >= 3 -> listOf(
+        CompactNotificationShape.MiniPill,
+        CompactNotificationShape.Circle
+    )
     else -> listOf(CompactNotificationShape.MiniPill)
 }
 

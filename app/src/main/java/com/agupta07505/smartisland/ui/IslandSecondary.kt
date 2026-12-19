@@ -172,7 +172,14 @@ private fun secondaryCardsOf(
     val tertiaryNotification = if (notifications.size >= 3) {
         notifications.getOrNull(
             tertiaryCardIndex(notifications, basisIndex, secondaryIndex)
-        )
+        ) ?: notifications.firstOrNull { card ->
+            // BUG-049 : toutes les cartes de la même application (ou
+            // deux groupes seulement) : la mini-pilule tertiaire
+            // montre quand même une autre carte, sinon la pastille
+            // ronde resterait seule sans pilule au poinçon.
+            card.key != notifications.getOrNull(basisIndex)?.key &&
+                card.key != secondaryNotification?.key
+        }
     } else null
     val tertiaryIndex = if (tertiaryNotification != null) {
         notifications.indexOfFirst { it.key == tertiaryNotification.key }

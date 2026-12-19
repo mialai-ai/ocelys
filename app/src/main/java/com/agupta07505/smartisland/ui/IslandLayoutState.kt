@@ -470,7 +470,9 @@ private fun rememberPillGeometry(
     val miniPillWidth = settings.width.dp
     val circleSize = collapsedCompanionSizeDp(settings).dp
     val cutoutCards = cutoutCardCount(notifications, expanded, safeIndex)
-    val compactShapes = compactNotificationShapes(cutoutCards, expanded)
+    // BUG-049 : les pastilles représentent les cartes, pas les
+    // groupes d'applications (navigation carte par carte, BUG-047).
+    val compactShapes = compactNotificationShapes(notifications.size, expanded)
     val hasCompanion = hasSecondaryCutout(cutoutCards)
     // The hole the placement reads (null in landscape and notch mode); the settled pill and the pulse read the notch's too
     val cameraArea = rememberCameraCutoutArea(settings, isLandscape).takeUnless { settings.idleCutout }

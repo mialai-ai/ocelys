@@ -137,7 +137,13 @@ class EdgeGestureHost(
         )
         executor.execute(
             zone.choiceFor(trigger),
-            com.agupta07505.smartisland.model.HapticEvent.Gesture
+            // L'interrupteur vibration des gestes reste maître :
+            // les motifs ne réactivent pas une vibration coupée.
+            if (settings.vibration) {
+                com.agupta07505.smartisland.model.HapticEvent.Gesture
+            } else {
+                null
+            }
         )
     }
 
@@ -238,7 +244,11 @@ class EdgeGestureHost(
             compoundKey?.let { onCompoundStep(it) }
             executor.execute(
                 choice,
-                com.agupta07505.smartisland.model.HapticEvent.Element
+                if (elementsSettings.vibration) {
+                    com.agupta07505.smartisland.model.HapticEvent.Element
+                } else {
+                    null
+                }
             )
         },
         onPositionChanged = { element, xPercent, yPercent ->

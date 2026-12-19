@@ -2231,7 +2231,7 @@
     <string name="island_counter_previous">Carte précédente</string>
     <string name="island_counter_next">Carte suivante</string>
     <string name="demo_multi_notif_title">Plusieurs notifications (régression)</string>
-    <string name="demo_multi_notif_desc">Cinq notifications de démonstration, dont trois de la même application : ouvrez l’île, le compteur doit afficher 1 / 5 et les flèches comme le balayage doivent parcourir les cinq sans en fermer aucune.</string>
+    <string name="demo_multi_notif_desc">Cinq notifications de démonstration, dont trois de la même application : ouvrez l’île, le compteur doit afficher 1 / 5, la pastille ronde d\'une autre notification doit être visible à côté de la mini-pilule, et les flèches comme le balayage doivent parcourir les cinq sans en fermer aucune.</string>
     <string name="demo_multi_notif_show">Afficher 5 notifications</string>
     <string name="demo_multi_notif_app_a">Messages démo</string>
     <string name="demo_multi_notif_app_b">Courrier démo</string>
