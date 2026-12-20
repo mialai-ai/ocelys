@@ -33,6 +33,12 @@ object NotificationFilter {
 
     private val TRANSFER_ALLOWED_SYSTEM_PACKAGES = setOf("com.android.bluetooth")
 
+    // BUG-071 : applications de notes épinglées en notification.
+    private val STICKY_NOTE_PACKAGES = setOf(
+        "pl.revanmj.notinotes",
+        "de.dlyt.yanndroid.notinotes"
+    )
+
     fun shouldSuppressFromIsland(
         sbn: StatusBarNotification,
         packageManager: PackageManager,
@@ -143,7 +149,11 @@ object NotificationFilter {
                 (notification.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0) > 0
             )
             val isAlarmNotification = TimerStopwatchParser.isAlarm(notification, packageName)
-            if (!isProgressNotification && !isAlarmNotification && mode != IslandMode.IncomingCall
+            // BUG-071 : un pense-bête persistant (en cours, importance
+            // basse) doit entrer dans l'île comme les autres.
+            val isPromotedNote = notification.category == Notification.CATEGORY_REMINDER ||
+                packageName in STICKY_NOTE_PACKAGES
+            if (!isProgressNotification && !isAlarmNotification && !isPromotedNote && mode != IslandMode.IncomingCall
                 && mode != IslandMode.Music && mode != IslandMode.LiveActivity && mode != IslandMode.Navigation
                 && mode != IslandMode.DownloadUpload && mode != IslandMode.Hotspot && mode != IslandMode.ScreenRecording
                 && mode != IslandMode.AudioRecording && mode != IslandMode.Timer && mode != IslandMode.Stopwatch) {

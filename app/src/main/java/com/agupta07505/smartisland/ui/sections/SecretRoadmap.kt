@@ -141,7 +141,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(54, "D. Éléments flottants, arc et dock", "Éléments temporaires qui apparaissent pour une durée choisie puis se replient", RoadmapState.Upcoming),
     RoadmapItem(55, "D. Éléments flottants, arc et dock", "Position intelligente selon clavier, barre de navigation, encoche et orientation", RoadmapState.Upcoming),
     RoadmapItem(56, "D. Éléments flottants, arc et dock", "Styles de languette : point, pilule, icône, segment lumineux ou invisible", RoadmapState.Upcoming),
-    RoadmapItem(57, "D. Éléments flottants, arc et dock", "Édition visuelle commune bêta, section séparée sans remplacer les réglages actuels : glisser, pincer, aligner, curseurs précis, annulation de session (1.9.0, à tester)", RoadmapState.Done),
+    RoadmapItem(57, "D. Éléments flottants, arc et dock", "Édition visuelle commune bêta : abandonnée le 2026-12-20, ne marchait pas, menu retiré, ne pas reproposer", RoadmapState.Discarded),
     RoadmapItem(58, "D. Éléments flottants, arc et dock", "Masquage intelligent par contexte : plein écran, clavier, paysage, verrouillé, applications choisies, jeu/vidéo déclarés, surfaces au choix, exceptions (1.9.0, à tester)", RoadmapState.Done),
     RoadmapItem(59, "E. Actions, macros et automatisation", "Caféine : garder l'écran allumé temporairement, avec minuteur et indicateur dans l'île", RoadmapState.Done),
     RoadmapItem(60, "E. Actions, macros et automatisation", "Filtre écran local : assombrissement, confort nocturne et réduction de luminosité sous le minimum système", RoadmapState.Upcoming),

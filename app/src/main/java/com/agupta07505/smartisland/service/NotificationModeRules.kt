@@ -62,4 +62,22 @@ internal object NotificationModeRules {
     fun isSilentImportance(importance: Int): Boolean =
         importance != NotificationManager.IMPORTANCE_UNSPECIFIED &&
             importance < NotificationManager.IMPORTANCE_DEFAULT
+
+    /**
+     * BUG-071 : un pense-bête persistant est fait pour rester sous les
+     * yeux. Son application le poste en importance basse (silencieux),
+     * donc l'île le gardait dans la pile sans jamais le promouvoir
+     * (pas d'ouverture automatique, absent de la synchronisation
+     * initiale). Catégorie rappel et applications de notes épinglées
+     * connues sont traitées comme importantes ; les autres
+     * notifications silencieuses ne changent pas.
+     */
+    fun isPromotedNote(packageName: String, category: String?): Boolean =
+        category == Notification.CATEGORY_REMINDER ||
+            packageName in STICKY_NOTE_PACKAGES
+
+    private val STICKY_NOTE_PACKAGES = setOf(
+        "pl.revanmj.notinotes",
+        "de.dlyt.yanndroid.notinotes"
+    )
 }

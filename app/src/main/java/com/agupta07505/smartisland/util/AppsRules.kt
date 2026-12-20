@@ -16,10 +16,12 @@ data class AppFlags(
     val noCard: Boolean = false,
     val autoExpand: AppAutoExpand = AppAutoExpand.DEFAULT,
     val hiddenOnLock: Boolean = false,
-    val noCooldown: Boolean = false
+    val noCooldown: Boolean = false,
+    /** DEMANDE-015 : exception de personnalisation par application. */
+    val profileException: Boolean = false
 ) {
     val isDefault: Boolean
-        get() = !excluded && !muted && !noCard && autoExpand == AppAutoExpand.DEFAULT && !hiddenOnLock && !noCooldown
+        get() = !excluded && !muted && !noCard && autoExpand == AppAutoExpand.DEFAULT && !hiddenOnLock && !noCooldown && !profileException
 }
 
 enum class AppTag { Excluded, Muted, NoCard, AlwaysExpands, NoAutoExpand, HiddenOnLock, NoCooldown }

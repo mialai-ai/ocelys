@@ -260,6 +260,33 @@ if "var interactive: Boolean = ScreenPowerState" in _watcher:
 if "private val screenPowerWatcher by lazy" not in _overlay:
     errors.append("screenPowerWatcher du service overlay non lazy (BUG-070)")
 
+# BUG-071 : les pense-bêtes persistants sont promus comme importants
+# (pas silencieux, admis même en cours), sans toucher aux autres
+# notifications silencieuses.
+_mode_rules=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/NotificationModeRules.kt").read_text()
+_admission=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/NotificationAdmission.kt").read_text()
+_filter=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/NotificationFilter.kt").read_text()
+if "isPromotedNote" not in _mode_rules or "pl.revanmj.notinotes" not in _mode_rules:
+    errors.append("Promotion des pense-bêtes absente (BUG-071)")
+if "isPromotedNote" not in _admission:
+    errors.append("Pense-bête encore silencieux pour l'île (BUG-071)")
+if "isPromotedNote" not in _filter:
+    errors.append("Pense-bête persistant encore exclu de l'île (BUG-071)")
+# DEMANDE-014 : menu bêta édition visuelle abandonné, retiré.
+for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
+    if "VisualEditorBeta" in _f.read_text(errors="ignore"):
+        errors.append(f"Menu bêta édition visuelle revenu dans {_f.relative_to(ROOT)} (DEMANDE-014)")
+
+# DEMANDE-015 : un seul menu Applications (île et accueil), fiche
+# app en titres dépliants, personnalisation fusionnée dedans.
+for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
+    _t=_f.read_text(errors="ignore")
+    if "FeatureDetailSection.AppProfiles" in _t or "AppProfilesSection(" in _t:
+        errors.append(f"Second menu applications revenu dans {_f.relative_to(ROOT)} (DEMANDE-015)")
+_apps=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/sections/AppsSection.kt").read_text()
+if "CollapsibleCard" not in _apps or "AppProfileOverrides" not in _apps:
+    errors.append("Fiche application sans titres dépliants fusionnés (DEMANDE-015)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

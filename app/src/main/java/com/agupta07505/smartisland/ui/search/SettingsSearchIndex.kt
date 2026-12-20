@@ -750,16 +750,6 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("elements", "afficher", "show", "flottants", "floating"), "elements.enable"
     )
     add(
-        "home.visual_editor", str(R.string.home_visual_editor_title),
-        detail(FeatureDetailSection.VisualEditorBeta),
-        str(R.string.home_visual_editor_title),
-        Icons.Rounded.Layers, str(R.string.home_visual_editor_desc),
-        listOf(
-            "edition visuelle", "beta", "deplacer", "redimensionner",
-            "pincer", "aligner", "canvas", "masquage contexte"
-        )
-    )
-    add(
         "home.tools", str(R.string.home_tools_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.home_tools_desc),
@@ -858,7 +848,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
     )
     add(
         "home.app_profiles", str(R.string.detail_title_app_profiles),
-        detail(FeatureDetailSection.AppProfiles), str(R.string.home_app_profiles_title),
+        detail(FeatureDetailSection.Apps), str(R.string.card_apps_title),
         Icons.Rounded.Apps, str(R.string.home_app_profiles_desc),
         listOf("par application", "per app", "exception", "premier plan", "foreground", "application", "app", "exclusion", "profils par app")
     )

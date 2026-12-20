@@ -53,6 +53,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.agupta07505.smartisland.ui.components.AppSearchField
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.ui.components.SegmentedOptionBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -78,7 +80,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.data.AppShortcutProvider
+import com.agupta07505.smartisland.data.EdgeGestureStore
+import com.agupta07505.smartisland.data.ElementsStore
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.AppProfileOverride
+import com.agupta07505.smartisland.model.AppProfilesSettings
+import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.data.LaunchableApp
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
@@ -88,7 +97,6 @@ import com.agupta07505.smartisland.util.AppTag
 import com.agupta07505.smartisland.util.AppsFilter
 import com.agupta07505.smartisland.util.AppsRules
 import com.agupta07505.smartisland.util.BulkAppAction
-import com.agupta07505.smartisland.util.NotificationFilter
 import com.agupta07505.smartisland.util.quietly
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,8 +109,10 @@ internal fun rememberEligibleApps(): State<List<LaunchableApp>> {
     val context = LocalContext.current
     return produceState(initialValue = emptyList<LaunchableApp>(), context) {
         value = withContext(Dispatchers.IO) {
+            // DEMANDE-015 : écran unique, toutes les applications
+            // lançables (personnalisation comprise, Ocelys inclus),
+            // pas seulement celles qui notifient dans l'île.
             val apps = AppShortcutProvider.installedApps(context)
-                .filter { NotificationFilter.isAppEligibleForIsland(it.packageName, context.packageManager) }
             val dmPackage = "com.android.providers.downloads"
             if (apps.any { it.packageName == dmPackage }) {
                 apps
@@ -126,8 +136,28 @@ fun AppsSection(
     repository: SmartIslandSettingsRepository
 ) {
     val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(context) {
+        withContext(Dispatchers.IO) {
+            AppProfilesStore.load(context)
+            EdgeGestureStore.load(context)
+            ElementsStore.load(context)
+            ToolsStore.load(context)
+        }
+    }
     val scope = rememberCoroutineScope()
-    val installedApps by rememberEligibleApps()
+    val eligibleApps by rememberEligibleApps()
+    val profiles by AppProfilesStore.settings.collectAsStateWithLifecycle()
+    // Apps avec exception ou exclusion visibles même non lançables.
+    val installedApps = remember(eligibleApps, profiles, settings) {
+        val known = eligibleApps.map { it.packageName }.toSet()
+        val extra = (profiles.overrides.map { it.packageName } +
+            settings.islandExemptApps + settings.islandExemptAppsStatic +
+            settings.islandExemptAppsLandscape)
+            .filter { it !in known }
+            .distinct()
+            .map { LaunchableApp(packageName = it, label = it) }
+        (eligibleApps + extra).sortedBy { it.label.lowercase() }
+    }
 
     var query by rememberSaveable { mutableStateOf("") }
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -139,8 +169,11 @@ fun AppsSection(
     val selectedState = remember { mutableStateOf(emptySet<String>()) }
     var selected by selectedState
 
-    val flagsByPackage = remember(installedApps, settings) {
-        installedApps.associate { it.packageName to AppsRules.flagsFor(settings, it.packageName) }
+    val flagsByPackage = remember(installedApps, settings, profiles) {
+        installedApps.associate {
+            it.packageName to AppsRules.flagsFor(settings, it.packageName)
+                .copy(profileException = profiles.storedOverrideFor(it.packageName) != null)
+        }
     }
     val counts = remember(flagsByPackage) { AppsRules.counts(flagsByPackage.values.toList()) }
     val visibleApps = remember(installedApps, flagsByPackage, query, filter) {
@@ -207,6 +240,8 @@ fun AppsSection(
         AppSheet(
             app = sheetApp,
             flags = flagsByPackage[sheetApp.packageName] ?: AppFlags(),
+            settings = settings,
+            profiles = profiles,
             repository = repository,
             onDismiss = { sheetPackage = null },
             onReset = {
@@ -477,6 +512,13 @@ private fun TagRow(flags: AppFlags) {
         if (flags.isDefault) {
             NeutralTag(stringResource(R.string.apps_tag_default))
         } else {
+            if (flags.profileException) {
+                StatusTag(
+                    text = stringResource(R.string.apps_tag_profile_exception),
+                    container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    content = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
             val visible = AppsRules.visibleTags(AppsRules.tagsFor(flags))
             visible.shown.forEach { tag ->
                 val (container, content) = tagColors(tag)
@@ -585,6 +627,8 @@ private fun SelectionBar(count: Int, onAction: (BulkAppAction) -> Unit) {
 private fun AppSheet(
     app: LaunchableApp,
     flags: AppFlags,
+    settings: SmartIslandSettings,
+    profiles: AppProfilesSettings,
     repository: SmartIslandSettingsRepository,
     onDismiss: () -> Unit,
     onReset: () -> Unit
@@ -607,40 +651,80 @@ private fun AppSheet(
         ) {
             AppSheetHeader(app)
 
-            SettingsDivider()
+            // DEMANDE-015 : titres dépliants une fois l'app choisie,
+            // notifications d'abord, personnalisation ensuite.
+            CollapsibleCard(
+                title = stringResource(R.string.apps_sheet_notifications_title),
+                stateKey = "apps.sheet.notifications",
+                icon = Icons.Rounded.NotificationsActive,
+                initiallyExpanded = true
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AppSheetSwitches(
+                        app = app,
+                        flags = flags,
+                        notificationsOn = notificationsOn,
+                        cardMayExpand = cardMayExpand,
+                        repository = repository,
+                        scope = scope
+                    )
+                    AppSheetAutoExpand(
+                        app = app,
+                        flags = flags,
+                        notificationsOn = notificationsOn,
+                        cardMayExpand = cardMayExpand,
+                        repository = repository,
+                        scope = scope
+                    )
+                    ToggleRowItem(
+                        title = stringResource(R.string.option_hide_on_lock_screen),
+                        subtitle = stringResource(R.string.option_hide_on_lock_screen_desc),
+                        icon = Icons.Rounded.VisibilityOff,
+                        checked = flags.hiddenOnLock,
+                        onCheckedChange = { scope.launch { repository.setAppHiddenOnLockScreen(app.packageName, it) } }
+                    )
+                    ToggleRowItem(
+                        title = stringResource(R.string.option_cooldown_bypass),
+                        subtitle = stringResource(R.string.option_cooldown_bypass_desc),
+                        icon = Icons.Rounded.HourglassBottom,
+                        checked = flags.noCooldown,
+                        onCheckedChange = { scope.launch { repository.setAppCooldownBypass(app.packageName, it) } }
+                    )
+                }
+            }
 
-            AppSheetSwitches(
-                app = app,
-                flags = flags,
-                notificationsOn = notificationsOn,
-                cardMayExpand = cardMayExpand,
-                repository = repository,
-                scope = scope
-            )
-
-            AppSheetAutoExpand(
-                app = app,
-                flags = flags,
-                notificationsOn = notificationsOn,
-                cardMayExpand = cardMayExpand,
-                repository = repository,
-                scope = scope
-            )
-
-            ToggleRowItem(
-                title = stringResource(R.string.option_hide_on_lock_screen),
-                subtitle = stringResource(R.string.option_hide_on_lock_screen_desc),
-                icon = Icons.Rounded.VisibilityOff,
-                checked = flags.hiddenOnLock,
-                onCheckedChange = { scope.launch { repository.setAppHiddenOnLockScreen(app.packageName, it) } }
-            )
-            ToggleRowItem(
-                title = stringResource(R.string.option_cooldown_bypass),
-                subtitle = stringResource(R.string.option_cooldown_bypass_desc),
-                icon = Icons.Rounded.HourglassBottom,
-                checked = flags.noCooldown,
-                onCheckedChange = { scope.launch { repository.setAppCooldownBypass(app.packageName, it) } }
-            )
+            CollapsibleCard(
+                title = stringResource(R.string.detail_title_app_profiles),
+                stateKey = "apps.sheet.profiles",
+                summary = stringResource(R.string.home_app_profiles_desc),
+                icon = Icons.Rounded.OpenInFull
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val context = LocalContext.current
+                    AppSwitchRow(
+                        title = stringResource(R.string.app_profiles_master),
+                        subtitle = stringResource(R.string.app_profiles_master_desc),
+                        checked = profiles.enabled,
+                        onCheckedChange = {
+                            AppProfilesStore.save(context, profiles.copy(enabled = it))
+                        }
+                    )
+                    AppProfileOverrides(
+                        app = app,
+                        settings = settings,
+                        profiles = profiles,
+                        onSaveOverride = { override ->
+                            val next = profiles.withOverride(override)
+                            AppProfilesStore.save(
+                                context,
+                                if (!override.isEmpty && !next.enabled) {
+                                    next.copy(enabled = true)
+                                } else next
+                            )
+                        }
+                    )
+                }
+            }
 
             AppSheetActions(flags = flags, onReset = onReset, onDismiss = onDismiss)
         }

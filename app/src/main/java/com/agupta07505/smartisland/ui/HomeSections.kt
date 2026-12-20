@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Science
@@ -73,13 +72,6 @@ private val HOME_SECTIONS = listOf(
         FeatureDetailSection.Elements,
         R.string.home_elements_title, R.string.home_elements_desc, Icons.Rounded.Layers
     ),
-    // Idée 57 : section bêta séparée, à côté des sections actuelles
-    // sans les remplacer ; le choix se fera après essai.
-    HomeSection(
-        FeatureDetailSection.VisualEditorBeta,
-        R.string.home_visual_editor_title, R.string.home_visual_editor_desc,
-        Icons.Rounded.OpenInFull
-    ),
     HomeSection(
         FeatureDetailSection.Tools,
         R.string.home_tools_title, R.string.home_tools_desc, Icons.Rounded.PlaylistPlay
@@ -88,9 +80,11 @@ private val HOME_SECTIONS = listOf(
         FeatureDetailSection.VisualAutomation,
         R.string.home_visual_title, R.string.home_visual_desc, Icons.Rounded.Visibility
     ),
+    // DEMANDE-015 : un seul menu Applications, même écran que
+    // depuis l'île (notifications + personnalisation par app).
     HomeSection(
-        FeatureDetailSection.AppProfiles,
-        R.string.home_app_profiles_title, R.string.home_app_profiles_desc, Icons.Rounded.Apps
+        FeatureDetailSection.Apps,
+        R.string.card_apps_title, R.string.card_apps_subtitle, Icons.Rounded.Apps
     ),
     HomeSection(
         FeatureDetailSection.Pins,
