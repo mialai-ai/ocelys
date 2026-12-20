@@ -1,0 +1,1 @@
+Battery: everything stops with the screen off, always-on display included, instant resume on unlock; lighter animations and idle widgets; automation only in the targeted app; accelerometer shake removed.

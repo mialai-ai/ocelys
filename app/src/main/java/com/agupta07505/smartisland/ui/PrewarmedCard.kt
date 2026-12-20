@@ -7,11 +7,6 @@
 
 package com.agupta07505.smartisland.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -22,8 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
-import com.agupta07505.smartisland.util.runCatchingLogged
 
 /** Composes and measures [content] whether or not it is shown. */
 @Composable
@@ -54,26 +47,19 @@ internal fun rememberScreenInteractive(): Boolean {
     val context = LocalContext.current
     var on by remember {
         mutableStateOf(
-            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+            com.agupta07505.smartisland.util.ScreenPowerState
+                .isInteractiveDisplay(context)
         )
     }
     DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    Intent.ACTION_SCREEN_ON -> on = true
-                    Intent.ACTION_SCREEN_OFF -> on = false
-                }
-            }
+        // Batterie (1.11.5) : état réel de l'affichage, AOD compris
+        // (DOZE = non interactif), sans sondage.
+        val watcher = com.agupta07505.smartisland.util.ScreenPowerWatcher(context) { interactive ->
+            on = interactive
         }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        }
-        ContextCompat.registerReceiver(
-            context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        onDispose { runCatchingLogged("PrewarmedCard", "Could not unregister the prewarm receiver") { context.unregisterReceiver(receiver) } }
+        watcher.start()
+        on = watcher.interactive
+        onDispose { watcher.stop() }
     }
     return on
 }

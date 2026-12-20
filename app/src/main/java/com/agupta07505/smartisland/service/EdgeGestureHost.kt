@@ -213,9 +213,6 @@ class EdgeGestureHost(
     private var toolsSettings: ToolsSettings = ToolsSettings.Default
     private var pinsSettings: PinsSettings = PinsSettings.Default
     private var gravitySettings: GravitySettings = GravitySettings.Default
-    // Secousse opt-in : le capteur n'écoute que si gravité + secousse
-    // sont activées ; sinon aucun coût permanent.
-    private val shakeDetector = ShakeDetector(service) { triggerGravity() }
     // Épingles flottantes (phase 2) : fenêtres bornées, survivent au
     // changement d'app, coupées par l'arrêt d'urgence comme le reste.
     private val pins = PinsOverlayController(service) { pin ->
@@ -239,27 +236,52 @@ class EdgeGestureHost(
         onAfterCapture = { refresh() }
     )
     private var profileTimerJob: Job? = null
-    // BUG-020 (batterie) : l'accéléromètre de secousse est désenregistré
-    // écran éteint et réenregistré à l'allumage si toujours activé.
     private var screenOn = true
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> onScreenOff()
-                Intent.ACTION_SCREEN_ON -> onScreenOn()
-                // BUG-064 : bascule économiseur natif, réarmement borné.
-                android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED ->
-                    onPowerSaveModeChanged()
+            // BUG-064 : bascule économiseur natif, réarmement borné.
+            if (intent?.action ==
+                android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
+            ) {
+                onPowerSaveModeChanged()
             }
         }
     }
 
-    /** BUG-020 : les événements de contenu ne sont demandés au système
-     *  que si l'automatisation visuelle est armée ou le point d'accès
-     *  actif (voir le service, eventTypes dynamiques). */
+    // Batterie (1.11.5) : état réel de l'écran, AOD compris
+    // (DOZE = éteint pour nous), sans sondage.
+    private val screenPowerWatcher =
+        com.agupta07505.smartisland.util.ScreenPowerWatcher(service) { interactive ->
+            if (interactive) onScreenOn() else onScreenOff()
+        }
+
+    /**
+     * Batterie (1.11.5) : les événements de contenu ne sont demandés
+     * au système que si une règle d'automatisation active vise
+     * l'application au premier plan, ou si la page Réglages du
+     * point d'accès est affichée pendant qu'il est actif. Avant,
+     * automatisation armée ou point d'accès allumé demandaient le
+     * flux en permanence, dans toutes les applications.
+     */
     fun needsContentEvents(): Boolean =
-        visualAutomation.isArmedNow() ||
-            com.agupta07505.smartisland.util.HotspotSettingsAutomation.hotspotOn
+        visualAutomation.needsContentEventsFor(foregroundPackage) ||
+            (com.agupta07505.smartisland.util.HotspotSettingsAutomation.hotspotOn &&
+                foregroundPackage?.contains("settings", ignoreCase = true) == true)
+
+    /**
+     * Une surface a-t-elle besoin des événements de fenêtre (état et
+     * liste) ? Gestes, éléments, épingles, bande de statistiques,
+     * automatisation armée, profils/exceptions par application ou
+     * enregistrement de séquence. Sinon le service peut demander
+     * eventTypes=0 écran allumé aussi : aucun réveil pour rien.
+     */
+    fun needsWindowEvents(): Boolean =
+        settings.enabled || elementsSettings.enabled || pinsSettings.enabled ||
+            visualAutomation.isArmedNow() || visualAutomation.isRecordingNow() ||
+            toolsSettings.profilesEnabled || toolsSettings.statsStrip.enabled ||
+            com.agupta07505.smartisland.util.HotspotSettingsAutomation.hotspotOn ||
+            (AppProfilesStore.settings.value.enabled &&
+                AppProfilesStore.settings.value.overrides.isNotEmpty())
 
     /** BUG-039 : clics demandés seulement pendant un enregistrement. */
     fun needsClickEvents(): Boolean = visualAutomation.needsClickEvents()
@@ -342,8 +364,10 @@ class EdgeGestureHost(
     val activeZoneCount: Int get() = overlay.activeZoneCount
 
     fun start() {
-        screenOn = service.getSystemService(android.os.PowerManager::class.java)
-            ?.isInteractive != false
+        screenOn = com.agupta07505.smartisland.util.ScreenPowerState
+            .isInteractiveDisplay(service)
+        screenPowerWatcher.start()
+        screenOn = screenPowerWatcher.interactive
         executor.pinScreenshotHandler = { screenshotPins.start() }
         executor.recordSequenceHandler = { visualAutomation.toggleRecording() }
         executor.runSequenceHandler = { id -> visualAutomation.runSequence(id) }
@@ -364,12 +388,9 @@ class EdgeGestureHost(
             }
         }
         runCatching {
-            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(
-                    android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
-                )
-            }
+            val filter = IntentFilter(
+                android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
+            )
             service.registerReceiver(screenReceiver, filter)
         }
         settings = EdgeGestureStore.load(service)
@@ -377,7 +398,6 @@ class EdgeGestureHost(
         toolsSettings = ToolsStore.load(service)
         pinsSettings = PinsStore.load(service)
         gravitySettings = GravityStore.load(service)
-        updateShakeDetector()
         AppProfilesStore.load(service)
         visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
         refresh()
@@ -418,7 +438,6 @@ class EdgeGestureHost(
             scope.launch {
                 GravityStore.settings.collect { updated ->
                     gravitySettings = updated
-                    updateShakeDetector()
                     if (!updated.enabled) {
                         elements.cancelGravity()
                         pins.cancelGravity()
@@ -434,10 +453,10 @@ class EdgeGestureHost(
     }
 
     fun stop() {
+        screenPowerWatcher.stop()
         cancelCompound()
         com.agupta07505.smartisland.util.OcelysMessage.dismiss()
         screenshotPins.cancel()
-        shakeDetector.stop()
         elements.cancelGravity()
         pins.cancelGravity()
         runCatching { service.unregisterReceiver(demoActionReceiver) }
@@ -491,6 +510,8 @@ class EdgeGestureHost(
                 previousPackage = old
             }
             foregroundPackage = eventPackage
+            // Batterie : le flux de contenu suit l'app au premier plan.
+            onEventTypesChanged()
             // Panneau ouvert : fermé si la nouvelle app les interdit,
             // redessiné si son opacité d'exception diffère.
             executor.onForegroundAppChanged(eventPackage)
@@ -537,7 +558,6 @@ class EdgeGestureHost(
         // annulé, panneau (tiroir compris) fermé par executor.shutdown.
         cancelCompound()
         screenshotPins.cancel()
-        shakeDetector.stop()
         elements.cancelGravity()
         pins.cancelGravity()
         visualAutomation.stop()
@@ -553,18 +573,10 @@ class EdgeGestureHost(
         statsStrip.removeAll()
     }
 
-    private fun updateShakeDetector() {
-        if (screenOn && gravitySettings.enabled && gravitySettings.shakeEnabled &&
-            !EmergencyStop.isStopped(service)
-        ) {
-            shakeDetector.start()
-        } else {
-            shakeDetector.stop()
-        }
-    }
-
     /**
-     * Déclenche la gravité (secousse opt-in, action dédiée ou démo).
+     * Déclenche la gravité (action dédiée, geste, élément, macro ou démo).
+     * 1.11.5 : la détection de secousse par accéléromètre a été retirée
+     * (capteur permanent pour un petit plus) ; aucun capteur ne reste.
      * Désactivée par défaut : sans l'interrupteur, rien ne bouge.
      * Les animations réduites du système sont respectées dans
      * l'animateur. Aucune fenêtre nouvelle, aucun plein écran.
@@ -641,8 +653,9 @@ class EdgeGestureHost(
      * par refresh().
      */
     fun onServiceReconnected() {
-        screenOn = service.getSystemService(android.os.PowerManager::class.java)
-            ?.isInteractive != false
+        screenOn = com.agupta07505.smartisland.util.ScreenPowerState
+            .isInteractiveDisplay(service)
+        screenPowerWatcher.refresh()
         inApp = false
         foregroundPackage = null
         keyboardOpen = false
@@ -654,7 +667,6 @@ class EdgeGestureHost(
     fun onServiceUnbound() {
         cancelCompound()
         screenshotPins.cancel()
-        shakeDetector.stop()
         visualAutomation.stop()
         overlay.removeAll()
         elements.removeAll()
@@ -697,7 +709,6 @@ class EdgeGestureHost(
         oneHand.invalidate()
         statsStrip.invalidate()
         visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
-        updateShakeDetector()
         restartProfileTimer()
         refresh()
     }
@@ -709,17 +720,18 @@ class EdgeGestureHost(
      * l'allumage, réglages inchangés.
      */
     fun onScreenOff() {
+        if (!screenOn) return
         screenOn = false
         // Quiescence : enchaînement annulé, panneau fermé (tiroir
         // compris), rien ne reste attaché ni ne réveille en veille.
         cancelCompound()
         com.agupta07505.smartisland.util.OcelysMessage.dismiss()
         executor.closePanelIfOpen()
+        executor.stopCaffeine()
         // Quiescence : enregistrement, rejeu et cartes de
         // confirmation coupés écran éteint, rien ne tourne en veille.
         visualAutomation.stop()
         keyboardOpen = false
-        shakeDetector.stop()
         profileTimerJob?.cancel()
         profileTimerJob = null
         screenshotPins.cancel()
@@ -736,7 +748,6 @@ class EdgeGestureHost(
 
     fun onScreenOn() {
         screenOn = true
-        updateShakeDetector()
         restartProfileTimer()
         refresh()
         scheduleWindowRecoveryCheck()
@@ -780,11 +791,13 @@ class EdgeGestureHost(
 
     private fun refresh() {
         BatteryDiagnostics.onGestureRefresh()
+        // Les surfaces actives ont pu changer : le service réévalue
+        // les types d'événements demandés (cache côté service).
+        onEventTypesChanged()
         if (!screenOn) return
         if (EmergencyStop.isStopped(service)) {
             screenshotPins.cancel()
-            shakeDetector.stop()
-            overlay.removeAll()
+                overlay.removeAll()
             elements.removeAll()
             pins.removeAll()
             oneHand.removeAll()

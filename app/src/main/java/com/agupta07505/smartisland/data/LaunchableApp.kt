@@ -7,11 +7,8 @@
 
 package com.agupta07505.smartisland.data
 
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import androidx.core.content.ContextCompat
 import com.agupta07505.smartisland.util.quietly
 
 data class LaunchableApp(
@@ -21,40 +18,18 @@ data class LaunchableApp(
 
 object AppShortcutProvider {
 
-    // 1.8.0 : cache processus de la liste des applications, invalidé
-    // par les broadcasts d'installation/suppression. Avant,
-    // queryIntentActivities complète à chaque allumage de l'île et à
-    // chaque ouverture d'écran de choix.
+    // Batterie (1.11.5) : cache processus de la liste des
+    // applications, sans récepteur package permanent (il réveillait
+    // le processus à chaque installation, écran éteint compris,
+    // pour une liste seulement lue dans les sélecteurs). La
+    // fraîcheur est vérifiée à l'usage : au-delà d'une minute, la
+    // prochaine ouverture de sélecteur relit la liste, une fois.
     @Volatile
     private var installedCache: List<LaunchableApp>? = null
 
     @Volatile
-    private var cacheReceiverRegistered = false
+    private var installedCacheAtMs = 0L
 
-    private fun ensureCacheInvalidation(context: Context) {
-        if (cacheReceiverRegistered) return
-        synchronized(this) {
-            if (cacheReceiverRegistered) return
-            val app = context.applicationContext
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(c: Context?, intent: Intent?) {
-                    installedCache = null
-                }
-            }
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_PACKAGE_ADDED)
-                addAction(Intent.ACTION_PACKAGE_REMOVED)
-                addAction(Intent.ACTION_PACKAGE_REPLACED)
-                addDataScheme("package")
-            }
-            runCatching {
-                ContextCompat.registerReceiver(
-                    app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
-                )
-                cacheReceiverRegistered = true
-            }
-        }
-    }
     fun selectedApps(context: Context, packages: List<String>): List<LaunchableApp> =
         packages.mapNotNull { entry ->
             if (PinnedApps.isFolder(entry)) {
@@ -82,8 +57,10 @@ object AppShortcutProvider {
      * manifeste, et notre propre package nous est toujours visible.
      */
     fun installedApps(context: Context): List<LaunchableApp> {
-        ensureCacheInvalidation(context)
-        installedCache?.let { return it }
+        val cached = installedCache
+        if (cached != null &&
+            android.os.SystemClock.elapsedRealtime() - installedCacheAtMs < CACHE_TTL_MS
+        ) return cached
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = context.packageManager.queryIntentActivities(launcherIntent, 0)
             .asSequence()
@@ -97,6 +74,7 @@ object AppShortcutProvider {
             .sortedBy { it.label.lowercase() }
             .toList()
         installedCache = apps
+        installedCacheAtMs = android.os.SystemClock.elapsedRealtime()
         return apps
     }
 
@@ -112,4 +90,5 @@ object AppShortcutProvider {
         return selectedApps(context, selectedPackages).take(limit)
     }
 
+    private const val CACHE_TTL_MS = 60_000L
 }

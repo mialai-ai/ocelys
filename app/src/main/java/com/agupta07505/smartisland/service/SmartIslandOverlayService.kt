@@ -63,6 +63,8 @@ import com.agupta07505.smartisland.ui.IslandViewModel
 import com.agupta07505.smartisland.ui.collapsedGroupSpan
 import com.agupta07505.smartisland.ui.collapsedTopShiftDp
 import com.agupta07505.smartisland.ui.expanded.SystemNight
+import com.agupta07505.smartisland.util.ScreenPowerState
+import com.agupta07505.smartisland.util.ScreenPowerWatcher
 import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.AppWindow
@@ -137,6 +139,8 @@ class SmartIslandOverlayService : AccessibilityService() {
     // suivi pour une quiescence complète écran éteint, voir
     // onScreenOffQuiesce / onScreenOnResume.
     @Volatile private var screenOn = true
+    @Volatile private var screenQuiesced = false
+    private var appliedEventTypes: Int? = null
     private var contentEventsWanted: Boolean? = null
     private var clickEventsWanted = false
 
@@ -178,16 +182,33 @@ class SmartIslandOverlayService : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             runCatchingLogged(TAG, "Screen-state callback failed") {
                 if (destroyed || !viewModelHolder.ready) return@runCatchingLogged
-                when (intent.action) {
-                    Intent.ACTION_SCREEN_ON -> onScreenOnResume()
-                    Intent.ACTION_SCREEN_OFF -> onScreenOffQuiesce()
-                    Intent.ACTION_USER_PRESENT -> {
-                        isLockScreenActive = false
-                        faceUnlock.onUserPresent()
-                        statusBarReapplier.trigger("unlock")
-                        applyWindowLayout()
-                    }
+                if (intent.action == Intent.ACTION_USER_PRESENT) {
+                    // Déverrouillage : reprise immédiate et complète si
+                    // l'allumage n'a pas déjà tout restauré (AOD inclus).
+                    if (!screenOn || screenQuiesced) onScreenOnResume()
+                    isLockScreenActive = false
+                    faceUnlock.onUserPresent()
+                    statusBarReapplier.trigger("unlock")
+                    applyWindowLayout()
                 }
+            }
+        }
+    }
+
+    /**
+     * Batterie (1.11.5) : état réel de l'écran, mode « toujours
+     * afficher » compris. SCREEN_OFF seul ne suffit pas : en AOD,
+     * l'affichage est en DOZE et non interactif. Le watcher croise
+     * isInteractive, l'état d'affichage et les broadcasts, sans
+     * sondage, et ne signale que les vraies bascules.
+     */
+    private val screenPowerWatcher = ScreenPowerWatcher(this) { interactive ->
+        runCatchingLogged(TAG, "Screen power callback failed") {
+            if (destroyed) return@runCatchingLogged
+            if (interactive) {
+                if (viewModelHolder.ready) onScreenOnResume()
+            } else {
+                onScreenOffQuiesce()
             }
         }
     }
@@ -212,7 +233,10 @@ class SmartIslandOverlayService : AccessibilityService() {
      * l'allumage, réglages inchangés.
      */
     private fun onScreenOffQuiesce() {
+        if (screenQuiesced && !screenOn) return
         screenOn = false
+        screenQuiesced = true
+        if (viewModelHolder.ready) viewModel.setScreenInteractive(false)
         torch.setScreenOn(false)
         viewModel.widgetIsland.close(snap = true)
         statusBarReapplier.stopWatcher()
@@ -236,7 +260,15 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     private fun onScreenOnResume() {
+        // Reprise très rapide et idempotente : caches de fenêtres
+        // invalidés, tout est restauré sans attendre un événement
+        // d'une autre application (BUG-065/064 non régressés).
         screenOn = true
+        screenQuiesced = false
+        if (viewModelHolder.ready) viewModel.setScreenInteractive(true)
+        lastParams = null
+        lastRelayRect = null
+        windowPackageCache.clear()
         torch.setScreenOn(true)
         overlayOwners.resume()
         isLockScreenActive = isKeyguardLocked()
@@ -267,11 +299,18 @@ class SmartIslandOverlayService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastEventTypesCheckMs < 5_000L) return
         lastEventTypesCheckMs = now
-        // Écran éteint : aucun événement demandé au système.
-        val wanted = screenOn && edgeGestures?.needsContentEvents() == true
+        // Écran éteint/AOD : aucun événement demandé au système.
+        // Écran allumé mais aucune surface active (île coupée,
+        // gestes/éléments/épingles/automatisation coupés, aucune
+        // exception par app ni profil) : aucun événement non plus.
+        val islandEnabled = viewModelHolder.ready &&
+            viewModel.displaySettings.value.enabled
+        val needsWindow = screenOn &&
+            (islandEnabled || edgeGestures?.needsWindowEvents() == true)
+        val wanted = needsWindow && edgeGestures?.needsContentEvents() == true
         // BUG-039 : clics seulement pendant un enregistrement de
         // séquence explicite ; écran éteint, toujours aucun événement.
-        val clicksWanted = screenOn && edgeGestures?.needsClickEvents() == true
+        val clicksWanted = needsWindow && edgeGestures?.needsClickEvents() == true
         if (!force && contentEventsWanted == wanted &&
             clickEventsWanted == clicksWanted
         ) return
@@ -281,7 +320,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         // rester demandé en permanence, ou jamais demandé.
         val applied = runCatchingLogged(TAG, "eventTypes update failed") {
             val info = serviceInfo ?: return@runCatchingLogged false
-            info.eventTypes = if (!screenOn) 0 else
+            val types = if (!needsWindow) 0 else
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOWS_CHANGED or
                 (if (wanted) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0) or
@@ -289,6 +328,9 @@ class SmartIslandOverlayService : AccessibilityService() {
                     AccessibilityEvent.TYPE_VIEW_CLICKED or
                         AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
                 } else 0)
+            if (appliedEventTypes == types) return@runCatchingLogged true
+            info.eventTypes = types
+            appliedEventTypes = types
             info.notificationTimeout = 200L
             serviceInfo = info
             true
@@ -816,7 +858,8 @@ class SmartIslandOverlayService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         destroyed = false
-        screenOn = getSystemService(PowerManager::class.java)?.isInteractive != false
+        screenOn = ScreenPowerState.isInteractiveDisplay(this)
+        screenQuiesced = !screenOn
         // Exceptions par application : chargées avant le ViewModel pour
         // que l'île les applique dès le premier plan connu.
         AppProfilesStore.load(this)
@@ -958,9 +1001,10 @@ class SmartIslandOverlayService : AccessibilityService() {
 
         isLockScreenActive = isKeyguardLocked()
 
+        screenPowerWatcher.start()
+        screenOn = screenPowerWatcher.interactive
+        screenQuiesced = !screenOn
         val screenFilter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
         }
         runCatchingLogged(TAG, "registerReceiver screenStateReceiver failed") {
@@ -1110,6 +1154,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     reconcileSystemEventReceiver(settings)
                     updateOverlaySession(settings.enabled)
+                    updateAccessibilityEventTypes(force = true)
                     OcelysExtrasCards.onSettings(applicationContext, notificationRepository, settings)
                 }
             }
@@ -1341,6 +1386,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         // forçage, CONTENT_CHANGED pouvait rester actif en permanence
         // jusqu'au premier événement qui re-déclenche le contrôle.
         contentEventsWanted = null
+        appliedEventTypes = null
         updateAccessibilityEventTypes(force = true)
         EmergencyStop.updateDiagnostic { diag ->
             diag.copy(
@@ -1498,6 +1544,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             }
             systemEventReceiverRegistered = false
         }
+        screenPowerWatcher.stop()
         if (screenStateReceiverRegistered) {
             runCatchingLogged(TAG, "unregisterReceiver screenStateReceiver failed") {
                 unregisterReceiver(screenStateReceiver)

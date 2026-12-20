@@ -156,10 +156,15 @@ class PinsOverlayController(
         val width = window.params.width
         val height = if (window.view.height > 0) window.view.height
         else dp(if (pin.collapsed) COLLAPSED_DP else EXPANDED_ESTIMATE_DP)
-        window.params.x = (screenWidth * pin.xPercent / 100f - width / 2f).toInt()
+        val newX = (screenWidth * pin.xPercent / 100f - width / 2f).toInt()
             .coerceIn(0, max(0, screenWidth - width))
-        window.params.y = (screenHeight * pin.yPercent / 100f - height / 2f).toInt()
+        val newY = (screenHeight * pin.yPercent / 100f - height / 2f).toInt()
             .coerceIn(0, max(0, screenHeight - height))
+        // Batterie : pas de relayout si la position n'a pas bougé
+        // (refresh à chaque changement d'app, épingles immobiles).
+        if (window.params.x == newX && window.params.y == newY) return
+        window.params.x = newX
+        window.params.y = newY
         if (window.view.parent != null) {
             runCatching { windowManager.updateViewLayout(window.view, window.params) }
         }

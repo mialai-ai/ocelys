@@ -117,6 +117,13 @@ class ToolsPanelController(
     private var drawerQuery: String = ""
     private var drawerApps: List<com.agupta07505.smartisland.data.LaunchableApp>? = null
     private var drawerLoading: Boolean = false
+    // Batterie (1.11.5) : caches tiroir (normalisation + icônes) et
+    // opacité effective du panneau ouvert, pour ne pas reconstruire
+    // à chaque frappe ni à chaque bascule d'app sans changement.
+    private val drawerNormalizedCache = HashMap<String, String>()
+    private val appIconCache = object :
+        android.util.LruCache<String, android.graphics.drawable.Drawable>(160) {}
+    private var lastPanelOpacityPercent: Float? = null
 
 
     // Idée 58 : masquage par contexte, posé par le service.
@@ -180,7 +187,16 @@ class ToolsPanelController(
         val kind = currentKind ?: return
         if (panelView == null) return
         val override = AppProfilesStore.load(context).activeOverrideFor(packageName)
-        if (override?.panels == false) close() else show(kind, animateOpen = false)
+        if (override?.panels == false) {
+            close()
+            return
+        }
+        // Batterie : reconstruction seulement si l'opacité effective
+        // change vraiment pour la nouvelle application.
+        val tools = ToolsStore.load(context)
+        val opacity = override?.panelOpacityPercent ?: tools.opacityFor(kind)
+        if (opacity == lastPanelOpacityPercent) return
+        show(kind, animateOpen = false)
     }
 
     private fun show(rawKind: PanelKind, animateOpen: Boolean) {
@@ -561,6 +577,7 @@ class ToolsPanelController(
         // Opacité : exception de l'app au premier plan, sinon opacité
         // du panneau (elle-même exception ou global, voir ToolsSettings).
         val opacityPercent = appOverride()?.panelOpacityPercent ?: tools.opacityFor(kind)
+        lastPanelOpacityPercent = opacityPercent
         val alpha = (opacityPercent * 255f / 100f).toInt().coerceIn(0, 255)
         val compact = kind == PanelKind.Volume || kind == PanelKind.Brightness
         val card = LinearLayout(context).apply {
@@ -1168,17 +1185,13 @@ class ToolsPanelController(
             }
             utilitySensorManager = sensorManager
             utilitySensorListener = listener
+            // Batterie : échantillonnage explicite 100 ms, aligné sur
+            // l'affichage throttlé à 10/s du panneau outils.
             rotation?.let {
-                sensorManager.registerListener(
-                    listener, it,
-                    android.hardware.SensorManager.SENSOR_DELAY_UI
-                )
+                sensorManager.registerListener(listener, it, 100_000)
             }
             accel?.let {
-                sensorManager.registerListener(
-                    listener, it,
-                    android.hardware.SensorManager.SENSOR_DELAY_UI
-                )
+                sensorManager.registerListener(listener, it, 100_000)
             }
         }
 
@@ -2079,12 +2092,21 @@ class ToolsPanelController(
         // Icônes personnalisées (idée 45) : choix par application ou
         // pack global (Cuscon…), repli propre sur l'icône d'origine.
         // Couvre tiroir, favoris et récentes (même ligne).
-        val customIcon = com.agupta07505.smartisland.util.IconPacks.appIcon(
-            context, ToolsStore.load(context), packageName
-        )
-        (customIcon ?: runCatching {
-            pm.getApplicationIcon(packageName)
-        }.getOrNull())?.let { icon ->
+        val toolsNow = ToolsStore.load(context)
+        val iconKey = "$packageName|${toolsNow.customIconsEnabled}|" +
+            toolsNow.customIconPackPackage
+        val cachedIcon = appIconCache.get(iconKey)
+        val resolvedIcon = cachedIcon ?: run {
+            val customIcon = com.agupta07505.smartisland.util.IconPacks.appIcon(
+                context, toolsNow, packageName
+            )
+            val icon = customIcon ?: runCatching {
+                pm.getApplicationIcon(packageName)
+            }.getOrNull()
+            if (icon != null) appIconCache.put(iconKey, icon)
+            icon
+        }
+        resolvedIcon?.let { icon ->
             row.addView(
                 ImageView(context).apply {
                     setImageDrawable(icon)
@@ -2171,11 +2193,13 @@ class ToolsPanelController(
         }
     }
 
-    /** Normalisation de recherche : minuscules, accents retirés. */
+    /** Normalisation de recherche : minuscules, accents retirés, cachée. */
     private fun drawerNormalize(text: String): String =
-        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .lowercase(java.util.Locale.FRENCH)
+        drawerNormalizedCache.getOrPut(text) {
+            java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+                .replace(DIACRITICS_REGEX, "")
+                .lowercase(java.util.Locale.FRENCH)
+        }
 
     /**
      * Panneau Applications unique (DEMANDE-009, fusion récentes +
@@ -2986,6 +3010,8 @@ class ToolsPanelController(
     }
 
     private companion object {
+        val DIACRITICS_REGEX = Regex("\\p{Mn}+")
+
         /** Marge transparente autour de la carte, pour l'ombre portée. */
         const val OUTER_PADDING_DP = 10
 
@@ -3019,11 +3045,21 @@ class CaffeineController(
     private val handler = Handler(Looper.getMainLooper())
     private var keepView: View? = null
     private var endAtMs: Long = 0L
+    // Batterie (1.11.5) : si l'écran s'éteint ou part en AOD malgré
+    // la caféine (bouton d'alimentation), elle s'arrête pour de bon :
+    // rien ne doit garder ni réveiller l'écran en veille.
+    private val screenWatcher = com.agupta07505.smartisland.util.ScreenPowerWatcher(context) { interactive ->
+        if (!interactive) stop()
+    }
 
     val active: Boolean get() = keepView != null
 
     private val tick = object : Runnable {
         override fun run() {
+            if (!com.agupta07505.smartisland.util.ScreenPowerState.isInteractiveDisplay(context)) {
+                stop()
+                return
+            }
             val leftMs = endAtMs - System.currentTimeMillis()
             if (leftMs <= 0L) {
                 stop()
@@ -3053,12 +3089,14 @@ class CaffeineController(
         val added = runCatching { windowManager.addView(view, params) }.isSuccess
         if (!added) return
         keepView = view
+        screenWatcher.start()
         endAtMs = System.currentTimeMillis() + minutes.coerceIn(1, 240) * 60_000L
         onStateChanged(true, minutes.coerceIn(1, 240))
         handler.postDelayed(tick, 30_000L)
     }
 
     fun stop(notify: Boolean = true) {
+        screenWatcher.stop()
         handler.removeCallbacks(tick)
         keepView?.let { view -> runCatching { windowManager.removeView(view) } }
         val wasActive = keepView != null

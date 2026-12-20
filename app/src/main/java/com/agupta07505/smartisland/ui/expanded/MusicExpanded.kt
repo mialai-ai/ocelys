@@ -174,7 +174,8 @@ fun MusicExpanded(
                 if (System.currentTimeMillis() - lastSeekTimeMs[0] > 1500L) {
                     livePosition.longValue = getEstimatedPosition(positionMs)
                 }
-                delay(if (cardShown) 33 else WAITING_CARD_TICK_MS)
+                // Batterie : position à 10 fps carte affichée, lent en attente.
+                delay(if (cardShown) 100 else WAITING_CARD_TICK_MS)
             }
         }
     }

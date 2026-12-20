@@ -123,13 +123,10 @@ fun GravitySection() {
                     onCheckedChange = { save(gravity.copy(enabled = it)) },
                     icon = Icons.Rounded.AutoAwesome
                 )
-                AppSwitchRow(
-                    title = stringResource(R.string.gravity_shake),
-                    subtitle = stringResource(R.string.gravity_shake_desc),
-                    checked = gravity.shakeEnabled,
-                    onCheckedChange = { save(gravity.copy(shakeEnabled = it)) },
-                    icon = Icons.Rounded.Vibration,
-                    enabled = gravity.enabled
+                Text(
+                    text = stringResource(R.string.gravity_shake_removed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = stringResource(R.string.gravity_reduced_motion_note),

@@ -17,10 +17,6 @@
 package com.agupta07505.smartisland.service
 
 import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -223,68 +219,5 @@ class GravityAnimator(private val windowManager: WindowManager) {
 
     private companion object {
         const val FRAME_MS = 16L
-    }
-}
-
-/**
- * Détection de secousse opt-in : l'accéléromètre n'écoute que
- * lorsque la gravité ET la secousse sont activées (voir l'hôte),
- * à basse fréquence (SENSOR_DELAY_UI), avec un seuil franc et un
- * délai anti-répétition. Aucun coût permanent sinon : [stop]
- * désenregistre complètement l'écoute.
- */
-class ShakeDetector(
-    context: Context,
-    private val onShake: () -> Unit
-) : SensorEventListener {
-
-    private val sensorManager =
-        context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-    private val accelerometer =
-        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private var listening = false
-    private var lastShakeAtMs = 0L
-    private var lastMagnitude = SensorManager.GRAVITY_EARTH
-
-    val available: Boolean get() = accelerometer != null
-
-    fun start() {
-        if (listening || accelerometer == null) return
-        listening = sensorManager?.registerListener(
-            this, accelerometer, SensorManager.SENSOR_DELAY_UI
-        ) == true
-    }
-
-    fun stop() {
-        if (!listening) return
-        listening = false
-        runCatching { sensorManager?.unregisterListener(this) }
-    }
-
-    override fun onSensorChanged(event: SensorEvent?) {
-        val values = event?.values ?: return
-        if (values.size < 3) return
-        val magnitude = kotlin.math.sqrt(
-            values[0] * values[0] + values[1] * values[1] + values[2] * values[2]
-        )
-        val delta = abs(magnitude - lastMagnitude)
-        lastMagnitude = magnitude
-        val now = SystemClock.uptimeMillis()
-        // Secousse franche : variation rapide et ample, pas un simple
-        // déplacement du téléphone. Anti-répétition de 2,5 s.
-        if (delta > SHAKE_DELTA && magnitude > SHAKE_MAGNITUDE &&
-            now - lastShakeAtMs > SHAKE_COOLDOWN_MS
-        ) {
-            lastShakeAtMs = now
-            onShake()
-        }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-
-    private companion object {
-        const val SHAKE_DELTA = 9f
-        const val SHAKE_MAGNITUDE = 22f
-        const val SHAKE_COOLDOWN_MS = 2_500L
     }
 }

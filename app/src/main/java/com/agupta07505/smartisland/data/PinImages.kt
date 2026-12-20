@@ -17,8 +17,19 @@ import android.graphics.BitmapFactory
 import com.agupta07505.smartisland.model.PinItem
 import java.io.File
 import java.io.FileOutputStream
+import android.util.LruCache
 
 object PinImages {
+
+    // Batterie (1.11.5) : cache bitmap borné (12 Mio). Avant, chaque
+    // reconstruction des épingles (allumage, opacité, rotation…)
+    // re-décodait toutes les images sur le fil principal. Clé =
+    // fichier + taille + date + largeur demandée : une image
+    // remplacée invalide naturellement son entrée.
+    private val bitmapCache = object : LruCache<String, Bitmap>(12 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.byteCount / 1024).coerceAtLeast(1)
+    }
 
     fun dir(context: Context): File =
         File(context.applicationContext.filesDir, "pins").apply { mkdirs() }
@@ -46,6 +57,9 @@ object PinImages {
     fun decodeSampled(context: Context, imageFile: String, maxWidthPx: Int): Bitmap? {
         val file = file(context, imageFile) ?: return null
         if (!file.isFile) return null
+        val cacheKey = "${file.absolutePath}|${file.length()}|" +
+            "${file.lastModified()}|${maxWidthPx.coerceAtLeast(48)}"
+        bitmapCache.get(cacheKey)?.let { return it }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0) return null
@@ -54,13 +68,16 @@ object PinImages {
             sample *= 2
         }
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return runCatching {
+        val decoded = runCatching {
             BitmapFactory.decodeFile(file.absolutePath, options)
         }.getOrNull()
+        if (decoded != null) bitmapCache.put(cacheKey, decoded)
+        return decoded
     }
 
     fun delete(context: Context, imageFile: String) {
         file(context, imageFile)?.let { runCatching { it.delete() } }
+        bitmapCache.evictAll()
     }
 
     /** Supprime les images orphelines (épingle supprimée ou écartée). */

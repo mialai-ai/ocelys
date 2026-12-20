@@ -7,11 +7,16 @@
 
 package com.agupta07505.smartisland.util
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 
-/** Diagnostic only, and only while the in-app log records. */
+/** Diagnostic only, and only while the in-app log records.
+ * Batterie (1.11.5) : le fil de surveillance s'arrête écran
+ * éteint/AOD et repart à l'allumage si les logs sont toujours
+ * demandés. Rien ne réveille le processus en veille pour un
+ * diagnostic. */
 object MainThreadWatchdog {
     // BUG-020 (batterie) : 250 ms au lieu de 50, le diagnostic reste utile.
     private const val CHECK_INTERVAL_MS = 250L
@@ -21,9 +26,29 @@ object MainThreadWatchdog {
     @Volatile private var running = false
     @Volatile private var lastAnswerAt = 0L
     private var thread: Thread? = null
+    private var wanted = false
+    private var screenWatcher: ScreenPowerWatcher? = null
 
     @Synchronized
-    fun start() {
+    fun start(context: Context? = null) {
+        wanted = true
+        if (context != null && screenWatcher == null) {
+            screenWatcher = ScreenPowerWatcher(context.applicationContext) { interactive ->
+                synchronized(this) {
+                    if (interactive) {
+                        if (wanted) startThread()
+                    } else {
+                        stopThread()
+                    }
+                }
+            }.also { it.start() }
+        }
+        val interactive = context?.let { ScreenPowerState.isInteractiveDisplay(it) } ?: true
+        if (interactive) startThread()
+    }
+
+    @Synchronized
+    private fun startThread() {
         if (running) return
         // No main looper (plain JVM unit tests with stubbed android.jar): nothing to watch.
         val looper = Looper.getMainLooper() ?: return
@@ -57,6 +82,14 @@ object MainThreadWatchdog {
 
     @Synchronized
     fun stop() {
+        wanted = false
+        screenWatcher?.stop()
+        screenWatcher = null
+        stopThread()
+    }
+
+    @Synchronized
+    private fun stopThread() {
         running = false
         thread?.interrupt()
         thread = null

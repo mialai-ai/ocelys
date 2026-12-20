@@ -58,6 +58,16 @@ class FullscreenProbeRunner(
     private var edge: View? = null
     private var panel: TextView? = null
     private var running = false
+    // Batterie (1.11.5) : sonde développeur coupée écran éteint/AOD,
+    // reprise à l'allumage si elle est toujours demandée.
+    private var wanted = false
+    private val screenWatcher = ScreenPowerWatcher(service) { interactive ->
+        if (interactive) {
+            if (wanted) startNow()
+        } else {
+            stopNow()
+        }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -68,6 +78,12 @@ class FullscreenProbeRunner(
     }
 
     fun start() {
+        wanted = true
+        screenWatcher.start()
+        if (ScreenPowerState.isInteractiveDisplay(service)) startNow()
+    }
+
+    private fun startNow() {
         if (running) return
         running = true
         AppLogRecorder.i(
@@ -81,6 +97,12 @@ class FullscreenProbeRunner(
     }
 
     fun stop() {
+        wanted = false
+        screenWatcher.stop()
+        stopNow()
+    }
+
+    private fun stopNow() {
         if (!running && edge == null && panel == null) return
         running = false
         handler.removeCallbacks(tick)

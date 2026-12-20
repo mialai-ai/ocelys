@@ -68,6 +68,12 @@ internal class LatePictureReader(
         jobs.remove(key)?.cancel()
     }
 
+    /** Batterie : écran éteint/AOD, aucun réessai d'image ne survit. */
+    fun cancelAll() {
+        jobs.values.forEach { it.cancel() }
+        jobs.clear()
+    }
+
     private companion object {
         const val TAG = "SmartIslandNotificationListener"
     }

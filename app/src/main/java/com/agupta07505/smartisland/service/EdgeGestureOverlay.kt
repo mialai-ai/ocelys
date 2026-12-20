@@ -163,6 +163,9 @@ class EdgeGestureOverlayController(
      */
     fun removeAll() {
         lastState = null
+        // Retours visuels coupés aussi : rien ne reste écran éteint.
+        GestureFollowFeedback.dismiss(context)
+        EdgeGestureFeedback.dismissNow(context)
         removeViews()
     }
 
@@ -1041,6 +1044,13 @@ object EdgeGestureFeedback {
     private fun dismiss(windowManager: WindowManager) {
         currentView?.let { runCatching { windowManager.removeView(it) } }
         currentView = null
+    }
+
+    /** Batterie : retrait immédiat (écran éteint/AOD, urgence, arrêt). */
+    fun dismissNow(context: Context) {
+        val windowManager =
+            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        dismiss(windowManager)
     }
 
     private const val DURATION_MS = 650L

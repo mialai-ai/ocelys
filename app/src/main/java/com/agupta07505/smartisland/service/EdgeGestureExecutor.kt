@@ -99,6 +99,12 @@ class EdgeGestureExecutor(
     /** Retour physique : ferme le panneau ouvert, s'il y en a un. */
     fun closePanelIfOpen(): Boolean = panels.closeIfShowing()
 
+    /** Batterie : écran éteint/AOD, la caféine s'arrête (voir aussi son watcher). */
+    fun stopCaffeine() {
+        caffeine.stop(notify = false)
+        notificationRepository?.removeNotification(CAFFEINE_KEY)
+    }
+
     fun shutdown() {
         macroJob?.cancel()
         macroJob = null

@@ -273,9 +273,14 @@ private val SWITCH_LIKE_UTILITIES = setOf(
 private fun utilityActive(type: UtilityType, context: Context): Boolean {
     if (type !in SWITCH_LIKE_UTILITIES) return false
     val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+    // Batterie : le callback torche ne vit que grille affichée.
+    androidx.compose.runtime.DisposableEffect(type, cardShown) {
+        val watching = cardShown && type == UtilityType.Flashlight
+        if (watching) UtilityActions.watchTorch(context)
+        onDispose { if (watching) UtilityActions.unwatchTorch(context) }
+    }
     val on by produceState(false, type, cardShown) {
         if (!cardShown) return@produceState
-        if (type == UtilityType.Flashlight) UtilityActions.watchTorch(context)
         while (true) {
             value = when (type) {
                 UtilityType.Flashlight -> UtilityActions.torchOn
@@ -294,7 +299,7 @@ private fun utilityActive(type: UtilityType, context: Context): Boolean {
                 UtilityType.BatterySaver -> UtilityActions.batterySaverEnabled(context)
                 else -> false
             }
-            delay(500)
+            delay(1_000)
         }
     }
     return on

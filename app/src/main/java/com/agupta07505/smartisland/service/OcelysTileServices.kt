@@ -111,6 +111,12 @@ class OcelysTorchTileService : TileService() {
         render()
     }
 
+    override fun onStopListening() {
+        // Batterie : plus de callback torche quand la tuile ne regarde plus.
+        UtilityActions.unwatchTorch(this)
+        super.onStopListening()
+    }
+
     override fun onClick() {
         super.onClick()
         UtilityActions.run(this, UtilityType.Flashlight)

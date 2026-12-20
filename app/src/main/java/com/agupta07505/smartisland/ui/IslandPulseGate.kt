@@ -62,7 +62,16 @@ internal class IslandPulseGate(
 
     private fun pulsesQuiet(): Boolean = System.currentTimeMillis() < settleQuietUntilMs
 
-    private fun canPulseNow(): Boolean = !isInputActive.value && exemptionNow() == ExemptMode.None &&
+    // Batterie (1.11.5) : aucune pulsation écran éteint/AOD.
+    @Volatile private var screenInteractive = true
+
+    fun setScreenInteractive(interactive: Boolean) {
+        screenInteractive = interactive
+        if (!interactive) pulse.settleAll()
+    }
+
+    private fun canPulseNow(): Boolean = screenInteractive &&
+        !isInputActive.value && exemptionNow() == ExemptMode.None &&
         System.currentTimeMillis() >= pulseSuppressedUntilMs && !pulsesQuiet() && !torchCardOpen()
 
     // Arrival time by notification key. Used to expire deferred pulses.

@@ -226,6 +226,14 @@ private fun TouchState.startStepDrag() {
             stepSmoothJob = scope.launch {
                 var lastNanos = 0L
                 while (true) {
+                    // Batterie (1.11.5) : doigt immobile et progression
+                    // stabilisée = aucune image demandée. On revérifie
+                    // la cible 20 fois par seconde, sans frame.
+                    if (ui.stepDrag.progress == stepTarget) {
+                        lastNanos = 0L
+                        kotlinx.coroutines.delay(50L)
+                        continue
+                    }
                     withFrameNanos { now ->
                         val dtMs = if (lastNanos == 0L) 16f else ((now - lastNanos) / 1_000_000f).coerceIn(1f, 50f)
                         lastNanos = now

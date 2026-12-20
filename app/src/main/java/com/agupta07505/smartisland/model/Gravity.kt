@@ -6,7 +6,7 @@
  * Gravité et animations (1.3.0) : les éléments flottants et les
  * épingles tombent, rebondissent, puis reviennent se ranger à leur
  * place. Tout est optionnel et désactivé par défaut, y compris la
- * détection de secousse (capteur seulement si elle est activée).
+ * secousse par accéléromètre a été retirée en 1.11.5 (batterie).
  * Modèle global + exceptions : un style global, et pour chaque
  * famille (éléments, épingles) soit « comme le global », soit un
  * style propre. Les animations réduites du système sont respectées :
@@ -24,11 +24,11 @@ data class GravitySettings(
     /** Interrupteur général : désactivé par défaut. */
     val enabled: Boolean = false,
     /**
-     * Détection de secousse (opt-in séparé, désactivée par défaut) :
-     * l'accéléromètre n'écoute que si ceci ET [enabled] sont actifs,
-     * à basse fréquence, et s'arrête dès que l'un des deux s'éteint.
-     * Sans elle, l'effet se déclenche par l'action dédiée (démo,
-     * geste, élément, macro) sans aucun capteur.
+     * Retiré en 1.11.5 (batterie) : la détection de secousse par
+     * accéléromètre n'existe plus. Champ conservé pour relire les
+     * anciens réglages sans crash ; toujours faux, jamais écouté.
+     * L'effet se déclenche par l'action dédiée (démo, geste,
+     * élément, macro), sans aucun capteur.
      */
     val shakeEnabled: Boolean = false,
     /** Style global. */
@@ -67,7 +67,8 @@ data class GravitySettings(
             val intensity = (json.opt("intensityPercent") as? Number)?.toFloat()
             return GravitySettings(
                 enabled = json.opt("enabled") as? Boolean ?: false,
-                shakeEnabled = json.opt("shakeEnabled") as? Boolean ?: false,
+                // Ancien réglage secousse : ignoré proprement (retiré en 1.11.5).
+                shakeEnabled = false,
                 style = style("style") ?: GravityStyle.Bounce,
                 elementsStyleOverride = style("elementsStyleOverride"),
                 pinsStyleOverride = style("pinsStyleOverride"),

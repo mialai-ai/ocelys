@@ -12,7 +12,6 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
-import android.os.PowerManager
 import android.os.SystemClock
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.model.FallbackTitles
@@ -22,7 +21,9 @@ import com.agupta07505.smartisland.model.TransferKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 /**
@@ -112,7 +113,6 @@ class TransferSpeedMonitor(
 ) {
     private val tracker = SpeedTracker()
     private var job: Job? = null
-    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -148,12 +148,21 @@ class TransferSpeedMonitor(
         while (true) {
             delay(if (calmSamples >= CALM_SAMPLES_BEFORE_SLOW) SAMPLE_SLOW_MS else SAMPLE_MS)
             if (!shouldWatch()) {
-                // BUG-020 : ne pas lire les compteurs ni remettre le
-                // calme à zéro quand rien ne doit être surveillé
-                // (musique, carte déjà là, événement coupé, écran éteint).
+                // Batterie (1.11.5) : rien à surveiller (musique, carte
+                // déjà là, événement coupé, écran éteint/AOD) = arrêt
+                // réel de l'échantillonnage, pas un simple ralentissement.
+                // Reprise sur changement de cartes (événement), avec un
+                // filet d'une minute pour le cas musique sans carte.
+                // Le moniteur n'est de toute façon armé que île activée,
+                // événement activé et écran allumé (OverlayEventMonitors,
+                // arrêtés à l'extinction par le service).
                 tracker.reset()
                 clearCard()
-                delay(IDLE_EXTRA_MS)
+                calmSamples = 0
+                val snapshot = repository.notifications.value
+                withTimeoutOrNull(IDLE_WAIT_MS) {
+                    repository.notifications.first { it != snapshot }
+                }
                 lastRx = TrafficStats.getTotalRxBytes()
                 lastTx = TrafficStats.getTotalTxBytes()
                 lastAt = SystemClock.elapsedRealtime()
@@ -195,7 +204,7 @@ class TransferSpeedMonitor(
 
     private fun shouldWatch(): Boolean {
         if (!enabled()) return false
-        if (powerManager?.isInteractive == false) return false
+        if (!ScreenPowerState.isInteractiveDisplay(context)) return false
         if (audioManager?.isMusicActive == true) return false
         val cards = repository.notifications.value
         if (cards.any { it.mode == IslandMode.DownloadUpload && !it.isEstimatedTransfer }) return false
@@ -250,7 +259,7 @@ class TransferSpeedMonitor(
         private const val SAMPLE_MS = 1_000L
         private const val SAMPLE_SLOW_MS = 12_000L
         private const val CALM_SAMPLES_BEFORE_SLOW = 3
-        private const val IDLE_EXTRA_MS = 9_000L
+        private const val IDLE_WAIT_MS = 60_000L
         private const val POST_EVERY_MS = 2_000L
     }
 }

@@ -29,6 +29,30 @@ internal object OcelysExtrasCards {
     private val handler = Handler(Looper.getMainLooper())
     private var lastJson: String? = null
     private var pending: Runnable? = null
+    // Batterie (1.11.5) : le rappel de 15 min ne tourne pas écran
+    // éteint/AOD ; les cartes sont repostées à l'allumage.
+    private var lastContext: Context? = null
+    private var lastRepository: INotificationRepository? = null
+    private var lastSettings: SmartIslandSettings? = null
+    private var screenWatcher: com.agupta07505.smartisland.util.ScreenPowerWatcher? = null
+
+    private fun ensureScreenWatcher(context: Context) {
+        if (screenWatcher != null) return
+        screenWatcher = com.agupta07505.smartisland.util.ScreenPowerWatcher(
+            context.applicationContext
+        ) { interactive ->
+            if (interactive) {
+                val c = lastContext; val r = lastRepository; val st = lastSettings
+                if (c != null && r != null && st != null) {
+                    lastJson = null
+                    onSettings(c, r, st, force = true)
+                }
+            } else {
+                pending?.let { handler.removeCallbacks(it) }
+                pending = null
+            }
+        }.also { it.start() }
+    }
 
     fun onSettings(
         context: Context,
@@ -36,6 +60,18 @@ internal object OcelysExtrasCards {
         settings: SmartIslandSettings,
         force: Boolean = false
     ) {
+        lastContext = context.applicationContext
+        lastRepository = repository
+        lastSettings = settings
+        ensureScreenWatcher(context)
+        if (!com.agupta07505.smartisland.util.ScreenPowerState
+                .isInteractiveDisplay(context)
+        ) {
+            // Écran éteint/AOD : aucun travail, reprise à l'allumage.
+            pending?.let { handler.removeCallbacks(it) }
+            pending = null
+            return
+        }
         if (!force && settings.ocelysIslandExtrasJson == lastJson) return
         lastJson = settings.ocelysIslandExtrasJson
         val extras = settings.ocelysExtras()

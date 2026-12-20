@@ -168,6 +168,25 @@ class VisualAutomationEngine(
 
     fun isArmedNow(): Boolean = isArmed()
 
+    /**
+     * Batterie (1.11.5) : le flux WINDOW_CONTENT_CHANGED, le plus
+     * coûteux, n'est demandé que si une règle active (ou un test
+     * armé) vise l'application au premier plan. Une règle « toutes
+     * les applications » le demande partout sauf l'interface
+     * système, comme le scan. Premier plan inconnu : pas de flux,
+     * l'événement d'état de fenêtre suffira à le connaître puis à
+     * basculer les types.
+     */
+    fun needsContentEventsFor(foregroundPackage: String?): Boolean {
+        if (!isArmed() || foregroundPackage.isNullOrBlank()) return false
+        if (foregroundPackage == service.packageName) return false
+        val testRule = testRuleId?.let { id -> settings.rules.firstOrNull { it.id == id } }
+        return (settings.activeRules + listOfNotNull(testRule)).any { rule ->
+            (rule.packageName.isBlank() && foregroundPackage != SYSTEM_UI) ||
+                rule.packageName == foregroundPackage
+        }
+    }
+
     /** BUG-039 : événements de clic demandés seulement en enregistrement. */
     fun needsClickEvents(): Boolean = recording
 

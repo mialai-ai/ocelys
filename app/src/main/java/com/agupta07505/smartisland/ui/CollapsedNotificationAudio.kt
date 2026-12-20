@@ -168,10 +168,9 @@ internal fun AudioVisualizer(
             }
             return@Row
         }
-        // 1.8.0 : visualiseur plafonné ~18 fps, phase lue seulement
-        // en phase de dessin (Canvas). Avant : transition infinie à
-        // chaque vsync + recomposition des 3 barres, fenêtre pleine
-        // largeur translucide oblige.
+        // Batterie (1.11.5) : visualiseur plafonné ~9 fps, phase lue
+        // seulement en phase de dessin (Canvas). Animation peu
+        // gourmande, coupée en pause et fenêtre retirée écran éteint.
         if (com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
             heights.forEach { (min, _) ->
                 Box(
@@ -191,8 +190,8 @@ internal fun AudioVisualizer(
         androidx.compose.runtime.LaunchedEffect(Unit) {
             var t = 0f
             while (true) {
-                kotlinx.coroutines.delay(55L)
-                t += 0.055f
+                kotlinx.coroutines.delay(110L)
+                t += 0.110f
                 phase.floatValue = t
             }
         }

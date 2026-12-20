@@ -248,7 +248,15 @@ internal fun rememberIdleWidgetFrame(
     ) { settings.weatherPrefs() }
     // battery Saver also sends ticks back to a plain cross-fade, so it is followed whenever a widget is on the pill
     val saverOn by rememberBatterySaverOn(track = active)
-    val data = rememberIdleWidgetData(kinds, active || keepData, settings.allowNetworkChecks, weatherPrefs)
+    // Batterie (1.11.5) : boucles de données seulement pour le
+    // widget réellement affiché (ou tous si l'île-widget ouverte
+    // les montre). Les autres font une lecture ponctuelle.
+    var displayedKind by remember { mutableStateOf<IdleWidgetKind?>(null) }
+    val liveKinds = if (keepData) kinds.toSet() else setOfNotNull(displayedKind)
+    val data = rememberIdleWidgetData(
+        kinds, active || keepData, settings.allowNetworkChecks, weatherPrefs,
+        liveKinds = liveKinds
+    )
     val visible = rememberVisibleWidgets(settings, kinds, data, active)
     val cycleMs = settings.idleWidgetCycleSeconds * 1000L
     // widget island's pause button holds the pill on its widget: no automatic switching (a swipe still steps it)
@@ -262,8 +270,13 @@ internal fun rememberIdleWidgetFrame(
     )
     if (ui != null) BindIdleSwipe(ui, active, visible, data, rotation)
     IdleRotationTimer(rotates, cycleMs, rotation)
-    if (!active) return null
-    val kind = IdleWidgets.pick(visible, rotation.step) ?: return null
+    if (!active) {
+        SideEffect { displayedKind = null }
+        return null
+    }
+    val kind = IdleWidgets.pick(visible, rotation.step)
+    SideEffect { displayedKind = kind }
+    if (kind == null) return null
     val country = remember { Locale.getDefault().country }
     val context = LocalContext.current
     val glyphFont = remember(settings.idleGlyphFont) {

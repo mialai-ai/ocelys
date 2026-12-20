@@ -1179,8 +1179,13 @@ private class ElementMenuView(
                 best = index
             }
         }
-        highlighted = if (bestDistance <= 72f * density) best else -1
-        invalidate()
+        val next = if (bestDistance <= 72f * density) best else -1
+        // Batterie : redessin seulement si la surbrillance change,
+        // pas à chaque événement de glisser.
+        if (next != highlighted) {
+            highlighted = next
+            invalidate()
+        }
     }
 
     fun arcRelease() {

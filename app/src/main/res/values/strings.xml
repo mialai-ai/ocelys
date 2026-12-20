@@ -2089,6 +2089,7 @@
     <string name="gravity_master_desc">Disabled by default. Off, nothing falls and no sensor listens.</string>
     <string name="gravity_shake">Shake to trigger</string>
     <string name="gravity_shake_desc">Separate opt-in, disabled by default: the accelerometer only listens at low rate while gravity and this option are on. Otherwise no sensor and no permanent cost: use the demo button or the “Trigger gravity” action.</string>
+    <string name="gravity_shake_removed">La détection de secousse par accéléromètre a été retirée pour économiser la batterie : aucun capteur n\'écoute en permanence. Déclenche la gravité avec le bouton de démonstration ou l\'action « Déclencher la gravité ».</string>
     <string name="gravity_reduced_motion_note">If animations are reduced or removed in Android settings, the effect does not play.</string>
     <string name="gravity_demo_action">Try without shaking</string>
     <string name="gravity_demo_sent">Gravity triggered: watch the elements and pins float.</string>

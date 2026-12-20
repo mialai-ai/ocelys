@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import com.agupta07505.smartisland.util.OcelysMessage
 
 private const val TAG = "UtilityActions"
+private const val TORCH_HOLD_MS = 60_000L
 
 object UtilityBridge {
     @Volatile var collapse: (() -> Unit)? = null
@@ -254,20 +255,65 @@ object UtilityActions {
         UtilityBridge.collapse?.invoke()
     }
 
+    // Batterie (1.11.5) : le callback torche est compté et
+    // désenregistré quand plus personne ne regarde (tuile QS fermée,
+    // grille fermée, délai après un appui). Avant, un callback
+    // anonyme restait enregistré pour la vie du processus.
+    private val torchCallback = object : CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) { torchOn = enabled }
+    }
+    private var torchWatchers = 0
+    private var torchHoldUntilMs = 0L
+    private val torchReleaseRunnable = Runnable { maybeUnregisterTorch() }
+
     /** Starts following the torch so [torchOn] is right before the first tap. */
     fun watchTorch(context: Context) {
+        torchWatchers++
+        registerTorchCallback(context)
+    }
+
+    /** Arrête de suivre la torche ; désenregistre si plus aucun regardeur. */
+    fun unwatchTorch(context: Context) {
+        if (torchWatchers > 0) torchWatchers--
+        torchAppContext = context.applicationContext
+        maybeUnregisterTorch()
+    }
+
+    private var torchAppContext: Context? = null
+
+    private fun registerTorchCallback(context: Context) {
+        torchAppContext = context.applicationContext
         if (torchCallbackRegistered) return
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
         runCatchingLogged(TAG, "Could not follow the torch") {
-            cm.registerTorchCallback(object : CameraManager.TorchCallback() {
-                override fun onTorchModeChanged(cameraId: String, enabled: Boolean) { torchOn = enabled }
-            }, main)
+            cm.registerTorchCallback(torchCallback, main)
             torchCallbackRegistered = true
         }
     }
 
+    private fun maybeUnregisterTorch() {
+        if (!torchCallbackRegistered || torchWatchers > 0) return
+        val remaining = torchHoldUntilMs - android.os.SystemClock.elapsedRealtime()
+        if (remaining > 0) {
+            main.removeCallbacks(torchReleaseRunnable)
+            main.postDelayed(torchReleaseRunnable, remaining)
+            return
+        }
+        val context = torchAppContext ?: return
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
+        runCatchingLogged(TAG, "Could not stop following the torch") {
+            cm.unregisterTorchCallback(torchCallback)
+        }
+        torchCallbackRegistered = false
+    }
+
     private fun toggleTorch(context: Context) {
-        watchTorch(context)
+        // Suivi temporaire : l'état reste juste le temps des appuis
+        // rapprochés, puis le callback est désenregistré.
+        registerTorchCallback(context)
+        torchHoldUntilMs = android.os.SystemClock.elapsedRealtime() + TORCH_HOLD_MS
+        main.removeCallbacks(torchReleaseRunnable)
+        main.postDelayed(torchReleaseRunnable, TORCH_HOLD_MS)
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
         runCatchingLogged(TAG, "Could not toggle the torch") {
             // The cached torch camera: scanning every camera's characteristics on each tap is slow

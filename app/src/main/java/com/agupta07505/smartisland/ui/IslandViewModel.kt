@@ -259,6 +259,10 @@ class IslandViewModel(
 
     fun restartIdleTimeout() = feed.restartIdleTimeout()
 
+    /** Batterie : pulsations coupées écran éteint/AOD, reprise à l'allumage. */
+    fun setScreenInteractive(interactive: Boolean) =
+        pulseGate.setScreenInteractive(interactive)
+
     private fun torchCardOpen(): Boolean = TorchCard.open(selectedMode(), expanded.value)
 
     fun torchCardOpenNow(): Boolean = torchCardOpen()

@@ -7,12 +7,7 @@
 
 package com.agupta07505.smartisland.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -69,17 +64,17 @@ fun WavyMusicSeekBar(
     // Phase only ticks while the wave is visible (playing, or still settling flat), a paused flat bar runs no animation
     // so it asks for no frames
     val waveVisible = (isPlaying || waveAmount > 0f) && LocalCardShown.current
-    val phaseState: State<Float> = if (waveVisible) {
-        rememberInfiniteTransition(label = "wavySeekBarPhase").animateFloat(
-            initialValue = 0f,
-            targetValue = 6.2831855f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 667, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "phase"
-        )
-    } else remember { mutableFloatStateOf(0f) }
+    // Batterie (1.11.5) : phase par pas de 100 ms (~10 fps) lue en
+    // dessin, au lieu d'une transition infinie à chaque vsync.
+    val phaseState = remember { mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(waveVisible) {
+        if (!waveVisible) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(100L)
+            phaseState.floatValue =
+                (phaseState.floatValue + 6.2831855f * 100f / 667f) % 6.2831855f
+        }
+    }
 
     var isDragging by remember { mutableStateOf(false) }
     var dragProgress by remember { mutableFloatStateOf(0f) }

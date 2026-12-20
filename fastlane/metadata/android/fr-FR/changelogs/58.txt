@@ -1,0 +1,1 @@
+Batterie : tout s'arrête écran éteint, mode toujours afficher compris, reprise immédiate au déverrouillage ; animations et widgets au repos allégés ; automatisation seulement dans l'application visée ; secousse par accéléromètre retirée.

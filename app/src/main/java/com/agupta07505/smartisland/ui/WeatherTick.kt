@@ -62,8 +62,6 @@ private typealias TickFace = WeatherSlots
 
 private const val WEATHER_TICK_TRAVEL = 0.75f
 
-private const val WEATHER_POLL_MS = 60_000L
-
 private const val WEATHER_GRACE_MS = 60_000L
 
 /** Weather change tick as a takeover, like the hour tick. */
@@ -75,7 +73,8 @@ internal fun WeatherTickLayer(
     modifier: Modifier = Modifier,
     cameraBand: CameraBand = cameraBandFor(0f, null, 0f),
     slotSide: SlotSide = SlotSide.Both,
-    canHold: Boolean = false
+    canHold: Boolean = false,
+    suppressed: Boolean = false
 ) {
     val context = LocalContext.current
     val settingsNow = rememberUpdatedState(settings)
@@ -83,7 +82,7 @@ internal fun WeatherTickLayer(
     val scheduleContext = rememberIdleScheduleContext(schedulePrefs, track = settings.idleWidgetsEnabled)
     val weatherOn = remember(settings.idleWidgetIds) { IdleWidgetKind.Weather in IdleWidgets.parse(settings.idleWidgetIds) } &&
         IdleSchedule.allows(schedulePrefs, scheduleContext, IdleWidgetKind.Weather)
-    val enabled = settings.idleWidgetsEnabled && weatherOn && (canHold || settings.width > IDLE_WIDGET_COMPACT_MAX_DP)
+    val enabled = settings.idleWidgetsEnabled && !suppressed && weatherOn && (canHold || settings.width > IDLE_WIDGET_COMPACT_MAX_DP)
     val screenOn = rememberScreenInteractive()
     val country = remember { Locale.getDefault().country }
     val fahrenheit = IdleWidgets.useFahrenheit(settings.idleWidgetTempUnit, country)
@@ -110,20 +109,19 @@ internal fun WeatherTickLayer(
     var moves by remember { mutableStateOf(true) }
     val fahrenheitNow = rememberUpdatedState(fahrenheit)
 
-    // Keeps the latest stored reading
+    // Batterie (1.11.5) : plus de sondage 60 s en double avec le
+    // widget météo. Lecture à l'activation, puis à chaque partage
+    // Breezy reçu (événement rare, code court).
     LaunchedEffect(enabled, screenOn, networkOk, weatherPrefs) {
         if (!enabled || !screenOn) return@LaunchedEffect
-        while (true) {
+        com.agupta07505.smartisland.service.BreezyStore.version.collect {
             var latest = IdleWeather.cachedFor(context, weatherPrefs)
             val age = System.currentTimeMillis() - (latest?.fetchedAtMs ?: 0L)
-            // Manual refresh (0) never fetches here once there is a reading
             val due = if (weatherPrefs.refreshMs > 0L) weatherPrefs.refreshMs + WEATHER_GRACE_MS else 0L
-            // Source locale Breezy Weather, aucun réseau Ocelys.
             if (WeatherRefresh.shouldFetch(due, latest != null, age, missingData = false)) {
                 IdleWeather.fetch(context, weatherPrefs)?.let { latest = it }
             }
             if (latest != null) snapshot = latest
-            delay(WEATHER_POLL_MS)
         }
     }
 

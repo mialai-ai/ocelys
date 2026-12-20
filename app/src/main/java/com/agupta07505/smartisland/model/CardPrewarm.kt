@@ -27,6 +27,8 @@ object CardPrewarm {
 
     fun shouldPrewarm(mode: IslandMode?): Boolean = mode != null && mode in modes
 
+    // Batterie (1.11.5) : aucun préchauffage écran éteint/AOD,
+    // quel que soit le mode (défense en profondeur).
     fun shouldPrewarm(mode: IslandMode?, screenOn: Boolean): Boolean =
-        shouldPrewarm(mode) || (screenOn && mode == IslandMode.Music)
+        screenOn && (shouldPrewarm(mode) || mode == IslandMode.Music)
 }

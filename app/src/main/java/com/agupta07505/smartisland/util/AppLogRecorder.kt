@@ -47,11 +47,13 @@ object AppLogRecorder {
         .apply { isDaemon = true } }
     @Volatile private var logFile: File? = null
 
+    @Volatile private var appContext: Context? = null
+
     @Volatile
     var isRecording: Boolean = false
         private set(value) {
             field = value
-            if (value) MainThreadWatchdog.start() else MainThreadWatchdog.stop()
+            if (value) MainThreadWatchdog.start(appContext) else MainThreadWatchdog.stop()
         }
 
     /** Safe on every settings emission, only acts when the value changes. */
@@ -89,6 +91,7 @@ object AppLogRecorder {
 
     @Synchronized
     private fun attach(context: Context) {
+        appContext = context.applicationContext
         if (logFile != null) return
         val file = runCatching { File(context.applicationContext.filesDir, LOG_FILE_NAME) }.getOrNull() ?: return
         logFile = file

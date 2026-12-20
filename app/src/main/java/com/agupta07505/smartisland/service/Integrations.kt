@@ -157,6 +157,14 @@ data class BreezyWeather(
 
 object BreezyStore {
     const val PACKAGE = "org.breezyweather"
+
+    /**
+     * Batterie (1.11.5) : incrémenté à chaque partage Breezy reçu.
+     * Les consommateurs météo attendent cet événement au lieu de
+     * sonder le cache toutes les 60 s (double sondage supprimé).
+     */
+    private val versionState = MutableStateFlow(0)
+    val version: StateFlow<Int> = versionState.asStateFlow()
     private const val PREFS = "ocelys_breezy"
     private const val KEY = "weather_json"
 
@@ -170,6 +178,7 @@ object BreezyStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, json.take(16_384))
             .putLong("at", System.currentTimeMillis()).apply()
+        versionState.value += 1
     }
 
     fun load(context: Context): BreezyWeather? {

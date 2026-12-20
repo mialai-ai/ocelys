@@ -39,4 +39,10 @@ internal class CallEndedCards(
             notificationRepository.removeNotification(CallEnds.CARD_KEY)
         }
     }
+
+    /** Batterie : écran éteint/AOD, le minuteur de fin d'appel s'arrête. */
+    fun cancelLinger() {
+        lingerJob?.cancel()
+        lingerJob = null
+    }
 }

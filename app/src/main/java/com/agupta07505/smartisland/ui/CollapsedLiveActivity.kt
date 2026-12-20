@@ -335,22 +335,14 @@ internal fun DownloadUploadCollapsedRight(
 
     // 1.8.0 : transfert terminé ou animations réduites = aucune
     // transition infinie (avant, elle tournait sur la coche verte).
-    var motionFraction = 0f
-    if (!completed &&
-        !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()
-    ) {
-        val infiniteTransition = rememberInfiniteTransition(label = "downloadUploadAnim")
-        val animated by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1400, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "arrowFlow"
-        )
-        motionFraction = animated
-    }
+    // Batterie (1.11.5) : flèche par pas de 200 ms (aller simple
+    // 1 400 ms, phase triangulaire lisible), pas d'image par vsync.
+    val motionState = rememberSteppedPulse(
+        active = !completed &&
+            !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
+        periodMs = 1_400L
+    )
+    val motionFraction = motionState.value
 
     val arrowAlpha = when {
         motionFraction < 0.2f -> motionFraction / 0.2f

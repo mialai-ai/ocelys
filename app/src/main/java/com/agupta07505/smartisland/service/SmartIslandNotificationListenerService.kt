@@ -104,6 +104,76 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     @Volatile private var currentSettings = SmartIslandSettings.Default
     /** Faux tant que le premier réglage réel n'est pas lu (défaut = île coupée). */
     @Volatile private var settingsLoaded = false
+
+    /**
+     * Batterie (1.11.5) : quiescence écran éteint/AOD côté listener.
+     * Écran non interactif : aucun décodage, aucune construction de
+     * carte, aucun watchdog, aucun watcher média. Les événements
+     * rares (nouvelle notification, piste suivante) ne font que
+     * poser [pendingResync] ; resynchronisation à l'allumage.
+     * Exceptions : urgence volume (autre service) et minuteur.
+     */
+    @Volatile private var screenInteractive = true
+    @Volatile private var pendingResync = false
+    private var screenPowerWatcher:
+        com.agupta07505.smartisland.util.ScreenPowerWatcher? = null
+
+    /** État réel, revérifié à l'événement (course allumage/post). */
+    private fun screenNow(): Boolean {
+        val now = com.agupta07505.smartisland.util.ScreenPowerState
+            .isInteractiveDisplay(this)
+        if (now != screenInteractive) onScreenPowerChanged(now)
+        return now
+    }
+
+    private fun onScreenPowerChanged(interactive: Boolean) {
+        screenInteractive = interactive
+        if (!interactive) {
+            stopMediaWatcher()
+            recordingWatchdog?.cancel(); recordingWatchdog = null
+            transferExpiryJob?.cancel(); transferExpiryJob = null
+            pendingRemovals.values.forEach { it.cancel() }
+            pendingRemovals.clear()
+            cooldownReleaseJobs.values.forEach { it.cancel() }
+            cooldownReleaseJobs.clear()
+            latePictures.cancelAll()
+            callEnded.cancelLinger()
+            shadeSuppressor.clearAll()
+            pendingResync = true
+            return
+        }
+        // Allumage/déverrouillage : reprise immédiate.
+        reconcileMediaWatcher()
+        mediaWatcher?.emitActive()
+        restartWatchdogsIfNeeded()
+        counts.schedule()
+        if (pendingResync) {
+            pendingResync = false
+            if (isSystemConnected && currentSettings.enabled) {
+                serviceScope.launch {
+                    runSuspendCatchingLogged(TAG, "Screen-on shade sync failed") {
+                        shadeSync.initialSync(trigger = "screen on", onlyMissing = true)
+                        // Notifications ordinaires arrivées écran éteint :
+                        // sans cet import, elles seraient perdues.
+                        shadeSync.importShadeNotifications()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun restartWatchdogsIfNeeded() {
+        if (!screenInteractive) return
+        val cards = notificationRepository.notifications.value
+        if (cards.any {
+                (it.mode == IslandMode.ScreenRecording ||
+                    it.mode == IslandMode.AudioRecording) &&
+                    !DemoEvents.isDemoKey(it.key)
+            }) startRecordingWatchdog()
+        if (cards.any {
+                it.mode == IslandMode.DownloadUpload && !it.isEstimatedTransfer
+            }) startTransferExpirySweep()
+    }
     private val admission by lazy { NotificationAdmission(this) { currentSettings } }
     private val shadeHost = object : ShadeSyncHost {
         override fun readActive(): Array<StatusBarNotification>? = activeNotifications
@@ -160,6 +230,14 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         AppLogRecorder.restore(applicationContext)
+        screenInteractive = com.agupta07505.smartisland.util.ScreenPowerState
+            .isInteractiveDisplay(this)
+        pendingResync = !screenInteractive
+        screenPowerWatcher =
+            com.agupta07505.smartisland.util.ScreenPowerWatcher(this) { interactive ->
+                onScreenPowerChanged(interactive)
+            }.also { it.start() }
+        screenInteractive = screenPowerWatcher?.interactive ?: screenInteractive
         runCatchingLogged(TAG, "Failed to register view button receiver") {
             ContextCompat.registerReceiver(
                 this,
@@ -179,12 +257,16 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                     voip.onSettingsChanged()
                     reconcileMediaWatcher()
                     if (settings.enabled && wasEnabled == false && isSystemConnected) {
-                        serviceScope.launch {
-                            runSuspendCatchingLogged(TAG, "Shade sync after enabling failed") {
-                                shadeSync.initialSync(trigger = "island enabled", onlyMissing = true)
+                        if (screenInteractive) {
+                            serviceScope.launch {
+                                runSuspendCatchingLogged(TAG, "Shade sync after enabling failed") {
+                                    shadeSync.initialSync(trigger = "island enabled", onlyMissing = true)
+                                }
                             }
+                            mediaWatcher?.emitActive()
+                        } else {
+                            pendingResync = true
                         }
-                        mediaWatcher?.emitActive()
                     }
                     wasEnabled = settings.enabled
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
@@ -206,7 +288,9 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         // The notification-count idle widget counts the shade and the island's own cards
         serviceScope.launch {
             runSuspendCatchingLogged(TAG, "Count collector failed") {
-                notificationRepository.notifications.collect { counts.schedule() }
+                notificationRepository.notifications.collect {
+                    if (screenInteractive) counts.schedule() else pendingResync = true
+                }
             }
         }
         serviceScope.launch {
@@ -231,10 +315,13 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 repliedCards.markReplied(command.key, System.currentTimeMillis())
             }
             is SmartIslandCommand.ImportShadeNotifications -> {
-                shadeSync.importShadeNotifications()
+                if (screenInteractive) shadeSync.importShadeNotifications()
+                else pendingResync = true
             }
             is SmartIslandCommand.SyncShade -> {
-                if (isSystemConnected) {
+                if (!screenInteractive) {
+                    pendingResync = true
+                } else if (isSystemConnected) {
                     serviceScope.launch {
                         runSuspendCatchingLogged(TAG, "Shade sync failed") {
                             shadeSync.initialSync(trigger = "overlay started", onlyMissing = true)
@@ -243,7 +330,9 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 }
             }
             is SmartIslandCommand.ImportSameAppNotifications -> {
-                shadeSync.importSameAppNotifications(command.packageName)
+                if (screenInteractive) {
+                    shadeSync.importSameAppNotifications(command.packageName)
+                } else pendingResync = true
             }
             is SmartIslandCommand.SeekTo -> {
                 media.bestControllerFor(command.packageName)
@@ -289,7 +378,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     // applyMediaSnapshot jetait tout. Aucun focus audio demandé,
     // aucun appel Bluetooth : seulement des réveils en moins.
     private fun reconcileMediaWatcher() {
-        val wanted = isSystemConnected && settingsLoaded &&
+        val wanted = isSystemConnected && settingsLoaded && screenInteractive &&
             currentSettings.enabled &&
             !currentSettings.isEventDisabledEverywhere(IslandEvent.MUSIC.id)
         if (wanted) startMediaWatcher() else stopMediaWatcher()
@@ -317,6 +406,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     private fun applyMediaSnapshot(snapshot: MediaSnapshot) {
+        if (!screenInteractive) {
+            pendingResync = true
+            return
+        }
         if (!currentSettings.enabled) return
         val currentCards = notificationRepository.notifications.value
         val matches = currentCards.filter { MediaCardPatch.appliesTo(it, snapshot) }
@@ -432,12 +525,13 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     private fun startTransferExpirySweep() {
+        if (!screenInteractive) return
         if (transferExpiryJob?.isActive == true) return
         transferExpiryJob = serviceScope.launch {
             // BUG-020 (batterie) : balayage seulement tant qu'une carte
             // de transfert réelle existe ; relancé par le collecteur
             // de cartes à l'apparition d'une telle carte.
-            while (notificationRepository.notifications.value.any {
+            while (screenInteractive && notificationRepository.notifications.value.any {
                     it.mode == IslandMode.DownloadUpload && !it.isEstimatedTransfer
                 }) {
                 delay(30_000L)
@@ -455,12 +549,13 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     private fun startRecordingWatchdog() {
+        if (!screenInteractive) return
         if (recordingWatchdog?.isActive == true) return
         recordingWatchdog = serviceScope.launch {
             // BUG-020 (batterie) : 120 réveils/min en permanence avant,
             // même sans enregistrement. La boucle ne tourne que tant
             // qu'une carte d'enregistrement réelle existe.
-            while (notificationRepository.notifications.value.any {
+            while (screenInteractive && notificationRepository.notifications.value.any {
                     (it.mode == IslandMode.ScreenRecording ||
                         it.mode == IslandMode.AudioRecording) &&
                         !DemoEvents.isDemoKey(it.key)
@@ -492,6 +587,8 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        screenPowerWatcher?.stop()
+        screenPowerWatcher = null
         AppLogRecorder.w("ListenerLifecycle", "listener destroyed (pid=${Process.myPid()})")
         try {
             unregisterReceiver(viewButtonReceiver)
@@ -569,6 +666,11 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         BatteryDiagnostics.onNotificationPost()
         runCatchingLogged(TAG, "onNotificationPosted callback failed") {
         if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runCatchingLogged
+        // Écran éteint/AOD : travail minimal et différé, rien d'autre.
+        if (!screenNow()) {
+            pendingResync = true
+            return@runCatchingLogged
+        }
         // BUG-062 : île coupée (réglage réel lu) = sortie immédiate.
         // Avant, chaque notification payait trace, suppression,
         // capture de ranking et lecture de réglages en coroutine
@@ -659,6 +761,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
         runCatchingLogged(TAG, "onNotificationRemoved callback failed") {
+        if (!screenNow()) {
+            pendingResync = true
+            return@runCatchingLogged
+        }
         counts.schedule()
         tracer.traceStage(sbn, "SYSTEM-REMOVED", "reason=$reason(${NotificationModeRules.removalReasonName(reason)}) onIsland=${notificationRepository.notifications.value.any { it.key == sbn.key }}")
 
@@ -737,6 +843,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     // Keep the no-arg override as a fallback (some OEMs may only call this one).
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         runCatchingLogged(TAG, "onNotificationRemoved fallback callback failed") {
+        if (!screenNow()) {
+            pendingResync = true
+            return@runCatchingLogged
+        }
         counts.schedule()
         scheduleRemoval(sbn, reason = null, "NotificationRemoved (no reason) handling failed")
         }
@@ -752,6 +862,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 EnvironmentDiagnostics.snapshot(this)
         )
         voip.start()
+        if (!screenNow()) pendingResync = true
         // BUG-020 (batterie) : les watchdogs ne sont armés que lorsque
         // la carte qui les justifie apparaît, et s'arrêtent avec elle.
         if (watchdogArmingJob?.isActive != true) watchdogArmingJob = serviceScope.launch {
@@ -768,10 +879,14 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         }
         reconcileMediaWatcher()
         try {
-            serviceScope.launch {
-                runSuspendCatchingLogged(TAG, "ListenerConnected failed") {
-                    shadeSync.initialSync(trigger = "listener connected", onlyMissing = false)
+            if (screenInteractive) {
+                serviceScope.launch {
+                    runSuspendCatchingLogged(TAG, "ListenerConnected failed") {
+                        shadeSync.initialSync(trigger = "listener connected", onlyMissing = false)
+                    }
                 }
+            } else {
+                pendingResync = true
             }
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "onListenerConnected callback failed", e)
@@ -803,6 +918,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
         runCatchingLogged(TAG, "Notification ranking update failed") {
             super.onNotificationRankingUpdate(rankingMap)
+            if (!screenNow()) {
+                pendingResync = true
+                return@runCatchingLogged
+            }
             replyReader.refresh(rankingMap)
         }
     }

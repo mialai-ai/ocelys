@@ -234,12 +234,17 @@ internal fun BoxScope.CollapsedShellLayers(
         )
         // the clock widget's tick on the full hour
         val tickCanHold = isLandscape && !settings.enableNotchMode
+        // Batterie : carillon/moments/météo ne tournent pas sous une carte.
+        val tickSuppressed = idleSuppressed || activeNotification != null
         HourChimeLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
-            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold)
+            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
+            suppressed = tickSuppressed)
         DayMomentLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
-            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold)
+            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
+            suppressed = tickSuppressed)
         WeatherTickLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
-            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold)
+            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
+            suppressed = tickSuppressed)
     }
 }
 

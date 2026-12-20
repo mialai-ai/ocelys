@@ -2089,6 +2089,7 @@
     <string name="gravity_master_desc">Désactivé par défaut. Éteint, rien ne tombe et aucun capteur n\'écoute.</string>
     <string name="gravity_shake">Secouer pour déclencher</string>
     <string name="gravity_shake_desc">Opt-in séparé, désactivé par défaut : l\'accéléromètre n\'écoute à basse fréquence que si la gravité et cette option sont activées. Sinon, aucun capteur, aucun coût permanent : utilise le bouton de démonstration ou l\'action « Déclencher la gravité ».</string>
+    <string name="gravity_shake_removed">La détection de secousse par accéléromètre a été retirée pour économiser la batterie : aucun capteur n\'écoute en permanence. Déclenche la gravité avec le bouton de démonstration ou l\'action « Déclencher la gravité ».</string>
     <string name="gravity_reduced_motion_note">Si les animations sont réduites ou supprimées dans les réglages Android, l\'effet ne joue pas.</string>
     <string name="gravity_demo_action">Essayer sans secouer</string>
     <string name="gravity_demo_sent">Gravité déclenchée : regarde les éléments et épingles flotter.</string>

@@ -72,34 +72,19 @@ internal class VoipCardCoordinator(
     // 12+ c'est un listener, pas un sondage ; le sondage 1,5 s ne
     // concerne que les versions plus anciennes.
     @Volatile private var screenOn = true
-    private var screenReceiver: BroadcastReceiver? = null
     @Volatile private var started = false
+
+    // Batterie (1.11.5) : état réel de l'écran, AOD compris.
+    private val screenPowerWatcher =
+        com.agupta07505.smartisland.util.ScreenPowerWatcher(context) { interactive ->
+            screenOn = interactive
+            reconcileArming()
+        }
 
     fun start() {
         started = true
-        screenOn = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
-            ?.isInteractive != false
-        if (screenReceiver == null) {
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(c: Context?, intent: Intent?) {
-                    when (intent?.action) {
-                        Intent.ACTION_SCREEN_OFF -> { screenOn = false; reconcileArming() }
-                        Intent.ACTION_SCREEN_ON -> { screenOn = true; reconcileArming() }
-                    }
-                }
-            }
-            runCatchingLogged(TAG, "VoIP screen receiver failed") {
-                ContextCompat.registerReceiver(
-                    context, receiver,
-                    IntentFilter().apply {
-                        addAction(Intent.ACTION_SCREEN_ON)
-                        addAction(Intent.ACTION_SCREEN_OFF)
-                    },
-                    ContextCompat.RECEIVER_NOT_EXPORTED
-                )
-                screenReceiver = receiver
-            }
-        }
+        screenPowerWatcher.start()
+        screenOn = screenPowerWatcher.interactive
         reconcileArming()
     }
 
@@ -215,12 +200,7 @@ internal class VoipCardCoordinator(
 
     fun stop() {
         started = false
-        screenReceiver?.let { receiver ->
-            runCatchingLogged(TAG, "VoIP screen receiver unregister failed") {
-                context.unregisterReceiver(receiver)
-            }
-        }
-        screenReceiver = null
+        screenPowerWatcher.stop()
         voipMonitor?.stop()
         voipMonitor = null
     }

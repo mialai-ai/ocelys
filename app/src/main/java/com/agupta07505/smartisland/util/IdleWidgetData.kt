@@ -58,7 +58,9 @@ import com.agupta07505.smartisland.service.BreezyWeather
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Calendar
@@ -146,7 +148,13 @@ fun rememberIdleWidgetData(
     active: Boolean,
     allowNetwork: Boolean,
     /** Where the weather's place comes from */
-    weather: WeatherPrefs = WeatherPrefs()
+    weather: WeatherPrefs = WeatherPrefs(),
+    /**
+     * Batterie (1.11.5) : widgets réellement affichés. Leurs boucles
+     * de données tournent ; les autres kinds ne font qu'une lecture
+     * ponctuelle (disponibilité dans la rotation), sans boucle.
+     */
+    liveKinds: Set<IdleWidgetKind> = kinds.toSet()
 ): IdleWidgetData {
     val context = LocalContext.current.applicationContext
     val data = remember { IdleWidgetData() }
@@ -163,11 +171,18 @@ fun rememberIdleWidgetData(
     val wantsMode = active && IdleWidgetKind.Modes in kinds
 
     NotificationSummaryEffect(data, wantsNotifications)
-    ModeEffects(context, data, wantsMode)
+    ModeEffects(context, data, wantsMode, live = IdleWidgetKind.Modes in liveKinds)
     ClockBatteryAlarmEffect(context, data, wantsTime, wantsBattery, wantsAlarm)
-    CalendarEffect(context, data, wantsCalendar = active && IdleWidgetKind.Date in kinds)
-    NetSpeedEffect(context, data, wantsSpeed)
-    WeatherEffect(context, data, wantsWeather, wantsWind, weather)
+    CalendarEffect(
+        context, data,
+        wantsCalendar = active && IdleWidgetKind.Date in kinds,
+        live = IdleWidgetKind.Date in liveKinds
+    )
+    NetSpeedEffect(context, data, wantsSpeed, live = IdleWidgetKind.NetSpeed in liveKinds)
+    WeatherEffect(
+        context, data, wantsWeather, wantsWind, weather,
+        live = IdleWidgetKind.Weather in liveKinds || IdleWidgetKind.Wind in liveKinds
+    )
     return data
 }
 
@@ -185,7 +200,7 @@ private fun NotificationSummaryEffect(data: IdleWidgetData, wantsNotifications: 
 
 @Composable
 @NonRestartableComposable
-private fun ModeEffects(context: Context, data: IdleWidgetData, wantsMode: Boolean) {
+private fun ModeEffects(context: Context, data: IdleWidgetData, wantsMode: Boolean, live: Boolean) {
     // Do Not Disturb: the system announces filter and policy changes
     DisposableEffect(context, wantsMode) {
         if (!wantsMode) {
@@ -205,8 +220,10 @@ private fun ModeEffects(context: Context, data: IdleWidgetData, wantsMode: Boole
         data.mode = DndModeReader.read(context)
         onDispose { runCatchingLogged("IdleWidgetData", "Could not unregister the mode receiver") { context.unregisterReceiver(receiver) } }
     }
-    LaunchedEffect(wantsMode) {
-        if (!wantsMode) return@LaunchedEffect
+    LaunchedEffect(wantsMode, live) {
+        // Filet 60 s seulement widget Modes réellement affiché ;
+        // sinon le broadcast DND suffit (événement rare, code court).
+        if (!wantsMode || !live) return@LaunchedEffect
         while (true) {
             delay(MODE_POLL_MS)
             val now = withContext(Dispatchers.Default) { DndModeReader.read(context) }
@@ -265,8 +282,8 @@ private fun ClockBatteryAlarmEffect(
 
 @Composable
 @NonRestartableComposable
-private fun CalendarEffect(context: Context, data: IdleWidgetData, wantsCalendar: Boolean) {
-    LaunchedEffect(wantsCalendar) {
+private fun CalendarEffect(context: Context, data: IdleWidgetData, wantsCalendar: Boolean, live: Boolean) {
+    LaunchedEffect(wantsCalendar, live) {
         if (!wantsCalendar) {
             data.nextEvent = null
             return@LaunchedEffect
@@ -276,6 +293,8 @@ private fun CalendarEffect(context: Context, data: IdleWidgetData, wantsCalendar
                 val event = withContext(Dispatchers.IO) { CalendarReader.nextEvent(context, System.currentTimeMillis()) }
                 if (event != data.nextEvent) data.nextEvent = event
             }
+            // Non affiché : une lecture ponctuelle suffit à la rotation.
+            if (!live) break
             delay(CALENDAR_POLL_MS)
         }
     }
@@ -283,8 +302,8 @@ private fun CalendarEffect(context: Context, data: IdleWidgetData, wantsCalendar
 
 @Composable
 @NonRestartableComposable
-private fun NetSpeedEffect(context: Context, data: IdleWidgetData, wantsSpeed: Boolean) {
-    LaunchedEffect(wantsSpeed) {
+private fun NetSpeedEffect(context: Context, data: IdleWidgetData, wantsSpeed: Boolean, live: Boolean) {
+    LaunchedEffect(wantsSpeed, live) {
         if (!wantsSpeed) {
             data.speedBytesPerSecond = 0L
             data.downBytesPerSecond = 0L
@@ -293,7 +312,8 @@ private fun NetSpeedEffect(context: Context, data: IdleWidgetData, wantsSpeed: B
             data.dataSaver = false
             return@LaunchedEffect
         }
-        sampleNetSpeed(context, data)
+        // Non affiché : un seul échantillon (disponibilité), pas de boucle 2 s.
+        sampleNetSpeed(context, data, maxSamples = if (live) Int.MAX_VALUE else 1)
     }
 }
 
@@ -308,7 +328,7 @@ private fun mobileTrafficTotal(): Long {
 }
 
 /** Samples traffic every [SPEED_SAMPLE_MS] until cancelled, the daily counter is saved when this stops. */
-private suspend fun sampleNetSpeed(context: Context, data: IdleWidgetData) {
+private suspend fun sampleNetSpeed(context: Context, data: IdleWidgetData, maxSamples: Int = Int.MAX_VALUE) {
     val store = NetUsageStore(context)
     var usage = NetUsage.rolled(store.load(), todayDayKey())
     data.usageToday = usage
@@ -319,8 +339,10 @@ private suspend fun sampleNetSpeed(context: Context, data: IdleWidgetData) {
     var lastMobile = mobileTrafficTotal()
     var lastAt = SystemClock.elapsedRealtime()
     var unsaved = 0
+    var samples = 0
     try {
-        while (true) {
+        while (samples < maxSamples) {
+            samples++
             delay(SPEED_SAMPLE_MS)
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
@@ -374,12 +396,13 @@ private fun WeatherEffect(
     data: IdleWidgetData,
     wantsWeather: Boolean,
     wantsWind: Boolean,
-    weather: WeatherPrefs
+    weather: WeatherPrefs,
+    live: Boolean
 ) {
     val refreshNonce by IdleWeather.refreshNonce.collectAsState()
-    LaunchedEffect(wantsWeather, wantsWind, weather, refreshNonce) {
+    LaunchedEffect(wantsWeather, wantsWind, weather, refreshNonce, live) {
         if (!wantsWeather) return@LaunchedEffect
-        keepWeatherFresh(context, data, wantsWind, weather)
+        keepWeatherFresh(context, data, wantsWind, weather, live)
     }
 }
 
@@ -388,7 +411,8 @@ private suspend fun keepWeatherFresh(
     context: Context,
     data: IdleWidgetData,
     wantsWind: Boolean,
-    weather: WeatherPrefs
+    weather: WeatherPrefs,
+    live: Boolean
 ) {
     // a reading fetched for another city or provider is not shown
     data.weather = IdleWeather.cachedFor(context, weather)
@@ -408,10 +432,18 @@ private suspend fun keepWeatherFresh(
             val fresh = IdleWeather.fetch(context, weather)
             if (fresh != null) data.weather = fresh
         }
+        // Non affiché : une lecture ponctuelle suffit à la rotation.
+        if (!live) break
         val shownAge = System.currentTimeMillis() - (data.weather?.fetchedAtMs ?: 0L)
-        // Lecture locale Breezy peu coûteuse : revérifier chaque minute
-        // pour capter un partage fraîchement activé sans redémarrer.
-        delay(minOf(60_000L, WeatherRefresh.waitMs(weather.refreshMs, data.weather != null, shownAge)))
+        // Batterie (1.11.5) : plus de sondage 60 s. On attend le
+        // prochain partage Breezy (événement) ou l'échéance de
+        // fraîcheur, au plus tôt des deux.
+        val waitMs = WeatherRefresh.waitMs(weather.refreshMs, data.weather != null, shownAge)
+            .coerceAtLeast(60_000L)
+        val seenVersion = BreezyStore.version.value
+        withTimeoutOrNull(waitMs) {
+            BreezyStore.version.first { it != seenVersion }
+        }
     }
 }
 

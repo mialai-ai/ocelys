@@ -118,8 +118,18 @@ internal class OverlayRotationController(
                     if (displayId != Display.DEFAULT_DISPLAY) return
                     runCatchingLogged(TAG, "rotation change failed") {
                         if (isDestroyed() || !viewModelHolder.ready) return@runCatchingLogged
-                        val rotation = dm.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+                        val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
                             ?: return@runCatchingLogged
+                        // Batterie (1.11.5) : écran éteint/AOD, on mémorise
+                        // seulement ; ni voile ni refresh en veille.
+                        if (display.state != Display.STATE_ON) {
+                            lastRotation = display.rotation
+                            lastDisplaySize =
+                                service.resources.displayMetrics.widthPixels to
+                                    service.resources.displayMetrics.heightPixels
+                            return@runCatchingLogged
+                        }
+                        val rotation = display.rotation
                         val metrics = service.resources.displayMetrics
                         val size = metrics.widthPixels to metrics.heightPixels
                         val resized = size != lastDisplaySize
