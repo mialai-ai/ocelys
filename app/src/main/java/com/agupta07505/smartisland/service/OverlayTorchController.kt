@@ -56,7 +56,6 @@ internal class OverlayTorchController(
 
     fun start() {
         try {
-            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
             TorchController.attach(context, viewModel.displaySettings.value.torchStrobeAcknowledged)
             scope.launch {
                 runSuspendCatchingLogged(TAG, "Strobe acknowledgement collector failed") {
@@ -88,12 +87,20 @@ internal class OverlayTorchController(
                         .collect { done -> if (done) notificationRepository.removeNotification(TORCH_EVENT_KEY) }
                 }
             }
-            // The island froze as soon as another app started strobing. Handle the torch callbacks off the main thread.
-            val thread = HandlerThread("SmartIslandTorch").also { it.start() }
-            torchThread = thread
-            torchHandler = Handler(thread.looper)
-            cameraManager?.registerTorchCallback(torchCallback, torchHandler)
-            torchCallbackRegistered = true
+            // 1.8.0 : thread + callback caméra seulement si l'événement
+            // lampe est activé (avant : HandlerThread permanent dès le
+            // démarrage du service, événement coupé ou non). L'armement
+            // suit les réglages en direct.
+            scope.launch {
+                runSuspendCatchingLogged(TAG, "Torch arming collector failed") {
+                    viewModel.displaySettings
+                        .map { it.enabled && it.isEventEnabled(IslandEvent.FLASHLIGHT.id) }
+                        .distinctUntilChanged()
+                        .collect { armed ->
+                            if (armed) registerTorchCallback() else unregisterTorchCallback()
+                        }
+                }
+            }
             // The island's own flashlight tile reports its switch at the tap, the camera's callback comes later
             UtilityBridge.torchToggled = { on -> applySystemTorch(on, busy = false, lone = true) }
         } catch (e: Exception) {
@@ -101,7 +108,22 @@ internal class OverlayTorchController(
         }
     }
 
-    fun stop() {
+    private fun registerTorchCallback() {
+        if (torchCallbackRegistered) return
+        try {
+            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            // The island froze as soon as another app started strobing. Handle the torch callbacks off the main thread.
+            val thread = HandlerThread("SmartIslandTorch").also { it.start() }
+            torchThread = thread
+            torchHandler = Handler(thread.looper)
+            cameraManager?.registerTorchCallback(torchCallback, torchHandler)
+            torchCallbackRegistered = true
+        } catch (e: Exception) {
+            AppLogRecorder.e(TAG, "registerTorchCallback failed", e)
+        }
+    }
+
+    private fun unregisterTorchCallback() {
         if (!torchCallbackRegistered) return
         try {
             val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
@@ -113,6 +135,11 @@ internal class OverlayTorchController(
         torchHandler.removeCallbacksAndMessages(null)
         torchThread?.quitSafely()
         torchThread = null
+        torchHandler = Handler(Looper.getMainLooper())
+    }
+
+    fun stop() {
+        unregisterTorchCallback()
     }
 
     private var torchThread: HandlerThread? = null

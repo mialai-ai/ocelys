@@ -7,8 +7,11 @@
 
 package com.agupta07505.smartisland.data
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import com.agupta07505.smartisland.util.quietly
 
 data class LaunchableApp(
@@ -17,6 +20,41 @@ data class LaunchableApp(
 )
 
 object AppShortcutProvider {
+
+    // 1.8.0 : cache processus de la liste des applications, invalidé
+    // par les broadcasts d'installation/suppression. Avant,
+    // queryIntentActivities complète à chaque allumage de l'île et à
+    // chaque ouverture d'écran de choix.
+    @Volatile
+    private var installedCache: List<LaunchableApp>? = null
+
+    @Volatile
+    private var cacheReceiverRegistered = false
+
+    private fun ensureCacheInvalidation(context: Context) {
+        if (cacheReceiverRegistered) return
+        synchronized(this) {
+            if (cacheReceiverRegistered) return
+            val app = context.applicationContext
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context?, intent: Intent?) {
+                    installedCache = null
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }
+            runCatching {
+                ContextCompat.registerReceiver(
+                    app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                cacheReceiverRegistered = true
+            }
+        }
+    }
     fun selectedApps(context: Context, packages: List<String>): List<LaunchableApp> =
         packages.mapNotNull { entry ->
             if (PinnedApps.isFolder(entry)) {
@@ -44,8 +82,10 @@ object AppShortcutProvider {
      * manifeste, et notre propre package nous est toujours visible.
      */
     fun installedApps(context: Context): List<LaunchableApp> {
+        ensureCacheInvalidation(context)
+        installedCache?.let { return it }
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return context.packageManager.queryIntentActivities(launcherIntent, 0)
+        val apps = context.packageManager.queryIntentActivities(launcherIntent, 0)
             .asSequence()
             .map { info ->
                 LaunchableApp(
@@ -56,6 +96,8 @@ object AppShortcutProvider {
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
             .toList()
+        installedCache = apps
+        return apps
     }
 
     fun shortcuts(
@@ -63,19 +105,11 @@ object AppShortcutProvider {
         selectedPackages: List<String>,
         limit: Int = PinnedApps.MAX * 2
     ): List<LaunchableApp> {
-        val installed = installedApps(context)
-        val byPackage = installed.associateBy { it.packageName }
-        val selected = selectedPackages.mapNotNull { entry ->
-            if (PinnedApps.isFolder(entry)) {
-                val labels = PinnedApps.members(entry).mapNotNull { byPackage[it]?.label }
-                if (labels.isEmpty()) null else LaunchableApp(entry, labels.joinToString(", "))
-            } else {
-                byPackage[entry]
-            }
-        }
+        // 1.8.0 : seuls les paquets choisis sont résolus (selectedApps),
+        // plus de queryIntentActivities complète à chaque allumage.
         // Applications récentes : suivi local opt-in (RecentAppsStore),
         // lues par la page Récents, pas ici. Aucun usage-stats.
-        return selected.take(limit)
+        return selectedApps(context, selectedPackages).take(limit)
     }
 
 }

@@ -91,6 +91,11 @@ internal class OverlayFullscreenHide(
         detector?.refresh()
     }
 
+    /** 1.8.0 : même lecture que premier plan/volet, aucun IPC en plus. */
+    fun refreshFrom(windows: List<android.view.accessibility.AccessibilityWindowInfo>) {
+        detector?.refreshFrom(windows)
+    }
+
     /** The window list has no status bar for a moment while the screen turns. */
     fun holdForRotation() {
         detector?.holdForRotation()

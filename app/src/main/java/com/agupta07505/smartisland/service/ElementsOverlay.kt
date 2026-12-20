@@ -68,7 +68,7 @@ class ElementsOverlayController(
     private val menuHandler = Handler(Looper.getMainLooper())
     private val menuAutoClose = Runnable { closeMenu() }
     private var activationAnimation = com.agupta07505.smartisland.model.GestureAnimation.HALO
-    private var lastState: String? = null
+    private var lastState: List<Any?>? = null
     private var vibration: Boolean = true
     private var magneticSnap: Boolean = false
     private var doubleTapDelayMs: Float = 320f
@@ -90,14 +90,10 @@ class ElementsOverlayController(
         // fournisseur passé aux vues, sans reconstruire les fenêtres.
         this.swipeHoldMs = swipeHoldMs
         val metrics = context.resources.displayMetrics
-        val state = "$settings|$visible|${metrics.widthPixels}x${metrics.heightPixels}|" +
-            compoundKeys.sorted().joinToString(",") + "|" +
-            twoFingerActions.entries.sortedBy { it.key }
-                .joinToString(",") { (elementId, actions) ->
-                    elementId + "=" + actions.entries
-                        .sortedBy { it.key.name }
-                        .joinToString(";") { "${it.key}=${it.value}" }
-                }
+        val state = listOf<Any?>(
+            settings, visible, metrics.widthPixels, metrics.heightPixels,
+            compoundKeys, twoFingerActions
+        )
         if (state == lastState) return
         lastState = state
         gravityAnimator.cancel(restore = false)

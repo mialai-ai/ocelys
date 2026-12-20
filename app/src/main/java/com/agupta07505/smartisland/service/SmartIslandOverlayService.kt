@@ -221,6 +221,10 @@ class SmartIslandOverlayService : AccessibilityService() {
         faceUnlock.onScreenOff()
         fullscreenHide?.refresh()
         edgeGestures?.onScreenOff()
+        // 1.8.0 : ACTION_BATTERY_CHANGED (sticky, fréquent) ne réveille
+        // plus le processus écran éteint ; ré-enregistré à l'allumage,
+        // le sticky redonne l'état courant immédiatement.
+        unregisterSystemEventReceiver()
         eventMonitors?.stop()
         eventMonitors = null
         removeCollapsedWindow()
@@ -236,6 +240,8 @@ class SmartIslandOverlayService : AccessibilityService() {
         faceUnlock.onScreenOn(isLockScreenActive)
         statusBarReapplier.trigger("screen on")
         statusBarReapplier.startWatcher()
+        registerSystemEventReceiver()
+        if (::systemEventReceiver.isInitialized) systemEventReceiver.onScreenOn(this)
         if (eventMonitors == null && viewModelHolder.ready) startEventMonitors()
         edgeGestures?.onScreenOn()
         updateAccessibilityEventTypes(force = true)
@@ -266,10 +272,12 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (!force && contentEventsWanted == wanted &&
             clickEventsWanted == clicksWanted
         ) return
-        contentEventsWanted = wanted
-        clickEventsWanted = clicksWanted
-        runCatchingLogged(TAG, "eventTypes update failed") {
-            val info = serviceInfo ?: return@runCatchingLogged
+        // 1.8.0 : le cache n'est posé qu'après succès. Avant, un échec
+        // (serviceInfo null à la connexion, info rejetée) laissait le
+        // cache croire les types appliqués : CONTENT_CHANGED pouvait
+        // rester demandé en permanence, ou jamais demandé.
+        val applied = runCatchingLogged(TAG, "eventTypes update failed") {
+            val info = serviceInfo ?: return@runCatchingLogged false
             info.eventTypes = if (!screenOn) 0 else
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOWS_CHANGED or
@@ -280,6 +288,11 @@ class SmartIslandOverlayService : AccessibilityService() {
                 } else 0)
             info.notificationTimeout = 200L
             serviceInfo = info
+            true
+        } ?: false
+        if (applied) {
+            contentEventsWanted = wanted
+            clickEventsWanted = clicksWanted
         }
     }
 
@@ -296,21 +309,42 @@ class SmartIslandOverlayService : AccessibilityService() {
             if (destroyed || !viewModelHolder.ready) return@runCatchingLogged
             val eventType = event?.eventType
             val nowMs = SystemClock.elapsedRealtime()
-            if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
-                eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-            ) {
-                // the status bar window comes and goes with the window list
-                fullscreenHide?.refresh()
-            }
+            // 1.8.0 : nos propres fenêtres (île qui grandit/réduit,
+            // relais, zones de gestes) émettent TYPE_WINDOWS_CHANGED à
+            // chaque relayout : ignorées tôt, elles ne relancent plus
+            // ni lecture IPC, ni plein écran, ni refresh — c'était la
+            // boucle fenêtres propres -> événements -> lectures ->
+            // relayout -> événements. Le plein écran suit désormais la
+            // lecture partagée de refreshWindowsNow, pas un IPC séparé.
+            val ownWindowEvent = event?.packageName?.toString() == packageName &&
+                (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                    eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+            if (ownWindowEvent) return@runCatchingLogged
             if ((eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
                     eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) &&
                 event?.packageName?.toString()?.contains("settings", ignoreCase = true) == true
             ) {
                 HotspotSettingsAutomation.onWindow(rootInActiveWindow, nowMs)
             }
-            if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
-                nowMs - lastKeyguardPollMs < KEYGUARD_POLL_MS
-            ) {
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                // Contenu seul : aucun travail ici (l'automatisation a
+                // déjà été servie plus haut, le verrouillage arrive par
+                // état de fenêtre et ACTION_USER_PRESENT).
+                return@runCatchingLogged
+            }
+            if (nowMs - lastKeyguardPollMs < KEYGUARD_POLL_MS) {
+                // Rafale : le verrouillage ne change pas en 1 s, mais le
+                // premier plan ci-dessous doit quand même suivre.
+                val lockedNow = isLockScreenActive
+                var fg = false
+                if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                    eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                ) {
+                    fg = refreshWindowsThrottled(lockedNow)
+                }
+                if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                    handleOpenedPackage(event, lockedNow, fg)
+                }
                 return@runCatchingLogged
             }
             lastKeyguardPollMs = nowMs
@@ -325,47 +359,50 @@ class SmartIslandOverlayService : AccessibilityService() {
             if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
                 eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             ) {
-                // Our own window changing size (every expand and collapse) raises these too
-                val ownEvent = eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                    event?.packageName?.toString() == packageName
-                if (!ownEvent) {
-                    // Bursts are coalesced (see refreshWindowsThrottled)
-                    foregroundFromWindows = refreshWindowsThrottled(locked)
-                }
+                // Bursts are coalesced (see refreshWindowsThrottled);
+                // own windows were already ignored above.
+                foregroundFromWindows = refreshWindowsThrottled(locked)
             }
-
-            if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                val openedPackage = event.packageName?.toString()
-                if (!openedPackage.isNullOrEmpty() &&
-                    openedPackage != packageName &&
-                    openedPackage != "com.android.systemui" &&
-                    !inputMethods.isInputMethodPackage(openedPackage)
-                ) {
-                    // another app's window came up
-                    viewModel.widgetIsland.close(snap = false, graceMs = WIDGET_ISLAND_EVENT_GRACE_MS)
-                    // a recorder's Save/Stop opened its app
-                    if (SilentActionGuard.consume(openedPackage)) {
-                        windowHandler.postDelayed({
-                            if (!destroyed) performGlobalAction(GLOBAL_ACTION_BACK)
-                        }, SILENT_BACK_DELAY_MS)
-                        return@runCatchingLogged
-                    }
-                    if (!foregroundFromWindows) {
-                        viewModel.foregroundPackage.value = openedPackage
-                        ForegroundPackageStore.update(openedPackage)
-                        // Récents locaux opt-in (BUG-017) : ce chemin pose
-                        // le premier plan sans passer par
-                        // refreshForegroundApp, qui voyait ensuite
-                        // « aucun changement » et ne notait jamais
-                        // l'application. Noter ici aussi ; le magasin
-                        // déduplique et vérifie l'opt-in.
-                        if (!locked) RecentAppsStore.record(this, openedPackage)
-                    }
-                    applyWindowLayout()
-                    // Dialogs also trigger window changes, so leave notification dismissal to explicit actions.
-                }
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                handleOpenedPackage(event, locked, foregroundFromWindows)
             }
         }
+    }
+
+    private fun handleOpenedPackage(
+        event: AccessibilityEvent?,
+        locked: Boolean,
+        foregroundFromWindows: Boolean
+    ) {
+        val openedPackage = event?.packageName?.toString()
+        if (openedPackage.isNullOrEmpty() ||
+            openedPackage == packageName ||
+            openedPackage == "com.android.systemui" ||
+            inputMethods.isInputMethodPackage(openedPackage)
+        ) return
+        // another app's window came up
+        viewModel.widgetIsland.close(snap = false, graceMs = WIDGET_ISLAND_EVENT_GRACE_MS)
+        // a recorder's Save/Stop opened its app
+        if (SilentActionGuard.consume(openedPackage)) {
+            windowHandler.postDelayed({
+                if (!destroyed) performGlobalAction(GLOBAL_ACTION_BACK)
+            }, SILENT_BACK_DELAY_MS)
+            return
+        }
+        if (!foregroundFromWindows) {
+            if (viewModel.foregroundPackage.value != openedPackage) {
+                viewModel.foregroundPackage.value = openedPackage
+                ForegroundPackageStore.update(openedPackage)
+            }
+            // Récents locaux opt-in (BUG-017) : ce chemin pose le
+            // premier plan sans passer par refreshForegroundApp, qui
+            // voyait ensuite « aucun changement » et ne notait jamais
+            // l'application. Noter ici aussi ; le magasin déduplique
+            // et vérifie l'opt-in.
+            if (!locked) RecentAppsStore.record(this, openedPackage)
+        }
+        applyWindowLayout()
+        // Dialogs also trigger window changes, so leave notification dismissal to explicit actions.
     }
 
     private fun refreshForegroundApp(
@@ -494,12 +531,27 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     private fun refreshWindowsNow(locked: Boolean, schedule: Boolean = true): Boolean {
         lastWindowRefreshMs = SystemClock.elapsedRealtime()
-        if (schedule) scheduleSettleScans()
-        // 1 read of the window list for both checks
+        // 1.8.0 : UNE lecture IPC pour premier plan + volet + plein
+        // écran. Avant : cette lecture + celle du détecteur plein
+        // écran à chaque événement + son sondage 10 s + un scan de
+        // stabilisation systématique après chaque rafale.
         BatteryDiagnostics.onWindowListRead()
         val list = runCatchingLogged(TAG, "Reading the window list failed") { windows.toList() } ?: return false
+        val beforeForeground = viewModel.foregroundPackage.value
+        val beforeShade = shade.shadeOpen
+        val beforeIme = imeTopPx
+        val beforeFullscreen = viewModel.fullscreenHidden.value
         shade.refreshShadeState(locked, list)
-        return refreshForegroundApp(locked, list)
+        fullscreenHide?.refreshFrom(list)
+        val handled = refreshForegroundApp(locked, list)
+        val changed = beforeForeground != viewModel.foregroundPackage.value ||
+            beforeShade != shade.shadeOpen ||
+            beforeIme != imeTopPx ||
+            beforeFullscreen != viewModel.fullscreenHidden.value
+        // Stabilisation seulement si quelque chose a bougé (ou si la
+        // lecture n'a pas pu trancher le premier plan : rattrapage).
+        if (schedule && (changed || !handled)) scheduleSettleScans()
+        return handled
     }
 
     private val shade = OverlayShadeTracker(
@@ -860,25 +912,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     viewModel.currentShownNotification()?.mode == IslandMode.Battery
             }
         )
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_POWER_CONNECTED)
-            addAction(Intent.ACTION_POWER_DISCONNECTED)
-            addAction(Intent.ACTION_BATTERY_CHANGED)
-            addAction(Intent.ACTION_BATTERY_LOW)
-            addAction(Intent.ACTION_BATTERY_OKAY)
-            // DEMANDE-010 : au réveil, montrer l'alerte chaleur reportée.
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-            addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
-        }
-
-        // Android 13+ requires an explicit export flag
-        runCatchingLogged(TAG, "registerReceiver failed") {
-            registerNotExported(systemEventReceiver, filter)
-            systemEventReceiverRegistered = true
-        }
+        registerSystemEventReceiver()
 
         isLockScreenActive = isKeyguardLocked()
 
@@ -891,6 +925,34 @@ class SmartIslandOverlayService : AccessibilityService() {
             registerNotExported(screenStateReceiver, screenFilter)
             screenStateReceiverRegistered = true
         }
+    }
+
+    private fun systemEventFilter() = IntentFilter().apply {
+        addAction(Intent.ACTION_POWER_CONNECTED)
+        addAction(Intent.ACTION_POWER_DISCONNECTED)
+        addAction(Intent.ACTION_BATTERY_CHANGED)
+        addAction(Intent.ACTION_BATTERY_LOW)
+        addAction(Intent.ACTION_BATTERY_OKAY)
+        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+        addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
+    }
+
+    private fun registerSystemEventReceiver() {
+        if (systemEventReceiverRegistered || !::systemEventReceiver.isInitialized) return
+        runCatchingLogged(TAG, "registerReceiver failed") {
+            registerNotExported(systemEventReceiver, systemEventFilter())
+            systemEventReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterSystemEventReceiver() {
+        if (!systemEventReceiverRegistered || !::systemEventReceiver.isInitialized) return
+        runCatchingLogged(TAG, "unregisterReceiver system events failed") {
+            unregisterReceiver(systemEventReceiver)
+        }
+        systemEventReceiverRegistered = false
     }
 
     /** Not exported where the flag exists (Android 13+); older versions only have the plain call. */
@@ -910,6 +972,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             scope = serviceScope,
             repository = notificationRepository,
             settings = { viewModel.displaySettings.value },
+            settingsFlow = viewModel.displaySettings,
             shadeOpen = viewModel.shadeOpen,
             isVolumeCardExpanded = {
                 viewModel.expanded.value &&
@@ -1106,7 +1169,45 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     private fun islandActive(): Boolean = !destroyed && viewModel.displaySettings.value.enabled
 
-    private fun applyWindowLayout() = updateWindowLayoutParams(isWindowExpanded, viewModel.displaySettings.value)
+    // 1.8.0 : signature des seuls états qui changent la fenêtre ou le
+    // relais tactile. applyWindowLayout était appelé par une dizaine
+    // de collecteurs et à chaque événement de fenêtre, et recalculait
+    // tout (dont un IPC keyguard) même quand rien n'avait bougé —
+    // puis le relayout réémettait des événements de fenêtres.
+    private var lastLayoutSignature: List<Any?>? = null
+
+    private fun applyWindowLayout() {
+        if (!viewModelHolder.ready) return
+        val settings = viewModel.displaySettings.value
+        val signature = listOf<Any?>(
+            isWindowExpanded,
+            System.identityHashCode(settings),
+            System.identityHashCode(viewModel.visibleNotifications.value),
+            viewModel.expanded.value,
+            viewModel.selectedIndex.value,
+            viewModel.shadeOpen.value,
+            viewModel.fullscreenHidden.value,
+            viewModel.exemptionNow(),
+            viewModel.rotationMorphActive.value,
+            viewModel.isInputActive.value,
+            viewModel.autoExpanded.value,
+            viewModel.expandedSurfaceBounds.value?.bottom ?: 0,
+            viewModel.landscapeWidgetPill.value,
+            viewModel.idleDot.value,
+            widgetWindowOpen,
+            viewModel.expandedModalSurfaceOpen(),
+            isLockScreenActive,
+            resources.configuration.orientation,
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels,
+            FaceIdController.state.value,
+            islandView != null
+        )
+        if (signature == lastLayoutSignature) return
+        lastLayoutSignature = signature
+        BatteryDiagnostics.onWindowLayoutApply()
+        updateWindowLayoutParams(isWindowExpanded, settings)
+    }
 
     private fun isKeyguardLocked(): Boolean =
         (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
@@ -1131,6 +1232,13 @@ class SmartIslandOverlayService : AccessibilityService() {
                 serviceInfo = info
             }
         }
+        // 1.8.0 : forcer les types d'événements dès la connexion.
+        // La config XML peut demander plus (contenu) et Android peut
+        // garder l'ancienne info après une mise à jour ; sans ce
+        // forçage, CONTENT_CHANGED pouvait rester actif en permanence
+        // jusqu'au premier événement qui re-déclenche le contrôle.
+        contentEventsWanted = null
+        updateAccessibilityEventTypes(force = true)
         EmergencyStop.updateDiagnostic { diag ->
             diag.copy(
                 serviceConnected = true,
@@ -1155,7 +1263,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         statusBarReapplier.startWatcher()
         serviceScope.launch {
             runSuspendCatchingLogged(TAG, "Service reconnect failed") {
-                val settings = repository.settings.first()
+                val settings = repository.settingsNow()
                 updateOverlaySession(settings.enabled)
             }
         }
@@ -1788,6 +1896,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         // even when an OEM WindowManager throws while detaching an already-removed view.
         islandView = null
         lastParams = null
+        lastLayoutSignature = null
         isWindowExpanded = false
         collapseJob?.cancel()
         collapseJob = null

@@ -392,7 +392,18 @@ data class SmartIslandSettings(
      * The colour of the event of [notification]: the one the user gave it, else the one it starts with
      * ([EventColors.defaultFor]), null when it has neither (it then keeps its group's colour)
      */
-    fun ocelysExtras(): OcelysIslandExtras = OcelysIslandExtras.fromJson(ocelysIslandExtrasJson)
+    // 1.8.0 (batterie) : le JSON des extras était re-parsé à chaque
+    // appel (par notification, par carte, par événement système).
+    // Cache du dernier couple (JSON, extras) : les réglages sont
+    // immuables, un JSON identique donne les mêmes extras.
+    fun ocelysExtras(): OcelysIslandExtras {
+        val json = ocelysIslandExtrasJson
+        val cached = extrasCache
+        if (cached != null && cached.first == json) return cached.second
+        val parsed = OcelysIslandExtras.fromJson(json)
+        extrasCache = json to parsed
+        return parsed
+    }
 
     fun eventColorFor(notification: IslandNotification?): Long? {
         if (notification == null) return null
@@ -529,6 +540,8 @@ data class SmartIslandSettings(
     )
 
     companion object {
+        @Volatile
+        private var extrasCache: Pair<String, OcelysIslandExtras>? = null
         const val DEFAULT_ACCENT_COLOR = 0xFF4A8CFFL
 
         const val EXPANDED_THEME_DARK = "dark"

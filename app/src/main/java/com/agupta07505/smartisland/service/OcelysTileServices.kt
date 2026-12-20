@@ -73,7 +73,7 @@ class OcelysIslandTileService : TileService() {
     private fun toggle() {
         scope.launch {
             runSuspendCatchingLogged(TAG, "Island tile toggle failed") {
-                val enabled = repository.settings.first().enabled
+                val enabled = repository.settingsNow().enabled
                 if (!enabled) {
                     // Réactivation manuelle aussi après un arrêt d'urgence.
                     EmergencyStop.requestReactivate(this@OcelysIslandTileService)

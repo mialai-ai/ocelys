@@ -361,21 +361,26 @@ internal class IslandCardFeed(
 
     private val _idleClosedByTap = MutableStateFlow(false)
 
+    // 1.8.0 : booléens distincts plutôt que réglages/liste complets —
+    // chaque notification ou réglage sans rapport relançait ces combines.
     val idleWidgetsSuppressed: StateFlow<Boolean> = combine(
         _idleClosedByTap,
         _pillHidden,
-        activeSettings,
-        orientation,
-        baseVisible
-    ) { closedByTap, pillHidden, raw, state, stored ->
+        activeSettings.map {
+            listOf(it.idleOffAfterTapClose, it.idleOffAfterTapCloseLandscape,
+                it.idleOffAfterLongPress, it.idleOffAfterLongPressLandscape,
+                it.idleOffWhenStored, it.idleOffWhenStoredLandscape)
+        }.distinctUntilChanged(),
+        orientation.map { it.isLandscape }.distinctUntilChanged(),
+        baseVisible.map { it.isNotEmpty() }.distinctUntilChanged()
+    ) { closedByTap, pillHidden, flags, landscape, hasStored ->
         IdleWidgetOff.suppressed(
             closedByTap = closedByTap,
             pillHidden = pillHidden,
-            offAfterTapClose = if (state.isLandscape) raw.idleOffAfterTapCloseLandscape else raw.idleOffAfterTapClose,
-            offAfterLongPress =
-                if (state.isLandscape) raw.idleOffAfterLongPressLandscape else raw.idleOffAfterLongPress,
-            hasStoredNotifications = stored.isNotEmpty(),
-            offWhenStored = if (state.isLandscape) raw.idleOffWhenStoredLandscape else raw.idleOffWhenStored
+            offAfterTapClose = if (landscape) flags[1] else flags[0],
+            offAfterLongPress = if (landscape) flags[3] else flags[2],
+            hasStoredNotifications = hasStored,
+            offWhenStored = if (landscape) flags[5] else flags[4]
         )
     }.distinctUntilChanged().stateIn(
         scope = scope,
@@ -491,8 +496,11 @@ internal class IslandCardFeed(
 
     /** What the island shows, in priority order. */
     val visibleNotifications: StateFlow<List<IslandNotification>> =
-        combine(visibleUnordered, rawSettings) { list, raw ->
-            IslandPriority.order(list, raw.ocelysExtras())
+        combine(
+            visibleUnordered,
+            rawSettings.map { it.ocelysIslandExtrasJson }.distinctUntilChanged()
+        ) { list, _ ->
+            IslandPriority.order(list, rawSettings.value.ocelysExtras())
         }
         .stateIn(
             scope = scope,
@@ -579,17 +587,19 @@ internal class IslandCardFeed(
     }
 
     val landscapeWidgetPill: StateFlow<Boolean> = combine(
-        activeSettings,
-        orientation,
+        activeSettings.map {
+            Triple(it.idleWidgetsEnabled, it.idleWidgetsEnabledLandscape, it.idleWidgetIds)
+        }.distinctUntilChanged(),
+        orientation.map { it.isLandscape }.distinctUntilChanged(),
         _pillHidden,
         shadeOpen,
         combine(idleWidgetsSuppressed, _tickHold, _emptyPillShown) { suppressed, hold, empty ->
             Triple(suppressed, hold, empty) }
-    ) { raw, state, pillHidden, shade, (suppressed, hold, empty) ->
+    ) { (widgetsPortrait, widgetsLandscape, widgetIds), landscape, pillHidden, shade, (suppressed, hold, empty) ->
         landscapeWidgetPillWanted(
-            isLandscape = state.isLandscape,
-            widgetsEnabled = if (state.isLandscape) raw.idleWidgetsEnabledLandscape else raw.idleWidgetsEnabled,
-            widgetIds = raw.idleWidgetIds,
+            isLandscape = landscape,
+            widgetsEnabled = if (landscape) widgetsLandscape else widgetsPortrait,
+            widgetIds = widgetIds,
             pillHidden = pillHidden,
             shadeOpen = shade,
             widgetsSuppressed = suppressed,
@@ -605,12 +615,14 @@ internal class IslandCardFeed(
     val displaySettings: StateFlow<SmartIslandSettings> = combine(
         activeSettings,
         orientation,
-        visibleNotifications,
+        // 1.8.0 : seul « y a-t-il des cartes » compte ici ; la liste
+        // complète recopiait les réglages à chaque notification.
+        visibleNotifications.map { it.isNotEmpty() }.distinctUntilChanged(),
         landscapeWidgetPill
-    ) { raw, state, cards, widgetPill ->
-        raw.forEco().forOrientation(state, hasContent = pillOnIsland(cards.isNotEmpty(), widgetPill),
-            hasCards = cards.isNotEmpty())
-    }.stateIn(
+    ) { raw, state, hasCards, widgetPill ->
+        raw.forEco().forOrientation(state, hasContent = pillOnIsland(hasCards, widgetPill),
+            hasCards = hasCards)
+    }.distinctUntilChanged().stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
         initialValue = SmartIslandSettings.Default
@@ -618,6 +630,7 @@ internal class IslandCardFeed(
 
     /** The collapsed pill pulses ([collapsedPulses]) as a flow for the overlay, which draws the wide pulse only then. */
     val pulseDriven: StateFlow<Boolean> = combine(rawSettings, orientation) { raw, state -> raw.collapsedPulses(state) }
+        .distinctUntilChanged()
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,

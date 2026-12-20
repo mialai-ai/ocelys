@@ -70,8 +70,11 @@ import kotlin.math.abs
 @Composable
 internal fun UtilityBrightnessSlider() {
     val context = LocalContext.current
-    val autoBrightness by produceState(false) {
-        while (true) { value = UtilityActions.autoBrightnessEnabled(context); delay(500) }
+    val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+    val autoBrightness by produceState(false, cardShown) {
+        value = UtilityActions.autoBrightnessEnabled(context)
+        if (!cardShown) return@produceState
+        while (true) { delay(500); value = UtilityActions.autoBrightnessEnabled(context) }
     }
     UtilitySlider(
         icon = if (autoBrightness) Icons.Rounded.BrightnessAuto else Icons.Rounded.BrightnessMedium,
@@ -86,8 +89,11 @@ internal fun UtilityBrightnessSlider() {
 @Composable
 internal fun UtilityRingerSlider() {
     val context = LocalContext.current
-    val ringer by produceState(AudioManager.RINGER_MODE_NORMAL) {
-        while (true) { value = UtilityActions.ringerMode(context); delay(500) }
+    val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+    val ringer by produceState(AudioManager.RINGER_MODE_NORMAL, cardShown) {
+        value = UtilityActions.ringerMode(context)
+        if (!cardShown) return@produceState
+        while (true) { delay(500); value = UtilityActions.ringerMode(context) }
     }
     UtilitySlider(
         icon = when (ringer) {
@@ -119,7 +125,9 @@ private fun UtilitySlider(
     var shown by remember { mutableFloatStateOf(read().coerceIn(0f, 1f)) }
     var dragging by remember { mutableStateOf(false) }
     var widthPx by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+    LaunchedEffect(cardShown) {
+        if (!cardShown) return@LaunchedEffect
         while (true) {
             if (!dragging) shown = currentRead().coerceIn(0f, 1f)
             delay(400)

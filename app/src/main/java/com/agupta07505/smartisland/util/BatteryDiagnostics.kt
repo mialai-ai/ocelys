@@ -33,6 +33,14 @@ object BatteryDiagnostics {
     private val notificationPosts = AtomicLong(0)
     private val islandRecompositions = AtomicLong(0)
     private val settingsEmissions = AtomicLong(0)
+    // 1.8.0 (refonte batterie de fond) : parses réels des réglages,
+    // réveils des moniteurs, scans d'automatisation et frames de
+    // retour gestes, pour le retest comparatif même protocole.
+    private val settingsParses = AtomicLong(0)
+    private val monitorWakeups = AtomicLong(0)
+    private val automationScans = AtomicLong(0)
+    private val feedbackFrames = AtomicLong(0)
+    private val windowLayoutApplies = AtomicLong(0)
 
     @Volatile
     private var startedAtMs: Long = 0L
@@ -55,6 +63,11 @@ object BatteryDiagnostics {
         notificationPosts.set(0)
         islandRecompositions.set(0)
         settingsEmissions.set(0)
+        settingsParses.set(0)
+        monitorWakeups.set(0)
+        automationScans.set(0)
+        feedbackFrames.set(0)
+        windowLayoutApplies.set(0)
         startedAtMs = System.currentTimeMillis()
     }
 
@@ -94,6 +107,26 @@ object BatteryDiagnostics {
         if (enabled) settingsEmissions.incrementAndGet()
     }
 
+    fun onSettingsParse() {
+        if (enabled) settingsParses.incrementAndGet()
+    }
+
+    fun onMonitorWakeup() {
+        if (enabled) monitorWakeups.incrementAndGet()
+    }
+
+    fun onAutomationScan() {
+        if (enabled) automationScans.incrementAndGet()
+    }
+
+    fun onFeedbackFrame() {
+        if (enabled) feedbackFrames.incrementAndGet()
+    }
+
+    fun onWindowLayoutApply() {
+        if (enabled) windowLayoutApplies.incrementAndGet()
+    }
+
     /** Libellé français et valeur, dans l'ordre d'affichage. */
     fun snapshot(): List<Pair<String, Long>> = listOf(
         "Événements d'accessibilité reçus" to accessibilityEvents.get(),
@@ -104,7 +137,12 @@ object BatteryDiagnostics {
         "Reconstructions gestes/éléments" to gestureRefreshes.get(),
         "Notifications reçues" to notificationPosts.get(),
         "Recompositions de l'île" to islandRecompositions.get(),
-        "Émissions de réglages relues" to settingsEmissions.get()
+        "Émissions de réglages relues" to settingsEmissions.get(),
+        "Analyses complètes des réglages" to settingsParses.get(),
+        "Réveils des moniteurs (transfert, point d'accès…)" to monitorWakeups.get(),
+        "Scans d'automatisation visuelle" to automationScans.get(),
+        "Images de retour visuel des gestes" to feedbackFrames.get(),
+        "Applications de la disposition de fenêtre de l'île" to windowLayoutApplies.get()
     )
 
     /** Secondes écoulées depuis l'activation ou la dernière remise à zéro. */

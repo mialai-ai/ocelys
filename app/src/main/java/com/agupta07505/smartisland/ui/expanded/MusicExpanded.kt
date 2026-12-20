@@ -916,7 +916,9 @@ private fun MusicPositionText(position: LongState) {
 
 private val MEDIA_ART_RETRY_MS = longArrayOf(400L, 1_200L, 3_000L)
 
-private const val WAITING_CARD_TICK_MS = 250L
+// 1.8.0 : carte en attente repliée, 1 s suffit (la position exacte
+// est recalculée à l'ouverture) ; 250 ms = 240 réveils/min pour rien.
+private const val WAITING_CARD_TICK_MS = 1_000L
 
 private val MEDIA_BACKDROP_BLEED = 16.dp
 

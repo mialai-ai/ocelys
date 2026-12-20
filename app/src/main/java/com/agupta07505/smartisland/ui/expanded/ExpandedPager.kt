@@ -288,6 +288,9 @@ internal fun CardPager(
             SwipeAction.fromId(settings.swipeRightAction) != SwipeAction.None)
     HorizontalPager(
         state = pagerState,
+        // 1.8.0 : île repliée (préchauffage bref), aucune page voisine
+        // composée ; ouverte, 1 voisine de chaque côté pour le glissé.
+        beyondViewportPageCount = if (LocalCardShown.current) 1 else 0,
         userScrollEnabled = !horizontalSwipeActionsActive && LocalCardSteps.current
             .stepsFor(notifications.getOrNull(pagerState.currentPage)?.key).depth ==
             CardDepth.First,
@@ -345,19 +348,21 @@ internal fun NeighbourProbes(
     var probeReady by remember { mutableStateOf(false) }
     LaunchedEffect(cardShown) {
         probeReady = false
-        // Collapsed (pre-composed): measure at once, nobody is waiting for an opening
-        if (cardShown) delay(NEIGHBOUR_PROBE_DELAY_MS)
+        // 1.8.0 : sondes seulement carte ouverte. Repliée, mesurer
+        // toutes les voisines gardait le pager vivant en permanence ;
+        // la hauteur de la carte sélectionnée suffit à l'ouverture,
+        // les voisines se mesurent une fois ouvert, au repos.
+        if (!cardShown) return@LaunchedEffect
+        delay(NEIGHBOUR_PROBE_DELAY_MS)
         probeReady = true
     }
     // a left / right swipe that may bring a card is being dragged
     val swipeHint = stepDrag.swipeNeighbour
     if ((probeReady || (cardShown && swipeHint != 0)) && !siblingPickerOpen) {
         // open: the 2 cards next to the shown one
-        val toMeasure = (if (cardShown) {
-            neighbourProbeOrder(swipeHint).mapNotNull { cardAt(pagerState.currentPage + it) }
-        } else {
-            pageCards.indices.filter { it != pagerState.currentPage }.mapNotNull { cardAt(it) }
-        }).firstOrNull { pageHeights[it.key] == null }
+        val toMeasure = neighbourProbeOrder(swipeHint)
+            .mapNotNull { cardAt(pagerState.currentPage + it) }
+            .firstOrNull { pageHeights[it.key] == null }
         if (toMeasure != null) {
             key(toMeasure.key) {
                 NeighbourHeightProbe(

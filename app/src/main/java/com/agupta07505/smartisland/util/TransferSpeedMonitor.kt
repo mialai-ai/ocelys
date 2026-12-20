@@ -139,13 +139,11 @@ class TransferSpeedMonitor(
         var lastRx = TrafficStats.getTotalRxBytes()
         var lastTx = TrafficStats.getTotalTxBytes()
         var lastAt = SystemClock.elapsedRealtime()
-        // BUG-020 (batterie, 2026-12-19) : échantillonnage adaptatif.
-        // Avant : 1 lecture/s en permanence écran allumé (60/min),
-        // même sans aucun trafic. Désormais, après quelques
-        // échantillons calmes d'affilée, on espace à 4 s (15/min) ;
-        // dès qu'un débit significatif apparaît, retour à 1 s pour
-        // garder la même réactivité de détection (le débit est une
-        // moyenne sur l'intervalle écoulé, déjà pris en compte).
+        // BUG-020/059 (1.8.0) : échantillonnage adaptatif. Calme
+        // confirmé = 12 s (5/min au lieu de 15) ; le débit étant une
+        // moyenne sur l'intervalle, un transfert soutenu dépasse
+        // toujours le seuil et repasse en 1 s dès l'échantillon
+        // suivant — détection retardée de 12 s au pire, jamais perdue.
         var calmSamples = 0
         while (true) {
             delay(if (calmSamples >= CALM_SAMPLES_BEFORE_SLOW) SAMPLE_SLOW_MS else SAMPLE_MS)
@@ -162,6 +160,7 @@ class TransferSpeedMonitor(
                 continue
             }
             BatteryDiagnostics.onTransferSample()
+            BatteryDiagnostics.onMonitorWakeup()
             val now = SystemClock.elapsedRealtime()
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
@@ -249,7 +248,7 @@ class TransferSpeedMonitor(
         const val KEY_DOWNLOAD = "system_net_download"
         const val KEY_UPLOAD = "system_net_upload"
         private const val SAMPLE_MS = 1_000L
-        private const val SAMPLE_SLOW_MS = 4_000L
+        private const val SAMPLE_SLOW_MS = 12_000L
         private const val CALM_SAMPLES_BEFORE_SLOW = 3
         private const val IDLE_EXTRA_MS = 9_000L
         private const val POST_EVERY_MS = 2_000L

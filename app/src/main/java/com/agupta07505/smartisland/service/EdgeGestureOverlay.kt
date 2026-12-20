@@ -60,7 +60,7 @@ class EdgeGestureOverlayController(
     var activeZoneCount: Int = 0
         private set
 
-    private var lastState: String? = null
+    private var lastState: List<Any?>? = null
 
     fun update(
         settings: EdgeGestureSettings,
@@ -74,15 +74,13 @@ class EdgeGestureOverlayController(
             com.agupta07505.smartisland.model.GestureActionChoice>> = emptyMap()
     ) {
         val metrics = context.resources.displayMetrics
-        val state = "$settings|$accentColor|$visible|" +
-            "${metrics.widthPixels}x${metrics.heightPixels}|" +
-            compoundKeys.sorted().joinToString(",") + "|" +
-            twoFingerActions.entries.sortedBy { it.key }
-                .joinToString(",") { (surface, actions) ->
-                    surface + "=" + actions.entries
-                        .sortedBy { it.key.name }
-                        .joinToString(";") { "${it.key}=${it.value}" }
-                }
+        // 1.8.0 : clé structurée (égalité de data classes) au lieu du
+        // toString complet des réglages construit à chaque refresh.
+        val state = listOf<Any?>(
+            settings, accentColor, visible,
+            metrics.widthPixels, metrics.heightPixels,
+            compoundKeys, twoFingerActions
+        )
         if (state == lastState) return
         lastState = state
         // Retrait interne seulement : le cache d'état vient d'être posé
@@ -692,7 +690,7 @@ object EdgeGestureFeedback {
         if (style == GestureAnimation.NONE &&
             doubleTapStyle == DoubleTapAnimation.Same
         ) return
-        show(context) { canvas, progress, width, height, density ->
+        show(context, centerX = centerX, centerY = centerY) { canvas, progress, width, height, density ->
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
             val eased = if (style == GestureAnimation.BOUNCE) {
                 progress + 0.35f * sin(progress * Math.PI).toFloat() * (1f - progress)
@@ -786,7 +784,7 @@ object EdgeGestureFeedback {
         if (style == GestureAnimation.NONE &&
             doubleTapStyle == DoubleTapAnimation.Same
         ) return
-        show(context) { canvas, progress, _, _, density ->
+        show(context, centerX = centerX, centerY = centerY) { canvas, progress, _, _, density ->
             drawRing(canvas, centerX, centerY, 30f * density, color, style, progress, density)
             drawDoubleTapMark(
                 canvas, centerX, centerY, color, doubleTapStyle, progress, density
@@ -869,7 +867,7 @@ object EdgeGestureFeedback {
         } else {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         }
-        show(context, type) { canvas, progress, _, _, density ->
+        show(context, type, metrics.widthPixels / 2f, metrics.heightPixels / 3f) { canvas, progress, _, _, density ->
             drawDoubleTapMark(
                 canvas, metrics.widthPixels / 2f, metrics.heightPixels / 3f,
                 color, style, progress, density
@@ -886,7 +884,7 @@ object EdgeGestureFeedback {
         } else {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         }
-        show(context, type) { canvas, progress, _, _, density ->
+        show(context, type, metrics.widthPixels / 2f, metrics.heightPixels / 3f) { canvas, progress, _, _, density ->
             drawRing(
                 canvas, metrics.widthPixels / 2f, metrics.heightPixels / 3f,
                 34f * density, color, style, progress, density
@@ -974,6 +972,8 @@ object EdgeGestureFeedback {
     private fun show(
         context: Context,
         windowType: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        centerX: Float = -1f,
+        centerY: Float = -1f,
         draw: (Canvas, Float, Int, Int, Float) -> Unit
     ) {
         // BUG-007 : TYPE_ACCESSIBILITY_OVERLAY exige le contexte du
@@ -1004,9 +1004,25 @@ object EdgeGestureFeedback {
         currentView = view
         // Animations réduites du système : marque fixe brève, aucun
         // mouvement (BUG-038, et retour d'activation en général).
+        // 1.8.0 : rectangle sale borné autour du retour (rayon large
+        // couvrant anneaux/points/longueur) au lieu d'invalider la
+        // fenêtre plein écran translucide à chaque frame. Fenêtre
+        // toujours FLAG_NOT_TOUCHABLE, zones tactiles intactes.
+        val density = context.resources.displayMetrics.density
+        val dirty = if (centerX >= 0f && centerY >= 0f) {
+            val r = (190f * density).toInt()
+            Rect(
+                (centerX - r).toInt().coerceAtLeast(0),
+                (centerY - r).toInt().coerceAtLeast(0),
+                (centerX + r).toInt(),
+                (centerY + r).toInt()
+            )
+        } else {
+            null
+        }
         if (SystemAnimScale.animationsOff()) {
             view.progress = 0.35f
-            view.invalidate()
+            if (dirty != null) view.invalidate(dirty) else view.invalidate()
             handler.postDelayed({ dismiss(windowManager) }, 160L)
             return
         }
@@ -1015,7 +1031,8 @@ object EdgeGestureFeedback {
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 view.progress = it.animatedValue as Float
-                view.invalidate()
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onFeedbackFrame()
+                if (dirty != null) view.invalidate(dirty) else view.invalidate()
             }
         }.start()
         handler.postDelayed({ dismiss(windowManager) }, DURATION_MS + 60)
@@ -1166,6 +1183,19 @@ object GestureFollowFeedback {
             if (!runCatching { windowManager.addView(view, params) }.isSuccess) return
             currentView = view
         }
+        // 1.8.0 : rectangle sale borné (union ancien/nouveau autour du
+        // doigt et de la zone) au lieu d'invalider tout l'écran à
+        // chaque déplacement du doigt.
+        val density = context.resources.displayMetrics.density
+        val r = (110f * density).toInt()
+        fun bounds(x: Float, y: Float) = Rect(
+            minOf((x - r).toInt(), zoneLeft.toInt()).coerceAtLeast(0),
+            minOf((y - r).toInt(), zoneTop.toInt()).coerceAtLeast(0),
+            maxOf((x + r).toInt(), (zoneLeft + zoneWidth).toInt()),
+            maxOf((y + r).toInt(), (zoneTop + zoneHeight).toInt())
+        )
+        val dirty = bounds(view.fingerX, view.fingerY)
+        dirty.union(bounds(fingerX, fingerY))
         view.edge = edge
         view.style = style
         view.color = color
@@ -1177,7 +1207,8 @@ object GestureFollowFeedback {
         view.zoneTop = zoneTop
         view.zoneWidth = zoneWidth
         view.zoneHeight = zoneHeight
-        view.invalidate()
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onFeedbackFrame()
+        view.invalidate(dirty)
         // Garde-fou BUG-005 : jamais de fenêtre durable, même visuelle.
         dismissRunnable?.let { handler.removeCallbacks(it) }
         val runnable = Runnable { dismiss(context) }

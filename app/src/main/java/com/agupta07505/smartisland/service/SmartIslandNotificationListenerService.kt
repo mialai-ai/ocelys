@@ -619,7 +619,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                     return@runSuspendCatchingLogged
                 }
 
-                val settings = repository.listenerSettings.first()
+                val settings = repository.listenerSettingsNow()
                 currentSettings = settings
                 if (!settings.enabled) {
                     tracer.traceStage(sbn, "DROPPED", "stage=async-settings reason=island-disabled")
@@ -1408,7 +1408,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 delay(durationMinutes * 60_000L)
                 val buffered = NotificationCooldownManager.pollBufferedNotification(packageName)
                 if (buffered != null) {
-                    val current = repository.listenerSettings.first()
+                    val current = repository.listenerSettingsNow()
                     if (current.enabled) {
                         handleNotificationPosted(buffered, current)
                     }

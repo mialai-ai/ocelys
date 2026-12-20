@@ -303,7 +303,9 @@ private fun BluetoothTrailing(
 ) {
     if (settings.showBluetoothBattery && batteryLevel != null) {
         var showBatterySide by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
+        val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+        LaunchedEffect(cardShown) {
+            if (!cardShown) return@LaunchedEffect
             while (true) {
                 delay(3000L)
                 showBatterySide = !showBatterySide

@@ -91,7 +91,12 @@ class VisualAutomationEngine(
     private val confirmTimeout = Runnable { expireConfirmation() }
 
     fun onSettingsChanged(updated: VisualAutomationSettings) {
+        val wasArmed = isArmed()
         settings = updated
+        // 1.8.0 : armer/désarmer une règle doit changer les types
+        // d'événements demandés tout de suite (CONTENT_CHANGED
+        // seulement automatisation armée), sans attendre un événement.
+        if (isArmed() != wasArmed) onEventTypesChanged()
         if (!updated.recorderEnabled && recording) {
             // Interrupteur coupé pendant un enregistrement : on
             // jette tout, rien n'est gardé en silence.
@@ -122,6 +127,7 @@ class VisualAutomationEngine(
     fun armTest(ruleId: String) {
         testRuleId = ruleId
         testArmedAtMs = SystemClock.elapsedRealtime()
+        onEventTypesChanged()
         toast(service.getString(R.string.visual_test_armed))
     }
 
@@ -147,6 +153,16 @@ class VisualAutomationEngine(
         if (eventPackage.isEmpty() || eventPackage == service.packageName) return
         if (!isArmed()) return
         if (EmergencyStop.isStopped(service)) return
+        // 1.8.0 : aucune règle ne vise ce paquet (et pas de test armé
+        // sur lui) = aucun scan, aucun parcours d'arbre. Avant, chaque
+        // CONTENT_CHANGED de n'importe quelle app lançait un scan qui
+        // ne découvrait l'inapplicabilité qu'après rootInActiveWindow.
+        val testRule = testRuleId?.let { id -> settings.rules.firstOrNull { it.id == id } }
+        val applicable = (settings.activeRules + listOfNotNull(testRule)).any { rule ->
+            (rule.packageName.isBlank() && eventPackage != SYSTEM_UI) ||
+                rule.packageName == eventPackage
+        }
+        if (!applicable) return
         scheduleScan()
     }
 
@@ -183,6 +199,7 @@ class VisualAutomationEngine(
 
     private fun scan() {
         lastScanMs = SystemClock.elapsedRealtime()
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onAutomationScan()
         if (!isArmed() || EmergencyStop.isStopped(service)) return
         expireTestIfNeeded()
         val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return
@@ -1011,7 +1028,9 @@ class VisualAutomationEngine(
 
     private companion object {
         const val SYSTEM_UI = "com.android.systemui"
-        const val SCAN_MIN_INTERVAL_MS = 700L
+        // 1.8.0 : coalescence 700 -> 1500 ms, les rafales de contenu
+        // (scroll, animations) ne scannent plus qu'au plus 40 fois/min.
+        const val SCAN_MIN_INTERVAL_MS = 1_500L
         const val GLOBAL_MIN_INTERVAL_MS = 1_500L
         const val CONFIRM_TIMEOUT_MS = 20_000L
         const val TEST_TIMEOUT_MS = 120_000L

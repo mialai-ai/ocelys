@@ -186,7 +186,9 @@ fun BatteryExpanded(
 @Composable
 private fun rememberLiveBattery(context: Context): IdleWidgetData {
     val live = remember { IdleWidgetData() }
-    LaunchedEffect(Unit) {
+    val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+    LaunchedEffect(cardShown) {
+        if (!cardShown) return@LaunchedEffect
         while (true) {
             val sticky = runCatchingLogged(TAG, "battery read failed") {
                 context.applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

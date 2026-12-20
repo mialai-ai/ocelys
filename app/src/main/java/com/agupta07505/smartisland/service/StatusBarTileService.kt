@@ -78,7 +78,7 @@ class StatusBarTileService : TileService() {
     private fun toggle() {
         scope.launch {
             runSuspendCatchingLogged(TAG, "Tile toggle failed") {
-                val hidden = repository.settings.first().statusBarHidden
+                val hidden = repository.settingsNow().statusBarHidden
                 if (hidden) {
                     // A restored backup can leave the setting on: the tile can still switch it off
                     StatusBarSwitch.set(repository, false)

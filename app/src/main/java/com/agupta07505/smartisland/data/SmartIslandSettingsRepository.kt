@@ -46,7 +46,15 @@ import com.agupta07505.smartisland.util.CameraCutoutDetector
 import com.agupta07505.smartisland.util.HapticStrength
 import com.agupta07505.smartisland.util.runSuspendCatching
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
@@ -76,6 +84,33 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
     private val activeProfile: FoldPosture? = profile?.takeIf { it != FoldPosture.Standard }
 
     private val profileRepos = ConcurrentHashMap<FoldPosture, SmartIslandSettingsRepository>()
+
+    // 1.8.0 (refonte batterie de fond, BUG-020/059) : un seul parse
+    // partagé pour tous les collecteurs. Avant, chaque collecteur
+    // (et chaque first() par notification) re-parsait tout DataStore ;
+    // listenerSettings combinait en plus 5 flux de postures, soit
+    // 5 readSettings par notification et ~9 par écriture, même sur
+    // un téléphone non pliable. Désormais : flux partagé avec rejeu,
+    // distinct APRÈS le parse, valeur courante volatile lisible sans
+    // abonnement, et postures combinées seulement si l'appareil est
+    // pliable (ou émulé pliable dans les options développeur).
+    private val shareScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Volatile
+    var currentSettings: SmartIslandSettings? = null
+        private set
+
+    @Volatile
+    var currentListenerSettings: SmartIslandSettings? = null
+        private set
+
+    /** Réglages courants sans re-parse ; attend le premier parse si besoin. */
+    suspend fun settingsNow(): SmartIslandSettings =
+        currentSettings ?: settings.first()
+
+    /** Réglages du listener sans re-parse ; attend le premier parse si besoin. */
+    suspend fun listenerSettingsNow(): SmartIslandSettings =
+        currentListenerSettings ?: listenerSettings.first()
 
     override fun forPosture(posture: FoldPosture?): SmartIslandSettingsRepository {
         val wanted = posture?.takeIf { it != FoldPosture.Standard }
@@ -145,18 +180,21 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
                 throw error
             }
         }
-        // BUG-020 (batterie) : deux écritures DataStore donnant les
-        // mêmes réglages ne doivent pas relancer tous les collecteurs
-        // (recompositions des écrans, relayout de l'île). La
-        // comparaison est celle de la data class, bien moins chère
-        // que le travail en aval.
-        .distinctUntilChanged()
         .map { stored ->
             com.agupta07505.smartisland.util.BatteryDiagnostics.onSettingsEmission()
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onSettingsParse()
             // a fold mode reads its own values over the normal ones
             val prefs: Preferences = activeProfile?.let { FoldProfiles.view(stored, it) } ?: stored
             readSettings(prefs, teardropPhone)
         }
+        // BUG-020/059 (1.8.0) : distinct APRÈS le parse (comparer les
+        // Preferences brutes coûtait plus cher que la data class) et
+        // flux partagé : N collecteurs = 1 parse, pas N. La valeur
+        // courante volatile sert les lectures ponctuelles (par
+        // notification) sans abonnement ni re-parse.
+        .distinctUntilChanged()
+        .onEach { currentSettings = it }
+        .shareIn(shareScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
     suspend fun setDeviceType(value: String) = put(SettingsKeys.DeviceType, value)
     suspend fun setEnabled(value: Boolean) = put(SettingsKeys.Enabled, value)
@@ -735,29 +773,45 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
 
     suspend fun markNoCutoutPromptDone() = editSafely { it[SettingsKeys.NoCutoutPromptDone] = true }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val listenerSettings: Flow<SmartIslandSettings> by lazy {
-      combine(
-        listOf(
-            settings,
-            forPosture(FoldPosture.FoldedPortrait).settings,
-            forPosture(FoldPosture.UnfoldedPortrait).settings,
-            forPosture(FoldPosture.FoldedLandscape).settings,
-            forPosture(FoldPosture.UnfoldedLandscape).settings
-        )
-    ) { values ->
-        val base = values[0] as SmartIslandSettings
-        val portrait = listOf(values[1], values[2]).map { it as SmartIslandSettings }
-        val landscape = listOf(values[3], values[4]).map { it as SmartIslandSettings }
-        base.copy(
-            disabledEvents = portrait.map { it.disabledEvents }.reduce { a, b -> a intersect b },
-            disabledEventsLandscape = landscape.map { it.disabledEventsLandscape }.reduce { a, b -> a intersect b },
-            showInLandscape = landscape.any { it.showInLandscape },
-            foldDisabledSomewhere = portrait.flatMap { it.disabledEvents }.toSet() +
-                landscape.filter { it.showInLandscape }.flatMap { it.disabledEventsLandscape }
-        )
-      }
+        // 1.8.0 : téléphone classique = le seul flux de base (les
+        // clés paysage y sont déjà). Les 4 postures ne sont combinées
+        // que sur un appareil pliable ou émulé pliable ; l'émulation
+        // basculée dans les options développeur est suivie en direct.
+        com.agupta07505.smartisland.util.FoldDetector.emulationFlow(context)
+            .flatMapLatest { emulating ->
+                if (!emulating &&
+                    !com.agupta07505.smartisland.util.FoldDetector.isFoldable(context)
+                ) {
+                    settings
+                } else {
+                    combine(
+                        listOf(
+                            settings,
+                            forPosture(FoldPosture.FoldedPortrait).settings,
+                            forPosture(FoldPosture.UnfoldedPortrait).settings,
+                            forPosture(FoldPosture.FoldedLandscape).settings,
+                            forPosture(FoldPosture.UnfoldedLandscape).settings
+                        )
+                    ) { values ->
+                        val base = values[0] as SmartIslandSettings
+                        val portrait = listOf(values[1], values[2]).map { it as SmartIslandSettings }
+                        val landscape = listOf(values[3], values[4]).map { it as SmartIslandSettings }
+                        base.copy(
+                            disabledEvents = portrait.map { it.disabledEvents }.reduce { a, b -> a intersect b },
+                            disabledEventsLandscape = landscape.map { it.disabledEventsLandscape }.reduce { a, b -> a intersect b },
+                            showInLandscape = landscape.any { it.showInLandscape },
+                            foldDisabledSomewhere = portrait.flatMap { it.disabledEvents }.toSet() +
+                                landscape.filter { it.showInLandscape }.flatMap { it.disabledEventsLandscape }
+                        )
+                    }
+                }
+            }
+            .distinctUntilChanged()
+            .onEach { currentListenerSettings = it }
+            .shareIn(shareScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
     }
-
     /** Writes a detected-hole layout in one edit. */
     suspend fun applyCutoutFit(
         plan: CutoutFitPlan,

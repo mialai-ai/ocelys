@@ -609,9 +609,10 @@ private fun BatteryDiagnosticsCard() {
                 CardTitleBlock(
                     title = "Diagnostic batterie (compteurs)",
                     description = "Compte localement les réveils du socle " +
-                        "(événements, lectures de fenêtres, sondages) pour " +
-                        "mesurer la consommation réelle. Désactivé par " +
-                        "défaut, aucun réseau, rien n'est enregistré sur le disque.",
+                        "(événements, lectures de fenêtres, analyses de " +
+                        "réglages, moniteurs, scans, recompositions) pour " +
+                        "comparer avant/après à protocole égal. Désactivé " +
+                        "par défaut, aucun réseau, rien sur le disque.",
                     modifier = Modifier.weight(1f)
                 )
                 Switch(

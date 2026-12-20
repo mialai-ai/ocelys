@@ -11,20 +11,36 @@ import android.content.Context
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IslandEvent
+import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.ConnectivityEventMonitor
 import com.agupta07505.smartisland.util.DeviceStateEventMonitor
 import com.agupta07505.smartisland.util.HotspotStateMonitor
 import com.agupta07505.smartisland.util.TransferSpeedMonitor
 import com.agupta07505.smartisland.util.VolumeEventMonitor
 import com.agupta07505.smartisland.util.WiredDeviceEventMonitor
+import com.agupta07505.smartisland.util.runSuspendCatchingLogged
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
+/**
+ * 1.8.0 (quiescence écran allumé, BUG-020/059) : chaque moniteur
+ * n'est armé que si l'île est activée ET qu'au moins un de ses
+ * événements est activé. Avant, les six moniteurs démarraient tous
+ * écran allumé, événements désactivés compris (récepteurs,
+ * observateurs, sondages pour des cartes qui ne pouvaient pas
+ * paraître). L'armement suit les réglages en direct : activer un
+ * événement démarre son moniteur, le désactiver l'arrête.
+ */
 internal class OverlayEventMonitors(
     private val context: Context,
     private val scope: CoroutineScope,
     private val repository: INotificationRepository,
     private val settings: () -> SmartIslandSettings,
+    private val settingsFlow: StateFlow<SmartIslandSettings>,
     private val shadeOpen: StateFlow<Boolean>,
     private val isVolumeCardExpanded: () -> Boolean = { false }
 ) {
@@ -34,58 +50,103 @@ internal class OverlayEventMonitors(
     private var hotspot: HotspotStateMonitor? = null
     private var transferSpeed: TransferSpeedMonitor? = null
     private var volume: VolumeEventMonitor? = null
+    private var armJob: Job? = null
+    @Volatile private var stopped = false
 
     fun start() {
-        connectivity = ConnectivityEventMonitor(
-            context = context,
-            scope = scope,
-            repository = repository,
-            settingsProvider = settings,
-            shadeOpen = shadeOpen
-        ).also { it.start() }
-
-        hotspot = HotspotStateMonitor(
-            context = context,
-            scope = scope,
-            repository = repository,
-            settingsProvider = settings
-        ).also { it.start() }
-
-        wiredDevice = WiredDeviceEventMonitor(
-            context = context,
-            scope = scope,
-            repository = repository,
-            settingsProvider = settings
-        ).also { it.start() }
-
-        deviceState = DeviceStateEventMonitor(
-            context = context,
-            scope = scope,
-            repository = repository,
-            settingsProvider = settings,
-            shadeOpen = shadeOpen
-        ).also { it.start() }
-
-        volume = VolumeEventMonitor(
-            context = context,
-            scope = scope,
-            repository = repository,
-            settingsProvider = settings,
-            shadeOpen = shadeOpen,
-            isVolumeCardExpanded = isVolumeCardExpanded
-        ).also { it.start() }
-
-        transferSpeed = TransferSpeedMonitor(
-            context = context,
-            scope = scope,
-            repository = repository,
-            enabled = {
-                val s = settings()
-                s.enabled && s.detectTransfersBySpeed &&
-                    (s.isEventEnabled(IslandEvent.DOWNLOAD.id) ||
-                        s.isEventEnabled(IslandEvent.UPLOAD.id))
+        stopped = false
+        reconcile(settings())
+        armJob?.cancel()
+        armJob = scope.launch {
+            runSuspendCatchingLogged(TAG, "Monitor arming collector failed") {
+                settingsFlow
+                    .map { s -> armedSet(s) }
+                    .distinctUntilChanged()
+                    .collect { if (!stopped) reconcile(settings()) }
             }
-        ).also { it.start() }
+        }
+    }
+
+    /** Quels moniteurs doivent vivre pour ces réglages. */
+    private fun armedSet(s: SmartIslandSettings): List<Boolean> {
+        if (!s.enabled) return List(6) { false }
+        fun any(vararg events: IslandEvent) = events.any { s.isEventEnabled(it.id) }
+        return listOf(
+            any(IslandEvent.WIFI, IslandEvent.WIFI_DISCONNECTED,
+                IslandEvent.VPN, IslandEvent.VPN_DISCONNECTED),
+            any(IslandEvent.HOTSPOT),
+            any(IslandEvent.USB_CONNECTED, IslandEvent.USB_DISCONNECTED,
+                IslandEvent.HEADPHONES_CONNECTED, IslandEvent.HEADPHONES_DISCONNECTED),
+            any(IslandEvent.AIRPLANE_MODE, IslandEvent.RING, IslandEvent.VIBRATE,
+                IslandEvent.SILENT, IslandEvent.DND, IslandEvent.MODE),
+            any(IslandEvent.VOLUME),
+            s.detectTransfersBySpeed &&
+                any(IslandEvent.DOWNLOAD, IslandEvent.UPLOAD)
+        )
+    }
+
+    private fun reconcile(s: SmartIslandSettings) {
+        val armed = armedSet(s)
+        if (armed[0] && connectivity == null) {
+            BatteryDiagnostics.onMonitorWakeup()
+            connectivity = ConnectivityEventMonitor(
+                context = context, scope = scope, repository = repository,
+                settingsProvider = settings, shadeOpen = shadeOpen
+            ).also { it.start() }
+        } else if (!armed[0]) {
+            connectivity?.stop(); connectivity = null
+        }
+        if (armed[1] && hotspot == null) {
+            BatteryDiagnostics.onMonitorWakeup()
+            hotspot = HotspotStateMonitor(
+                context = context, scope = scope, repository = repository,
+                settingsProvider = settings
+            ).also { it.start() }
+        } else if (!armed[1]) {
+            hotspot?.stop(); hotspot = null
+        }
+        if (armed[2] && wiredDevice == null) {
+            BatteryDiagnostics.onMonitorWakeup()
+            wiredDevice = WiredDeviceEventMonitor(
+                context = context, scope = scope, repository = repository,
+                settingsProvider = settings
+            ).also { it.start() }
+        } else if (!armed[2]) {
+            wiredDevice?.stop(); wiredDevice = null
+        }
+        if (armed[3] && deviceState == null) {
+            BatteryDiagnostics.onMonitorWakeup()
+            deviceState = DeviceStateEventMonitor(
+                context = context, scope = scope, repository = repository,
+                settingsProvider = settings, shadeOpen = shadeOpen
+            ).also { it.start() }
+        } else if (!armed[3]) {
+            deviceState?.stop(); deviceState = null
+        }
+        if (armed[4] && volume == null) {
+            BatteryDiagnostics.onMonitorWakeup()
+            volume = VolumeEventMonitor(
+                context = context, scope = scope, repository = repository,
+                settingsProvider = settings, shadeOpen = shadeOpen,
+                isVolumeCardExpanded = isVolumeCardExpanded
+            ).also { it.start() }
+        } else if (!armed[4]) {
+            volume?.stop(); volume = null
+        }
+        if (armed[5] && transferSpeed == null) {
+            BatteryDiagnostics.onMonitorWakeup()
+            transferSpeed = TransferSpeedMonitor(
+                context = context, scope = scope, repository = repository,
+                enabled = {
+                    val current = settings()
+                    current.enabled && current.detectTransfersBySpeed &&
+                        (current.isEventEnabled(IslandEvent.DOWNLOAD.id) ||
+                            current.isEventEnabled(IslandEvent.UPLOAD.id))
+                }
+            ).also { it.start() }
+        } else if (!armed[5]) {
+            transferSpeed?.stop(); transferSpeed = null
+        }
     }
 
     fun onVolumeKeyPressed(keyCode: Int) {
@@ -93,17 +154,18 @@ internal class OverlayEventMonitors(
     }
 
     fun stop() {
-        connectivity?.stop()
-        connectivity = null
-        wiredDevice?.stop()
-        wiredDevice = null
-        deviceState?.stop()
-        deviceState = null
-        hotspot?.stop()
-        hotspot = null
-        transferSpeed?.stop()
-        transferSpeed = null
-        volume?.stop()
-        volume = null
+        stopped = true
+        armJob?.cancel()
+        armJob = null
+        connectivity?.stop(); connectivity = null
+        wiredDevice?.stop(); wiredDevice = null
+        deviceState?.stop(); deviceState = null
+        hotspot?.stop(); hotspot = null
+        transferSpeed?.stop(); transferSpeed = null
+        volume?.stop(); volume = null
+    }
+
+    private companion object {
+        const val TAG = "OverlayEventMonitors"
     }
 }

@@ -73,7 +73,10 @@ class FullscreenDetector(
     private fun scheduleTick() {
         handler.removeCallbacks(tick)
         if (running && wanted() && eligible()) {
-            handler.postDelayed(tick, FullscreenRules.POLL_MS)
+            // 1.8.0 : plus de sondage 10 s. Le plein écran suit les
+            // événements de fenêtres (lecture partagée du service) ;
+            // ceci n'est qu'un filet lent si un événement se perd.
+            handler.postDelayed(tick, SAFETY_NET_MS)
         }
     }
 
@@ -124,7 +127,39 @@ class FullscreenDetector(
         scheduleTick()
         appKey = null
         panelPresent = false
-        val present = runCatchingLogged(TAG, "Status bar could not be read") { readStatusBarPresent() }
+        val present = runCatchingLogged(TAG, "Status bar could not be read") {
+            readStatusBarPresent(service.windows.orEmpty())
+        }
+        applyReading(present)
+    }
+
+    /**
+     * 1.8.0 : lecture PARTAGÉE. Le service lit la liste des fenêtres
+     * une seule fois par rafale (premier plan + volet + plein écran) ;
+     * avant, le plein écran relisait la liste par IPC en parallèle,
+     * plus un sondage toutes les 10 s.
+     */
+    fun refreshFrom(windows: List<AccessibilityWindowInfo>) {
+        if (!running) return
+        lastReadMs = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(trailing)
+        trailingPending = false
+        if (!wanted() || !eligible()) {
+            handler.removeCallbacks(tick)
+            tracker.reset()
+            report(false)
+            return
+        }
+        scheduleTick()
+        appKey = null
+        panelPresent = false
+        val present = runCatchingLogged(TAG, "Status bar could not be read") {
+            readStatusBarPresent(windows)
+        }
+        applyReading(present)
+    }
+
+    private fun applyReading(present: Boolean?) {
         val now = SystemClock.elapsedRealtime()
         report(tracker.update(present, now, appKey, panelPresent))
         // the exit wait ends at a known moment: check then, not at the next poll
@@ -140,9 +175,8 @@ class FullscreenDetector(
     }
 
     /** True or false from the window list, null when the list is not there to read (the island stays as it is). */
-    private fun readStatusBarPresent(): Boolean? {
+    private fun readStatusBarPresent(windows: List<AccessibilityWindowInfo>): Boolean? {
         BatteryDiagnostics.onFullscreenRead()
-        val windows = service.windows.orEmpty()
         if (windows.isEmpty()) return null
         val screen = screenBoundsOf(service, windowManager)
         val bounds = Rect()
@@ -159,6 +193,7 @@ class FullscreenDetector(
     private companion object {
         const val TAG = "FullscreenDetector"
         const val MIN_READ_GAP_MS = 350L
+        const val SAFETY_NET_MS = 60_000L
     }
 }
 

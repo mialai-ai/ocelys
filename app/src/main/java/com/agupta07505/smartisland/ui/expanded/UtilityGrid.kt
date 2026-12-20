@@ -272,7 +272,9 @@ private val SWITCH_LIKE_UTILITIES = setOf(
 @Composable
 private fun utilityActive(type: UtilityType, context: Context): Boolean {
     if (type !in SWITCH_LIKE_UTILITIES) return false
-    val on by produceState(false, type) {
+    val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+    val on by produceState(false, type, cardShown) {
+        if (!cardShown) return@produceState
         if (type == UtilityType.Flashlight) UtilityActions.watchTorch(context)
         while (true) {
             value = when (type) {
@@ -321,7 +323,9 @@ private fun WidgetTile(widgetId: Int, width: Dp, height: Dp) {
     }
     var hostView by remember(widgetId) { mutableStateOf<View?>(null) }
     // Widgets load their lists a moment after they appear, so the check repeats while the page shows
-    val scrollsVertically by produceState(false, hostView) {
+    val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
+    val scrollsVertically by produceState(false, hostView, cardShown) {
+        if (!cardShown) return@produceState
         while (true) {
             value = hostView?.let(::hasVerticalScroll) ?: false
             delay(500)

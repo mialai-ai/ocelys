@@ -168,29 +168,54 @@ internal fun AudioVisualizer(
             }
             return@Row
         }
-        val infiniteTransition = rememberInfiniteTransition(label = "audio_visualizer")
-
-        heights.forEachIndexed { index, (min, max) ->
-            val heightFraction by infiniteTransition.animateFloat(
-                initialValue = min,
-                targetValue = max,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 350 + index * 80, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "bar_$index"
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(width = 3.dp, height = 14.dp)
-                    .graphicsLayer {
-                        scaleY = heightFraction
-                        transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    }
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(color)
-            )
+        // 1.8.0 : visualiseur plafonné ~18 fps, phase lue seulement
+        // en phase de dessin (Canvas). Avant : transition infinie à
+        // chaque vsync + recomposition des 3 barres, fenêtre pleine
+        // largeur translucide oblige.
+        if (com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
+            heights.forEach { (min, _) ->
+                Box(
+                    modifier = Modifier
+                        .size(width = 3.dp, height = 14.dp)
+                        .graphicsLayer {
+                            scaleY = min
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+                        }
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(color)
+                )
+            }
+            return@Row
+        }
+        val phase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            var t = 0f
+            while (true) {
+                kotlinx.coroutines.delay(55L)
+                t += 0.055f
+                phase.floatValue = t
+            }
+        }
+        androidx.compose.foundation.Canvas(
+            modifier = Modifier.size(width = 13.dp, height = 14.dp)
+        ) {
+            val t = phase.floatValue
+            val barWidth = 3.dp.toPx()
+            val gap = 2.dp.toPx()
+            heights.forEachIndexed { index, (min, max) ->
+                val period = (350 + index * 80) / 1000f
+                val wave = kotlin.math.abs(((t / period) % 2f) - 1f)
+                val fraction = min + (max - min) * (1f - wave)
+                val barHeight = size.height * fraction
+                drawRoundRect(
+                    color = color,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        index * (barWidth + gap), (size.height - barHeight) / 2f
+                    ),
+                    size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx())
+                )
+            }
         }
     }
 }

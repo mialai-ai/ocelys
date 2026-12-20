@@ -53,7 +53,8 @@ internal fun WifiSignalBox(accent: Color, modifier: Modifier = Modifier, lost: B
 @Composable
 internal fun WifiArcs(accent: Color, modifier: Modifier = Modifier, lost: Boolean = false) {
     var level by remember { mutableIntStateOf(if (lost) 3 else 1) }
-    val animate = !lost && !SystemAnimScale.animationsOff()
+    val animate = !lost && !SystemAnimScale.animationsOff() &&
+        com.agupta07505.smartisland.ui.LocalCardShown.current
     if (animate) {
         // 1 tiny state change every step; only this glyph is redrawn
         LaunchedEffect(Unit) {

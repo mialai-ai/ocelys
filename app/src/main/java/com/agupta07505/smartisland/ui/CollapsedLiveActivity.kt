@@ -333,17 +333,24 @@ internal fun DownloadUploadCollapsedRight(
         label = "transferDoneColor"
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "downloadUploadAnim")
-
-    val motionFraction by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "arrowFlow"
-    )
+    // 1.8.0 : transfert terminé ou animations réduites = aucune
+    // transition infinie (avant, elle tournait sur la coche verte).
+    var motionFraction = 0f
+    if (!completed &&
+        !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()
+    ) {
+        val infiniteTransition = rememberInfiniteTransition(label = "downloadUploadAnim")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "arrowFlow"
+        )
+        motionFraction = animated
+    }
 
     val arrowAlpha = when {
         motionFraction < 0.2f -> motionFraction / 0.2f

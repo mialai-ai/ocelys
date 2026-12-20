@@ -66,16 +66,22 @@ import com.agupta07505.smartisland.ui.IslandText as Text
 @Composable
 internal fun ScreenRecordingCollapsedGlyph(settings: SmartIslandSettings = SmartIslandSettings.Default,
         paused: Boolean = false) {
-    val infiniteTransition = rememberInfiniteTransition(label = "collapsedRecordingPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+    // 1.8.0 : en pause ou animations réduites, aucune transition
+    // infinie (avant, elle tournait pour un alpha statique).
+    var pulseAlpha = 0.5f
+    if (!paused && !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
+        val infiniteTransition = rememberInfiniteTransition(label = "collapsedRecordingPulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
+        pulseAlpha = animated
+    }
 
     val recordingColor = Color(settings.screenRecordingColor)
 
@@ -100,16 +106,20 @@ internal fun ScreenRecordingCollapsedGlyph(settings: SmartIslandSettings = Smart
 @Composable
 internal fun AudioRecordingCollapsedGlyph(settings: SmartIslandSettings = SmartIslandSettings.Default,
         paused: Boolean = false) {
-    val infiniteTransition = rememberInfiniteTransition(label = "collapsedAudioPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "audioPulseAlpha"
-    )
+    var pulseAlpha = 0.5f
+    if (!paused && !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
+        val infiniteTransition = rememberInfiniteTransition(label = "collapsedAudioPulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.5f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "audioPulseAlpha"
+        )
+        pulseAlpha = animated
+    }
     val color = Color(settings.screenRecordingColor)
     val sizeDp = settings.pillGlyphDp(22f)
     Box(
@@ -149,16 +159,20 @@ internal fun TimerCollapsedGlyph(notification: IslandNotification?,
         }
     }
     val timerFraction = rememberTimerFraction(notification, isPaused)
-    val infiniteTransition = rememberInfiniteTransition(label = "timerPulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "timerPulseScale"
-    )
+    var pulseScale = 1f
+    if (!isPaused && !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
+        val infiniteTransition = rememberInfiniteTransition(label = "timerPulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "timerPulseScale"
+        )
+        pulseScale = animated
+    }
 
     val sizeDp = settings.pillGlyphDp(22f)
     Box(

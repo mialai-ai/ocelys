@@ -61,7 +61,7 @@ class StatsStripOverlayController(private val context: Context) {
     private var view: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var tools: ToolsSettings = ToolsSettings.Default
-    private var lastKey: String? = null
+    private var lastKey: List<Any?>? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -100,12 +100,10 @@ class StatsStripOverlayController(private val context: Context) {
             return
         }
         val metrics = context.resources.displayMetrics
-        val key = buildString {
-            append(strip.toJson()).append('|')
-            append(settings.statsStripOpacityPercent()).append('|')
-            append(settings.panelOledBlack).append('|')
-            append(metrics.widthPixels).append('x').append(metrics.heightPixels)
-        }
+        val key = listOf<Any?>(
+            strip, settings.statsStripOpacityPercent(), settings.panelOledBlack,
+            metrics.widthPixels, metrics.heightPixels
+        )
         if (key == lastKey && view?.parent != null) return
         lastKey = key
         val band = view ?: buildView().also { view = it }

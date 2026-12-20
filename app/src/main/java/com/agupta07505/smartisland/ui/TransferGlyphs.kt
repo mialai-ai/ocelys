@@ -40,17 +40,22 @@ import com.agupta07505.smartisland.util.SystemAnimScale
 internal fun TransferKindGlyph(kind: TransferKind, color: Color, modifier: Modifier = Modifier) {
     val period = TransferGlyphMotion.periodMs(kind)
     if (period <= 0) return
-    val transition = rememberInfiniteTransition(label = "transferKindGlyph")
-    val loop by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = period, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "transferKindGlyphPhase"
-    )
-    val phase = if (SystemAnimScale.animationsOff()) TransferGlyphMotion.restPhase(kind) else loop
+    // 1.8.0 : animations réduites = aucune transition infinie créée
+    // (avant, elle tournait à chaque frame pour une phase fixe).
+    var phase = TransferGlyphMotion.restPhase(kind)
+    if (!SystemAnimScale.animationsOff()) {
+        val transition = rememberInfiniteTransition(label = "transferKindGlyph")
+        val loop by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = period, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "transferKindGlyphPhase"
+        )
+        phase = loop
+    }
     Canvas(modifier = modifier) {
         when (kind) {
             TransferKind.COPY_MOVE -> drawCopyGlyph(color, TransferGlyphMotion.copy(phase))

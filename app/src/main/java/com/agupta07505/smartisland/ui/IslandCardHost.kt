@@ -453,6 +453,29 @@ internal fun ExpandedCardHost(
     val hostSelectedIndex = hosted.selectedIndex
     val cardLiveNow by rememberUpdatedState(cardLive)
     val cardEpoch = rememberCardEpoch(cardLive, activeNotification?.key, prewarmWanted)
+    // 1.8.0 (quiescence écran allumé) : la carte développée n'est
+    // pré-composée que le temps de mesurer sa hauteur, puis disposée.
+    // Avant, elle restait composée en permanence île repliée (pager,
+    // voisins, sondages, animations) : un moteur de frames au repos,
+    // dans une fenêtre translucide pleine largeur. L'empreinte du
+    // contenu relance une mesure brève si le texte change ; à
+    // l'ouverture, la hauteur mesurée est déjà connue.
+    val prewarmFingerprint = activeNotification?.let {
+        listOf(it.key, it.mode, it.title, it.text, it.bigText, it.media.size,
+            it.actionIntents.size, it.suggestedReplies.size, settings.ocelysIslandExtrasJson)
+    }
+    var prewarmDoneFor by remember { mutableStateOf<List<Any?>?>(null) }
+    var prewarmHeightReports by remember { mutableIntStateOf(0) }
+    val prewarmActive = prewarmWanted && prewarmFingerprint != null &&
+        prewarmDoneFor != prewarmFingerprint
+    // La première hauteur rapportée peut être l'estimation : on laisse
+    // la vraie mesure arriver, puis on dispose 400 ms après le
+    // dernier rapport, île toujours repliée.
+    LaunchedEffect(prewarmActive, prewarmFingerprint, prewarmHeightReports) {
+        if (!prewarmActive || prewarmHeightReports == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(400L)
+        if (!cardLiveNow) prewarmDoneFor = prewarmFingerprint
+    }
     WarmMediaArt(activeNotification, settings)
     // A tap swap brings in a neighbouring event: its artwork is decoded before the tap, not after it
     if (expanded) {
@@ -464,7 +487,7 @@ internal fun ExpandedCardHost(
         isMusic = hostNotifications.getOrNull(hostSelectedIndex)?.mode == IslandMode.Music,
         artworkBackdrop = settings.enableMusicArtworkBackground
     )
-    if (cardLive || prewarmWanted) {
+    if (cardLive || prewarmActive) {
         key(cardEpoch) {
         PrewarmedCard(
             placed = { expanded || layout.expandedShown },
@@ -496,8 +519,12 @@ internal fun ExpandedCardHost(
                 onAppAction = onAppAction,
                 onCollapse = onToggleExpanded,
                 statusBarHeight = layout.topBarHeight.dp,
-                // Each mode owns its natural height
-                onHeightMeasured = onHeightMeasured,
+                // Each mode owns its natural height. Mesure reçue île
+                // repliée = préchauffage terminé, on dispose la carte.
+                onHeightMeasured = { height ->
+                    onHeightMeasured(height)
+                    if (!cardLiveNow) prewarmHeightReports++
+                },
                 settings = settings,
                 // While waiting, only "off" gets through
                 onReplyStateChanged = { active -> if (!active || cardLiveNow) onReplyStateChanged(active) },

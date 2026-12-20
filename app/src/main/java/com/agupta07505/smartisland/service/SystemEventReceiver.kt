@@ -63,6 +63,15 @@ class SystemEventReceiver(
         mainHandler.removeCallbacksAndMessages(null)
     }
 
+    /** 1.8.0 : le récepteur est désenregistré écran éteint ; à
+     *  l'allumage, l'alerte chaleur reportée (DEMANDE-010) est
+     *  réévaluée explicitement, sans attendre un broadcast. */
+    fun onScreenOn(context: Context) {
+        runCatchingLogged(TAG, "Screen-on battery recheck failed") {
+            evaluateBatteryHot(context, getBatteryIntent(context, null))
+        }
+    }
+
     private fun postUnlessExpanded(delayMs: Long, action: () -> Unit) {
         mainHandler.postDelayed(object : Runnable {
             override fun run() {

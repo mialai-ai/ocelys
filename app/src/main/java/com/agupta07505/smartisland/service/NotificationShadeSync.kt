@@ -71,7 +71,7 @@ internal class NotificationShadeSync(
     private val packageName: String get() = context.packageName
 
     suspend fun initialSync(trigger: String, onlyMissing: Boolean) {
-        val settings = repository.listenerSettings.first()
+        val settings = repository.listenerSettingsNow()
         host.settings = settings
         if (!settings.enabled) {
             AppLogRecorder.i("ListenerLifecycle", "initial sync ($trigger) skipped: the island is switched off")
