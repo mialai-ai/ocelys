@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.model.ContextHideContext
+import com.agupta07505.smartisland.model.ContextHideSurface
 import com.agupta07505.smartisland.model.IslandDndMode
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.OcelysIslandExtras
@@ -202,6 +204,106 @@ fun IslandExtrasSection(
                         onClick = { pickingFor = "accent" },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(stringResource(R.string.extras_add_app)) }
+                }
+            }
+        }
+
+
+        // ---- Idée 58 : masquage intelligent par contexte ----
+        SettingsCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AppSwitchRow(
+                    title = stringResource(R.string.context_hide_title),
+                    subtitle = stringResource(R.string.context_hide_desc),
+                    checked = extras.contextHideEnabled,
+                    onCheckedChange = { update(extras.copy(contextHideEnabled = it)) }
+                )
+                if (extras.contextHideEnabled) {
+                    SettingsGroupTitle(stringResource(R.string.context_hide_contexts))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ContextHideContext.Fullscreen to R.string.context_hide_fullscreen,
+                            ContextHideContext.Keyboard to R.string.context_hide_keyboard,
+                            ContextHideContext.Landscape to R.string.context_hide_landscape,
+                            ContextHideContext.Locked to R.string.context_hide_locked,
+                            ContextHideContext.ChosenApps to R.string.context_hide_chosen,
+                            ContextHideContext.Game to R.string.context_hide_game,
+                            ContextHideContext.Video to R.string.context_hide_video
+                        ).forEach { (context, labelRes) ->
+                            FilterChip(
+                                selected = context in extras.contextHideContexts,
+                                onClick = {
+                                    update(
+                                        extras.copy(
+                                            contextHideContexts =
+                                                if (context in extras.contextHideContexts) {
+                                                    extras.contextHideContexts - context
+                                                } else {
+                                                    extras.contextHideContexts + context
+                                                }
+                                        )
+                                    )
+                                },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                    if (ContextHideContext.ChosenApps in extras.contextHideContexts) {
+                        PackageList(
+                            packages = extras.contextHidePackages,
+                            onRemove = {
+                                update(
+                                    extras.copy(
+                                        contextHidePackages = extras.contextHidePackages - it
+                                    )
+                                )
+                            },
+                            onAdd = { pickingFor = "contextHide" }
+                        )
+                    }
+                    SettingsGroupTitle(stringResource(R.string.context_hide_surfaces))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ContextHideSurface.Island to R.string.context_hide_island,
+                            ContextHideSurface.Gestures to R.string.context_hide_gestures,
+                            ContextHideSurface.Elements to R.string.context_hide_elements,
+                            ContextHideSurface.Panels to R.string.context_hide_panels,
+                            ContextHideSurface.StatsStrip to R.string.context_hide_stats
+                        ).forEach { (surface, labelRes) ->
+                            FilterChip(
+                                selected = surface in extras.contextHideSurfaces,
+                                onClick = {
+                                    update(
+                                        extras.copy(
+                                            contextHideSurfaces =
+                                                if (surface in extras.contextHideSurfaces) {
+                                                    extras.contextHideSurfaces - surface
+                                                } else {
+                                                    extras.contextHideSurfaces + surface
+                                                }
+                                        )
+                                    )
+                                },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                    SettingsGroupTitle(stringResource(R.string.context_hide_exempt_title))
+                    PackageList(
+                        packages = extras.contextHideExemptPackages,
+                        onRemove = {
+                            update(
+                                extras.copy(
+                                    contextHideExemptPackages =
+                                        extras.contextHideExemptPackages - it
+                                )
+                            )
+                        },
+                        onAdd = { pickingFor = "contextHideExempt" }
+                    )
                 }
             }
         }
@@ -592,6 +694,29 @@ fun IslandExtrasSection(
                         )
                     )
                 }
+                pickingFor = null
+            }
+        )
+        "contextHide" -> AppPickerDialog(
+            onDismiss = { pickingFor = null },
+            onSelect = { app ->
+                update(
+                    extras.copy(
+                        contextHidePackages = extras.contextHidePackages + app.packageName
+                    )
+                )
+                pickingFor = null
+            }
+        )
+        "contextHideExempt" -> AppPickerDialog(
+            onDismiss = { pickingFor = null },
+            onSelect = { app ->
+                update(
+                    extras.copy(
+                        contextHideExemptPackages =
+                            extras.contextHideExemptPackages + app.packageName
+                    )
+                )
                 pickingFor = null
             }
         )

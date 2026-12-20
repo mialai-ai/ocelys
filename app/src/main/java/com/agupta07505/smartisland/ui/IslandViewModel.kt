@@ -143,6 +143,15 @@ class IslandViewModel(
 
     fun setFullscreen(on: Boolean) = feed.setFullscreen(on)
 
+    // Idée 58 : masquage par contexte, signaux posés par le service.
+    val contextHiddenSurfaces get() = feed.contextHiddenSurfaces
+
+    fun setKeyboardOpen(open: Boolean) = feed.setKeyboardOpen(open)
+
+    fun setForegroundKind(
+        kind: com.agupta07505.smartisland.model.ForegroundAppKind
+    ) = feed.setForegroundKind(kind)
+
     /** The camera cutout was touched while the island is hidden by a fullscreen app. */
     fun peekFromFullscreenTap() = feed.peekFromFullscreen(FullscreenRules.TAP_PEEK_MS)
 

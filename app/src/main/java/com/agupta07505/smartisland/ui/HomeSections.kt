@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Science
@@ -71,6 +72,13 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.Elements,
         R.string.home_elements_title, R.string.home_elements_desc, Icons.Rounded.Layers
+    ),
+    // Idée 57 : section bêta séparée, à côté des sections actuelles
+    // sans les remplacer ; le choix se fera après essai.
+    HomeSection(
+        FeatureDetailSection.VisualEditorBeta,
+        R.string.home_visual_editor_title, R.string.home_visual_editor_desc,
+        Icons.Rounded.OpenInFull
     ),
     HomeSection(
         FeatureDetailSection.Tools,

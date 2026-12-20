@@ -21,6 +21,9 @@ import com.agupta07505.smartisland.data.idleDotTapAction
 import com.agupta07505.smartisland.data.landscapeCameraSide
 import com.agupta07505.smartisland.data.AppProfilesStore
 import com.agupta07505.smartisland.model.AppIslandMode
+import com.agupta07505.smartisland.model.ContextHideRules
+import com.agupta07505.smartisland.model.ContextHideSurface
+import com.agupta07505.smartisland.model.ForegroundAppKind
 import com.agupta07505.smartisland.model.ExemptMode
 import com.agupta07505.smartisland.model.FoldPosture
 import com.agupta07505.smartisland.model.FullscreenRules
@@ -119,6 +122,51 @@ internal class IslandCardFeed(
         scope = scope,
         started = SharingStarted.Eagerly,
         initialValue = SmartIslandSettings.Default
+    )
+
+    // Idée 58 : signaux de contexte, posés par le service depuis la
+    // même lecture de fenêtres partagée (aucun sondage ajouté).
+    private val _fullscreen = MutableStateFlow(false)
+    private val _keyboardOpen = MutableStateFlow(false)
+    private val _foregroundKind = MutableStateFlow(ForegroundAppKind.Other)
+
+    fun setKeyboardOpen(open: Boolean) {
+        if (_keyboardOpen.value != open) _keyboardOpen.value = open
+    }
+
+    fun setForegroundKind(kind: ForegroundAppKind) {
+        if (_foregroundKind.value != kind) _foregroundKind.value = kind
+    }
+
+    /**
+     * Surfaces masquées par le contexte actuel (idée 58). Distinct :
+     * aucun travail tant que la décision ne change pas, et vide par
+     * défaut (fonction désactivée).
+     */
+    val contextHiddenSurfaces: StateFlow<Set<ContextHideSurface>> = combine(
+        rawSettings.map { it.ocelysIslandExtrasJson }.distinctUntilChanged(),
+        foregroundPackage,
+        _fullscreen,
+        _keyboardOpen,
+        combine(
+            orientation.map { it.isLandscape }.distinctUntilChanged(),
+            isLocked,
+            _foregroundKind
+        ) { landscape, locked, kind -> Triple(landscape, locked, kind) }
+    ) { _, fg, fullscreen, keyboard, (landscape, locked, kind) ->
+        ContextHideRules.hiddenSurfaces(
+            extras = rawSettings.value.ocelysExtras(),
+            foregroundPackage = fg,
+            foregroundKind = kind,
+            fullscreen = fullscreen,
+            keyboardOpen = keyboard,
+            landscape = landscape,
+            locked = locked
+        )
+    }.distinctUntilChanged().stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptySet()
     )
 
     val pulse = CollapsedPulseDriver(
@@ -392,8 +440,9 @@ internal class IslandCardFeed(
         foregroundPackage,
         activeSettings,
         orientation,
-        AppProfilesStore.settings
-    ) { fg, raw, state, appProfiles ->
+        AppProfilesStore.settings,
+        contextHiddenSurfaces
+    ) { fg, raw, state, appProfiles, contextHidden ->
         // Personnalisation par application (1.2.0) : l'exception de
         // l'app au premier plan prime sur les exclusions et les règles
         // contextuelles ; sans exception, le global décide comme avant.
@@ -401,7 +450,12 @@ internal class IslandCardFeed(
             AppIslandMode.Visible -> ExemptMode.None
             AppIslandMode.Hidden -> ExemptMode.Off
             AppIslandMode.Static -> ExemptMode.Static
-            null -> if (com.agupta07505.smartisland.model.OcelysIslandRules
+            null -> if (ContextHideSurface.Island in contextHidden) {
+                // Idée 58 : contexte actif, île masquée. L'exception
+                // Visible par application ci-dessus garde le dernier mot,
+                // et un appel sonnant reste affiché par ses propres règles.
+                ExemptMode.Off
+            } else if (com.agupta07505.smartisland.model.OcelysIslandRules
                     .hidesInForeground(raw.ocelysExtras(), fg)
             ) {
                 // Idée 8 : règles contextuelles, masquage dans les jeux choisis.
@@ -438,6 +492,9 @@ internal class IslandCardFeed(
             AppIslandMode.Hidden -> return ExemptMode.Off
             AppIslandMode.Static -> return ExemptMode.Static
             null -> Unit
+        }
+        if (ContextHideSurface.Island in contextHiddenSurfaces.value) {
+            return ExemptMode.Off
         }
         if (com.agupta07505.smartisland.model.OcelysIslandRules
                 .hidesInForeground(raw.ocelysExtras(), foregroundPackage.value)
@@ -509,8 +566,6 @@ internal class IslandCardFeed(
         )
 
     // ---- Fullscreen hide: the island is off while a fullscreen app has no status bar (see FullscreenRules) ----
-
-    private val _fullscreen = MutableStateFlow(false)
 
     private val _fullscreenPeek = MutableStateFlow(false)
 

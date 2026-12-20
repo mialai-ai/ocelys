@@ -91,6 +91,11 @@ class EdgeGestureExecutor(
         panels.onForegroundAppChanged(packageName)
     }
 
+    /** Idée 58 : panneaux masqués par le contexte actuel. */
+    fun setPanelsContextHidden(hidden: Boolean) {
+        panels.setContextHidden(hidden)
+    }
+
     /** Retour physique : ferme le panneau ouvert, s'il y en a un. */
     fun closePanelIfOpen(): Boolean = panels.closeIfShowing()
 

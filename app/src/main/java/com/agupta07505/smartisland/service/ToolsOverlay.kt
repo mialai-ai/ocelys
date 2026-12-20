@@ -119,6 +119,15 @@ class ToolsPanelController(
     private var drawerLoading: Boolean = false
 
 
+    // Idée 58 : masquage par contexte, posé par le service.
+    private var contextHidden: Boolean = false
+
+    fun setContextHidden(hidden: Boolean) {
+        if (contextHidden == hidden) return
+        contextHidden = hidden
+        if (hidden && panelView != null) close()
+    }
+
     fun toggle(kind: PanelKind) {
         // DEMANDE-009 : l'ancien panneau récentes et l'ancien
         // tiroir basculent le même panneau Applications ; appuyer
@@ -184,6 +193,11 @@ class ToolsPanelController(
         // l'app au premier plan (exception explicite, jamais silencieuse).
         if (appOverride()?.panels == false) {
             toast(context.getString(R.string.app_profiles_panels_forbidden))
+            return
+        }
+        // Idée 58 : contexte actif, message lisible plutôt qu'un silence.
+        if (contextHidden) {
+            toast(context.getString(R.string.context_hide_panels_hidden))
             return
         }
         // Remplacement (autre panneau ou refresh après action) : retrait

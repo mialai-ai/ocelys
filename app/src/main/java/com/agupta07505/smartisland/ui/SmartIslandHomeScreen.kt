@@ -128,6 +128,7 @@ internal enum class FeatureDetailSection {
     PermissionsCenter,
     EdgeGestures,
     Elements,
+    VisualEditorBeta,
     Tools,
     AppProfiles,
     Pins,

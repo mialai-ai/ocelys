@@ -78,6 +78,7 @@ import com.agupta07505.smartisland.ui.sections.SupportSection
 import com.agupta07505.smartisland.ui.sections.TimingSection
 import com.agupta07505.smartisland.ui.sections.MacrosAutomationSection
 import com.agupta07505.smartisland.ui.sections.ToolsSection
+import com.agupta07505.smartisland.ui.sections.VisualEditorBetaSection
 import com.agupta07505.smartisland.ui.sections.UpdatesAndDownloadsSection
 import com.agupta07505.smartisland.ui.sections.WeatherSettingsCard
 
@@ -107,7 +108,10 @@ internal fun DetailScreenHost(
 ) {
     val isScrollableParent = section != FeatureDetailSection.NotificationHistory &&
         section != FeatureDetailSection.Apps &&
-        section != FeatureDetailSection.AppProfiles
+        section != FeatureDetailSection.AppProfiles &&
+        // Idée 57 : le canvas bêta gère son propre défilement, sinon
+        // le glisser au doigt se bat avec le scroll du parent.
+        section != FeatureDetailSection.VisualEditorBeta
     val scrollModifier = if (isScrollableParent) Modifier.verticalScroll(rememberScrollState()) else Modifier
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val horizontalPad = contentSidePadding(screenWidthDp)
@@ -171,6 +175,7 @@ private fun DetailHeader(
         FeatureDetailSection.PermissionsCenter -> stringResource(R.string.detail_title_permissions_center)
         FeatureDetailSection.EdgeGestures -> stringResource(R.string.detail_title_edge_gestures)
         FeatureDetailSection.Elements -> stringResource(R.string.detail_title_elements)
+        FeatureDetailSection.VisualEditorBeta -> stringResource(R.string.detail_title_visual_editor)
         FeatureDetailSection.Tools -> stringResource(R.string.detail_title_tools)
         FeatureDetailSection.AppProfiles -> stringResource(R.string.detail_title_app_profiles)
         FeatureDetailSection.Pins -> stringResource(R.string.pins_title)
@@ -321,6 +326,19 @@ private fun ColumnScope.DetailBody(
         }
         FeatureDetailSection.Elements -> {
             ElementsSection()
+        }
+        FeatureDetailSection.VisualEditorBeta -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                VisualEditorBetaSection(
+                    settings = settings,
+                    repository = repository,
+                    editing = editing
+                )
+            }
         }
         FeatureDetailSection.Tools -> {
             ToolsSection()

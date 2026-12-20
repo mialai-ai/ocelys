@@ -51,7 +51,13 @@ internal class OverlayFullscreenHide(
         val detector = FullscreenDetector(
             service = service,
             windowManager = windowManager,
-            wanted = { !isDestroyed() && viewModel.settingsSnapshot().let { it.enabled && it.hideInFullscreen } },
+            wanted = {
+                !isDestroyed() && viewModel.settingsSnapshot().let { settings ->
+                    settings.enabled && (settings.hideInFullscreen ||
+                        com.agupta07505.smartisland.model.ContextHideRules
+                            .wantsFullscreenSignal(settings.ocelysExtras()))
+                }
+            },
             eligible = {
                 val landscape = service.resources.configuration.orientation ==
                     Configuration.ORIENTATION_LANDSCAPE
@@ -79,7 +85,9 @@ internal class OverlayFullscreenHide(
         scope.launch {
             runSuspendCatchingLogged(TAG, "Fullscreen setting collector failed") {
                 // the switch turned off: the island comes back at once, without waiting for the next poll
-                viewModel.displaySettings.map { it.hideInFullscreen }.distinctUntilChanged().collect {
+                viewModel.displaySettings.map {
+                    it.hideInFullscreen to it.ocelysIslandExtrasJson
+                }.distinctUntilChanged().collect {
                     detector.refresh()
                 }
             }

@@ -713,7 +713,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
             "ne pas deranger", "anneau de charge", "anti-marquage", "oled",
             "note epinglee", "soleil", "lever", "coucher", "seuil batterie",
             "vitesse lecture", "reporter notification", "mode discret",
-            "priorite activites", "objectif", "compte a rebours", "breezy", "meteo", "tasks.org", "taches"
+            "priorite activites", "objectif", "compte a rebours", "breezy", "meteo", "tasks.org", "taches", "masquage intelligent", "contexte", "plein ecran", "clavier", "paysage", "verrouille"
         )
     )
     add(
@@ -748,6 +748,16 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.Elements), str(R.string.home_elements_title),
         Icons.Rounded.Layers, str(R.string.elements_enable_desc),
         listOf("elements", "afficher", "show", "flottants", "floating"), "elements.enable"
+    )
+    add(
+        "home.visual_editor", str(R.string.home_visual_editor_title),
+        detail(FeatureDetailSection.VisualEditorBeta),
+        str(R.string.home_visual_editor_title),
+        Icons.Rounded.Layers, str(R.string.home_visual_editor_desc),
+        listOf(
+            "edition visuelle", "beta", "deplacer", "redimensionner",
+            "pincer", "aligner", "canvas", "masquage contexte"
+        )
     )
     add(
         "home.tools", str(R.string.home_tools_title),

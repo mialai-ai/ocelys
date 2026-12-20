@@ -72,7 +72,15 @@ data class OcelysIslandExtras(
     val discreetOnLock: Boolean = false,
     val discreetPackages: Set<String> = emptySet(),
     // Idée 28 — priorité manuelle par type d'activité (ids IslandMode).
-    val priorityOrder: List<String> = emptyList()
+    val priorityOrder: List<String> = emptyList(),
+    // Idée 58 — masquage intelligent par contexte, désactivé par défaut.
+    // Contextes et surfaces choisis, applications choisies et exceptions.
+    // Export/import inclus via ce même JSON.
+    val contextHideEnabled: Boolean = false,
+    val contextHideContexts: Set<ContextHideContext> = emptySet(),
+    val contextHideSurfaces: Set<ContextHideSurface> = emptySet(),
+    val contextHidePackages: Set<String> = emptySet(),
+    val contextHideExemptPackages: Set<String> = emptySet()
 ) {
     fun toJson(): String = JSONObject().apply {
         put("splitOrder", splitOrder.name)
@@ -109,6 +117,11 @@ data class OcelysIslandExtras(
         put("discreetOnLock", discreetOnLock)
         put("discreetPackages", JSONArray(discreetPackages.toList()))
         put("priorityOrder", JSONArray(priorityOrder))
+        put("contextHideEnabled", contextHideEnabled)
+        put("contextHideContexts", JSONArray(contextHideContexts.map { it.name }))
+        put("contextHideSurfaces", JSONArray(contextHideSurfaces.map { it.name }))
+        put("contextHidePackages", JSONArray(contextHidePackages.toList()))
+        put("contextHideExemptPackages", JSONArray(contextHideExemptPackages.toList()))
     }.toString()
 
     companion object {
@@ -153,6 +166,14 @@ data class OcelysIslandExtras(
                 (0 until minOf(orderArray.length(), 16))
                     .mapNotNull { orderArray.optString(it).takeIf { s -> s.isNotBlank() } }
                     .distinct()
+            fun <T : Enum<T>> enumSet(key: String, entries: List<T>): Set<T> {
+                val array = obj.optJSONArray(key) ?: return emptySet()
+                return (0 until minOf(array.length(), entries.size))
+                    .mapNotNull { index ->
+                        entries.firstOrNull { it.name == array.optString(index) }
+                    }
+                    .toSet()
+            }
             return OcelysIslandExtras(
                 splitOrder = SplitOrder.entries.firstOrNull { it.name == obj.optString("splitOrder") }
                     ?: SplitOrder.Priority,
@@ -190,7 +211,16 @@ data class OcelysIslandExtras(
                 discreetEnabled = bool("discreetEnabled", false),
                 discreetOnLock = bool("discreetOnLock", false),
                 discreetPackages = packages("discreetPackages"),
-                priorityOrder = order
+                priorityOrder = order,
+                contextHideEnabled = bool("contextHideEnabled", false),
+                contextHideContexts = enumSet(
+                    "contextHideContexts", ContextHideContext.entries
+                ),
+                contextHideSurfaces = enumSet(
+                    "contextHideSurfaces", ContextHideSurface.entries
+                ),
+                contextHidePackages = packages("contextHidePackages"),
+                contextHideExemptPackages = packages("contextHideExemptPackages")
             )
         }
     }

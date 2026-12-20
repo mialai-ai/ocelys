@@ -395,6 +395,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             if (viewModel.foregroundPackage.value != openedPackage) {
                 viewModel.foregroundPackage.value = openedPackage
                 ForegroundPackageStore.update(openedPackage)
+                updateForegroundKind(openedPackage)
             }
             // Récents locaux opt-in (BUG-017) : ce chemin pose le
             // premier plan sans passer par refreshForegroundApp, qui
@@ -405,6 +406,40 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         applyWindowLayout()
         // Dialogs also trigger window changes, so leave notification dismissal to explicit actions.
+    }
+
+    // Idée 58 : catégorie jeu/vidéo de l'app au premier plan, lue
+    // seulement au changement d'app et seulement si un contexte
+    // jeu/vidéo est coché ; cache borné, aucun sondage.
+    private val foregroundKindCache =
+        HashMap<String, com.agupta07505.smartisland.model.ForegroundAppKind>()
+
+    private fun updateForegroundKind(packageName: String?) {
+        val extras = viewModel.settingsSnapshot().ocelysExtras()
+        if (!com.agupta07505.smartisland.model.ContextHideRules
+                .wantsAppKind(extras) || packageName.isNullOrBlank()
+        ) {
+            viewModel.setForegroundKind(
+                com.agupta07505.smartisland.model.ForegroundAppKind.Other
+            )
+            return
+        }
+        val kind = foregroundKindCache[packageName] ?: run {
+            val category = runCatchingLogged(TAG, "Reading app category failed") {
+                packageManager.getApplicationInfo(packageName, 0).category
+            }
+            val resolved = when (category) {
+                android.content.pm.ApplicationInfo.CATEGORY_GAME ->
+                    com.agupta07505.smartisland.model.ForegroundAppKind.Game
+                android.content.pm.ApplicationInfo.CATEGORY_VIDEO ->
+                    com.agupta07505.smartisland.model.ForegroundAppKind.Video
+                else -> com.agupta07505.smartisland.model.ForegroundAppKind.Other
+            }
+            if (foregroundKindCache.size >= 64) foregroundKindCache.clear()
+            foregroundKindCache[packageName] = resolved
+            resolved
+        }
+        viewModel.setForegroundKind(kind)
     }
 
     private fun refreshForegroundApp(
@@ -419,6 +454,8 @@ class SmartIslandOverlayService : AccessibilityService() {
         // BUG-040 : même lecture, aucun coût ajouté — prévenir les
         // gestes de bord que le clavier est ouvert ou fermé.
         edgeGestures?.onKeyboardChanged(imeTopPx != Int.MAX_VALUE)
+        // Idée 58 : même signal clavier pour le masquage par contexte.
+        viewModel.setKeyboardOpen(imeTopPx != Int.MAX_VALUE)
         val appWindows = runCatchingLogged(TAG, "Reading windows for the foreground app failed") {
             windowList.map { w ->
                 AppWindow(
@@ -447,6 +484,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (next != viewModel.foregroundPackage.value) {
             viewModel.foregroundPackage.value = next
             ForegroundPackageStore.update(next)
+            updateForegroundKind(next)
             // Récents locaux opt-in : aucun usage-stats, voir Integrations.kt.
             if (!locked) RecentAppsStore.record(this, next)
             applyWindowLayout()
@@ -997,6 +1035,18 @@ class SmartIslandOverlayService : AccessibilityService() {
                     )
                     if (!islandActive()) return@collectLatest
                     applyWindowLayout()
+                }
+            }
+        }
+
+        // Idée 58 : décision de contexte distincte, appliquée aux
+        // gestes/éléments/panneaux/bande seulement quand elle change.
+        // Écran éteint, rien ne se reconstruit : la reprise relit l'état.
+        serviceScope.launch {
+            runSuspendCatchingLogged(TAG, "Context hide collector failed") {
+                viewModel.contextHiddenSurfaces.collectLatest { surfaces ->
+                    if (destroyed || !screenOn) return@collectLatest
+                    edgeGestures?.onContextHideChanged(surfaces)
                 }
             }
         }

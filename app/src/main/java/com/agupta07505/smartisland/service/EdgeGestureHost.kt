@@ -317,6 +317,21 @@ class EdgeGestureHost(
     // BUG-040 : clavier ouvert (fenêtre IME vue par le service),
     // aucun polling — le service nous prévient quand ça change.
     private var keyboardOpen: Boolean = false
+    // Idée 58 : surfaces masquées par le contexte, décision du service
+    // (flux distinct, aucun sondage). Vide par défaut.
+    private var contextHidden: Set<com.agupta07505.smartisland.model.ContextHideSurface> =
+        emptySet()
+
+    fun onContextHideChanged(
+        surfaces: Set<com.agupta07505.smartisland.model.ContextHideSurface>
+    ) {
+        if (contextHidden == surfaces) return
+        contextHidden = surfaces
+        executor.setPanelsContextHidden(
+            com.agupta07505.smartisland.model.ContextHideSurface.Panels in surfaces
+        )
+        refresh()
+    }
     private var foregroundPackage: String? = null
     private var previousPackage: String? = null
     private var jobs: List<Job> = emptyList()
@@ -710,7 +725,8 @@ class EdgeGestureHost(
             ?.let { settings.copy(enabled = it) } ?: settings
         val effectiveElements = elementsEnabled
             ?.let { elementsSettings.copy(enabled = it) } ?: elementsSettings
-        val visible = settings.activeInApp || !inApp
+        val visible = (settings.activeInApp || !inApp) &&
+            com.agupta07505.smartisland.model.ContextHideSurface.Gestures !in contextHidden
         // BUG-040 : clavier ouvert + option active = zones latérales
         // basses retirées (segment 2 = tiers du bas, gauche/droite).
         val keyboardFiltered = if (keyboardOpen &&
@@ -736,7 +752,8 @@ class EdgeGestureHost(
             compoundKeys = compoundKeys(),
             twoFingerActions = twoFingerEdgeActions()
         )
-        val elementsVisible = elementsSettings.activeInApp || !inApp
+        val elementsVisible = (elementsSettings.activeInApp || !inApp) &&
+            com.agupta07505.smartisland.model.ContextHideSurface.Elements !in contextHidden
         elements.update(
             effectiveElements, elementsVisible,
             swipeHoldMs = settings.swipeHoldMs,
@@ -747,13 +764,15 @@ class EdgeGestureHost(
         // « panneaux interdits » de l'app au premier plan (phase 1).
         pins.update(
             settings = pinsSettings,
-            visible = pinsSettings.enabled && appOverride?.panels != false,
+            visible = pinsSettings.enabled && appOverride?.panels != false &&
+                com.agupta07505.smartisland.model.ContextHideSurface.Panels !in contextHidden,
             opacityPercent = toolsSettings.opacityFor(PanelKind.Pins),
             oledBlack = toolsSettings.panelOledBlack
         )
         // Mode une main : même exception « panneaux interdits » que
         // les épingles ; réglages appliqués à chaud s'il est ouvert.
-        oneHandAllowed = appOverride?.panels != false
+        oneHandAllowed = appOverride?.panels != false &&
+            com.agupta07505.smartisland.model.ContextHideSurface.Panels !in contextHidden
         oneHand.onSettingsChanged(toolsSettings, oneHandAllowed)
         // Bande de statistiques : visible aussi dans Ocelys, comme
         // aperçu direct pendant le réglage (non tactile, elle ne
@@ -761,7 +780,8 @@ class EdgeGestureHost(
         // « panneaux interdits » de l'app au premier plan.
         statsStrip.update(
             toolsSettings,
-            allowed = appOverride?.panels != false
+            allowed = appOverride?.panels != false &&
+                com.agupta07505.smartisland.model.ContextHideSurface.StatsStrip !in contextHidden
         )
     }
 }
