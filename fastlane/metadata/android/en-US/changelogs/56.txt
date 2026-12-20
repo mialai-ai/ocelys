@@ -1,0 +1,1 @@
+Gestures automatically re-armed when native battery saver toggles.

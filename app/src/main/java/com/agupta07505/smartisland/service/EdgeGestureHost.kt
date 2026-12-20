@@ -247,6 +247,9 @@ class EdgeGestureHost(
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> onScreenOff()
                 Intent.ACTION_SCREEN_ON -> onScreenOn()
+                // BUG-064 : bascule économiseur natif, réarmement borné.
+                android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED ->
+                    onPowerSaveModeChanged()
             }
         }
     }
@@ -363,6 +366,9 @@ class EdgeGestureHost(
         runCatching {
             val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
                 addAction(Intent.ACTION_SCREEN_ON)
+                addAction(
+                    android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
+                )
             }
             service.registerReceiver(screenReceiver, filter)
         }
@@ -692,6 +698,43 @@ class EdgeGestureHost(
         updateShakeDetector()
         restartProfileTimer()
         refresh()
+        scheduleWindowRecoveryCheck()
+    }
+
+    /**
+     * BUG-064 (gestes arrêtés en économiseur natif, île présente) :
+     * le système peut retirer ou geler les fenêtres de zones sans
+     * événement, pendant que l'île, autre fenêtre, survit. À chaque
+     * bascule du mode, réarmement unique : caches invalidés (le
+     * contrôleur pouvait croire ses zones encore attachées),
+     * reconstruction depuis les réglages, puis une vérification
+     * différée unique. Aucun sondage, aucun contournement des
+     * restrictions : seulement réattacher nos propres fenêtres si
+     * l'écran est allumé et que les gestes sont activés.
+     */
+    private fun onPowerSaveModeChanged() {
+        if (!screenOn) return
+        overlay.invalidate()
+        elements.invalidate()
+        refresh()
+        scheduleWindowRecoveryCheck()
+    }
+
+    private var recoveryCheckScheduled = false
+
+    /** Vérification unique différée, jamais de boucle. */
+    private fun scheduleWindowRecoveryCheck() {
+        if (recoveryCheckScheduled) return
+        recoveryCheckScheduled = true
+        android.os.Handler(android.os.Looper.getMainLooper())
+            .postDelayed({
+                recoveryCheckScheduled = false
+                if (needsWindowRecovery()) {
+                    overlay.invalidate()
+                    elements.invalidate()
+                    refresh()
+                }
+            }, 1_500L)
     }
 
     private fun refresh() {

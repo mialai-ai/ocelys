@@ -1,0 +1,1 @@
+Gestes réarmés automatiquement à la bascule de l'économiseur de batterie natif.
