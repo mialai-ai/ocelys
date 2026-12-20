@@ -224,6 +224,13 @@ for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
     for _bad in ["BluetoothAdapter", "startBluetoothSco", "requestAudioFocus"]:
         if _bad in _t:
             errors.append(f"{_bad} détecté dans {_f.relative_to(ROOT)} (BUG-062)")
+# BUG-065 : reconnexion accessibilité reconstruit gestes/éléments,
+# déliaison purge les caches de fenêtres mortes.
+_host=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureHost.kt").read_text()
+if "fun onServiceReconnected()" not in _host or "edgeGestures?.onServiceReconnected()" not in _overlay:
+    errors.append("Reconstruction gestes à la reconnexion absente (BUG-065)")
+if "fun onServiceUnbound()" not in _host or "edgeGestures?.onServiceUnbound()" not in _overlay:
+    errors.append("Purge des caches à la déliaison absente (BUG-065)")
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

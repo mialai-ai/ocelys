@@ -1357,9 +1357,13 @@ class SmartIslandOverlayService : AccessibilityService() {
         InAppStopwatch.restore(this)
         InAppTimer.restore(this)
         AppLogRecorder.i("OverlayLifecycle", "overlay service bound (pid=${Process.myPid()})")
-        // BUG-046 : reconnexion du service = état cohérent complet,
-        // île et gestes ensemble, jamais l'un sans l'autre.
+        // BUG-046/BUG-065 : reconnexion du service = état cohérent
+        // complet, île et gestes ensemble, jamais l'un sans l'autre.
+        // Un hôte survivant à la désactivation a des fenêtres mortes
+        // et des caches périmés : le reconstruire, pas seulement le
+        // créer s'il manque.
         ensureEdgeGestures()
+        edgeGestures?.onServiceReconnected()
         if (destroyed || !viewModelHolder.ready) return
         // SystemUI may have restarted while the service was down.
         statusBarReapplier.trigger("service connected")
@@ -1379,6 +1383,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         fullscreenProbe?.stop()
         fullscreenHide?.stop()
+        edgeGestures?.onServiceUnbound()
         SystemServiceRecovery.resetAccessibilityRefreshAttempt()
         UtilityBridge.clear()
         IslandControlBridge.clear()
@@ -1637,6 +1642,9 @@ class SmartIslandOverlayService : AccessibilityService() {
                         event.rawY < imeTopPx
                     ) {
                         if (!viewModel.autoExpanded.value) viewModel.clearTextSelection()
+                        // BUG-066 : hors carte = fermer le volet de
+                        // l'île, touche toujours non consommée.
+                        viewModel.onOutsideTap()
                     }
                     false
                 }

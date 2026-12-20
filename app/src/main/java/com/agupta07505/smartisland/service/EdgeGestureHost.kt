@@ -628,6 +628,47 @@ class EdgeGestureHost(
     }
 
     /**
+     * BUG-065 (après réactivation de l'accessibilité : île affichée,
+     * gestes morts). Désactiver le service fait retirer par Android
+     * les fenêtres TYPE_ACCESSIBILITY_OVERLAY, mais le processus et
+     * cet hôte peuvent survivre : ensureEdgeGestures() voyait un
+     * hôte non nul et ne reconstruisait rien, pendant que l'île,
+     * elle, était réaffichée par updateOverlaySession(). Les caches
+     * croyaient les zones encore attachées. À chaque reconnexion :
+     * état de premier plan oublié, caches invalidés, reconstruction
+     * complète depuis les réglages relus, puis vérification unique
+     * différée. Aucun sondage ; urgence et écran éteint respectés
+     * par refresh().
+     */
+    fun onServiceReconnected() {
+        screenOn = service.getSystemService(android.os.PowerManager::class.java)
+            ?.isInteractive != false
+        inApp = false
+        foregroundPackage = null
+        keyboardOpen = false
+        reactivateOverlays()
+        scheduleWindowRecoveryCheck()
+    }
+
+    /** Service délié par le système : ne pas garder de caches de fenêtres mortes. */
+    fun onServiceUnbound() {
+        cancelCompound()
+        screenshotPins.cancel()
+        shakeDetector.stop()
+        visualAutomation.stop()
+        overlay.removeAll()
+        elements.removeAll()
+        pins.removeAll()
+        oneHand.removeAll()
+        statsStrip.removeAll()
+        overlay.invalidate()
+        elements.invalidate()
+        pins.invalidate()
+        oneHand.invalidate()
+        statsStrip.invalidate()
+    }
+
+    /**
      * BUG-046, vérification différée unique : vrai si des zones
      * devraient être à l'écran mais qu'aucune fenêtre de geste
      * n'existe (retrait par le système après le callback, par

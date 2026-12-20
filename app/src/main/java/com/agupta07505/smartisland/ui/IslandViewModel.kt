@@ -1290,14 +1290,23 @@ class IslandViewModel(
 
     fun selectSibling(key: String): Boolean = siblingPicker.selectSibling(key)
 
-    fun dismissCurrentNotification() {
-        val list = visibleNotifications.value
-        val index = selectedIndex.value
-        if (index in list.indices) {
-            val notification = list[index]
-            notificationRepo.removeNotification(notification.key)
-            notificationRepo.sendCommand(SmartIslandCommand.CancelNotification(notification.key))
-        }
+    /**
+     * BUG-066 : ignorer une notification affiche la suivante.
+     * Avant, ce chemin fermait toujours l'île, même avec d'autres
+     * cartes derrière ; seul le panneau bas enchaînait. Même
+     * comportement partout désormais.
+     */
+    fun dismissCurrentNotification() = dismissCurrentKeepingIslandOpen()
+
+    /**
+     * BUG-066 : toucher hors de la carte développée ferme le volet
+     * de l'île. Appelé sur ACTION_OUTSIDE, touche non consommée :
+     * elle atteint aussi l'application en dessous et le volet
+     * système n'est pas gêné. Épinglée sans saisie, l'île reste.
+     */
+    fun onOutsideTap() {
+        if (!expanded.value) return
+        if (autoCollapse.pinned.value && !isInputActive.value) return
         collapse()
     }
 

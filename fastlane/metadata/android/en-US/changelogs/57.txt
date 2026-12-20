@@ -1,0 +1,1 @@
+Gestures return after re-enabling accessibility; dismissing a notification shows the next one; tapping outside the card closes the island.
