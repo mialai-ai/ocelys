@@ -28,9 +28,14 @@ internal object ShadeSyncRules {
     /** Waits between the passes that catch up on what the first one missed after a connect. */
     val INITIAL_RESYNC_DELAYS_MS = longArrayOf(1_500L, 3_500L)
 
-    /** The first sync and the re-sync bring in persistent live cards and loud notifications; [isSilent] is read for a notification only. */
-    fun isPersistentOrLoud(mode: IslandMode, isSilent: () -> Boolean): Boolean =
-        NotificationModeRules.isPersistent(mode) || (mode == IslandMode.Notification && !isSilent())
+    /** First sync: persistent live cards, loud notifications, and sticky notes (present, not promoted). */
+    fun isPersistentOrLoud(
+        mode: IslandMode,
+        isSilent: () -> Boolean,
+        isStickyNote: () -> Boolean = { false }
+    ): Boolean =
+        NotificationModeRules.isPersistent(mode) ||
+            (mode == IslandMode.Notification && (!isSilent() || isStickyNote()))
 
     /** Modes the "import what is in the shade" command brings in. */
     fun isShadeImportMode(mode: IslandMode): Boolean = mode == IslandMode.Notification
@@ -254,7 +259,9 @@ internal class NotificationShadeSync(
                 .map { it to admission.verdict(it, settings) }
                 .filter { (_, verdict) -> verdict.reason == null }
                 .filter { (sbn, verdict) ->
-                    ShadeSyncRules.isPersistentOrLoud(verdict.mode) { admission.isSilent(sbn) }
+                    ShadeSyncRules.isPersistentOrLoud(verdict.mode, { admission.isSilent(sbn) }) {
+                        NotificationModeRules.isStickyNote(sbn.packageName, sbn.notification.category)
+                    }
                 }
                 .sortedBy { (sbn, _) -> sbn.postTime }
             if (settings.hideFromNotificationShade) {
@@ -315,7 +322,9 @@ internal class NotificationShadeSync(
             .filter { (_, verdict) -> verdict.reason == null }
             .filter { (sbn, verdict) ->
                 // The same rule as the first pass: persistent live cards and loud notifications
-                ShadeSyncRules.isPersistentOrLoud(verdict.mode) { admission.isSilent(sbn) }
+                ShadeSyncRules.isPersistentOrLoud(verdict.mode, { admission.isSilent(sbn) }) {
+                        NotificationModeRules.isStickyNote(sbn.packageName, sbn.notification.category)
+                    }
             }
             .sortedBy { (sbn, _) -> sbn.postTime }
         if (missing.isEmpty()) return

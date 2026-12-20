@@ -67,12 +67,13 @@ internal object NotificationModeRules {
      * BUG-071 : un pense-bête persistant est fait pour rester sous les
      * yeux. Son application le poste en importance basse (silencieux),
      * donc l'île le gardait dans la pile sans jamais le promouvoir
-     * (pas d'ouverture automatique, absent de la synchronisation
-     * initiale). Catégorie rappel et applications de notes épinglées
-     * connues sont traitées comme importantes ; les autres
-     * notifications silencieuses ne changent pas.
+     * (absent de la synchronisation initiale). Nuance de Miai :
+     * présent dans l'île, mais à sa juste importance, pas promu
+     * comme notification importante (pas d'ouverture automatique).
+     * Catégorie rappel et applications de notes épinglées connues
+     * sont admises et synchronisées, en restant silencieuses.
      */
-    fun isPromotedNote(packageName: String, category: String?): Boolean =
+    fun isStickyNote(packageName: String, category: String?): Boolean =
         category == Notification.CATEGORY_REMINDER ||
             packageName in STICKY_NOTE_PACKAGES
 

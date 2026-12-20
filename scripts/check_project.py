@@ -266,11 +266,11 @@ if "private val screenPowerWatcher by lazy" not in _overlay:
 _mode_rules=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/NotificationModeRules.kt").read_text()
 _admission=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/NotificationAdmission.kt").read_text()
 _filter=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/NotificationFilter.kt").read_text()
-if "isPromotedNote" not in _mode_rules or "pl.revanmj.notinotes" not in _mode_rules:
+if "isStickyNote" not in _mode_rules or "pl.revanmj.notinotes" not in _mode_rules:
     errors.append("Promotion des pense-bêtes absente (BUG-071)")
-if "isPromotedNote" not in _admission:
+if "isStickyNote" not in _admission:
     errors.append("Pense-bête encore silencieux pour l'île (BUG-071)")
-if "isPromotedNote" not in _filter:
+if "isStickyNote" not in _filter:
     errors.append("Pense-bête persistant encore exclu de l'île (BUG-071)")
 # DEMANDE-014 : menu bêta édition visuelle abandonné, retiré.
 for _f in (ROOT/"app/src/main/java").rglob("*.kt"):

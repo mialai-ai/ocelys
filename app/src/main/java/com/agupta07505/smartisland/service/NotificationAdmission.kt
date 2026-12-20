@@ -43,9 +43,9 @@ internal class NotificationAdmission(
         rankingMap: RankingMap? = null,
         capturedRanking: CapturedNotificationRanking? = null
     ): Boolean {
-        // BUG-071 : pense-bête promu, jamais silencieux pour l'île.
-        if (NotificationModeRules.isPromotedNote(sbn.packageName, sbn.notification.category)) {
-            return false
+        // BUG-071 : pense-bête présent dans l'île mais à sa juste importance : silencieux, pas promu comme notification importante.
+        if (NotificationModeRules.isStickyNote(sbn.packageName, sbn.notification.category)) {
+            return true
         }
         if (capturedRanking != null) return NotificationModeRules.isSilentImportance(capturedRanking.importance)
         val rMap = rankingMap ?: runCatchingLogged(TAG, "Failed to get current ranking") { service.currentRanking }
