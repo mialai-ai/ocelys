@@ -175,6 +175,22 @@ if "FLAG_NOT_TOUCHABLE" not in stats_overlay or "FLAG_NOT_FOCUSABLE" not in stat
 if "removeCallbacks(tick)" not in stats_overlay or "isInteractive" not in stats_overlay:
     errors.append("Bande de statistiques sans arrêt du minuteur écran éteint (DEMANDE-011)")
 host=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureHost.kt").read_text()
+# Déplacement au doigt : mode explicite seulement, retour au
+# traversant et délai de sécurité obligatoires.
+for token in ["startMoveMode", "finishMoveMode(save = true)",
+              "MOVE_MODE_TIMEOUT_MS", "freeXPercent", "hasFreePosition"]:
+    if token not in stats_overlay and token not in stats_model:
+        errors.append(f"Bande de statistiques déplaçable incomplète : {token} (DEMANDE-011)")
+if stats_overlay.count("FLAG_NOT_TOUCHABLE") < 2:
+    errors.append("Bande de statistiques sans retour au non-tactile après déplacement (DEMANDE-011)")
+pins_capture=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ScreenshotPinCapture.kt").read_text()
+for token in ["BUG-068", "actionsBottom", "weighted = true"]:
+    if token not in pins_capture:
+        errors.append(f"Capture épingles boutons rognés : {token} (BUG-068)")
+overlay_src=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ToolsOverlay.kt").read_text()
+for token in ["BUG-067", "island_control_close", "minLines = lines"]:
+    if token not in overlay_src:
+        errors.append(f"Contrôle de l'île boutons fixes incomplet : {token} (BUG-067)")
 if host.count("statsStrip.removeAll()") < 4:
     errors.append("Bande de statistiques non coupée par urgence/écran éteint/arrêt (DEMANDE-011)")
 for loc in ["values", "values-fr"]:

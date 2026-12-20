@@ -206,7 +206,7 @@ fun VisualEditorBetaSection(
                 ToolsStore.save(
                     context,
                     tools.copy(
-                        statsStrip = strip.copy(
+                        statsStrip = strip.withoutFreePosition().copy(
                             edgeOffsetDp = nextEdgeOffset,
                             alignment = alignment,
                             textSizeSp = (strip.textSizeSp * zoom).coerceIn(9f, 16f)
@@ -454,12 +454,16 @@ fun VisualEditorBetaSection(
             val strip = tools.statsStrip
             Shape(
                 chosen = target == VisualTarget.Stats,
-                centerXFraction = when (strip.alignment) {
+                centerXFraction = if (strip.hasFreePosition) {
+                    0.12f + strip.freeXPercent / 100f * 0.76f
+                } else when (strip.alignment) {
                     StatsStripAlignment.Start -> 0.22f
                     StatsStripAlignment.Center -> 0.5f
                     StatsStripAlignment.End -> 0.78f
                 },
-                centerYFraction = when (strip.edge) {
+                centerYFraction = if (strip.hasFreePosition) {
+                    0.03f + strip.freeYPercent / 100f * 0.94f
+                } else when (strip.edge) {
                     StatsStripEdge.Top -> (strip.edgeOffsetDp + 14f) / 800f
                     StatsStripEdge.Bottom -> 1f - (strip.edgeOffsetDp + 14f) / 800f
                 },
@@ -789,9 +793,11 @@ fun VisualEditorBetaSection(
                                     VisualTarget.Stats -> ToolsStore.save(
                                         context,
                                         tools.copy(
-                                            statsStrip = tools.statsStrip.copy(
-                                                alignment = StatsStripAlignment.Center
-                                            )
+                                            statsStrip = tools.statsStrip
+                                                .withoutFreePosition().copy(
+                                                    alignment =
+                                                        StatsStripAlignment.Center
+                                                )
                                         )
                                     )
                                     VisualTarget.Panels -> Unit

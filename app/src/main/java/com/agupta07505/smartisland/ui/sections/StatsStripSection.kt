@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.R
@@ -32,6 +35,8 @@ import com.agupta07505.smartisland.model.StatsStripEdge
 import com.agupta07505.smartisland.model.StatsStripItem
 import com.agupta07505.smartisland.model.StatsStripSettings
 import com.agupta07505.smartisland.model.ToolsSettings
+import com.agupta07505.smartisland.service.StatsStripMoveBridge
+import com.agupta07505.smartisland.util.OcelysMessage
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.components.CollapsibleCard
 import com.agupta07505.smartisland.ui.SettingsDescription
@@ -99,11 +104,44 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                 text = stringResource(R.string.stats_strip_position),
                 style = MaterialTheme.typography.labelLarge
             )
+            val context = LocalContext.current
+            Button(
+                onClick = {
+                    val started = strip.enabled &&
+                        StatsStripMoveBridge.startMove?.invoke() == true
+                    if (!started) {
+                        OcelysMessage.show(
+                            context,
+                            R.string.stats_strip_move_unavailable,
+                            long = true
+                        )
+                    }
+                },
+                enabled = strip.enabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.stats_strip_move_button))
+            }
+            if (strip.hasFreePosition) {
+                SettingsDescription(
+                    stringResource(R.string.stats_strip_free_position)
+                )
+                OutlinedButton(
+                    onClick = { updateStrip(strip.withoutFreePosition()) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.stats_strip_reset_position))
+                }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatsStripEdge.entries.forEach { edge ->
                     FilterChip(
                         selected = strip.edge == edge,
-                        onClick = { updateStrip(strip.copy(edge = edge)) },
+                        onClick = {
+                                updateStrip(
+                                    strip.withoutFreePosition().copy(edge = edge)
+                                )
+                            },
                         label = {
                             Text(
                                 stringResource(
@@ -123,7 +161,10 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                     FilterChip(
                         selected = strip.alignment == alignment,
                         onClick = {
-                            updateStrip(strip.copy(alignment = alignment))
+                            updateStrip(
+                                strip.withoutFreePosition()
+                                    .copy(alignment = alignment)
+                            )
                         },
                         label = {
                             Text(
@@ -146,7 +187,11 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                 label = stringResource(R.string.stats_strip_edge_offset),
                 value = strip.edgeOffsetDp,
                 range = 0f..240f,
-                onValueChange = { updateStrip(strip.copy(edgeOffsetDp = it)) },
+                onValueChange = {
+                    updateStrip(
+                        strip.withoutFreePosition().copy(edgeOffsetDp = it)
+                    )
+                },
                 suffix = "dp",
                 step = 2f
             )
@@ -156,7 +201,9 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                     value = strip.sideOffsetDp,
                     range = 0f..120f,
                     onValueChange = {
-                        updateStrip(strip.copy(sideOffsetDp = it))
+                        updateStrip(
+                            strip.withoutFreePosition().copy(sideOffsetDp = it)
+                        )
                     },
                     suffix = "dp",
                     step = 2f

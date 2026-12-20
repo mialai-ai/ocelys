@@ -711,7 +711,11 @@ class ToolsPanelController(
                 }
             )
         }
-        header.addView(closeButton())
+        // BUG-067 : le contrôle de l'île ferme en bas, aux
+        // pouces avec les autres boutons, pas en haut.
+        if (kind != PanelKind.IslandControl) {
+            header.addView(closeButton())
+        }
         card.addView(header)
 
         val content = LinearLayout(context).apply {
@@ -911,34 +915,83 @@ class ToolsPanelController(
                 }
             }
         })
+        // BUG-067 : zone texte à hauteur fixe. Quelle que soit la
+        // notification (titre court ou long, corps présent ou
+        // non, réponse possible ou non), les boutons restent
+        // exactement à la même hauteur, aux pouces.
+        fun fixedText(
+            text: String,
+            size: Float,
+            lines: Int,
+            color: Int,
+            topPad: Int,
+            bottomPad: Int
+        ): TextView = TextView(context).apply {
+            this.text = text
+            setTextColor(color)
+            textSize = size
+            minLines = lines
+            maxLines = lines
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(topPad), 0, dp(bottomPad))
+        }
+        fun bottomClose() {
+            val closeRow = row()
+            closeRow.addView(
+                smallButton(R.string.island_control_close) { close() }
+                    .apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                        ).apply {
+                            marginStart = dp(3)
+                            marginEnd = dp(3)
+                            topMargin = dp(4)
+                            bottomMargin = dp(4)
+                        }
+                    }
+            )
+            content.addView(closeRow)
+        }
         val state = IslandControlBridge.state?.invoke()
         if (state == null) {
             content.addView(
-                bodyText(context.getString(R.string.island_control_unavailable))
+                fixedText(
+                    context.getString(R.string.island_control_unavailable),
+                    14.5f, 4, Color.argb(242, 255, 255, 255), 4, 6
+                )
             )
+            bottomClose()
             return
         }
         val current = state.current
         if (current == null) {
             content.addView(
-                bodyText(context.getString(R.string.island_control_empty))
+                fixedText(
+                    context.getString(R.string.island_control_empty),
+                    14.5f, 4, Color.argb(242, 255, 255, 255), 4, 6
+                )
             )
+            bottomClose()
             return
         }
-        content.addView(label(current.appName))
-        content.addView(bodyText(current.title.ifBlank { current.appName }))
-        if (current.text.isNotBlank()) {
-            content.addView(
-                TextView(context).apply {
-                    text = current.text
-                    setTextColor(Color.argb(190, 255, 255, 255))
-                    textSize = 13.5f
-                    maxLines = 3
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(0, dp(2), 0, dp(6))
-                }
+        content.addView(
+            fixedText(
+                current.appName, 13.5f, 1,
+                Color.argb(178, 255, 255, 255), 8, 4
             )
-        }
+        )
+        content.addView(
+            fixedText(
+                current.title.ifBlank { current.appName }, 14.5f, 2,
+                Color.argb(242, 255, 255, 255), 0, 2
+            )
+        )
+        content.addView(
+            fixedText(
+                current.text, 13.5f, 3,
+                Color.argb(190, 255, 255, 255), 2, 6
+            )
+        )
         content.addView(
             TextView(context).apply {
                 text = context.getString(
@@ -996,11 +1049,18 @@ class ToolsPanelController(
             }))
         }
         content.addView(actionRow)
-        if (!state.canReply) {
-            content.addView(
-                label(context.getString(R.string.island_control_no_reply))
+        // Emplacement fixe : la mention prend la même hauteur que
+        // son absence, les boutons ne sautent pas d'une
+        // notification à l'autre.
+        content.addView(
+            fixedText(
+                if (state.canReply) "" else context.getString(
+                    R.string.island_control_no_reply
+                ),
+                13.5f, 1, Color.argb(178, 255, 255, 255), 8, 4
             )
-        }
+        )
+        bottomClose()
     }
 
     // ---------- Idée 64 : raccourcis internes ----------

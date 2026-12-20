@@ -51,8 +51,25 @@ data class StatsStripSettings(
      * Rythme de rafraîchissement en secondes (2, 5, 10 ou 30).
      * Le minuteur ne tourne que bande visible et écran allumé.
      */
-    val refreshSeconds: Float = 5f
+    val refreshSeconds: Float = 5f,
+    /**
+     * Position libre au doigt, en pourcentage du trajet possible
+     * (0 = bord gauche/haut, 100 = bord droit/bas). -1 = pas de
+     * position libre : le bord, l'alignement et les écarts
+     * ci-dessus s'appliquent. Le pourcentage survit à la rotation
+     * et au changement de largeur du texte.
+     */
+    val freeXPercent: Float = -1f,
+    val freeYPercent: Float = -1f
 ) {
+    /** Vrai si Miai a posé la bande au doigt. */
+    val hasFreePosition: Boolean
+        get() = freeXPercent in 0f..100f && freeYPercent in 0f..100f
+
+    /** Revient au bord/alignement/écarts choisis. */
+    fun withoutFreePosition(): StatsStripSettings =
+        copy(freeXPercent = -1f, freeYPercent = -1f)
+
     /** Contenu effectif, dans l'ordre fixe d'affichage, jamais vide. */
     val effectiveItems: List<StatsStripItem>
         get() = StatsStripItem.entries.filter { it in items }
@@ -79,6 +96,8 @@ data class StatsStripSettings(
         put("sideOffsetDp", sideOffsetDp.toDouble())
         put("textSizeSp", textSizeSp.toDouble())
         put("refreshSeconds", refreshSeconds.toDouble())
+        put("freeXPercent", freeXPercent.toDouble())
+        put("freeYPercent", freeYPercent.toDouble())
     }
 
     companion object {
@@ -121,7 +140,9 @@ data class StatsStripSettings(
                 textSizeSp = floatOr("textSizeSp", 11f, 9f, 16f),
                 refreshSeconds = REFRESH_CHOICES.minByOrNull { choice ->
                     kotlin.math.abs(choice - floatOr("refreshSeconds", 5f, 2f, 30f))
-                } ?: 5f
+                } ?: 5f,
+                freeXPercent = floatOr("freeXPercent", -1f, -1f, 100f),
+                freeYPercent = floatOr("freeYPercent", -1f, -1f, 100f)
             )
         }
     }

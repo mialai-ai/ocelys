@@ -40,16 +40,30 @@ import android.os.StatFs
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.model.StatsStripAlignment
 import com.agupta07505.smartisland.model.StatsStripEdge
 import com.agupta07505.smartisland.model.StatsStripItem
+import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.ToolsSettings
+import com.agupta07505.smartisland.util.OcelysMessage
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
+
+/**
+ * Pont réglages -> service pour lancer le déplacement au doigt.
+ * Enregistré par l'hôte quand le service vit, retiré à l'arrêt :
+ * le bouton des réglages sait ainsi dire honnêtement si le mode
+ * déplacement est disponible.
+ */
+object StatsStripMoveBridge {
+    @Volatile var startMove: (() -> Boolean)? = null
+}
 
 class StatsStripOverlayController(private val context: Context) {
 
@@ -62,6 +76,18 @@ class StatsStripOverlayController(private val context: Context) {
     private var params: WindowManager.LayoutParams? = null
     private var tools: ToolsSettings = ToolsSettings.Default
     private var lastKey: List<Any?>? = null
+    // Mode déplacement explicite (DEMANDE-011, précision du
+    // 2026-12-20) : la bande ne devient tactile que pendant ce
+    // mode, bornée à sa propre surface, non focalisable, et
+    // redevient traversante dès le doigt levé ou après 30 s sans
+    // toucher. Hors de ce mode, FLAG_NOT_TOUCHABLE en permanence.
+    private var moveMode = false
+    private var lastAllowed = true
+    private var dragStartRawX = 0f
+    private var dragStartRawY = 0f
+    private var dragStartX = 0
+    private var dragStartY = 0
+    private val endMoveMode = Runnable { finishMoveMode(save = false) }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -94,6 +120,7 @@ class StatsStripOverlayController(private val context: Context) {
      */
     fun update(settings: ToolsSettings, allowed: Boolean) {
         tools = settings
+        lastAllowed = allowed
         val strip = settings.statsStrip
         if (!strip.enabled || !allowed) {
             removeAll()
@@ -104,6 +131,12 @@ class StatsStripOverlayController(private val context: Context) {
             strip, settings.statsStripOpacityPercent(), settings.panelOledBlack,
             metrics.widthPixels, metrics.heightPixels
         )
+        if (moveMode && view?.parent != null) {
+            // Sous le doigt de Miai : ne pas reconstruire la
+            // fenêtre, seuls les réglages frais sont gardés.
+            lastKey = key
+            return
+        }
         if (key == lastKey && view?.parent != null) return
         lastKey = key
         val band = view ?: buildView().also { view = it }
@@ -120,22 +153,35 @@ class StatsStripOverlayController(private val context: Context) {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).also { params = it }
-        val vertical = when (strip.edge) {
-            StatsStripEdge.Top -> Gravity.TOP
-            StatsStripEdge.Bottom -> Gravity.BOTTOM
-        }
-        val horizontal = when (strip.alignment) {
-            StatsStripAlignment.Start -> Gravity.START
-            StatsStripAlignment.Center -> Gravity.CENTER_HORIZONTAL
-            StatsStripAlignment.End -> Gravity.END
-        }
-        layout.gravity = vertical or horizontal
-        layout.x = if (strip.alignment == StatsStripAlignment.Center) {
-            0
+        refreshText()
+        if (strip.hasFreePosition) {
+            // Position posée au doigt : pourcentage du trajet
+            // possible, bornée à l'écran quelle que soit la
+            // largeur du texte du moment.
+            val (bandWidth, bandHeight) = measuredSize(band)
+            layout.gravity = Gravity.TOP or Gravity.START
+            layout.x = ((metrics.widthPixels - bandWidth).coerceAtLeast(0) *
+                strip.freeXPercent / 100f).roundToInt()
+            layout.y = ((metrics.heightPixels - bandHeight).coerceAtLeast(0) *
+                strip.freeYPercent / 100f).roundToInt()
         } else {
-            dp(strip.sideOffsetDp)
+            val vertical = when (strip.edge) {
+                StatsStripEdge.Top -> Gravity.TOP
+                StatsStripEdge.Bottom -> Gravity.BOTTOM
+            }
+            val horizontal = when (strip.alignment) {
+                StatsStripAlignment.Start -> Gravity.START
+                StatsStripAlignment.Center -> Gravity.CENTER_HORIZONTAL
+                StatsStripAlignment.End -> Gravity.END
+            }
+            layout.gravity = vertical or horizontal
+            layout.x = if (strip.alignment == StatsStripAlignment.Center) {
+                0
+            } else {
+                dp(strip.sideOffsetDp)
+            }
+            layout.y = dp(strip.edgeOffsetDp)
         }
-        layout.y = dp(strip.edgeOffsetDp)
         if (band.parent == null) {
             if (!runCatching { windowManager.addView(band, layout) }.isSuccess) {
                 view = null
@@ -146,7 +192,6 @@ class StatsStripOverlayController(private val context: Context) {
         } else {
             runCatching { windowManager.updateViewLayout(band, layout) }
         }
-        refreshText()
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, refreshDelayMs())
     }
@@ -157,6 +202,8 @@ class StatsStripOverlayController(private val context: Context) {
 
     /** Retrait immédiat et arrêt du minuteur (urgence, écran éteint…). */
     fun removeAll() {
+        handler.removeCallbacks(endMoveMode)
+        moveMode = false
         handler.removeCallbacks(tick)
         lastKey = null
         reader.resetTransient()
@@ -170,9 +217,139 @@ class StatsStripOverlayController(private val context: Context) {
         params = null
     }
 
+    /**
+     * Entre en mode déplacement, seulement sur demande explicite
+     * depuis les réglages et bande visible. La fenêtre reste
+     * bornée à la bande (un peu plus de marge pour le doigt),
+     * non focalisable ; elle redevient traversante au doigt levé
+     * ou après 30 s. Retourne faux si la bande n'est pas là.
+     */
+    fun startMoveMode(): Boolean {
+        val band = view ?: return false
+        val layout = params ?: return false
+        if (band.parent == null || !tools.statsStrip.enabled) return false
+        if (moveMode) return true
+        moveMode = true
+        band.setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+        applyStyle(band, tools)
+        refreshText()
+        layout.flags = layout.flags and
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        runCatching { windowManager.updateViewLayout(band, layout) }
+            .onFailure {
+                moveMode = false
+                return false
+            }
+        handler.removeCallbacks(endMoveMode)
+        handler.postDelayed(endMoveMode, MOVE_MODE_TIMEOUT_MS)
+        OcelysMessage.show(context, R.string.stats_strip_move_hint, long = true)
+        return true
+    }
+
+    /** Sort du mode déplacement ; [save] mémorise la position. */
+    private fun finishMoveMode(save: Boolean) {
+        handler.removeCallbacks(endMoveMode)
+        if (!moveMode) return
+        moveMode = false
+        val band = view
+        val layout = params
+        if (save && band != null && layout != null && band.parent != null) {
+            val metrics = context.resources.displayMetrics
+            // Centre visuel conservé quand la marge de glisser
+            // disparaît : pourcentage recalculé pour la taille
+            // normale de la bande.
+            val centerX = layout.x + band.width / 2f
+            val centerY = layout.y + band.height / 2f
+            band.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+            refreshText()
+            val (normalWidth, normalHeight) = measuredSize(band)
+            val travelX = (metrics.widthPixels - normalWidth).coerceAtLeast(1)
+            val travelY = (metrics.heightPixels - normalHeight).coerceAtLeast(1)
+            val current = ToolsStore.load(context)
+            val saved = current.copy(
+                statsStrip = current.statsStrip.copy(
+                    freeXPercent = ((centerX - normalWidth / 2f) * 100f / travelX)
+                        .coerceIn(0f, 100f),
+                    freeYPercent = ((centerY - normalHeight / 2f) * 100f / travelY)
+                        .coerceIn(0f, 100f)
+                )
+            )
+            tools = saved
+            ToolsStore.save(context, saved)
+            OcelysMessage.show(context, R.string.stats_strip_move_saved)
+        }
+        if (band != null && layout != null && band.parent != null) {
+            // Retour immédiat au traversant, marge normale.
+            band.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+            layout.flags = layout.flags or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            applyStyle(band, tools)
+            refreshText()
+            lastKey = null
+            update(tools, allowed = lastAllowed)
+        }
+    }
+
+    /** Glisser du mode déplacement : borné à l'écran, un doigt. */
+    private fun onMoveTouch(event: MotionEvent): Boolean {
+        if (!moveMode) return false
+        val band = view ?: return false
+        val layout = params ?: return false
+        val metrics = context.resources.displayMetrics
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                handler.removeCallbacks(endMoveMode)
+                val loc = IntArray(2)
+                band.getLocationOnScreen(loc)
+                layout.gravity = Gravity.TOP or Gravity.START
+                layout.x = loc[0]
+                layout.y = loc[1]
+                dragStartRawX = event.rawX
+                dragStartRawY = event.rawY
+                dragStartX = layout.x
+                dragStartY = layout.y
+                runCatching { windowManager.updateViewLayout(band, layout) }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                layout.x = (dragStartX + (event.rawX - dragStartRawX).toInt())
+                    .coerceIn(
+                        0,
+                        (metrics.widthPixels - band.width).coerceAtLeast(0)
+                    )
+                layout.y = (dragStartY + (event.rawY - dragStartRawY).toInt())
+                    .coerceIn(
+                        0,
+                        (metrics.heightPixels - band.height).coerceAtLeast(0)
+                    )
+                runCatching { windowManager.updateViewLayout(band, layout) }
+            }
+            MotionEvent.ACTION_UP -> finishMoveMode(save = true)
+            MotionEvent.ACTION_CANCEL -> finishMoveMode(save = false)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun measuredSize(band: TextView): Pair<Int, Int> {
+        val metrics = context.resources.displayMetrics
+        band.measure(
+            View.MeasureSpec.makeMeasureSpec(
+                (metrics.widthPixels * 0.96f).toInt(),
+                View.MeasureSpec.AT_MOST
+            ),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        return band.measuredWidth to band.measuredHeight
+    }
+
     private fun refreshText() {
         val band = view ?: return
-        val text = reader.text(tools.statsStrip.effectiveItems)
+        val base = reader.text(tools.statsStrip.effectiveItems)
+        val text = if (moveMode) {
+            context.getString(R.string.stats_strip_move_label, base)
+        } else {
+            base
+        }
         if (band.text?.toString() != text) {
             band.text = text
         }
@@ -189,6 +366,12 @@ class StatsStripOverlayController(private val context: Context) {
         setTextColor(Color.WHITE)
         elevation = dp(6f).toFloat()
         setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+        contentDescription =
+            context.getString(R.string.stats_strip_move_description)
+        // N'écoute que pendant le mode déplacement explicite ;
+        // hors de ce mode la fenêtre est FLAG_NOT_TOUCHABLE et
+        // aucun événement n'arrive jusqu'ici.
+        setOnTouchListener { _, event -> onMoveTouch(event) }
     }
 
     private fun applyStyle(band: TextView, settings: ToolsSettings) {
@@ -208,7 +391,12 @@ class StatsStripOverlayController(private val context: Context) {
             } else {
                 setColor(Color.argb(alpha, 16, 19, 24))
             }
-            setStroke(dp(1f), Color.argb(38, 255, 255, 255))
+            if (moveMode) {
+                // Contour visible : c'est le moment de glisser.
+                setStroke(dp(2f), Color.argb(255, 0, 200, 255))
+            } else {
+                setStroke(dp(1f), Color.argb(38, 255, 255, 255))
+            }
         }
     }
 
@@ -376,3 +564,5 @@ private class StatsReader(private val context: Context) {
         const val CPU_RETRY_MS = 60_000L
     }
 }
+
+private const val MOVE_MODE_TIMEOUT_MS = 30_000L

@@ -1,0 +1,1 @@
+Bande de statistiques déplaçable au doigt, position mémorisée, traversante hors déplacement. Panneau contrôle de l'île : boutons à hauteur fixe, fermeture en bas. Capture d'épingle : boutons tous visibles, plus rien de coupé à droite.

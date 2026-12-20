@@ -1,0 +1,1 @@
+Stats strip can be dragged by finger with remembered position, touch-through outside move mode. Island control panel: fixed-height buttons, close at the bottom. Pin capture: all buttons visible, nothing cut off on the right.

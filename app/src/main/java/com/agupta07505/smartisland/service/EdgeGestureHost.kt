@@ -364,6 +364,7 @@ class EdgeGestureHost(
     val activeZoneCount: Int get() = overlay.activeZoneCount
 
     fun start() {
+        StatsStripMoveBridge.startMove = { statsStrip.startMoveMode() }
         screenOn = com.agupta07505.smartisland.util.ScreenPowerState
             .isInteractiveDisplay(service)
         screenPowerWatcher.start()
@@ -453,6 +454,7 @@ class EdgeGestureHost(
     }
 
     fun stop() {
+        StatsStripMoveBridge.startMove = null
         screenPowerWatcher.stop()
         cancelCompound()
         com.agupta07505.smartisland.util.OcelysMessage.dismiss()

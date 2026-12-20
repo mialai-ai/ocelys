@@ -249,7 +249,7 @@ class ScreenshotPinController(
             setPadding(0, 0, 0, dp(8))
         }
         fun modeButton(res: Int, mode: PinDrawMode) =
-            selectorButton(res) { selector.mode = mode }
+            selectorButton(res, weighted = true) { selector.mode = mode }
         modes.addView(modeButton(R.string.pins_mode_rectangle, PinDrawMode.Rectangle))
         modes.addView(modeButton(R.string.pins_mode_freehand, PinDrawMode.Freehand))
         modes.addView(modeButton(R.string.pins_mode_arrow, PinDrawMode.Arrow))
@@ -263,30 +263,47 @@ class ScreenshotPinController(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        val actions = LinearLayout(service).apply {
+        // BUG-068 : deux rangées pondérées. Avant, quatre boutons
+        // en largeur libre dépassaient la carte et le bouton
+        // bleu « Épingler » était coupé au bord droit, hors
+        // d'atteinte. Chaque bouton prend une part égale de la
+        // largeur, aucun ne peut plus sortir de la carte.
+        fun actionRow(topPad: Int) = LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
+            setPadding(0, dp(topPad), 0, 0)
         }
-        actions.addView(selectorButton(R.string.pins_selector_cancel) {
-            closeSelector()
-        })
-        actions.addView(selectorButton(R.string.pins_undo_annotation) {
-            selector.undoAnnotation()
-        })
-        actions.addView(View(service), LinearLayout.LayoutParams(0, 1, 1f))
-        actions.addView(selectorButton(R.string.pins_selector_whole) {
-            confirmPin(bitmap, Rect(0, 0, bitmap.width, bitmap.height))
-        })
-        actions.addView(selectorButton(R.string.pins_selector_pin, primary = true) {
-            val rendered = selector.renderResult()
-            if (rendered == null) {
-                toast(service.getString(R.string.pins_selector_too_small))
-            } else {
-                confirmRendered(rendered)
+        val actionsTop = actionRow(12)
+        actionsTop.addView(
+            selectorButton(R.string.pins_selector_cancel, weighted = true) {
+                closeSelector()
             }
-        })
-        card.addView(actions)
+        )
+        actionsTop.addView(
+            selectorButton(R.string.pins_undo_annotation, weighted = true) {
+                selector.undoAnnotation()
+            }
+        )
+        card.addView(actionsTop)
+        val actionsBottom = actionRow(8)
+        actionsBottom.addView(
+            selectorButton(R.string.pins_selector_whole, weighted = true) {
+                confirmPin(bitmap, Rect(0, 0, bitmap.width, bitmap.height))
+            }
+        )
+        actionsBottom.addView(
+            selectorButton(
+                R.string.pins_selector_pin, primary = true, weighted = true
+            ) {
+                val rendered = selector.renderResult()
+                if (rendered == null) {
+                    toast(service.getString(R.string.pins_selector_too_small))
+                } else {
+                    confirmRendered(rendered)
+                }
+            }
+        )
+        card.addView(actionsBottom)
 
         val root = object : android.widget.FrameLayout(service) {
             override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -332,6 +349,7 @@ class ScreenshotPinController(
     private fun selectorButton(
         textRes: Int,
         primary: Boolean = false,
+        weighted: Boolean = false,
         onClick: () -> Unit
     ): Button = Button(service).apply {
         text = service.getString(textRes)
@@ -345,7 +363,9 @@ class ScreenshotPinController(
         stateListAnimator = null
         elevation = 0f
         backgroundTintList = null
-        setPadding(dp(14), dp(8), dp(14), dp(8))
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         setTextColor(
             if (primary) Color.rgb(8, 47, 58)
             else Color.argb(238, 255, 255, 255)
@@ -364,10 +384,19 @@ class ScreenshotPinController(
                 setColor(Color.WHITE)
             }
         )
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = dp(6) }
+        layoutParams = if (weighted) {
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            }
+        } else {
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(6) }
+        }
         setOnClickListener { onClick() }
     }
 
