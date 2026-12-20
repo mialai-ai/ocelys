@@ -102,6 +102,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class SmartIslandNotificationListenerService : NotificationListenerService() {
     @Volatile private var currentSettings = SmartIslandSettings.Default
+    /** Faux tant que le premier réglage réel n'est pas lu (défaut = île coupée). */
+    @Volatile private var settingsLoaded = false
     private val admission by lazy { NotificationAdmission(this) { currentSettings } }
     private val shadeHost = object : ShadeSyncHost {
         override fun readActive(): Array<StatusBarNotification>? = activeNotifications
@@ -173,7 +175,9 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 var wasEnabled: Boolean? = null
                 repository.listenerSettings.collect { settings ->
                     currentSettings = settings
+                    settingsLoaded = true
                     voip.onSettingsChanged()
+                    reconcileMediaWatcher()
                     if (settings.enabled && wasEnabled == false && isSystemConnected) {
                         serviceScope.launch {
                             runSuspendCatchingLogged(TAG, "Shade sync after enabling failed") {
@@ -276,6 +280,20 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     private var mediaWatcher: MediaSessionWatcher? = null
+
+    // BUG-062 (Bluetooth suspect, service désactivé) : le watcher de
+    // sessions média n'est armé que si l'île est activée et la
+    // musique n'est pas coupée partout. Avant, il s'enregistrait à
+    // la connexion du listener et suivait chaque session (callbacks
+    // métadonnées/lecture) même île coupée, alors que
+    // applyMediaSnapshot jetait tout. Aucun focus audio demandé,
+    // aucun appel Bluetooth : seulement des réveils en moins.
+    private fun reconcileMediaWatcher() {
+        val wanted = isSystemConnected && settingsLoaded &&
+            currentSettings.enabled &&
+            !currentSettings.isEventDisabledEverywhere(IslandEvent.MUSIC.id)
+        if (wanted) startMediaWatcher() else stopMediaWatcher()
+    }
 
     private fun startMediaWatcher() {
         if (mediaWatcher != null) return
@@ -551,6 +569,12 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         BatteryDiagnostics.onNotificationPost()
         runCatchingLogged(TAG, "onNotificationPosted callback failed") {
         if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runCatchingLogged
+        // BUG-062 : île coupée (réglage réel lu) = sortie immédiate.
+        // Avant, chaque notification payait trace, suppression,
+        // capture de ranking et lecture de réglages en coroutine
+        // pour être jetée ensuite : processus vivant et CPU pour
+        // rien, service désactivé compris.
+        if (settingsLoaded && !currentSettings.enabled) return@runCatchingLogged
         counts.schedule()
 
         val notification = sbn.notification
@@ -742,7 +766,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                     }) startTransferExpirySweep()
             }
         }
-        startMediaWatcher()
+        reconcileMediaWatcher()
         try {
             serviceScope.launch {
                 runSuspendCatchingLogged(TAG, "ListenerConnected failed") {

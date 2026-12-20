@@ -88,6 +88,9 @@ class SystemEventReceiver(
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        // BUG-062 : île coupée = aucun travail, même si un broadcast
+        // déjà en vol arrive après le désenregistrement.
+        if (!settingsProvider().enabled) return
         runCatchingLogged(TAG, "Broadcast callback failed") {
             when (intent.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {

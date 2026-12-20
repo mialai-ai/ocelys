@@ -209,6 +209,21 @@ if "b0eb1f24d2adf41eed080fa67a556f25a7115c349b87cf4770cbc276774089a4" not in _oc
     errors.append("Certificat stable Downloader non épinglé dans OcrModels.kt")
 if "NeedsTrust" in _ocr or "ocrTrustedCertSha256" in tools_model:
     errors.append("Confiance au premier usage Downloader revenue")
+# BUG-062 : rien d'armé île coupée (récepteur système, watcher
+# média, traitement des notifications), aucun appel Bluetooth.
+_overlay=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/SmartIslandOverlayService.kt").read_text()
+_listener=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/SmartIslandNotificationListenerService.kt").read_text()
+if "reconcileSystemEventReceiver" not in _overlay or "settings.enabled &&" not in _overlay:
+    errors.append("Récepteur système non conditionné à l'île activée (BUG-062)")
+if "reconcileMediaWatcher" not in _listener:
+    errors.append("Watcher média non conditionné à l'île activée (BUG-062)")
+if "settingsLoaded && !currentSettings.enabled" not in _listener:
+    errors.append("Notifications traitées île coupée (BUG-062)")
+for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
+    _t=_f.read_text(errors="ignore")
+    for _bad in ["BluetoothAdapter", "startBluetoothSco", "requestAudioFocus"]:
+        if _bad in _t:
+            errors.append(f"{_bad} détecté dans {_f.relative_to(ROOT)} (BUG-062)")
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

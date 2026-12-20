@@ -47,6 +47,7 @@ import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandCommand
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.model.IslandEvent
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.model.GestureAnimation
@@ -242,8 +243,8 @@ class SmartIslandOverlayService : AccessibilityService() {
         faceUnlock.onScreenOn(isLockScreenActive)
         statusBarReapplier.trigger("screen on")
         statusBarReapplier.startWatcher()
-        registerSystemEventReceiver()
-        if (::systemEventReceiver.isInitialized) systemEventReceiver.onScreenOn(this)
+        reconcileSystemEventReceiver(viewModel.displaySettings.value)
+        if (systemEventReceiverRegistered) systemEventReceiver.onScreenOn(this)
         if (eventMonitors == null && viewModelHolder.ready) startEventMonitors()
         edgeGestures?.onScreenOn()
         updateAccessibilityEventTypes(force = true)
@@ -953,7 +954,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     viewModel.currentShownNotification()?.mode == IslandMode.Battery
             }
         )
-        registerSystemEventReceiver()
+        reconcileSystemEventReceiver(viewModel.displaySettings.value)
 
         isLockScreenActive = isKeyguardLocked()
 
@@ -968,25 +969,72 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
     }
 
-    private fun systemEventFilter() = IntentFilter().apply {
-        addAction(Intent.ACTION_POWER_CONNECTED)
-        addAction(Intent.ACTION_POWER_DISCONNECTED)
-        addAction(Intent.ACTION_BATTERY_CHANGED)
-        addAction(Intent.ACTION_BATTERY_LOW)
-        addAction(Intent.ACTION_BATTERY_OKAY)
-        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-        addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-        addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
-    }
+    // BUG-062 (Bluetooth suspect, service désactivé) : ce récepteur
+    // n'est enregistré que si l'île est activée ET qu'au moins un
+    // événement qu'il sert est activé, avec un filtre limité aux
+    // groupes utiles. Avant, il vivait dès que le service
+    // d'accessibilité vivait, île coupée comprise : chaque
+    // ACTION_BATTERY_CHANGED et chaque connexion/déconnexion
+    // Bluetooth réveillait le processus pour des cartes qui ne
+    // pouvaient pas paraître. Aucun appel Bluetooth ici, seulement
+    // l'écoute ; mais un processus qui dort est un suspect de moins.
+    private var systemEventFilterKey: String? = null
 
-    private fun registerSystemEventReceiver() {
-        if (systemEventReceiverRegistered || !::systemEventReceiver.isInitialized) return
+    private fun reconcileSystemEventReceiver(settings: SmartIslandSettings) {
+        if (destroyed || !screenOn || !::systemEventReceiver.isInitialized) {
+            unregisterSystemEventReceiver()
+            return
+        }
+        val extras = settings.ocelysExtras()
+        val bluetooth = settings.enabled && (
+            settings.isEventEnabled(IslandEvent.BLUETOOTH.id) ||
+                settings.isEventEnabled(IslandEvent.BLUETOOTH_DISCONNECTED.id)
+            )
+        val power = settings.enabled && (
+            settings.isEventEnabled(IslandEvent.PLUGGED_IN.id) ||
+                settings.isEventEnabled(IslandEvent.PLUGGED_OUT.id) ||
+                settings.isEventEnabled(IslandEvent.FULLY_CHARGED.id) ||
+                settings.isEventEnabled(IslandEvent.LOW_BATTERY.id) ||
+                settings.isEventEnabled(IslandEvent.BATTERY_SAVER.id) ||
+                settings.isEventEnabled(IslandEvent.BATTERY_HOT.id) ||
+                extras.batteryHotAlertEnabled ||
+                extras.chargeAlertPercent in 1..99
+            )
+        val key = when {
+            bluetooth && power -> "bluetooth+power"
+            bluetooth -> "bluetooth"
+            power -> "power"
+            else -> null
+        }
+        if (key == systemEventFilterKey) return
+        unregisterSystemEventReceiver()
+        if (key == null) return
         runCatchingLogged(TAG, "registerReceiver failed") {
-            registerNotExported(systemEventReceiver, systemEventFilter())
+            registerNotExported(
+                systemEventReceiver,
+                systemEventFilter(bluetooth = bluetooth, power = power)
+            )
             systemEventReceiverRegistered = true
+            systemEventFilterKey = key
         }
     }
+
+    private fun systemEventFilter(bluetooth: Boolean, power: Boolean) =
+        IntentFilter().apply {
+            if (power) {
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+                addAction(Intent.ACTION_BATTERY_CHANGED)
+                addAction(Intent.ACTION_BATTERY_LOW)
+                addAction(Intent.ACTION_BATTERY_OKAY)
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            }
+            if (bluetooth) {
+                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
+            }
+        }
 
     private fun unregisterSystemEventReceiver() {
         if (!systemEventReceiverRegistered || !::systemEventReceiver.isInitialized) return
@@ -994,6 +1042,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             unregisterReceiver(systemEventReceiver)
         }
         systemEventReceiverRegistered = false
+        systemEventFilterKey = null
     }
 
     /** Not exported where the flag exists (Android 13+); older versions only have the plain call. */
@@ -1059,6 +1108,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     gestureAccent.value = settings.accentColor
                     if (destroyed) return@collect
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
+                    reconcileSystemEventReceiver(settings)
                     updateOverlaySession(settings.enabled)
                     OcelysExtrasCards.onSettings(applicationContext, notificationRepository, settings)
                 }
