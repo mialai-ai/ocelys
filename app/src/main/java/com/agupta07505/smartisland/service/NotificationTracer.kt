@@ -52,14 +52,17 @@ internal class NotificationTracer {
         sbn: StatusBarNotification,
         rankingMap: RankingMap?,
         suppressionReason: () -> String?,
-        eventFor: (Notification, IslandMode, String) -> IslandEvent?
+        eventFor: (Notification, IslandMode, String) -> IslandEvent?,
+        // Batterie : mode du verdict déjà classé, pas de reclassification pour la trace.
+        modeOf: (() -> IslandMode)? = null
     ) {
         if (!AppLogRecorder.isRecording) return
         runCatchingLogged(TAG, "Notification trace failed") {
             val n = sbn.notification
             val detailed = NotificationTrace.isDetailed(sbn.packageName, n)
             val reason = suppressionReason()
-            val mode = n.toIslandMode(sbn, s.liveActivitiesEnabled, s.navigationEnabled, s.deviceType)
+            val mode = modeOf?.invoke()
+                ?: n.toIslandMode(sbn, s.liveActivitiesEnabled, s.navigationEnabled, s.deviceType)
             val signature = "$reason|$mode|${n.flags}"
             if (!NotificationTrace.shouldLog(sbn.key, signature, detailed)) return
             val event = eventFor(n, mode, sbn.packageName)

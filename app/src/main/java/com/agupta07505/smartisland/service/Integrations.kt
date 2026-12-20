@@ -66,6 +66,21 @@ object RecentAppsStore {
     @Volatile private var cachedHomePackage: String? = null
     @Volatile private var homeCheckedAtMs: Long = 0L
 
+    /**
+     * Batterie : dernière application effectivement notée et quand.
+     * Le service d'accessibilité signale chaque événement de fenêtre,
+     * y compris des dizaines de fois pour l'application déjà au
+     * premier plan ; sans ce garde, chacun refaisait l'IPC lanceur,
+     * la relecture et la réécriture de la liste. Même application
+     * notée il y a moins d'une minute = déjà en tête de liste, on
+     * sort avant tout IPC (seul l'horodatage peut avoir jusqu'à
+     * 60 s de retard). Changement d'application = noté tout de
+     * suite, l'ordre reste exact.
+     */
+    @Volatile private var lastRecordedPackage: String? = null
+    @Volatile private var lastRecordedAtMs: Long = 0L
+    private const val SAME_PACKAGE_MIN_AGE_MS = 60_000L
+
     fun record(context: Context, packageName: String?) {
         val pkg = packageName?.takeIf { it.isNotBlank() } ?: return
         if (pkg == context.packageName || pkg == "com.android.systemui") return
@@ -73,6 +88,12 @@ object RecentAppsStore {
         // suite, dans les deux sens (le cache de 30 s d'avant retardait
         // le remplissage après activation).
         if (!ToolsStore.load(context).recentsTrackingEnabled) return
+        if (pkg == lastRecordedPackage &&
+            android.os.SystemClock.elapsedRealtime() - lastRecordedAtMs <
+            SAME_PACKAGE_MIN_AGE_MS
+        ) {
+            return
+        }
         if (pkg == homePackage(context)) return
         // Seules les applications ouvrables depuis le lanceur comptent :
         // les fenêtres système ou de fond sans icône ne polluent pas
@@ -86,6 +107,10 @@ object RecentAppsStore {
             .putString(KEY, next.joinToString("\n") { "${it.packageName}\t${it.lastSeenMs}" })
         if (prefs.getLong(KEY_SINCE, 0L) <= 0L) editor.putLong(KEY_SINCE, now)
         editor.apply()
+        lastRecordedPackage = pkg
+        // Horloge monotone pour le garde : un changement d'heure
+        // système ne doit ni le prolonger ni l'annuler.
+        lastRecordedAtMs = android.os.SystemClock.elapsedRealtime()
         versionState.value += 1
     }
 
@@ -110,6 +135,10 @@ object RecentAppsStore {
 
     /** À appeler quand l'interrupteur de suivi change d'état. */
     fun onTrackingChanged(context: Context, enabled: Boolean) {
+        // Réactivation comme désactivation : la prochaine application
+        // au premier plan doit être notée sans attendre le garde 60 s.
+        lastRecordedPackage = null
+        lastRecordedAtMs = 0L
         if (enabled) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putLong(KEY_SINCE, System.currentTimeMillis()).apply()
@@ -118,6 +147,10 @@ object RecentAppsStore {
     }
 
     fun clear(context: Context) {
+        // Liste vidée : l'application au premier plan doit pouvoir
+        // y revenir tout de suite, sans attendre le garde 60 s.
+        lastRecordedPackage = null
+        lastRecordedAtMs = 0L
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove(KEY).apply()
         versionState.value += 1
@@ -237,15 +270,18 @@ object BreezyStore {
 
 /**
  * Reçoit le partage de données de Breezy Weather (format Gadgetbridge).
- * Ne stocke rien si le panneau/carte Breezy n'est pas activé.
+ * Ne stocke rien si le panneau Breezy n'est pas activé (la carte seule
+ * ne suffit pas : autorisation inchangée).
  */
 class BreezyWeatherReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
-        val tools = ToolsStore.load(context)
-        if (!tools.breezyPanelEnabled) return
+        // Batterie : charge utile d'abord (broadcast sans JSON = rien
+        // à lire), puis lecture ciblée du seul interrupteur, sans
+        // construire tous les réglages outils.
         val json = intent.getStringExtra("WeatherJson")?.takeIf { it.isNotBlank() }
             ?: return
+        if (!ToolsStore.breezyPanelEnabled(context)) return
         BreezyStore.save(context, json)
     }
 
@@ -318,12 +354,13 @@ data class TasksOrgResult(
  *
  * BUG-044 (panneau quasi aussi fonctionnel que l'app) : lecture
  * enrichie — description, liste d'appartenance, parent (sous-tâches)
- * et priorité — quand le fournisseur les expose. La requête part
- * sans projection (toutes les colonnes publiées) et ne lit que les
- * noms connus présents dans le curseur ; si le fournisseur refuse,
- * repli sur la projection minimale historique. Aucune colonne
- * devinée n'est exigée : absente = champ vide à l'écran, jamais
- * d'erreur ni de donnée inventée.
+ * et priorité — quand le fournisseur les expose. Batterie : la
+ * requête part avec une projection explicite limitée aux colonnes
+ * lues, puis replis existants (sans projection, puis minimale
+ * historique) si le fournisseur refuse ; seuls les noms connus
+ * présents dans le curseur sont lus. Aucune colonne devinée n'est
+ * exigée : absente = champ vide à l'écran, jamais d'erreur ni de
+ * donnée inventée.
  *
  * Panneau abandonné (DEMANDE-005) : lecture seule pour la carte île.
  * demandée seulement si le panneau est activé ET l'écriture
@@ -364,26 +401,7 @@ object TasksOrgReader {
 
     /** Toutes les tâches, tous statuts et toutes listes. Lecture seule. */
     fun all(context: Context): TasksOrgResult {
-        if (!installed(context) || !hasPermission(context)) {
-            return TasksOrgResult(providerAvailable = providerAvailable(context))
-        }
-        // Aucun cache : chaque ouverture du panneau relit Tasks.org,
-        // une tâche ajoutée à l'instant doit apparaître.
-        val fromApi = queryApi(context)
-        val result = if (fromApi != null && fromApi.tasks.isNotEmpty()) {
-            fromApi
-        } else {
-            val fromLegacy = queryLegacy(context)
-            when {
-                fromLegacy != null && fromLegacy.tasks.isNotEmpty() -> fromLegacy
-                fromApi != null -> fromApi
-                fromLegacy != null -> fromLegacy
-                else -> TasksOrgResult(
-                    providerAvailable = providerAvailable(context),
-                    readError = providerAvailable(context)
-                )
-            }
-        }
+        val result = fetch(context, light = false)
         return result.copy(
             tasks = result.tasks.sortedWith(taskOrder),
             totalCount = maxOf(result.totalCount, result.tasks.size)
@@ -393,10 +411,14 @@ object TasksOrgReader {
     /**
      * Prochaine tâche pour la carte de l'île : ouverte seulement
      * (jamais une terminée), visible d'abord, échéance la plus proche.
+     * Batterie : variante légère (ni description, ni liste, ni
+     * récurrence, ni requête des noms de listes) et un seul tri,
+     * au lieu de la lecture complète triée deux fois. Aucun cache :
+     * la fraîcheur reste le choix explicite, comme pour [all].
      */
     fun upcoming(context: Context, limit: Int = 1): List<TasksOrgTask> {
         val now = System.currentTimeMillis()
-        return all(context).tasks
+        return fetch(context, light = true).tasks
             .filter { !it.closed }
             .sortedWith(
                 compareBy(
@@ -409,6 +431,31 @@ object TasksOrgReader {
             .take(limit)
     }
 
+    /**
+     * Lecture brute non triée, API v0 d'abord puis ancien
+     * fournisseur en repli (même arbitrage qu'avant : un résultat
+     * non vide gagne, sinon le premier fournisseur qui a répondu).
+     * Aucun cache : chaque lecture relit Tasks.org, une tâche
+     * ajoutée à l'instant doit apparaître.
+     */
+    private fun fetch(context: Context, light: Boolean): TasksOrgResult {
+        if (!installed(context) || !hasPermission(context)) {
+            return TasksOrgResult(providerAvailable = providerAvailable(context))
+        }
+        val fromApi = queryApi(context, light)
+        if (fromApi != null && fromApi.tasks.isNotEmpty()) return fromApi
+        val fromLegacy = queryLegacy(context, light)
+        return when {
+            fromLegacy != null && fromLegacy.tasks.isNotEmpty() -> fromLegacy
+            fromApi != null -> fromApi
+            fromLegacy != null -> fromLegacy
+            else -> TasksOrgResult(
+                providerAvailable = providerAvailable(context),
+                readError = providerAvailable(context)
+            )
+        }
+    }
+
     private val taskOrder: Comparator<TasksOrgTask> = compareBy(
         { it.closed },
         { it.dueMs == null },
@@ -418,59 +465,122 @@ object TasksOrgReader {
 
     /**
      * API v0 : aucun SQL accepté, paramètres dans l'URI seulement.
-     * Projection nulle d'abord (toutes les colonnes publiées, pour
-     * description/liste/parent/priorité si elles existent), repli
-     * sur la projection minimale historique si elle est refusée.
+     * Batterie : projection explicite d'abord, limitée aux colonnes
+     * réellement lues (colonnes vérifiées dans la documentation du
+     * fournisseur : ni created_at/modified_at, ni tag_ids, ni
+     * compteurs d'enfants ne traversent le curseur), puis les replis
+     * existants — projection nulle (toutes les colonnes publiées),
+     * puis minimale historique — si une colonne est refusée par
+     * cette version. La variante légère ne demande ni notes, ni
+     * liste, ni récurrence.
      */
-    private fun queryApi(context: Context): TasksOrgResult? {
+    private fun queryApi(context: Context, light: Boolean): TasksOrgResult? {
         if (context.packageManager.resolveContentProvider(API_AUTHORITY, 0) == null) {
             return null
         }
-        val projections = listOf<Array<String>?>(
-            null,
-            arrayOf("title", "due_date", "due_all_day", "completed_at", "start_date")
-        )
-        for (projection in projections) {
-            val result = runCatching {
-                val cursor = context.contentResolver.query(
-                    API_URI, projection, null, null, null
-                ) ?: return null
-                cursor.use { parseTasks(context, it, api = true) }
-            }.getOrNull()
-            if (result != null) return result
+        // En léger, la projection explicite est déjà la minimale
+        // historique : pas de doublon en fin de chaîne.
+        val projections = if (light) {
+            listOf<Array<String>?>(
+                arrayOf(
+                    "title", "due_date", "due_all_day",
+                    "completed_at", "start_date"
+                ),
+                null
+            )
+        } else {
+            listOf<Array<String>?>(
+                arrayOf(
+                    "_id", "parent_id", "list_id", "title", "notes",
+                    "due_date", "due_all_day", "completed_at",
+                    "start_date", "priority", "is_read_only", "recurrence"
+                ),
+                null,
+                arrayOf(
+                    "title", "due_date", "due_all_day",
+                    "completed_at", "start_date"
+                )
+            )
         }
-        return null
+        return queryProjections(context, API_URI, projections, api = true, light)
     }
 
     /**
      * Ancien fournisseur OpenTasks : aucun filtre de statut, aucun tri
      * SQL (les échéances nulles passeraient d'abord et le plafond
-     * couperait les tâches datées). Projection nulle d'abord, puis
-     * projections du plus riche au plus simple si une colonne est
-     * refusée par cette version.
+     * couperait les tâches datées). Projection explicite riche
+     * d'abord, puis les replis existants — projection nulle, puis
+     * du plus riche au plus simple si une colonne est refusée par
+     * cette version. La variante légère ne demande ni description,
+     * ni liste, ni priorité.
      */
-    private fun queryLegacy(context: Context): TasksOrgResult? {
+    private fun queryLegacy(context: Context, light: Boolean): TasksOrgResult? {
         if (context.packageManager.resolveContentProvider(LEGACY_AUTHORITY, 0) == null) {
             return null
         }
-        val projections = listOf<Array<String>?>(
-            null,
-            arrayOf(
-                "_id", "list_id", "parent_id", "title", "description",
-                "due", "status", "completed", "dtstart", "is_allday",
-                "priority", "_deleted"
-            ),
-            arrayOf("title", "due", "status", "completed", "dtstart", "is_allday", "_deleted"),
-            arrayOf("title", "due", "status", "completed", "dtstart"),
-            arrayOf("title", "due", "status"),
-            arrayOf("title", "due")
-        )
+        // Replis existants après la projection explicite et la
+        // nulle, sans doublon : en lecture complète la riche est
+        // déjà la première.
+        val projections = if (light) {
+            listOf<Array<String>?>(
+                arrayOf(
+                    "title", "due", "status", "completed",
+                    "dtstart", "is_allday", "_deleted"
+                ),
+                null,
+                arrayOf(
+                    "_id", "list_id", "parent_id", "title", "description",
+                    "due", "status", "completed", "dtstart", "is_allday",
+                    "priority", "_deleted"
+                ),
+                arrayOf("title", "due", "status", "completed", "dtstart"),
+                arrayOf("title", "due", "status"),
+                arrayOf("title", "due")
+            )
+        } else {
+            listOf<Array<String>?>(
+                arrayOf(
+                    "_id", "list_id", "parent_id", "title", "description",
+                    "due", "status", "completed", "dtstart", "is_allday",
+                    "priority", "_deleted"
+                ),
+                null,
+                arrayOf(
+                    "title", "due", "status", "completed",
+                    "dtstart", "is_allday", "_deleted"
+                ),
+                arrayOf("title", "due", "status", "completed", "dtstart"),
+                arrayOf("title", "due", "status"),
+                arrayOf("title", "due")
+            )
+        }
+        return queryProjections(context, LEGACY_URI, projections, api = false, light)
+    }
+
+    /**
+     * Essaie les projections dans l'ordre : la première qui répond
+     * avec une colonne title gagne (voir [parseTasks]). Curseur nul
+     * = la demande n'a pas atteint le fournisseur, on s'arrête là
+     * comme avant, sans essayer les replis.
+     */
+    private fun queryProjections(
+        context: Context,
+        uri: Uri,
+        projections: List<Array<String>?>,
+        api: Boolean,
+        light: Boolean
+    ): TasksOrgResult? {
         for (projection in projections) {
+            val queried = runCatching {
+                context.contentResolver.query(uri, projection, null, null, null)
+            }
+            // Colonne refusée par cette version : repli suivant.
+            if (queried.isFailure) continue
+            // Curseur nul : demande jamais arrivée au fournisseur,
+            // les replis n'y changeraient rien.
+            val cursor = queried.getOrNull() ?: return null
             val result = runCatching {
-                val cursor = context.contentResolver.query(
-                    LEGACY_URI, projection, null, null, null
-                ) ?: return null
-                cursor.use { parseTasks(context, it, api = false) }
+                cursor.use { parseTasks(context, it, api, light) }
             }.getOrNull()
             if (result != null) return result
         }
@@ -481,25 +591,35 @@ object TasksOrgReader {
      * Lecture générique d'un curseur de tâches : seuls les noms de
      * colonnes connus et présents sont lus (insensible à la casse),
      * donc API v0 et OpenTasks partagent le même chemin et une
-     * colonne absente donne un champ vide, pas une erreur.
+     * colonne absente donne un champ vide, pas une erreur. Seule
+     * exception : sans colonne title, le curseur est refusé (null)
+     * pour laisser la projection suivante répondre, au lieu
+     * d'accepter des tâches sans titre. En variante légère
+     * ([light], carte île), description, liste et récurrence ne
+     * sont ni lues ni résolues, même si un repli les a fournies.
      */
     private fun parseTasks(
         context: Context,
         cursor: android.database.Cursor,
-        api: Boolean
-    ): TasksOrgResult {
+        api: Boolean,
+        light: Boolean
+    ): TasksOrgResult? {
         val columns = HashMap<String, Int>()
         cursor.columnNames.forEachIndexed { index, name ->
             columns.putIfAbsent(name.lowercase(), index)
         }
         fun idx(vararg names: String): Int =
             names.firstNotNullOfOrNull { columns[it] } ?: -1
+        val titleIdx = idx("title")
+        if (titleIdx < 0) return null
         val idIdx = idx("id", "_id")
         val parentIdx = idx("parent_id", "parent", "parent_task_id")
-        val listIdIdx = idx("list_id", "calendar_id", "task_list_id")
-        val listNameIdx = idx("list_name", "list", "calendar_name")
-        val titleIdx = idx("title")
-        val descIdx = idx("description", "notes", "note", "details")
+        val listIdIdx = if (light) -1
+            else idx("list_id", "calendar_id", "task_list_id")
+        val listNameIdx = if (light) -1
+            else idx("list_name", "list", "calendar_name")
+        val descIdx = if (light) -1
+            else idx("description", "notes", "note", "details")
         val dueIdx = idx("due_date", "due")
         val allDayIdx = idx("due_all_day", "is_allday", "due_allday")
         val completedIdx = idx("completed_at", "completed", "completion_date")
@@ -508,19 +628,24 @@ object TasksOrgReader {
         val startIdx = idx("start_date", "dtstart", "hide_until", "hidden_until")
         val priorityIdx = idx("priority")
         val readOnlyIdx = idx("is_read_only", "read_only")
-        val recurrenceIdx = idx("recurrence", "rrule")
+        val recurrenceIdx = if (light) -1 else idx("recurrence", "rrule")
         val deletedIdx = idx("_deleted", "deleted")
         val deletedAtIdx = idx("deleted_at", "deletion_date")
         val tasks = mutableListOf<TasksOrgTask>()
         val listIds = mutableListOf<Long?>()
         var total = 0
+        var deletedSeen = 0
+        var truncated = false
         while (cursor.moveToNext()) {
             // Supprimée en attente de synchronisation : pas une
             // tâche de l'utilisateur, seule exclusion.
-            if (intAt(cursor, deletedIdx) == 1) continue
-            if ((longAt(cursor, deletedAtIdx) ?: 0L) > 0L) continue
+            if (intAt(cursor, deletedIdx) == 1 ||
+                (longAt(cursor, deletedAtIdx) ?: 0L) > 0L
+            ) {
+                deletedSeen += 1
+                continue
+            }
             total += 1
-            if (tasks.size >= FETCH_LIMIT) continue
             val status = intAt(cursor, statusIdx)
             val statusText = textAt(cursor, statusIdx)?.lowercase()
             tasks += TasksOrgTask(
@@ -545,12 +670,28 @@ object TasksOrgReader {
                 recurring = !textAt(cursor, recurrenceIdx).isNullOrBlank()
             )
             listIds += longAt(cursor, listIdIdx)
+            // Batterie : plafond atteint, on arrête de parcourir le
+            // curseur (l'ancien fournisseur n'a pas de limite dans
+            // l'URI et pouvait rendre bien plus que FETCH_LIMIT
+            // lignes, toutes relues pour le seul comptage). Les
+            // tâches gardées sont les mêmes qu'avant ; le total est
+            // alors estimé depuis le nombre de lignes du curseur,
+            // moins les supprimées déjà vues.
+            if (tasks.size >= FETCH_LIMIT) {
+                truncated = true
+                break
+            }
+        }
+        if (truncated) {
+            val rowCount = runCatching { cursor.count }.getOrDefault(total)
+            total = maxOf(total, rowCount - deletedSeen)
         }
         val extraTotal = cursor.extras
             ?.getInt(ContentResolver.EXTRA_TOTAL_COUNT, total) ?: total
         // Liste d'appartenance : résolue seulement si le curseur des
-        // tâches donne un identifiant de liste sans son nom.
-        val resolved = if (tasks.any { it.listName == null } &&
+        // tâches donne un identifiant de liste sans son nom. Jamais
+        // en variante légère : pas de requête des noms pour la carte.
+        val resolved = if (!light && tasks.any { it.listName == null } &&
             listIds.any { it != null }
         ) {
             val names = queryListNames(context, api)

@@ -274,6 +274,14 @@ private class GestureZoneView(
     private var holdAnchorY = 0f
     private var holdStartTime = 0L
     private var holdArmed = false
+    /**
+     * Batterie : style du retour de suivi résolu une fois par geste
+     * (à l'appui), au lieu d'être relu et résolu à chaque
+     * ACTION_MOVE et à chaque pas du maintien. Un changement de
+     * style en plein geste vaut au geste suivant ; [fire] relit
+     * toujours au déclenchement, comme avant.
+     */
+    private var followStyle: GestureAnimation? = null
     private var pendingTapAtMs = 0L
     private val pendingTapRunnable = Runnable {
         pendingTapAtMs = 0L
@@ -430,6 +438,11 @@ private class GestureZoneView(
                 triggered = false
                 progress = 0f
                 progressLong = false
+                followStyle = ToolsStore.load(context).visualFeedback.resolve(
+                    FeedbackFamily.Edge,
+                    legacy = settings.animation,
+                    specific = zone.animationOverride
+                )
                 disarmHold()
                 handler.postDelayed(
                     longPressRunnable,
@@ -536,13 +549,21 @@ private class GestureZoneView(
      * élargir la zone tactile du segment.
      */
     private fun showFollowFeedback() {
-        val style = ToolsStore.load(context).visualFeedback.resolve(
-            FeedbackFamily.Edge,
-            legacy = settings.animation,
-            specific = zone.animationOverride
-        )
+        // Résolu à l'appui ; le repli paresseux ne sert que si un
+        // déplacement arrivait sans appui vu par cette zone.
+        val style = followStyle ?: ToolsStore.load(context).visualFeedback
+            .resolve(
+                FeedbackFamily.Edge,
+                legacy = settings.animation,
+                specific = zone.animationOverride
+            ).also { followStyle = it }
         if (style == GestureAnimation.NONE || progress <= 0f) {
-            GestureFollowFeedback.dismiss(context)
+            // Batterie : pas de dismiss à chaque déplacement quand
+            // aucune fenêtre de suivi n'existe (style aucun, ou
+            // progression encore nulle en début de geste).
+            if (GestureFollowFeedback.isShowing) {
+                GestureFollowFeedback.dismiss(context)
+            }
             return
         }
         val origin = IntArray(2)
@@ -1066,6 +1087,10 @@ object EdgeGestureFeedback {
  */
 object GestureFollowFeedback {
     private var currentView: FollowView? = null
+
+    /** Vrai si la fenêtre de suivi existe (évite les dismiss à vide). */
+    val isShowing: Boolean get() = currentView != null
+
     private val handler = Handler(Looper.getMainLooper())
     private var dismissRunnable: Runnable? = null
     private const val MAX_SHOW_MS = 15_000L

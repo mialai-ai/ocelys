@@ -22,6 +22,7 @@ import com.agupta07505.smartisland.util.isPlayingLike
 import com.agupta07505.smartisland.util.runCatchingLogged
 
 private const val TAG = "SmartIslandNotificationListener"
+private const val MAX_CONTROLLERS = 4
 
 internal data class MediaInfo(
     val artwork: Bitmap?,
@@ -39,6 +40,16 @@ internal class NotificationMediaLookup(
 ) {
     private val sessionManager: MediaSessionManager? by lazy {
         context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+    }
+
+    // Batterie : contrôleur réutilisé par token (LRU borné) au lieu
+    // d'en recréer un à chaque post ; métadonnées et état de lecture
+    // sont relus à chaque post dans info(), jamais cachés.
+    private val controllers = object :
+        LinkedHashMap<MediaSession.Token, MediaController>(8, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<MediaSession.Token, MediaController>?
+        ): Boolean = size > MAX_CONTROLLERS
     }
 
     val activeControllers: List<MediaController>
@@ -71,7 +82,12 @@ internal class NotificationMediaLookup(
                 extras.getParcelable(Notification.EXTRA_MEDIA_SESSION)
             }
         } ?: return null
-        return runCatchingLogged(TAG, "MediaController init failed") { MediaController(context, token) }
+        synchronized(controllers) { controllers[token]?.let { return it } }
+        val controller = runCatchingLogged(TAG, "MediaController init failed") {
+            MediaController(context, token)
+        } ?: return null
+        synchronized(controllers) { controllers[token] = controller }
+        return controller
     }
 
     private fun MediaController.info(): MediaInfo {

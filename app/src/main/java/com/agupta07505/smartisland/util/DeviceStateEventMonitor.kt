@@ -125,14 +125,14 @@ class DeviceStateEventMonitor(
         // setting here can give the old value. prefer the broadcast's state extra if there is one
         val on = broadcastState ?: setting
         if (broadcastState != null && broadcastState != setting) {
-            AppLogRecorder.i(TAG, "airplane $source: broadcast says $broadcastState, setting says $setting")
+            AppLogRecorder.i(TAG) { "airplane $source: broadcast says $broadcastState, setting says $setting" }
         }
         if (on == airplaneOn) {
-            AppLogRecorder.i(TAG, "airplane $source: no change (on=$on), ignored")
+            AppLogRecorder.i(TAG) { "airplane $source: no change (on=$on), ignored" }
             return
         }
         airplaneOn = on
-        AppLogRecorder.i(TAG, "airplane $source: on=$on")
+        AppLogRecorder.i(TAG) { "airplane $source: on=$on" }
         show(KEY_AIRPLANE, DeviceStates.airplane(on))
     }
 
@@ -155,7 +155,7 @@ class DeviceStateEventMonitor(
 
     private fun show(key: String, card: DeviceStates.Card) {
         if (!settingsProvider().isEventEnabled(card.event.id)) {
-            AppLogRecorder.i(TAG, "${card.category}: event ${card.event.id} is switched off, no card")
+            AppLogRecorder.i(TAG) { "${card.category}: event ${card.event.id} is switched off, no card" }
             return
         }
         jobs.remove(key)?.cancel()
@@ -164,7 +164,7 @@ class DeviceStateEventMonitor(
             // Switched from the quick settings the shade is open: post once it is closed so the card arrives
             // where it can be seen and pulses, instead of arriving hidden and being used up behind the shade
             awaitShadeClosed(shadeOpen)
-            AppLogRecorder.i(TAG, "posting ${card.category}")
+            AppLogRecorder.i(TAG) { "posting ${card.category}" }
             repository.postSystemEvent(
                 IslandNotification(
                     key = key,

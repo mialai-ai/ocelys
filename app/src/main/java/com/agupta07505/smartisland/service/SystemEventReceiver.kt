@@ -72,6 +72,33 @@ class SystemEventReceiver(
         }
     }
 
+    /**
+     * Batterie (chemins chauds) : quand seuls le branchement ou
+     * l'économiseur sont écoutés, ACTION_BATTERY_CHANGED n'est plus
+     * enregistré et son sticky n'est plus livré à l'enregistrement.
+     * Cette lecture unique du sticky adopte l'état initial comme le
+     * faisait cette livraison (charge en cours connue avant le
+     * premier événement, carte initiale éventuelle), sans réveil
+     * à chaque pour cent ensuite. La fermeture de la carte
+     * « branché » relit déjà le sticky à la demande
+     * (updateBatteryIsland avec intent null).
+     */
+    fun adoptInitialBatteryState(context: Context) {
+        if (!settingsProvider().enabled) return
+        runCatchingLogged(TAG, "Initial battery state adoption failed") {
+            val sticky = getBatteryIntent(context, null)
+                ?: return@runCatchingLogged
+            val charging = isCharging(sticky)
+            chargingKnown = true
+            isCurrentlyCharging = charging
+            if (charging) {
+                updateBatteryIsland(context, sticky, autoExpand = false)
+            } else {
+                updateBatteryState(context, sticky, autoExpand = false)
+            }
+        }
+    }
+
     private fun postUnlessExpanded(delayMs: Long, action: () -> Unit) {
         mainHandler.postDelayed(object : Runnable {
             override fun run() {

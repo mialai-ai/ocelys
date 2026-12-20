@@ -57,6 +57,7 @@ internal class ShadeSuppressor(
     // Keys the listener cancelled itself to make them island-only
     private val keys = SuppressedKeys(clock, SUPPRESSED_KEY_TTL_MS, MAX_SUPPRESSED_KEYS)
     private val pendingJobs = ConcurrentHashMap<String, Job>()
+    private val groupJobs = mutableSetOf<Job>()
 
     fun mark(key: String) = keys.mark(key)
 
@@ -77,15 +78,26 @@ internal class ShadeSuppressor(
     fun clearAll() {
         pendingJobs.values.forEach { it.cancel() }
         pendingJobs.clear()
+        synchronized(groupJobs) {
+            groupJobs.forEach { it.cancel() }
+            groupJobs.clear()
+        }
         keys.clear()
     }
 
-    fun suppress(key: String) {
+    /**
+     * [knownPackage] : paquet déjà connu de l'appelant (le sbn du
+     * post ou du snapshot) ; sans lui, le volet était relu en entier
+     * juste pour retrouver le paquet de cette clé.
+     */
+    fun suppress(key: String, knownPackage: String? = null) {
         if (!settings().enabled || !settings().hideFromNotificationShade) return
-        val activeSbn = runCatchingLogged(TAG, "Failed to get active notifications for key lookup") {
-            readActive()?.find { it.key == key }
+        val packageName = knownPackage ?: runCatchingLogged(
+            TAG, "Failed to get active notifications for key lookup"
+        ) {
+            readActive()?.find { it.key == key }?.packageName
         }
-        if (activeSbn != null && activeSbn.packageName in settings().disabledNotificationPackages) return
+        if (packageName != null && packageName in settings().disabledNotificationPackages) return
 
         val now = clock()
         val isRecentlySuppressed = NotificationRemovalRules.isRecentlyMarked(
@@ -127,6 +139,62 @@ internal class ShadeSuppressor(
             pendingJobs.remove(key)
         }
         pendingJobs[key] = job
+    }
+
+    /**
+     * Batterie : masquage groupé (synchro du volet) — une seule
+     * lecture du volet par tentative de retry pour tout le lot, au
+     * lieu d'une par clé, mêmes délais 100/200/300 ms.
+     */
+    fun suppressAll(sbns: List<StatusBarNotification>) {
+        val current = settings()
+        if (!current.enabled || !current.hideFromNotificationShade) return
+        val targets = sbns
+            .filter { it.packageName !in current.disabledNotificationPackages }
+            .distinctBy { it.key }
+        if (targets.isEmpty()) return
+        val now = clock()
+        targets.forEach { sbn ->
+            val recently = NotificationRemovalRules.isRecentlyMarked(
+                now, keys.lastMarked(sbn.key), NotificationRemovalRules.RECENT_SUPPRESSION_WINDOW_MS
+            )
+            mark(sbn.key)
+            pendingJobs.remove(sbn.key)?.cancel()
+            if (!recently) {
+                runCatchingLogged(TAG, "sync cancel failed") { cancel(sbn.key) }
+            }
+        }
+        val targetKeys = targets.map { it.key }
+        val job = scope.launch {
+            val self = coroutineContext[Job]
+            runSuspendCatchingLogged(TAG, "Notification suppression retries failed") {
+                repeat(3) { attempt ->
+                    delay(100L * (attempt + 1)) // 100, 200, 300ms
+                    if (!settings().enabled || !settings().hideFromNotificationShade) {
+                        targetKeys.forEach { clear(it) }
+                        return@runSuspendCatchingLogged
+                    }
+                    val activeKeys = runCatchingLogged(TAG, "Failed checking stillActive") {
+                        readActive()?.mapTo(HashSet()) { it.key }
+                    } ?: return@runSuspendCatchingLogged
+                    // Une clé effacée entre-temps (clear) n'est plus à masquer.
+                    val remaining = targetKeys.filter { it in activeKeys && keys.lastMarked(it) != 0L }
+                    if (remaining.isEmpty()) return@runSuspendCatchingLogged
+                    remaining.forEach { key ->
+                        try {
+                            cancel(key)
+                        } catch (e: Exception) {
+                            AppLogRecorder.e(TAG, "cancel retry $attempt failed", e)
+                        }
+                    }
+                    if (attempt == 2) {
+                        AppLogRecorder.w(TAG, "could not suppress after retries: $remaining")
+                    }
+                }
+            }
+            synchronized(groupJobs) { groupJobs.remove(self) }
+        }
+        synchronized(groupJobs) { groupJobs.add(job) }
     }
 
     private companion object {

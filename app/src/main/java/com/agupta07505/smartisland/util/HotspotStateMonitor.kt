@@ -34,6 +34,8 @@ class HotspotStateMonitor(
 ) {
     private var receiver: BroadcastReceiver? = null
     private var pollJob: Job? = null
+    private var running = false
+    private var paused = false
     private var broadcastSeen = false
     private var on = false
     private var shown = false
@@ -41,6 +43,53 @@ class HotspotStateMonitor(
     private var postedAtMs = 0L
 
     fun start() {
+        if (running) return
+        running = true
+        paused = false
+        registerReceiver()
+        HotspotSettingsAutomation.onCount = { count ->
+            scope.launch { runSuspendCatchingLogged(TAG, "Hotspot client count update failed") { updateClients(count) } }
+        }
+        HotspotSettingsAutomation.onToggled = {
+            scope.launch {
+                runSuspendCatchingLogged(TAG, "Hotspot toggle recheck failed") {
+                    delay(TOGGLE_RECHECK_MS)
+                    setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() })
+                }
+            }
+        }
+        launchPoll()
+    }
+
+    /**
+     * Batterie (île masquée par le contexte) : sondage et récepteur
+     * coupés, mais l'état connu est préservé — en particulier
+     * HotspotSettingsAutomation.hotspotOn, qui décide si le service
+     * demande les événements de contenu sur la page Réglages du
+     * point d'accès (needsContentEvents). Un stop() complet le
+     * mettrait à faux et fausserait cette décision. La carte déjà
+     * posée reste aussi : elle redevient visible telle quelle si le
+     * point d'accès est toujours actif à la reprise.
+     */
+    fun pause() {
+        if (!running || paused) return
+        paused = true
+        receiver?.let { r ->
+            runCatchingLogged(TAG, "unregister AP-state receiver failed") { context.unregisterReceiver(r) } }
+        receiver = null
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    /** Fin de masquage : récepteur réarmé et état revérifié tout de suite. */
+    fun resume() {
+        if (!running || !paused) return
+        paused = false
+        registerReceiver()
+        launchPoll()
+    }
+
+    private fun registerReceiver() {
         if (receiver != null) return
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
@@ -59,17 +108,10 @@ class HotspotStateMonitor(
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "register AP-state receiver failed", e)
         }
-        HotspotSettingsAutomation.onCount = { count ->
-            scope.launch { runSuspendCatchingLogged(TAG, "Hotspot client count update failed") { updateClients(count) } }
-        }
-        HotspotSettingsAutomation.onToggled = {
-            scope.launch {
-                runSuspendCatchingLogged(TAG, "Hotspot toggle recheck failed") {
-                    delay(TOGGLE_RECHECK_MS)
-                    setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() })
-                }
-            }
-        }
+    }
+
+    private fun launchPoll() {
+        pollJob?.cancel()
         pollJob = scope.launch {
             runSuspendCatchingLogged(TAG, "Hotspot startup check failed") {
                 setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() }, startup = true)
@@ -95,6 +137,8 @@ class HotspotStateMonitor(
     }
 
     fun stop() {
+        running = false
+        paused = false
         receiver?.let { r ->
             runCatchingLogged(TAG, "unregister AP-state receiver failed") { context.unregisterReceiver(r) } }
         receiver = null

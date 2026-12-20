@@ -360,12 +360,14 @@ class VolumeEventMonitor(
         val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 runCatchingLogged(TAG, "Volume observer handling failed") {
+                    // Garde bon marché d'abord : seules les clés de
+                    // volume suivies réveillent le filet de secours.
+                    val segment = uri?.lastPathSegment
+                    if (segment != null && !segment.startsWith("volume_")) return@runCatchingLogged
                     val settings = settingsProvider()
                     if (!settings.enabled || !settings.isEventEnabled(IslandEvent.VOLUME.id)) {
                         return@runCatchingLogged
                     }
-                    val segment = uri?.lastPathSegment
-                    if (segment != null && !segment.startsWith("volume_")) return@runCatchingLogged
                     observerPollJob?.cancel()
                     observerPollJob = scope.launch {
                         runSuspendCatchingLogged(TAG, "Volume fallback poll failed") {
@@ -376,9 +378,21 @@ class VolumeEventMonitor(
                 }
             }
         }
-        runCatchingLogged(TAG, "register volume settings observer failed") {
-            context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, obs)
-            settingsObserver = obs
+        // Batterie (chemins chauds) : observateur limité aux URI
+        // des clés de volume des flux suivis (et variantes
+        // haut-parleur/casque, que le sondage de secours relisait
+        // déjà via le préfixe volume_). Avant, tout Settings.System
+        // réveillait le processus (luminosité, rotation, délai
+        // d'écran…) pour un filtre appliqué après coup. Le
+        // broadcast VOLUME_CHANGED reste la voie principale ; ceci
+        // n'est que le filet des ROM qui ne l'émettent pas.
+        settingsObserver = obs
+        for (key in VOLUME_SETTING_KEYS) {
+            runCatchingLogged(TAG, "register volume settings observer failed") {
+                context.contentResolver.registerContentObserver(
+                    Settings.System.getUriFor(key), false, obs
+                )
+            }
         }
     }
 
@@ -473,6 +487,12 @@ class VolumeEventMonitor(
         const val ACTION_STREAM_MUTE_CHANGED = "android.media.STREAM_MUTE_CHANGED_ACTION"
         const val ACTION_MASTER_MUTE_CHANGED = "android.media.MASTER_MUTE_CHANGED_ACTION"
         const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+        // Clés Settings.System des flux suivis (VolumeStreams.TRACKED),
+        // variantes par sortie comprises.
+        val VOLUME_SETTING_KEYS: List<String> = listOf(
+            "volume_music", "volume_ring", "volume_system",
+            "volume_voice", "volume_alarm", "volume_notification"
+        ).flatMap { base -> listOf(base, "${base}_speaker", "${base}_headset") }
         const val OBSERVER_SETTLE_MS = 45L
         const val KEY_EDGE_CONFIRM_MS = 85L
         const val EXPANDED_RECHECK_MS = 250L

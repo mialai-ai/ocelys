@@ -29,10 +29,10 @@ class AutostartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         runCatchingLogged("AutostartReceiver", "Autostart broadcast callback failed") {
             val action = intent.action ?: return@runCatchingLogged
+            // Batterie : ni USER_PRESENT (travail sans effet à chaque
+            // déverrouillage) ni LOCKED_BOOT_COMPLETED.
             if (action != Intent.ACTION_BOOT_COMPLETED &&
-                action != Intent.ACTION_MY_PACKAGE_REPLACED &&
-                action != Intent.ACTION_LOCKED_BOOT_COMPLETED &&
-                action != Intent.ACTION_USER_PRESENT
+                action != Intent.ACTION_MY_PACKAGE_REPLACED
             ) return@runCatchingLogged
 
             val pendingResult = goAsync()
@@ -45,19 +45,18 @@ class AutostartReceiver : BroadcastReceiver() {
                         // Pense-bêtes (BUG-034) : ré-épinglés après
                         // redémarrage ou mise à jour, seulement si
                         // l'option est active ; aucun travail sinon.
-                        if (action == Intent.ACTION_BOOT_COMPLETED ||
-                            action == Intent.ACTION_MY_PACKAGE_REPLACED
-                        ) {
-                            ReminderNotifications.postAll(context)
-                        }
-                        val settings = settingsRepository.settings.first()
-                        // Status bar hiding is unavailable in Ocelys: a non-persistent
-                        // setting left on by a restored backup is switched off at boot,
-                        // as it was when the hide could not be kept after a reboot.
-                        if (settings.statusBarHidden && !settings.statusBarHidePersistent &&
-                            action == Intent.ACTION_BOOT_COMPLETED
-                        ) {
-                            settingsRepository.setStatusBarHidden(false)
+                        // Pense-bêtes ré-épinglés au boot et après mise à jour.
+                        ReminderNotifications.postAll(context)
+                        // Réglages lus seulement au boot : le seul
+                        // travail qui en dépend y est.
+                        if (action == Intent.ACTION_BOOT_COMPLETED) {
+                            val settings = settingsRepository.settings.first()
+                            // Status bar hiding is unavailable in Ocelys: a non-persistent
+                            // setting left on by a restored backup is switched off at boot,
+                            // as it was when the hide could not be kept after a reboot.
+                            if (settings.statusBarHidden && !settings.statusBarHidePersistent) {
+                                settingsRepository.setStatusBarHidden(false)
+                            }
                         }
                     }
                 } finally {

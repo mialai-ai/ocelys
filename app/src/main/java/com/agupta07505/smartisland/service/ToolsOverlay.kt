@@ -141,6 +141,27 @@ class ToolsPanelController(
         utilitySensorManager = null
     }
 
+    /**
+     * Batterie : niveau de lampe en cours de glisser, pas encore
+     * sauvegardé. Chaque pas du curseur sérialisait tout le JSON des
+     * réglages et émettait le StateFlow (rafraîchissement de l'hôte
+     * des gestes à chaque pas) ; on ne sauvegarde qu'une fois, au
+     * relâchement du curseur ou à la fermeture du panneau.
+     */
+    private var pendingLampPercent: Int? = null
+
+    /** Sauvegarde le niveau de lampe en attente, s'il y en a un. */
+    private fun flushPendingLampLevel() {
+        val percent = pendingLampPercent ?: return
+        pendingLampPercent = null
+        val current = ToolsStore.load(context)
+        if (current.utilityLampLevelPercent == percent.toFloat()) return
+        ToolsStore.save(
+            context,
+            current.copy(utilityLampLevelPercent = percent.toFloat())
+        )
+    }
+
     fun setContextHidden(hidden: Boolean) {
         if (contextHidden == hidden) return
         contextHidden = hidden
@@ -403,6 +424,7 @@ class ToolsPanelController(
      */
     fun close() {
         stopUtilitySensors()
+        flushPendingLampLevel()
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
         if (currentKind == PanelKind.IslandControl) {
             IslandControlBridge.holdIsland?.invoke(false)
@@ -488,6 +510,9 @@ class ToolsPanelController(
 
     private fun removeCurrentNow() {
         stopUtilitySensors()
+        // Remplacement/rafraîchissement du panneau : même sauvegarde
+        // différée qu'à la fermeture, avant de reconstruire.
+        flushPendingLampLevel()
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
         // Remplacement par un autre panneau : l'île n'est plus
         // maintenue, sauf si le nouveau panneau est le contrôle.
@@ -1278,6 +1303,9 @@ class ToolsPanelController(
         )
         lampRow.addView(levelLabel)
         content.addView(lampRow)
+        // Batterie : dernier palier 1..10 envoyé à la lampe pendant
+        // ce glisser ; le niveau ne repart que s'il change.
+        var lastLampLevelSent: Int? = null
         val seek = SeekBar(context).apply {
             max = 90
             progress = (tools.utilityLampLevelPercent - 10f)
@@ -1292,22 +1320,28 @@ class ToolsPanelController(
                         levelLabel.text = context.getString(
                             R.string.utility_lamp_level, percent
                         )
-                        val current = ToolsStore.load(context)
-                        ToolsStore.save(
-                            context,
-                            current.copy(
-                                utilityLampLevelPercent = percent.toFloat()
-                            )
-                        )
-                        // Niveau 1..10 approximatif, borné par l'appareil.
-                        com.agupta07505.smartisland.util.TorchController
-                            .attach(context, true)
-                        com.agupta07505.smartisland.util.TorchController
-                            .setLevel((percent / 10).coerceIn(1, 10))
+                        // Pas de sauvegarde par pas : niveau en
+                        // attente, écrit une fois au relâchement ou
+                        // à la fermeture du panneau.
+                        pendingLampPercent = percent
+                        // Niveau 1..10 approximatif, borné par
+                        // l'appareil, envoyé seulement au changement
+                        // de palier.
+                        val level = (percent / 10).coerceIn(1, 10)
+                        if (level != lastLampLevelSent) {
+                            lastLampLevelSent = level
+                            com.agupta07505.smartisland.util.TorchController
+                                .attach(context, true)
+                            com.agupta07505.smartisland.util.TorchController
+                                .setLevel(level)
+                        }
                     }
 
                     override fun onStartTrackingTouch(bar: SeekBar?) = Unit
-                    override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+
+                    override fun onStopTrackingTouch(bar: SeekBar?) {
+                        flushPendingLampLevel()
+                    }
                 }
             )
         }

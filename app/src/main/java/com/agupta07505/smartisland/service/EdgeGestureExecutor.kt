@@ -105,6 +105,17 @@ class EdgeGestureExecutor(
         notificationRepository?.removeNotification(CAFFEINE_KEY)
     }
 
+    /**
+     * Annulation silencieuse de la macro en cours (extinction/AOD,
+     * service délié) : aucun toast, aucune action ne doit continuer
+     * écran éteint. L'arrêt manuel garde son toast (stopMacro) et
+     * l'urgence son shutdown complet.
+     */
+    fun cancelMacro() {
+        macroJob?.cancel()
+        macroJob = null
+    }
+
     fun shutdown() {
         macroJob?.cancel()
         macroJob = null
@@ -289,7 +300,10 @@ class EdgeGestureExecutor(
                 }
                 toast(service.getString(R.string.tools_macro_done))
             } finally {
-                macroJob = null
+                // Course : une macro annulée puis remplacée ne doit
+                // pas effacer la référence de la nouvelle, sinon
+                // elle devient inarrêtable (stopMacro/cancelMacro).
+                if (macroJob === coroutineContext[Job]) macroJob = null
             }
         }
     }

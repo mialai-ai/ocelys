@@ -26,7 +26,6 @@ private const val TAG = "SmartIslandNotificationListener"
 private const val ICON_BITMAP_SIZE = 96
 private const val LARGE_ICON_BITMAP_SIZE = 128
 private const val ACTION_ICON_SIZE = 96
-private const val EXTRA_ICON_SIZE = 128
 private const val SUB_APP_GLYPH_INSET = 0.24f
 private const val SUB_APP_FALLBACK_COLOR = 0xFF5F6368.toInt()
 
@@ -34,6 +33,7 @@ internal class NotificationIconLoader(private val context: Context) {
     private val appIcons = LruCache<String, Bitmap>(50)
     private val smallIcons = LruCache<String, Bitmap>(30)
     private val subAppIcons = LruCache<String, Bitmap>(30)
+    private val largeIcons = LruCache<String, Bitmap>(32)
     private val actionIcons = object : LinkedHashMap<String, Bitmap?>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap?>?): Boolean = size > 48
     }
@@ -42,6 +42,8 @@ internal class NotificationIconLoader(private val context: Context) {
         appIcons.evictAll()
         smallIcons.evictAll()
         subAppIcons.evictAll()
+        largeIcons.evictAll()
+        synchronized(actionIcons) { actionIcons.clear() }
     }
 
     /**
@@ -92,14 +94,24 @@ internal class NotificationIconLoader(private val context: Context) {
         }
     }
 
-    fun large(notification: Notification): Bitmap? {
+    /**
+     * Batterie : la grande icône Icon/avatar était re-rastérisée à
+     * chaque post. Cache LRU borné, clé par empreinte de source
+     * (paquet|type|resPackage|resId|uri), jamais par la seule clé de
+     * notification ; un Bitmap ou des données sans descripteur stable
+     * ne sont pas cachés.
+     */
+    fun large(
+        notification: Notification,
+        packageName: String,
+        notificationKey: String? = null
+    ): Bitmap? {
         val extras = notification.extras
-        extras.get(Notification.EXTRA_LARGE_ICON).toBitmapOrNull()?.let { return it }
-        extras.get(Notification.EXTRA_LARGE_ICON_BIG).toBitmapOrNull()?.let { return it }
-        runCatchingLogged(TAG, "LoadLargeIconBitmap failed") {
-            notification.getLargeIcon()?.loadDrawable(context)
-                ?.toBitmap(width = LARGE_ICON_BITMAP_SIZE, height = LARGE_ICON_BITMAP_SIZE)
-        }?.let { return it }
+        extras.get(Notification.EXTRA_LARGE_ICON).toBitmapOrNull(packageName)?.let { return it }
+        extras.get(Notification.EXTRA_LARGE_ICON_BIG).toBitmapOrNull(packageName)?.let { return it }
+        notification.getLargeIcon()?.let { icon ->
+            cachedIcon(icon, packageName, "large", "LoadLargeIconBitmap failed")?.let { return it }
+        }
         return runCatchingLogged(TAG, "LoadMessagingStyleAvatar failed") {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@runCatchingLogged null
             val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
@@ -111,9 +123,44 @@ internal class NotificationIconLoader(private val context: Context) {
                 @Suppress("DEPRECATION")
                 lastMessage?.getParcelable("sender_person") as? Person
             }
-            sender?.icon?.loadDrawable(context)
-                ?.toBitmap(width = LARGE_ICON_BITMAP_SIZE, height = LARGE_ICON_BITMAP_SIZE)
+            val icon = sender?.icon ?: return@runCatchingLogged null
+            // Avatar : clé notification|expéditeur|descripteur, et
+            // seulement si les trois sont connus.
+            val prefix = if (notificationKey != null && !sender.name.isNullOrEmpty()) {
+                "avatar|$notificationKey|${sender.name}"
+            } else {
+                null
+            }
+            if (prefix == null) {
+                icon.loadDrawable(context)
+                    ?.toBitmap(width = LARGE_ICON_BITMAP_SIZE, height = LARGE_ICON_BITMAP_SIZE)
+            } else {
+                cachedIcon(icon, packageName, prefix, "LoadMessagingStyleAvatar failed")
+            }
         }
+    }
+
+    private fun cachedIcon(
+        icon: Icon,
+        packageName: String,
+        keyPrefix: String,
+        failureLabel: String
+    ): Bitmap? {
+        val key = icon.sourceKey(packageName)?.let { "$keyPrefix|$it" }
+        if (key != null) largeIcons.get(key)?.let { return it }
+        return runCatchingLogged(TAG, failureLabel) {
+            icon.loadDrawable(context)
+                ?.toBitmap(width = LARGE_ICON_BITMAP_SIZE, height = LARGE_ICON_BITMAP_SIZE)
+        }?.also { bitmap -> if (key != null) largeIcons.put(key, bitmap) }
+    }
+
+    /** Empreinte stable d'une source Icon, null sans descripteur stable (bitmap/données). */
+    private fun Icon.sourceKey(packageName: String): String? = when (type) {
+        Icon.TYPE_RESOURCE ->
+            "$packageName|$type|${resPackage?.takeIf { it.isNotEmpty() } ?: packageName}|$resId|"
+        Icon.TYPE_URI, Icon.TYPE_URI_WITH_ADAPTIVE_BITMAP ->
+            uri?.let { "$packageName|$type|||$it" }
+        else -> null
     }
 
     fun action(action: Notification.Action, packageName: String): Bitmap? {
@@ -136,11 +183,9 @@ internal class NotificationIconLoader(private val context: Context) {
         return bitmap
     }
 
-    private fun Any?.toBitmapOrNull(): Bitmap? = when (this) {
+    private fun Any?.toBitmapOrNull(packageName: String): Bitmap? = when (this) {
         is Bitmap -> this
-        is Icon -> runCatchingLogged(TAG, "Icon toBitmapOrNull failed") {
-            loadDrawable(context)?.toBitmap(width = EXTRA_ICON_SIZE, height = EXTRA_ICON_SIZE)
-        }
+        is Icon -> cachedIcon(this, packageName, "large", "Icon toBitmapOrNull failed")
         else -> null
     }
 }

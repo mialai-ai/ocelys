@@ -233,7 +233,9 @@ class EdgeGestureHost(
             statsStrip.invalidate()
             statsStrip.removeAll()
         },
-        onAfterCapture = { refresh() }
+        // Capture : les surfaces ont été retirées avant la prise,
+        // reconstruction forcée (signature effacée).
+        onAfterCapture = { invalidateRefreshSignature(); refresh() }
     )
     private var profileTimerJob: Job? = null
     private var screenOn = true
@@ -361,6 +363,24 @@ class EdgeGestureHost(
     private var previousPackage: String? = null
     private var jobs: List<Job> = emptyList()
 
+    // Batterie (chemins chauds) : signature bon marché du dernier
+    // refresh() complet. Un changement d'application au premier plan
+    // ne reconstruit plus les cinq contrôleurs (comparaisons
+    // profondes, compoundKeys deux fois) quand ni les réglages, ni
+    // le profil, ni l'exception résolue n'ont bougé — le paquet brut
+    // n'entre volontairement pas dans la signature. Effacée à
+    // chaque point où les fenêtres ont pu disparaître sans nous
+    // (allumage, économiseur natif BUG-064, réactivation BUG-065,
+    // rotation, capture, extinction, urgence, vérification
+    // différée) : ces chemins reconstruisent toujours. Les
+    // collecteurs de réglages, eux, changent l'identité des objets
+    // et passent donc sans forçage.
+    private var lastRefreshSignature: List<Any?>? = null
+
+    private fun invalidateRefreshSignature() {
+        lastRefreshSignature = null
+    }
+
     val activeZoneCount: Int get() = overlay.activeZoneCount
 
     fun start() {
@@ -454,6 +474,7 @@ class EdgeGestureHost(
     }
 
     fun stop() {
+        invalidateRefreshSignature()
         StatsStripMoveBridge.startMove = null
         screenPowerWatcher.stop()
         cancelCompound()
@@ -477,6 +498,7 @@ class EdgeGestureHost(
     }
 
     fun onConfigurationChanged() {
+        invalidateRefreshSignature()
         overlay.invalidate()
         elements.invalidate()
         pins.invalidate()
@@ -555,6 +577,7 @@ class EdgeGestureHost(
     }
 
     fun emergencyStop() {
+        invalidateRefreshSignature()
         // Urgence Haut-Bas-Haut-Bas prioritaire : gravité annulée et
         // capteur coupé, comme tous les overlays. Enchaînement composé
         // annulé, panneau (tiroir compris) fermé par executor.shutdown.
@@ -667,6 +690,10 @@ class EdgeGestureHost(
 
     /** Service délié par le système : ne pas garder de caches de fenêtres mortes. */
     fun onServiceUnbound() {
+        invalidateRefreshSignature()
+        // Macro coupée sans toast : le service est délié, rien ne
+        // doit continuer à exécuter des actions en arrière-plan.
+        executor.cancelMacro()
         cancelCompound()
         screenshotPins.cancel()
         visualAutomation.stop()
@@ -700,6 +727,9 @@ class EdgeGestureHost(
             }
 
     fun reactivateOverlays() {
+        // BUG-065 : reconstruction complète, jamais un refresh
+        // court-circuité par la signature.
+        invalidateRefreshSignature()
         settings = EdgeGestureStore.load(service)
         elementsSettings = ElementsStore.load(service)
         toolsSettings = ToolsStore.load(service)
@@ -724,6 +754,10 @@ class EdgeGestureHost(
     fun onScreenOff() {
         if (!screenOn) return
         screenOn = false
+        invalidateRefreshSignature()
+        // Macro coupée sans toast à l'extinction/AOD : aucune
+        // action ne doit s'exécuter écran éteint.
+        executor.cancelMacro()
         // Quiescence : enchaînement annulé, panneau fermé (tiroir
         // compris), rien ne reste attaché ni ne réveille en veille.
         cancelCompound()
@@ -750,6 +784,7 @@ class EdgeGestureHost(
 
     fun onScreenOn() {
         screenOn = true
+        invalidateRefreshSignature()
         restartProfileTimer()
         refresh()
         scheduleWindowRecoveryCheck()
@@ -768,6 +803,7 @@ class EdgeGestureHost(
      */
     private fun onPowerSaveModeChanged() {
         if (!screenOn) return
+        invalidateRefreshSignature()
         overlay.invalidate()
         elements.invalidate()
         refresh()
@@ -784,6 +820,7 @@ class EdgeGestureHost(
             .postDelayed({
                 recoveryCheckScheduled = false
                 if (needsWindowRecovery()) {
+                    invalidateRefreshSignature()
                     overlay.invalidate()
                     elements.invalidate()
                     refresh()
@@ -796,8 +833,14 @@ class EdgeGestureHost(
         // Les surfaces actives ont pu changer : le service réévalue
         // les types d'événements demandés (cache côté service).
         onEventTypesChanged()
-        if (!screenOn) return
+        if (!screenOn) {
+            // Écran éteint : les fenêtres sont retirées, la reprise
+            // reconstruit toujours (voir aussi onScreenOff).
+            invalidateRefreshSignature()
+            return
+        }
         if (EmergencyStop.isStopped(service)) {
+            invalidateRefreshSignature()
             screenshotPins.cancel()
                 overlay.removeAll()
             elements.removeAll()
@@ -816,8 +859,38 @@ class EdgeGestureHost(
         )
         // Précédence : exception par application (la plus spécifique),
         // puis profil Ocelys actif, puis réglage global.
-        val appOverride = AppProfilesStore.settings.value
+        val appProfiles = AppProfilesStore.settings.value
+        val appOverride = appProfiles
             .activeOverrideFor(if (inApp) service.packageName else foregroundPackage)
+        // Signature bon marché : identité des réglages (les
+        // collecteurs émettent de nouveaux objets), accent, contexte
+        // d'affichage, orientation et dimensions, et seulement les
+        // effets résolus du profil et de l'exception par application
+        // (pas le paquet brut : deux applications sans exception ni
+        // profil différent donnent le même refresh). Égale à la
+        // précédente = les contrôleurs affichent déjà exactement
+        // ceci, on ne les réveille pas.
+        val configuration = service.resources.configuration
+        val signature = listOf<Any?>(
+            System.identityHashCode(settings),
+            System.identityHashCode(elementsSettings),
+            System.identityHashCode(toolsSettings),
+            System.identityHashCode(pinsSettings),
+            System.identityHashCode(appProfiles),
+            accentColor.value,
+            inApp,
+            keyboardOpen,
+            contextHidden,
+            configuration.orientation,
+            configuration.screenWidthDp,
+            configuration.screenHeightDp,
+            appOverride?.gestures,
+            appOverride?.elements,
+            appOverride?.panels,
+            profile?.gesturesOverride,
+            profile?.elementsOverride
+        )
+        if (signature == lastRefreshSignature) return
         val gesturesEnabled = appOverride?.gestures ?: profile?.gesturesOverride
         val elementsEnabled = appOverride?.elements ?: profile?.elementsOverride
         val effectiveGestures = gesturesEnabled
@@ -882,6 +955,9 @@ class EdgeGestureHost(
             allowed = appOverride?.panels != false &&
                 com.agupta07505.smartisland.model.ContextHideSurface.StatsStrip !in contextHidden
         )
+        // Posée seulement après application complète : un échec en
+        // cours de route laisse la prochaine demande reconstruire.
+        lastRefreshSignature = signature
     }
 }
 

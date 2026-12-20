@@ -1,0 +1,1 @@
+Batterie, chemins chauds : notifications classées une seule fois avec caches, une seule synchronisation à l'allumage après veille, gestes et île sans recalcul quand rien ne change, macro annulée écran éteint, sondages coupés île masquée, réveils inutiles supprimés. Animations inchangées, réglages conservés, installation par-dessus.

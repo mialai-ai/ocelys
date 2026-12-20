@@ -21,7 +21,9 @@ import com.agupta07505.smartisland.util.WiredDeviceEventMonitor
 import com.agupta07505.smartisland.util.runSuspendCatchingLogged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -34,6 +36,13 @@ import kotlinx.coroutines.launch
  * observateurs, sondages pour des cartes qui ne pouvaient pas
  * paraître). L'armement suit les réglages en direct : activer un
  * événement démarre son moniteur, le désactiver l'arrête.
+ *
+ * Batterie (chemins chauds) : île masquée par le contexte
+ * (exemption Off), seuls les sondages sont coupés — transfert par
+ * débit arrêté, point d'accès en pause (état hotspotOn préservé).
+ * Les récepteurs ponctuels restent armés : ils ne coûtent qu'à
+ * l'événement et l'état reste juste à la réapparition, où les
+ * sondages repartent immédiatement.
  */
 internal class OverlayEventMonitors(
     private val context: Context,
@@ -42,6 +51,8 @@ internal class OverlayEventMonitors(
     private val settings: () -> SmartIslandSettings,
     private val settingsFlow: StateFlow<SmartIslandSettings>,
     private val shadeOpen: StateFlow<Boolean>,
+    private val islandVisibleFlow: Flow<Boolean>,
+    private val islandVisibleNow: () -> Boolean,
     private val isVolumeCardExpanded: () -> Boolean = { false }
 ) {
     private var connectivity: ConnectivityEventMonitor? = null
@@ -52,17 +63,22 @@ internal class OverlayEventMonitors(
     private var volume: VolumeEventMonitor? = null
     private var armJob: Job? = null
     @Volatile private var stopped = false
+    @Volatile private var islandVisible = true
 
     fun start() {
         stopped = false
-        reconcile(settings())
+        reconcile(settings(), islandVisibleNow())
         armJob?.cancel()
         armJob = scope.launch {
             runSuspendCatchingLogged(TAG, "Monitor arming collector failed") {
-                settingsFlow
-                    .map { s -> armedSet(s) }
+                combine(
+                    settingsFlow.map { s -> armedSet(s) },
+                    islandVisibleFlow.distinctUntilChanged()
+                ) { armed, visible -> armed to visible }
                     .distinctUntilChanged()
-                    .collect { if (!stopped) reconcile(settings()) }
+                    .collect { (_, visible) ->
+                        if (!stopped) reconcile(settings(), visible)
+                    }
             }
         }
     }
@@ -85,7 +101,8 @@ internal class OverlayEventMonitors(
         )
     }
 
-    private fun reconcile(s: SmartIslandSettings) {
+    private fun reconcile(s: SmartIslandSettings, visible: Boolean) {
+        islandVisible = visible
         val armed = armedSet(s)
         if (armed[0] && connectivity == null) {
             BatteryDiagnostics.onMonitorWakeup()
@@ -96,13 +113,18 @@ internal class OverlayEventMonitors(
         } else if (!armed[0]) {
             connectivity?.stop(); connectivity = null
         }
-        if (armed[1] && hotspot == null) {
-            BatteryDiagnostics.onMonitorWakeup()
-            hotspot = HotspotStateMonitor(
-                context = context, scope = scope, repository = repository,
-                settingsProvider = settings
-            ).also { it.start() }
-        } else if (!armed[1]) {
+        if (armed[1]) {
+            if (hotspot == null) {
+                BatteryDiagnostics.onMonitorWakeup()
+                hotspot = HotspotStateMonitor(
+                    context = context, scope = scope, repository = repository,
+                    settingsProvider = settings
+                ).also { it.start() }
+            }
+            // Masquée : pause qui préserve hotspotOn ; visible :
+            // reprise immédiate avec revérification de l'état.
+            if (visible) hotspot?.resume() else hotspot?.pause()
+        } else {
             hotspot?.stop(); hotspot = null
         }
         if (armed[2] && wiredDevice == null) {
@@ -133,18 +155,25 @@ internal class OverlayEventMonitors(
         } else if (!armed[4]) {
             volume?.stop(); volume = null
         }
-        if (armed[5] && transferSpeed == null) {
-            BatteryDiagnostics.onMonitorWakeup()
-            transferSpeed = TransferSpeedMonitor(
-                context = context, scope = scope, repository = repository,
-                enabled = {
-                    val current = settings()
-                    current.enabled && current.detectTransfersBySpeed &&
-                        (current.isEventEnabled(IslandEvent.DOWNLOAD.id) ||
-                            current.isEventEnabled(IslandEvent.UPLOAD.id))
-                }
-            ).also { it.start() }
-        } else if (!armed[5]) {
+        if (armed[5]) {
+            if (transferSpeed == null) {
+                BatteryDiagnostics.onMonitorWakeup()
+                transferSpeed = TransferSpeedMonitor(
+                    context = context, scope = scope, repository = repository,
+                    enabled = {
+                        val current = settings()
+                        islandVisible && current.enabled &&
+                            current.detectTransfersBySpeed &&
+                            (current.isEventEnabled(IslandEvent.DOWNLOAD.id) ||
+                                current.isEventEnabled(IslandEvent.UPLOAD.id))
+                    }
+                )
+            }
+            // Masquée : échantillonnage arrêté (carte estimée
+            // retirée, elle serait périmée) ; visible : repart
+            // immédiatement. Instance conservée entre les deux.
+            if (visible) transferSpeed?.start() else transferSpeed?.stop()
+        } else {
             transferSpeed?.stop(); transferSpeed = null
         }
     }

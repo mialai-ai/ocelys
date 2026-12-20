@@ -1,0 +1,1 @@
+Battery hot paths: notifications classified once with caches, a single sync on wake after standby, gestures and island skip recomputation when nothing changes, macros cancelled when the screen turns off, polling paused while the island is hidden, useless wake-ups removed. Animations unchanged, settings preserved, install over the previous version.

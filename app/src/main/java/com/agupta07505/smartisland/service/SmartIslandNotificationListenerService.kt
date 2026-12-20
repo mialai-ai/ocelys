@@ -94,7 +94,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -150,14 +149,12 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         if (pendingResync) {
             pendingResync = false
             if (isSystemConnected && currentSettings.enabled) {
-                serviceScope.launch {
-                    runSuspendCatchingLogged(TAG, "Screen-on shade sync failed") {
-                        shadeSync.initialSync(trigger = "screen on", onlyMissing = true)
-                        // Notifications ordinaires arrivées écran éteint :
-                        // sans cet import, elles seraient perdues.
-                        shadeSync.importShadeNotifications()
-                    }
-                }
+                // Notifications ordinaires arrivées écran éteint :
+                // sans cet import, elles seraient perdues. Une seule
+                // synchro coalescée, un seul snapshot pour les deux phases.
+                shadeSync.initialSync(
+                    trigger = "screen on", onlyMissing = true, importOrdinary = true
+                )
             }
         }
     }
@@ -185,14 +182,23 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         // qualified: the plain name would resolve to this member and call itself
         override fun alreadyShown(sbn: StatusBarNotification) =
             this@SmartIslandNotificationListenerService.alreadyShown(sbn)
-        override fun hideSystemCopy(key: String) = shadeSuppressor.suppress(key)
+        override fun hideSystemCopies(sbns: List<StatusBarNotification>) =
+            shadeSuppressor.suppressAll(sbns)
         override fun dropCard(key: String) = dropStaleCard(key)
-        override fun post(sbn: StatusBarNotification, settings: SmartIslandSettings) {
-            handleNotificationPosted(sbn, settings, isInitialSync = true)
+        override fun post(
+            sbn: StatusBarNotification,
+            settings: SmartIslandSettings,
+            verdict: NotificationAdmission.Verdict?
+        ) {
+            handleNotificationPosted(sbn, settings, isInitialSync = true, verdict = verdict)
         }
+        override fun screenInteractive() =
+            this@SmartIslandNotificationListenerService.screenInteractive
+        override fun isConnected() = isSystemConnected
+        override fun markPendingResync() { pendingResync = true }
     }
     private val shadeSync by lazy {
-        NotificationShadeSync(this, repository, notificationRepository, admission, shadeHost)
+        NotificationShadeSync(this, repository, notificationRepository, admission, shadeHost, serviceScope)
     }
     private val coroutineExceptionHandler = CoroutineExceptionHandler { _, error ->
         AppLogRecorder.e(TAG, "unhandled listener coroutine failure", error)
@@ -258,11 +264,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                     reconcileMediaWatcher()
                     if (settings.enabled && wasEnabled == false && isSystemConnected) {
                         if (screenInteractive) {
-                            serviceScope.launch {
-                                runSuspendCatchingLogged(TAG, "Shade sync after enabling failed") {
-                                    shadeSync.initialSync(trigger = "island enabled", onlyMissing = true)
-                                }
-                            }
+                            shadeSync.initialSync(trigger = "island enabled", onlyMissing = true)
                             mediaWatcher?.emitActive()
                         } else {
                             pendingResync = true
@@ -322,11 +324,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 if (!screenInteractive) {
                     pendingResync = true
                 } else if (isSystemConnected) {
-                    serviceScope.launch {
-                        runSuspendCatchingLogged(TAG, "Shade sync failed") {
-                            shadeSync.initialSync(trigger = "overlay started", onlyMissing = true)
-                        }
-                    }
+                    shadeSync.initialSync(trigger = "overlay started", onlyMissing = true)
                 }
             }
             is SmartIslandCommand.ImportSameAppNotifications -> {
@@ -681,10 +679,18 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
 
         val notification = sbn.notification
         callPostGuard.notePosted(sbn.key, sbn.postTime)
+        // Batterie : un seul verdict par post (raison + mode),
+        // paresseux et partagé entre trace, masquage synchrone du
+        // volet et construction de la carte. Sans trace ni masquage,
+        // il n'est classé qu'une fois, dans handleNotificationPosted.
+        val settingsAtPost = currentSettings
+        val verdictLazy = lazy { admission.verdict(sbn, settingsAtPost) }
+        val verdict by verdictLazy
         tracer.tracePost(
-            this, currentSettings, sbn, rankingMap,
-            suppressionReason = { suppressionReasonFor(sbn, rankingMap) },
-            eventFor = ::listenerEventFor
+            this, settingsAtPost, sbn, rankingMap,
+            suppressionReason = { verdict.reason },
+            eventFor = ::listenerEventFor,
+            modeOf = { verdict.mode }
         )
 
         // Group summaries never reach the island, so the cancel below skips them. Cancel them here.
@@ -695,12 +701,9 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             if (currentSettings.enabled &&
                 currentSettings.hideFromNotificationShade &&
                 sbn.packageName !in currentSettings.disabledNotificationPackages &&
-                NotificationFilter.isThirdPartyApp(
-                    sbn.packageName,
-                    packageManager
-                )
+                admission.isThirdPartyApp(sbn.packageName)
             ) {
-                shadeSuppressor.suppress(sbn.key)
+                shadeSuppressor.suppress(sbn.key, sbn.packageName)
             }
             tracer.traceStage(sbn, "DROPPED", "stage=group-summary shadeCancel=${currentSettings.hideFromNotificationShade}")
             pendingRemovals.remove(sbn.key)?.cancel()
@@ -714,16 +717,11 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
 
         // Suppress from the shade synchronously, before the coroutine is scheduled
         try {
-            if (currentSettings.enabled &&
-                currentSettings.hideFromNotificationShade &&
-                !shouldSuppressFromIsland(sbn, rankingMap)
+            if (settingsAtPost.enabled &&
+                settingsAtPost.hideFromNotificationShade &&
+                verdict.reason == null
             ) {
-                val modeQuick = notification.toIslandMode(
-                    sbn,
-                    currentSettings.liveActivitiesEnabled,
-                    currentSettings.navigationEnabled,
-                    currentSettings.deviceType
-                )
+                val modeQuick = verdict.mode
                 if (shouldHideFromShade(notification, modeQuick, sbn.packageName)) {
                     markSuppressed(sbn.key)
                     tracer.traceStage(sbn, "SHADE-CANCEL", "mode=$modeQuick (island-only, hidden from the system shade)")
@@ -736,16 +734,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
 
         pendingRemovals.remove(sbn.key)?.cancel()
 
-        endSupersededRecordingCard(sbn)
+        endSupersededRecordingCard(sbn, if (verdictLazy.isInitialized()) verdict.mode else null)
 
         serviceScope.launch {
             runSuspendCatchingLogged(TAG, "NotificationPosted async failed") {
-                val asyncReason = suppressionReasonFor(sbn, rankingMap)
-                if (asyncReason != null) {
-                    tracer.traceStage(sbn, "DROPPED", "stage=async-filter reason=$asyncReason")
-                    return@runSuspendCatchingLogged
-                }
-
                 val settings = repository.listenerSettingsNow()
                 currentSettings = settings
                 if (!settings.enabled) {
@@ -753,7 +745,13 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                     return@runSuspendCatchingLogged
                 }
 
-                handleNotificationPosted(sbn, settings, capturedRanking = capturedRanking)
+                // Verdict déjà classé (trace/masquage) transmis tel
+                // quel ; handle ne le réutilise que si les réglages
+                // sont la même instance, sinon il reclasse une fois.
+                handleNotificationPosted(
+                    sbn, settings, capturedRanking = capturedRanking,
+                    verdict = if (verdictLazy.isInitialized()) verdict else null
+                )
             }
         }
         }
@@ -823,10 +821,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         pendingRemovals[sbn.key] = job
     }
 
-    private fun endSupersededRecordingCard(sbn: StatusBarNotification) {
+    private fun endSupersededRecordingCard(sbn: StatusBarNotification, knownMode: IslandMode?) {
         val held = notificationRepository.notifications.value
             .firstOrNull { it.key == sbn.key && it.mode == IslandMode.ScreenRecording } ?: return
-        val modeNow = sbn.notification.toIslandMode(
+        val modeNow = knownMode ?: sbn.notification.toIslandMode(
             sbn,
             currentSettings.liveActivitiesEnabled,
             currentSettings.navigationEnabled,
@@ -880,11 +878,9 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         reconcileMediaWatcher()
         try {
             if (screenInteractive) {
-                serviceScope.launch {
-                    runSuspendCatchingLogged(TAG, "ListenerConnected failed") {
-                        shadeSync.initialSync(trigger = "listener connected", onlyMissing = false)
-                    }
-                }
+                shadeSync.initialSync(
+                    trigger = "listener connected", onlyMissing = false, latePasses = 2
+                )
             } else {
                 pendingResync = true
             }
@@ -942,23 +938,23 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         sbn: StatusBarNotification,
         settings: SmartIslandSettings,
         isInitialSync: Boolean = false,
-        capturedRanking: CapturedNotificationRanking? = null
+        capturedRanking: CapturedNotificationRanking? = null,
+        verdict: NotificationAdmission.Verdict? = null
     ) {
         if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return
         val notification = sbn.notification
-        val handleReason = suppressionReasonFor(sbn)
-        if (handleReason != null) {
-            tracer.traceStage(sbn, "DROPPED", "stage=handle-filter reason=$handleReason initialSync=$isInitialSync")
+        // Réutilisé seulement si classé avec cette même instance de
+        // réglages ; réglages changés = un seul reclassement, qui
+        // préserve le rejet si les nouveaux réglages suppriment.
+        val effectiveVerdict = verdict?.takeIf { it.settingsRef === settings }
+            ?: admission.verdict(sbn, settings)
+        if (effectiveVerdict.reason != null) {
+            tracer.traceStage(sbn, "DROPPED", "stage=handle-filter reason=${effectiveVerdict.reason} initialSync=$isInitialSync")
             return
         }
 
         val extras = notification.extras
-        val mode = notification.toIslandMode(
-            sbn,
-            settings.liveActivitiesEnabled,
-            settings.navigationEnabled,
-            settings.deviceType
-        )
+        val mode = effectiveVerdict.mode
         if (isThrottledByCooldown(sbn, settings, mode, isInitialSync)) return
 
         val shouldIslandOnly = shouldBeIslandOnly(notification, mode)
@@ -1105,15 +1101,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     )
 
     private fun postingAppName(sbn: StatusBarNotification): String {
-        // Try the app info attached to the notification before showing the package name.
-        val packageAppName = runCatchingLogged(TAG, "GetApplicationInfo failed") {
-            val appInfo = packageManager.getApplicationInfo(sbn.packageName, 0)
-            packageManager.getApplicationLabel(appInfo).toString()
-        } ?: PostedAppInfo.of(sbn.notification)?.let {
-            runCatchingLogged(TAG, "Label from notification app info failed") {
-                packageManager.getApplicationLabel(it).toString()
-            }
-        } ?: sbn.packageName
+        // Batterie : nom caché (LRU borné), repli sur l'app info
+        // attachée à la notification, puis le nom de paquet ; un
+        // échec n'est pas caché.
+        val packageAppName = appLabels.labelOf(sbn.packageName, PostedAppInfo.of(sbn.notification))
         // The posting app's own name unless it posts for a sub-app, as the system's notification header does
         return PostedAppInfo.subAppName(sbn.notification, packageAppName) ?: packageAppName
     }
@@ -1231,7 +1222,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             shouldIslandOnly &&
             shouldHideFromShade(notification, mode, sbn.packageName)
         if (removedFromShade) {
-            shadeSuppressor.suppress(sbn.key)
+            shadeSuppressor.suppress(sbn.key, sbn.packageName)
         }
         return removedFromShade
     }
@@ -1315,7 +1306,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 ?.let { icons.subApp(notification, it, sbn.packageName) }
                 ?: icons.app(sbn.packageName, PostedAppInfo.of(notification)),
             smallIcon = if (mode == IslandMode.Music) icons.small(notification, sbn.packageName) else null,
-            largeIcon = mediaInfo?.artwork ?: icons.large(notification),
+            largeIcon = mediaInfo?.artwork ?: icons.large(notification, sbn.packageName, sbn.key),
             actionIntents = content.actions,
             category = notification.category,
             progress = textPercent ?: barProgress,
@@ -1323,7 +1314,9 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             mediaPositionMs = mediaInfo?.positionMs,
             mediaDurationMs = mediaInfo?.durationMs,
             mediaIsPlaying = mediaInfo?.isPlaying == true,
-            mediaToken = runCatchingLogged(TAG, "GetMediaToken failed") {
+            // Batterie : token déjà extrait par la recherche média,
+            // les extras ne sont relus que sans info média.
+            mediaToken = mediaInfo?.sessionToken ?: runCatchingLogged(TAG, "GetMediaToken failed") {
                 val ex = notification.extras
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     ex.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
@@ -1331,7 +1324,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                     @Suppress("DEPRECATION")
                     ex.getParcelable(Notification.EXTRA_MEDIA_SESSION)
                 }
-            } ?: mediaInfo?.sessionToken,
+            },
             mode = mode,
             contentIntent = notification.contentIntent,
             stopwatchElapsedSeconds = miuiClock.stopwatchElapsedSeconds,

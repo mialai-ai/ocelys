@@ -58,6 +58,7 @@ import com.agupta07505.smartisland.model.ExemptMode
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.cutoutCardCount
 import com.agupta07505.smartisland.model.hasSecondaryCutout
+import com.agupta07505.smartisland.model.notchCompanionPlan
 import com.agupta07505.smartisland.ui.CollapsedGroupSpan
 import com.agupta07505.smartisland.ui.IslandViewModel
 import com.agupta07505.smartisland.ui.collapsedGroupSpan
@@ -186,7 +187,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                     // Déverrouillage : reprise immédiate et complète si
                     // l'allumage n'a pas déjà tout restauré (AOD inclus).
                     if (!screenOn || screenQuiesced) onScreenOnResume()
-                    isLockScreenActive = false
+                    setLocked(false)
                     faceUnlock.onUserPresent()
                     statusBarReapplier.trigger("unlock")
                     applyWindowLayout()
@@ -243,7 +244,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         // The shade closes with the screen; its window event may come late
         shade.shadeOpen = false
         viewModel.setShadeOpen(false)
-        isLockScreenActive = true
+        setLocked(true)
         faceUnlock.onScreenOff()
         fullscreenHide?.refresh()
         edgeGestures?.onScreenOff()
@@ -271,7 +272,9 @@ class SmartIslandOverlayService : AccessibilityService() {
         windowPackageCache.clear()
         torch.setScreenOn(true)
         overlayOwners.resume()
-        isLockScreenActive = isKeyguardLocked()
+        // IPC unique de reprise : à l'allumage, l'état réel du
+        // verrouillage est relu une fois, le cache suit ensuite.
+        setLocked(isKeyguardLocked())
         faceUnlock.onScreenOn(isLockScreenActive)
         statusBarReapplier.trigger("screen on")
         statusBarReapplier.startWatcher()
@@ -395,7 +398,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             lastKeyguardPollMs = nowMs
             val locked = isKeyguardLocked()
             if (isLockScreenActive != locked) {
-                isLockScreenActive = locked
+                setLocked(locked)
                 if (locked) viewModel.widgetIsland.close(snap = true)
                 applyWindowLayout()
             }
@@ -563,6 +566,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (destroyed || !viewModelHolder.ready) return@Runnable
         runCatchingLogged(TAG, "Trailing window refresh failed") {
             val locked = isKeyguardLocked()
+            setLocked(locked)
             refreshWindowsNow(locked)
         }
     }
@@ -598,6 +602,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (destroyed || !viewModelHolder.ready) return@Runnable
         runCatchingLogged(TAG, "Settle window scan failed") {
             val locked = isKeyguardLocked()
+            setLocked(locked)
             refreshWindowsNow(locked, schedule = false)
         }
     }
@@ -999,7 +1004,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         )
         reconcileSystemEventReceiver(viewModel.displaySettings.value)
 
-        isLockScreenActive = isKeyguardLocked()
+        setLocked(isKeyguardLocked())
 
         screenPowerWatcher.start()
         screenOn = screenPowerWatcher.interactive
@@ -1034,44 +1039,75 @@ class SmartIslandOverlayService : AccessibilityService() {
             settings.isEventEnabled(IslandEvent.BLUETOOTH.id) ||
                 settings.isEventEnabled(IslandEvent.BLUETOOTH_DISCONNECTED.id)
             )
-        val power = settings.enabled && (
+        // Batterie (chemins chauds) : trois groupes indépendants.
+        // ACTION_BATTERY_CHANGED est fréquent (chaque pour cent,
+        // chaque variation de température) : il n'est écouté que
+        // si une carte de niveau peut paraître (pleine charge,
+        // batterie faible, batterie chaude, seuil de charge).
+        // Branchement et économiseur seuls ne le réveillent plus.
+        val plug = settings.enabled && (
             settings.isEventEnabled(IslandEvent.PLUGGED_IN.id) ||
-                settings.isEventEnabled(IslandEvent.PLUGGED_OUT.id) ||
-                settings.isEventEnabled(IslandEvent.FULLY_CHARGED.id) ||
+                settings.isEventEnabled(IslandEvent.PLUGGED_OUT.id)
+            )
+        val saver = settings.enabled &&
+            settings.isEventEnabled(IslandEvent.BATTERY_SAVER.id)
+        val level = settings.enabled && (
+            settings.isEventEnabled(IslandEvent.FULLY_CHARGED.id) ||
                 settings.isEventEnabled(IslandEvent.LOW_BATTERY.id) ||
-                settings.isEventEnabled(IslandEvent.BATTERY_SAVER.id) ||
                 settings.isEventEnabled(IslandEvent.BATTERY_HOT.id) ||
                 extras.batteryHotAlertEnabled ||
+                extras.lowBatteryAlertPercent > 0 ||
                 extras.chargeAlertPercent in 1..99
             )
-        val key = when {
-            bluetooth && power -> "bluetooth+power"
-            bluetooth -> "bluetooth"
-            power -> "power"
-            else -> null
-        }
+        val key = listOfNotNull(
+            if (bluetooth) "bluetooth" else null,
+            if (plug) "plug" else null,
+            if (saver) "saver" else null,
+            if (level) "level" else null
+        ).joinToString("+").ifEmpty { null }
         if (key == systemEventFilterKey) return
         unregisterSystemEventReceiver()
         if (key == null) return
         runCatchingLogged(TAG, "registerReceiver failed") {
             registerNotExported(
                 systemEventReceiver,
-                systemEventFilter(bluetooth = bluetooth, power = power)
+                systemEventFilter(
+                    bluetooth = bluetooth, plug = plug,
+                    saver = saver, level = level
+                )
             )
             systemEventReceiverRegistered = true
             systemEventFilterKey = key
+            // Sans groupe niveau, le sticky ACTION_BATTERY_CHANGED
+            // ne sera pas livré : adoption de l'état initial par
+            // une lecture unique du sticky, comme avant (état de
+            // charge connu avant le premier événement branchement
+            // ou économiseur). Avec le niveau, la livraison du
+            // sticky à l'enregistrement s'en charge.
+            if (!level && (plug || saver)) {
+                systemEventReceiver.adoptInitialBatteryState(this)
+            }
         }
     }
 
-    private fun systemEventFilter(bluetooth: Boolean, power: Boolean) =
+    private fun systemEventFilter(
+        bluetooth: Boolean,
+        plug: Boolean,
+        saver: Boolean,
+        level: Boolean
+    ) =
         IntentFilter().apply {
-            if (power) {
+            if (plug) {
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
+            }
+            if (saver) {
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            }
+            if (level) {
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(Intent.ACTION_BATTERY_LOW)
                 addAction(Intent.ACTION_BATTERY_OKAY)
-                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             }
             if (bluetooth) {
                 addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
@@ -1108,6 +1144,13 @@ class SmartIslandOverlayService : AccessibilityService() {
             settings = { viewModel.displaySettings.value },
             settingsFlow = viewModel.displaySettings,
             shadeOpen = viewModel.shadeOpen,
+            // Île masquée par le contexte : les sondages des
+            // moniteurs se coupent, les récepteurs ponctuels restent.
+            islandVisibleFlow = viewModel.islandExemption
+                .map { it != ExemptMode.Off },
+            islandVisibleNow = {
+                viewModel.islandExemption.value != ExemptMode.Off
+            },
             isVolumeCardExpanded = {
                 viewModel.expanded.value &&
                     viewModel.currentShownNotification()?.mode == IslandMode.Volume
@@ -1120,12 +1163,11 @@ class SmartIslandOverlayService : AccessibilityService() {
             runSuspendCatchingLogged(TAG, "Exempt-app visibility collector failed") {
                 // The island's window is hidden (off) or dead
                 viewModel.islandExemption.collectLatest { mode ->
-                    AppLogRecorder.i(
-                        "Exempt",
+                    AppLogRecorder.i("Exempt") {
                         "mode=$mode foreground=${viewModel.foregroundPackage.value} " +
                             "off=${viewModel.settingsSnapshot().islandExemptApps} static=${viewModel.settingsSnapshot().islandExemptAppsStatic} " +
                             "offLandscape=${viewModel.settingsSnapshot().islandExemptAppsLandscape}"
-                    )
+                    }
                     if (!islandActive()) return@collectLatest
                     applyWindowLayout()
                 }
@@ -1263,7 +1305,12 @@ class SmartIslandOverlayService : AccessibilityService() {
                     if (destroyed || !effective.enabled) {
                         return@collectLatest
                     }
-                    updateWindowLayoutParams(isWindowExpanded, effective)
+                    // Routé par la signature : un changement de
+                    // réglage sans effet géométrique (couleur,
+                    // événement…) ne relayoute plus la fenêtre.
+                    // Les appels directs rares (rotation, déployé,
+                    // session) restent directs.
+                    applyWindowLayout()
                 }
             }
         }
@@ -1327,10 +1374,47 @@ class SmartIslandOverlayService : AccessibilityService() {
     private fun applyWindowLayout() {
         if (!viewModelHolder.ready) return
         val settings = viewModel.displaySettings.value
+        val cards = viewModel.visibleNotifications.value
+        // Batterie (chemins chauds) : signature structurelle des
+        // seuls champs de géométrie/visibilité des réglages et
+        // résumé des cartes, au lieu de l'identité des objets.
+        // Avant, chaque nouvel objet réglages (couleur, événement,
+        // historique…) et chaque nouvelle liste de cartes (texte
+        // qui change) relayoutait la fenêtre et le relais tactile.
         val signature = listOf<Any?>(
             isWindowExpanded,
-            System.identityHashCode(settings),
-            System.identityHashCode(viewModel.visibleNotifications.value),
+            settings.enabled,
+            settings.width,
+            settings.height,
+            settings.xOffset,
+            settings.yOffset,
+            settings.enableNotchMode,
+            settings.idleCutout,
+            settings.circlePosition,
+            settings.enableAppShortcuts,
+            settings.hideInShade,
+            settings.showOnLockScreen,
+            settings.showInLandscape,
+            settings.landscapeLayoutStyle,
+            settings.edgePill,
+            settings.cameraCutoutManual,
+            settings.cameraCutoutStyle,
+            settings.cameraCutoutX,
+            settings.cameraCutoutY,
+            settings.cameraCutoutWidth,
+            settings.cameraCutoutHeight,
+            cards.size,
+            cutoutCardCount(
+                cards, viewModel.expanded.value, viewModel.selectedIndex.value
+            ),
+            notchCompanionPlan(
+                cards,
+                viewModel.selectedIndex.value
+                    .coerceIn(0, (cards.size - 1).coerceAtLeast(0)),
+                viewModel.expanded.value
+            ).earShown,
+            viewModel.pillHidden.value,
+            viewModel.hasIdleStoredCards.value,
             viewModel.expanded.value,
             viewModel.selectedIndex.value,
             viewModel.shadeOpen.value,
@@ -1359,6 +1443,25 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     private fun isKeyguardLocked(): Boolean =
         (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+
+    /**
+     * Batterie (chemins chauds) : cache centralisé du verrouillage.
+     * Tous les points d'écriture passent ici pour poser ensemble
+     * l'état du service et celui du ViewModel — un cache périmé
+     * côté ViewModel exposerait le contenu sur l'écran de
+     * verrouillage, donc aucun écrivain ne doit contourner ceci.
+     * Le chemin layout lit ce cache au lieu de relire le keyguard
+     * en IPC à chaque application ; l'IPC ne reste qu'aux points
+     * bornés qui alimentent le cache (reprise à l'allumage,
+     * sondage d'événement de fenêtre borné à 1 s, scans différés,
+     * démarrage) et aux événements USER_PRESENT/extinction.
+     */
+    private fun setLocked(locked: Boolean) {
+        isLockScreenActive = locked
+        if (viewModelHolder.ready && viewModel.isLocked.value != locked) {
+            viewModel.isLocked.value = locked
+        }
+    }
 
     private fun landscapeNow(): Boolean =
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -1623,8 +1726,8 @@ class SmartIslandOverlayService : AccessibilityService() {
                 // Back while the window has focus (the back gesture), see onKeyEvent for the key of a 3-button bar
                 !destroyed && viewModelHolder.ready && viewModel.handleBack()
             }.apply {
-                val isLocked = isKeyguardLocked()
-                isLockScreenActive = isLocked
+                // Cache centralisé, pas de relecture IPC (setLocked).
+                val isLocked = isLockScreenActive
                 val isLandscape = landscapeNow()
                 val isHidden = hideOverlay(viewModel.displaySettings.value, isLocked, isLandscape)
                 visibility = if (isHidden) View.GONE else View.VISIBLE
@@ -1790,9 +1893,14 @@ class SmartIslandOverlayService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val screenWidthPx = rotation.screenWidthPxNow().toFloat()
 
-        val isLocked = isKeyguardLocked()
-        isLockScreenActive = isLocked
-        viewModel.isLocked.value = isLocked
+        // Cache centralisé (setLocked) : plus de relecture IPC du
+        // keyguard à chaque application du layout. Resynchronisation
+        // bon marché au cas où le ViewModel aurait été créé après
+        // la dernière écriture du cache.
+        val isLocked = isLockScreenActive
+        if (viewModel.isLocked.value != isLocked) {
+            viewModel.isLocked.value = isLocked
+        }
 
         val isLandscape = landscapeNow()
         val visibleCount = viewModel.visibleNotifications.value.size

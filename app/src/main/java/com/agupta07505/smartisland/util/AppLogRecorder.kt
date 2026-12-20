@@ -49,6 +49,12 @@ object AppLogRecorder {
 
     @Volatile private var appContext: Context? = null
 
+    // Batterie : l'historique disque n'est lu qu'à la demande
+    // (activation de l'enregistrement, rapport/export, compteur),
+    // pas à chaque démarrage de processus sur le fil principal.
+    @Volatile private var historyLoaded = false
+    private val historyLock = Any()
+
     @Volatile
     var isRecording: Boolean = false
         private set(value) {
@@ -70,6 +76,7 @@ object AppLogRecorder {
     fun updateRecordingState(context: Context, enabled: Boolean) {
         attach(context)
         if (enabled) {
+            ensureHistoryLoaded()
             isRecording = true
             saveRecordingFlag(context, true)
             record("I", TAG, "Diagnostic log recording started for Smart Island v${BuildConfig.VERSION_NAME} (pid ${Process.myPid()})")
@@ -89,33 +96,73 @@ object AppLogRecorder {
         }
     }
 
+    /**
+     * Pose chemin et contexte, lit le drapeau d'enregistrement
+     * d'abord. L'historique n'est chargé que si l'enregistrement
+     * reprend (ou plus tard, à la demande) ; [loadHistory] faux pour
+     * clear(), qui ne doit pas charger ce qu'il va effacer.
+     */
     @Synchronized
-    private fun attach(context: Context) {
+    private fun attach(context: Context, loadHistory: Boolean = true) {
         appContext = context.applicationContext
         if (logFile != null) return
         val file = runCatching { File(context.applicationContext.filesDir, LOG_FILE_NAME) }.getOrNull() ?: return
         logFile = file
-        runCatching {
-            if (file.exists()) {
-                file.readText(Charsets.UTF_8)
-                    .split(ENTRY_SEPARATOR)
-                    .map { it.trim('\n') }
-                    .filter { it.isNotBlank() }
-                    .takeLast(MAX_IN_MEMORY_LOGS)
-                    .forEach {
-                        inMemoryLogs.add(it)
-                        logCount.incrementAndGet()
-                    }
-            }
-        }
         val wasRecording = runCatching {
             context.applicationContext.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_RECORDING, false)
         }.getOrDefault(false)
         if (wasRecording) {
+            if (loadHistory) ensureHistoryLoaded()
             isRecording = true
-            record("I", TAG, "Process started (pid ${Process.myPid()}, v${BuildConfig.VERSION_NAME}); recording resumed from the last session. Earlier lines above belong to the previous process.")
+            if (loadHistory) {
+                record("I", TAG, "Process started (pid ${Process.myPid()}, v${BuildConfig.VERSION_NAME}); recording resumed from the last session. Earlier lines above belong to the previous process.")
+            }
         }
+    }
+
+    /** Charge l'historique disque une seule fois, avant les entrées déjà en mémoire. */
+    private fun ensureHistoryLoaded() {
+        if (historyLoaded) return
+        val file = logFile ?: return
+        synchronized(historyLock) {
+            if (historyLoaded) return
+            val entries = runCatching { readHistoryTail(file) }.getOrDefault(emptyList())
+            historyLoaded = true
+            if (entries.isEmpty()) return
+            val existing = inMemoryLogs.toList()
+            inMemoryLogs.clear()
+            inMemoryLogs.addAll(entries)
+            inMemoryLogs.addAll(existing)
+            var total = entries.size + existing.size
+            while (total > MAX_IN_MEMORY_LOGS) {
+                if (inMemoryLogs.poll() == null) break
+                total--
+            }
+            logCount.set(total)
+        }
+    }
+
+    /** Queue bornée du fichier : au plus [MAX_FILE_BYTES] relus, première entrée partielle jetée. */
+    private fun readHistoryTail(file: File): List<String> {
+        if (!file.exists()) return emptyList()
+        val length = file.length()
+        val start = maxOf(0L, length - MAX_FILE_BYTES)
+        val bytes = java.io.RandomAccessFile(file, "r").use { raf ->
+            raf.seek(start)
+            val buffer = ByteArray((length - start).toInt())
+            raf.readFully(buffer)
+            buffer
+        }
+        var text = String(bytes, Charsets.UTF_8)
+        if (start > 0) {
+            val cut = text.indexOf(ENTRY_SEPARATOR)
+            text = if (cut >= 0) text.substring(cut + 1) else ""
+        }
+        return text.split(ENTRY_SEPARATOR)
+            .map { it.trim('\n') }
+            .filter { it.isNotBlank() }
+            .takeLast(MAX_IN_MEMORY_LOGS)
     }
 
     fun record(level: String, tag: String, message: String, tr: Throwable? = null) {
@@ -131,8 +178,17 @@ object AppLogRecorder {
             }
         }
 
-        inMemoryLogs.add(entry)
-        logCount.incrementAndGet()
+        // Pendant le chargement paresseux, ne pas perdre l'entrée
+        // dans la reconstruction du tampon.
+        if (!historyLoaded) {
+            synchronized(historyLock) {
+                inMemoryLogs.add(entry)
+                logCount.incrementAndGet()
+            }
+        } else {
+            inMemoryLogs.add(entry)
+            logCount.incrementAndGet()
+        }
         // Re-read each pass, a stale count would spin forever once full
         while (logCount.get() > MAX_IN_MEMORY_LOGS) {
             if (inMemoryLogs.poll() == null) break
@@ -171,7 +227,25 @@ object AppLogRecorder {
     fun w(tag: String, message: String, tr: Throwable? = null) = record("W", tag, message, tr)
     fun e(tag: String, message: String, tr: Throwable? = null) = record("E", tag, message, tr)
 
-    fun getLogCount(): Int = logCount.get()
+    // Variantes paresseuses pour les chemins fréquents : la chaîne n'est
+    // construite que si elle sera réellement journalisée (enregistrement
+    // actif ou build debug, miroir logcat).
+    inline fun d(tag: String, message: () -> String) {
+        if (isRecording || BuildConfig.DEBUG) record("D", tag, message())
+    }
+
+    inline fun i(tag: String, message: () -> String) {
+        if (isRecording || BuildConfig.DEBUG) record("I", tag, message())
+    }
+
+    inline fun w(tag: String, message: () -> String) {
+        if (isRecording || BuildConfig.DEBUG) record("W", tag, message())
+    }
+
+    fun getLogCount(): Int {
+        ensureHistoryLoaded()
+        return logCount.get()
+    }
 
     /** Synchronous, the process is dying. Records even when the recorder is off. */
     fun recordCrash(thread: Thread, error: Throwable) {
@@ -193,14 +267,20 @@ object AppLogRecorder {
         isRecording = false
         inMemoryLogs.clear()
         logCount.set(0)
+        historyLoaded = true
     }
 
     internal fun lastEntryForTest(): String? = inMemoryLogs.lastOrNull()
 
     fun clear(context: Context) {
-        attach(context)
-        inMemoryLogs.clear()
-        logCount.set(0)
+        // Ne charge pas l'historique qu'on s'apprête à effacer, et
+        // empêche un chargement ultérieur de le ressusciter.
+        attach(context, loadHistory = false)
+        synchronized(historyLock) {
+            historyLoaded = true
+            inMemoryLogs.clear()
+            logCount.set(0)
+        }
         val file = logFile
         runCatching { diskExecutor.execute { runCatching { if (file != null && file.exists()) file.delete() } } }
         record("I", TAG, "Log buffer cleared by user")
@@ -227,6 +307,9 @@ object AppLogRecorder {
 
     suspend fun generateDiagnosticReport(context: Context, settings: SmartIslandSettings): String =
             withContext(Dispatchers.IO) {
+        // Le rapport contient l'ancien tampon : historique chargé ici.
+        attach(context)
+        ensureHistoryLoaded()
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US).format(Date())
         val displayMetrics = context.resources.displayMetrics
         val overlayAllowed = Settings.canDrawOverlays(context)

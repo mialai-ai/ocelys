@@ -233,7 +233,7 @@ object MediaOutputReader {
             withTimeoutOrNull(ROUTE_WAIT_MS) { found.await() }
             val name = lookup()
             if (name == null) {
-                AppLogRecorder.d(TAG, "router lists ${router.routes.size} routes, none has id $controlId")
+                AppLogRecorder.d(TAG) { "router lists ${router.routes.size} routes, none has id $controlId" }
             }
             return target(name)
         } finally {

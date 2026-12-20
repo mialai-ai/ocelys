@@ -44,6 +44,26 @@ object ToolsStore {
         return state.value
     }
 
+    /**
+     * Lecture ciblée du seul interrupteur du panneau Breezy, pour le
+     * récepteur météo : si les réglages sont déjà en mémoire, aucun
+     * accès disque ; sinon, on ne lit que cette clé du JSON stocké,
+     * sans construire tout [ToolsSettings] (macros, presse-papiers,
+     * profils…). Même sémantique que [load] : clé absente, d'un autre
+     * type ou JSON illisible = faux, comme le défaut. Ne marque pas
+     * les réglages comme chargés : le premier vrai [load] relira tout.
+     */
+    fun breezyPanelEnabled(context: Context): Boolean {
+        if (loaded) return state.value.breezyPanelEnabled
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_JSON, null)
+        if (raw.isNullOrBlank()) return false
+        return quietly {
+            JSONObject(raw).opt("breezyPanelEnabled") as? Boolean
+        } ?: false
+    }
+
     fun save(context: Context, settings: ToolsSettings) {
         load(context)
         state.value = settings

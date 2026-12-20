@@ -54,11 +54,17 @@ object NotificationFilter {
         liveActivitiesEnabled: Boolean = true,
         navigationEnabled: Boolean = true,
         disabledNotificationPackages: Set<String> = emptySet(),
-        deviceType: String? = null
+        deviceType: String? = null,
+        // Batterie : mode déjà classé et test « paquet système » déjà
+        // caché par l'appelant, pour ne pas reclasser ni refaire
+        // l'IPC PackageManager à chaque étape d'un même post.
+        knownMode: IslandMode? = null,
+        isSystemLevel: ((String) -> Boolean)? = null
     ): String? {
         val packageName = sbn.packageName
         val notification = sbn.notification
-        val mode = notification.toIslandMode(sbn, liveActivitiesEnabled, navigationEnabled, deviceType)
+        val mode = knownMode
+            ?: notification.toIslandMode(sbn, liveActivitiesEnabled, navigationEnabled, deviceType)
 
         // Hotspot, Screen Recording, Timer and Stopwatch notifications are allowed even from system / OEM frameworks
         if (mode == IslandMode.Hotspot || mode == IslandMode.ScreenRecording || mode == IslandMode.AudioRecording
@@ -78,9 +84,10 @@ object NotificationFilter {
             if (packageName in disabledNotificationPackages) return "app-disabled-in-settings"
             if (mode != IslandMode.Music && isSystemLevelCategory(notification,
                 isTransfer)) return "system-level-category(${notification.category})"
-            if (!transferFromAllowedSystem && !ownDemo && isSystemLevelPackage(
-                packageName, packageManager
-            )) return "system-level-package"
+            if (!transferFromAllowedSystem && !ownDemo &&
+                (isSystemLevel?.invoke(packageName)
+                    ?: isSystemLevelPackage(packageName, packageManager))
+            ) return "system-level-package"
         }
 
         // Group summaries are handled in the service: cancelled from the shade, never shown in the island.
@@ -203,7 +210,14 @@ object NotificationFilter {
             notification.category == Notification.CATEGORY_SERVICE
     }
 
-    private fun isSystemLevelPackage(packageName: String, packageManager: PackageManager): Boolean {
+    private fun isSystemLevelPackage(packageName: String, packageManager: PackageManager): Boolean =
+        systemLevelPackageOrNull(packageName, packageManager) ?: false
+
+    /**
+     * Same test, null when PackageManager could not answer: the caller
+     * that caches the verdict must not cache that failure.
+     */
+    fun systemLevelPackageOrNull(packageName: String, packageManager: PackageManager): Boolean? {
         if (packageName in SYSTEM_LEVEL_PACKAGES) return true
 
         // user-facing apps (Chrome, DownloadManager, Play Store) are not internal OS components
@@ -216,7 +230,7 @@ object NotificationFilter {
 
         val flags = runCatchingLogged("NotificationFilter", "Failed to get flags for package $packageName") {
             packageManager.getApplicationInfo(packageName, 0).flags
-        } ?: 0
+        } ?: return null
         val isSystemFlag = (flags and ApplicationInfo.FLAG_SYSTEM) != 0
         if (!isSystemFlag) return false
 
