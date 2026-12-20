@@ -68,9 +68,9 @@ internal fun ScreenRecordingCollapsedGlyph(settings: SmartIslandSettings = Smart
         paused: Boolean = false) {
     // 1.8.0 : en pause ou animations réduites, aucune transition
     // infinie (avant, elle tournait pour un alpha statique).
-    // Batterie (1.11.5) : pulsation par pas de 200 ms lue en phase
-    // de dessin, au lieu d'une image par vsync.
-    val pulse = rememberSteppedPulse(
+    // Pulsation lisse gardée telle quelle (petite animation simple,
+    // négligeable) ; valeur lue en phase de dessin.
+    val pulse = rememberSmoothPulse(
         active = !paused &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
         periodMs = 800L
@@ -99,7 +99,7 @@ internal fun ScreenRecordingCollapsedGlyph(settings: SmartIslandSettings = Smart
 @Composable
 internal fun AudioRecordingCollapsedGlyph(settings: SmartIslandSettings = SmartIslandSettings.Default,
         paused: Boolean = false) {
-    val pulse = rememberSteppedPulse(
+    val pulse = rememberSmoothPulse(
         active = !paused &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
         periodMs = 800L
@@ -143,7 +143,7 @@ internal fun TimerCollapsedGlyph(notification: IslandNotification?,
         }
     }
     val timerFraction = rememberTimerFraction(notification, isPaused)
-    val pulse = rememberSteppedPulse(
+    val pulse = rememberSmoothPulse(
         active = !isPaused &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
         periodMs = 1_000L

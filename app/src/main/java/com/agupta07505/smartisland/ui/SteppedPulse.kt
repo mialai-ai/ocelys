@@ -1,52 +1,51 @@
 /*
- * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
- * Attention : Code généré par IA
- * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
- *
- * Pulsation économe (batterie, 1.11.5) : au lieu d'une transition
- * infinie qui demande une image à chaque vsync (60 à 90 par seconde)
- * pour un simple fondu, la phase avance par pas de 200 ms. Le rendu
- * reste une pulsation lisible, pour environ 5 images par seconde.
- * À lire en phase de dessin (graphicsLayer/Canvas) pour ne pas
- * recomposer la surface à chaque pas.
+ * Smart Island (2026)
+ * © Animesh Gupta — github.com/agupta07505
+ * Licensed under the GNU GPL v3 License
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
  */
 
 package com.agupta07505.smartisland.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.delay
 
 /**
- * Phase triangulaire 0 → 1 → 0 par pas discrets.
- * [periodMs] = durée d'un aller simple, [stepMs] = pas de mise à jour.
+ * Pulsation lisse d'un petit glyphe visible (enregistrement, minuteur,
+ * flèche de transfert). Directive de Miai (2026-12-20) : une petite
+ * animation simple n'est pas un problème de batterie et ne doit pas être
+ * dégradée pour un gain négligeable. On garde donc le rendu d'origine ;
+ * l'optimisation gratuite est seulement de lire la valeur en phase de
+ * dessin (graphicsLayer/Canvas) pour ne pas recomposer la pilule.
+ * Inactif (pause, animations système coupées, carte terminée) : aucune
+ * transition, valeur figée.
  */
 @Composable
-internal fun rememberSteppedPulse(
+internal fun rememberSmoothPulse(
     active: Boolean,
-    periodMs: Long = 800L,
-    stepMs: Long = 200L
+    periodMs: Long,
+    reverse: Boolean = true
 ): State<Float> {
-    val phase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(active, periodMs, stepMs) {
-        if (!active) {
-            phase.floatValue = 0f
-            return@LaunchedEffect
-        }
-        val steps = (periodMs / stepMs).coerceAtLeast(1L).toInt()
-        var tick = 0
-        while (true) {
-            delay(stepMs)
-            tick = (tick + 1) % (steps * 2)
-            phase.floatValue = if (tick <= steps) {
-                tick.toFloat() / steps
-            } else {
-                (steps * 2 - tick).toFloat() / steps
-            }
-        }
-    }
-    return phase
+    if (!active) return remember { mutableFloatStateOf(1f) }
+    val transition = rememberInfiniteTransition(label = "smoothPulse")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = (if (reverse) periodMs / 2 else periodMs).toInt(),
+                easing = LinearEasing
+            ),
+            repeatMode = if (reverse) RepeatMode.Reverse else RepeatMode.Restart
+        ),
+        label = "smoothPulseValue"
+    )
 }

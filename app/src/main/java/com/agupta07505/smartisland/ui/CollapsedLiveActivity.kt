@@ -335,12 +335,12 @@ internal fun DownloadUploadCollapsedRight(
 
     // 1.8.0 : transfert terminé ou animations réduites = aucune
     // transition infinie (avant, elle tournait sur la coche verte).
-    // Batterie (1.11.5) : flèche par pas de 200 ms (aller simple
-    // 1 400 ms, phase triangulaire lisible), pas d'image par vsync.
-    val motionState = rememberSteppedPulse(
+    // Flèche lisse gardée telle quelle (petite animation simple).
+    val motionState = rememberSmoothPulse(
         active = !completed &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
-        periodMs = 1_400L
+        periodMs = 1_400L,
+        reverse = false
     )
     val motionFraction = motionState.value
 

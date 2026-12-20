@@ -190,7 +190,7 @@ internal fun AudioVisualizer(
         androidx.compose.runtime.LaunchedEffect(Unit) {
             var t = 0f
             while (true) {
-                kotlinx.coroutines.delay(110L)
+                kotlinx.coroutines.delay(55L)
                 t += 0.110f
                 phase.floatValue = t
             }
