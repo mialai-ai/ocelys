@@ -251,6 +251,15 @@ if "fun onServiceReconnected()" not in _host or "edgeGestures?.onServiceReconnec
     errors.append("Reconstruction gestes à la reconnexion absente (BUG-065)")
 if "fun onServiceUnbound()" not in _host or "edgeGestures?.onServiceUnbound()" not in _overlay:
     errors.append("Purge des caches à la déliaison absente (BUG-065)")
+# BUG-070 : aucun service système avant onCreate. Le watcher d'écran
+# ne lit pas le contexte à sa construction (un service n'est attaché
+# qu'après son constructeur) et le service overlay le crée en lazy.
+_watcher=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/ScreenPowerState.kt").read_text()
+if "var interactive: Boolean = ScreenPowerState" in _watcher:
+    errors.append("ScreenPowerWatcher lit le contexte à la construction (BUG-070)")
+if "private val screenPowerWatcher by lazy" not in _overlay:
+    errors.append("screenPowerWatcher du service overlay non lazy (BUG-070)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

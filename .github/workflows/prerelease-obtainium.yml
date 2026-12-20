@@ -1,9 +1,7 @@
 # Attention : Code généré par IA
-# Règle permanente de Miai (2026-12-20) : à chaque mise à jour, copier
-# l'APK des Actions dans une release GitHub en PRÉ-RELEASE, sauf
-# contre-indication de sa part, pour qu'Obtainium (pré-releases incluses)
-# le trouve. La pause précédente est levée : la release restée en 1.10.0
-# ne suffisait plus.
+# À chaque mise à jour, copie l'APK des Actions dans une release
+# GitHub en pré-release, pour qu'Obtainium (pré-releases incluses)
+# le trouve.
 #
 # La pré-release contient l'APK RELEASE signé par la clé épinglée du
 # projet (empreinte lue dans android.yml au commit du run, source
@@ -169,10 +167,8 @@ jobs:
           cat > notes.md <<EOF
           Attention : Code généré par IA
 
-          Ocelys ${VERSION} en **pré-release** pour Obtainium (activer
-          « Inclure les pre-releases »). Règle du projet : chaque mise
-          à jour copie l'APK release signé des Actions en pré-release,
-          sauf contre-indication.
+          Ocelys ${VERSION} en **pré-release** (activer
+          « Inclure les pre-releases » dans Obtainium).
 
           ${CHANGELOG}
 

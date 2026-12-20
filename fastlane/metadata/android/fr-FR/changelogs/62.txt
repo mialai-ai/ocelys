@@ -1,0 +1,1 @@
+Correctif urgent : l'application ne démarrait plus, le service de l'île plantait dès sa création. Aucun service système n'est plus interrogé avant le démarrage du service. Vos réglages sont conservés, aucune désinstallation nécessaire. Installez cette version par-dessus la précédente.

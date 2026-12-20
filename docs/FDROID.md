@@ -3,10 +3,7 @@
 > **Attention : Code généré par IA**
 
 État au 2026-12-20, version 1.11.0 (versionCode 53) : métadonnées
-préparées, **aucune demande déposée**. Le dépôt de la demande attend
-le feu vert explicite de Miai. Obtainium reste le canal principal,
-avec pré-release GitHub à chaque mise à jour (règle permanente de
-Miai, voir `docs/DEPLOIEMENT.md`).
+préparées, **aucune demande déposée** à ce jour.
 
 Dépôt : https://github.com/mialai-ai/ocelys
 ApplicationId : `dev.miai.orbittouch` (historique, conservé pour
@@ -28,15 +25,14 @@ installer par-dessus). Licence : GPL-3.0 (voir `LICENSE`).
   « Pulsar » du lanceur
 
 Manquant : captures d'écran réelles
-(`images/phoneScreenshots/1.png`, etc.). À prendre sur l'appareil de
-Miai, sans notification personnelle visible ; aucune capture
+(`images/phoneScreenshots/1.png`, etc.). À prendre sur un appareil réel, sans notification personnelle visible ; aucune capture
 fabriquée ne sera présentée comme réelle.
 
 ## Brouillon de métadonnées fdroiddata
 
 À déposer tel quel, le moment venu, dans
 `metadata/dev.miai.orbittouch.yml` du dépôt fdroiddata, après
-relecture par Miai :
+relecture :
 
 ```yaml
 Categories:
@@ -68,7 +64,7 @@ CurrentVersionCode: 53
 
 Points à confirmer avant dépôt : la catégorie exacte, le tag
 `v1.11.0` sur le commit livré, et `GPL-3.0-only` contre
-`GPL-3.0-or-later` selon l'intention de Miai et de l'amont
+`GPL-3.0-or-later` selon l'intention du projet et de l'amont
 Smart Island (le fichier `LICENSE` est le texte GPL-3.0).
 
 ## Justification accessibilité et superposition
@@ -108,11 +104,11 @@ Pas encore prouvé, et bloquants probables à la revue :
    refuse en principe les binaires précompilés et les dépôts non
    standards. Pistes : construire Tesseract depuis les sources
    dans la recette, ou un flavor sans OCR pour F-Droid, ou
-   renoncer à F-Droid pour garder l'OCR. Décision de Miai.
+   renoncer à F-Droid pour garder l'OCR.
 2. **Chaîne d'outils récente** : AGP 9.1.1, Kotlin 2.3.21,
    compileSdk 36. Le serveur de build F-Droid doit les supporter ;
    à vérifier au moment du dépôt, sans rétrograder au détriment
-   du fonctionnement sur l'appareil de Miai.
+   du fonctionnement sur l'appareil de test.
 3. **Signature** : l'APK GitHub/Obtainium est signé par la clé
    épinglée du projet. Un APK F-Droid signé par F-Droid ne
    s'installerait pas par-dessus (désinstallation, réglages
@@ -125,7 +121,7 @@ Pas encore prouvé, et bloquants probables à la revue :
 
 ## Reste à faire avant tout dépôt
 
-1. Feu vert explicite de Miai.
+1. Décision explicite de déposer la demande.
 2. Captures d'écran réelles sans données personnelles.
 3. Trancher le point Tesseract/JitPack ci-dessus.
 4. Tag de version sur le commit livré et notes de version.

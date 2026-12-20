@@ -1,0 +1,1 @@
+Urgent fix: the app no longer started, the island service crashed on creation. No system service is queried before the service starts anymore. Your settings are preserved, no uninstall needed. Install over the previous version.

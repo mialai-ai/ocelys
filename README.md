@@ -9,8 +9,7 @@ actions assignables, apparence réglable. Le dépôt GitHub est `mialai-ai/ocely
 versions précédentes (même `applicationId` `dev.miai.orbittouch`, même
 signature épinglée, réglages conservés).
 
-Règle permanente de Miai : dans tout le code, toujours faire
-attention à la **fluidité, la sécurité et la batterie**
+Principes techniques : fluidité, sécurité et batterie
 (voir `docs/PRINCIPES.md`).
 
 ## Projet indépendant
@@ -32,15 +31,13 @@ inspirations. Voir `THIRD_PARTY_NOTICES.md` pour le détail des crédits.
 
 La refonte est devenue la branche principale (`main`) le 17 décembre
 2026, à la version 1.0.0-refonte.16 ; les développements suivants
-partent de `main`. Base sur un clone réel de Smart Island, purgé pour les règles
-du projet : aucune permission `INTERNET`, pas de météo/géolocalisation
+partent de `main`. Base sur un clone réel de Smart Island, purgé : aucune permission `INTERNET`, pas de météo/géolocalisation
 réseau, pas de vérification de mise à jour, pas de paroles en ligne,
 Shizuku et HiddenApiBypass entièrement retirés (pas seulement désactivés
 ou en stub), pas de localisation, pas d'usage-stats (applications
 récentes abandonnées), pas de `WRITE_SECURE_SETTINGS`.
 
-Réintégration des fonctionnalités par étapes testables (voir
-`docs/REFONTE-INVENTAIRE.md`) : menu Autorisations fusionné, gestes de
+Réintégration des fonctionnalités par étapes testables : menu Autorisations fusionné, gestes de
 bord (4 bords × 3 segments, désactivés par défaut), éléments flottants
 (boutons/barres, menu en arc, dock, désactivés par défaut), option de
 thème noir OLED complet pour les écrans d'options, accueil en grandes
@@ -59,8 +56,4 @@ réglages.
 Licence : GPL-3.0 (voir `LICENSE`). En-têtes d'origine conservés,
 modifications marquées dans les fichiers touchés.
 
-Déploiement : Obtainium est le canal principal (pré-release
-GitHub à chaque mise à jour, release stable sur tag) ; les
-métadonnées F-Droid sont préparées mais
-aucune demande n'est déposée (voir `docs/DEPLOIEMENT.md` et
-`docs/FDROID.md`).
+Déploiement : voir `docs/DEPLOIEMENT.md` et `docs/FDROID.md`.

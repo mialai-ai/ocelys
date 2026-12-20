@@ -22,7 +22,7 @@ utilisés depuis 7 jours. Deux protections :
 
 Prérequis : le secret de dépôt `SIGNING_BACKUP_PASSPHRASE` existe
 (Settings, Secrets and variables, Actions), phrase de passe forte
-gardée dans un gestionnaire de mots de passe, jamais dans le chat.
+gardée dans un gestionnaire de mots de passe, jamais dans le dépôt.
 
 1. GitHub, onglet Actions, « Exporter la sauvegarde chiffrée de la
    clé », Run workflow, branche `main`.
@@ -56,7 +56,7 @@ déchiffrée localement et son empreinte vérifiée, les secrets
 workflow basculera alors sur le secret d'abord, cache en secours
 transitoire, puis le cache sera retiré après une CI verte signée
 depuis le secret et un APK vérifié. Ne jamais coller ces valeurs
-dans le chat.
+dans le dépôt.
 
 ## Restauration en cas de perte du cache
 

@@ -2,10 +2,8 @@
 
 Attention : Code généré par IA
 
-Règle permanente de Miai, formulée le 2026-12-18 : « dans tout ce
-que tu code, fait toujours attention à la fluidité, la sécurité, et
-la batterie ». Elle s'applique à tout nouveau code et à tout chemin
-touché, et se vérifie avant chaque livraison.
+Principes techniques appliqués à tout nouveau code et à tout
+chemin touché.
 
 ## Fluidité
 
@@ -22,7 +20,7 @@ touché, et se vérifie avant chaque livraison.
 ## Sécurité
 
 - Aucune permission réseau, aucune dépendance propriétaire, aucune
-  autorisation nouvelle sans arbitrage explicite de Miai.
+  autorisation nouvelle sans arbitrage explicite.
 - Aucune fenêtre tactile plein écran durable ; surfaces temporaires
   bornées à leur surface visible, fermeture automatique, retrait
   si le service s'arrête ; raccourci d'urgence physique
@@ -45,7 +43,7 @@ touché, et se vérifie avant chaque livraison.
 
 ## Traduction d'écran : enquête moteurs (2026-12-18)
 
-Contrainte de Miai : app légère, aucun réseau, aucune autorisation
+Contraintes : application légère, aucun réseau, aucune autorisation
 nouvelle. Aucun moteur neuronal local léger et honnête n'existe
 sous ces contraintes :
 

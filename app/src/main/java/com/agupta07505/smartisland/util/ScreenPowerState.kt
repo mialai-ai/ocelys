@@ -58,8 +58,12 @@ class ScreenPowerWatcher(
     private val context: Context,
     private val onChange: (interactive: Boolean) -> Unit
 ) {
+    // BUG-070 (crash à la création du service overlay) : aucun appel
+    // au contexte ici. Un service Android n'est attaché qu'après son
+    // constructeur ; getSystemService avant onCreate plante. L'état
+    // réel est lu dans start(), jamais à la construction.
     @Volatile
-    var interactive: Boolean = ScreenPowerState.isInteractiveDisplay(context)
+    var interactive: Boolean = true
         private set
 
     private var registered = false

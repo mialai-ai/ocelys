@@ -202,7 +202,7 @@ class SmartIslandOverlayService : AccessibilityService() {
      * isInteractive, l'état d'affichage et les broadcasts, sans
      * sondage, et ne signale que les vraies bascules.
      */
-    private val screenPowerWatcher = ScreenPowerWatcher(this) { interactive ->
+    private val screenPowerWatcher by lazy { ScreenPowerWatcher(this) { interactive ->
         runCatchingLogged(TAG, "Screen power callback failed") {
             if (destroyed) return@runCatchingLogged
             if (interactive) {
@@ -211,7 +211,7 @@ class SmartIslandOverlayService : AccessibilityService() {
                 onScreenOffQuiesce()
             }
         }
-    }
+    } }
 
     /**
      * BUG-020 (drain en veille confirmé : -10 % en 2 h écran éteint
