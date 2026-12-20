@@ -181,6 +181,27 @@ for loc in ["values", "values-fr"]:
     s = (ROOT / f"app/src/main/res/{loc}/strings.xml").read_text()
     if '<string name="app_name">Ocelys</string>' not in s:
         errors.append(f"Nom affiché Ocelys manquant dans {loc}/strings.xml")
+
+# F-Droid préparé (non soumis) : métadonnées Fastlane complètes et
+# dans les limites, changelog du versionCode courant, icône 512.
+import struct
+_gradle=(ROOT/"app/build.gradle.kts").read_text()
+_vc=re.search(r"versionCode = (\d+)",_gradle).group(1)
+for _loc in ["fr-FR","en-US"]:
+    _d=ROOT/f"fastlane/metadata/android/{_loc}"
+    for _f in ["title.txt","short_description.txt","full_description.txt",f"changelogs/{_vc}.txt","images/icon.png"]:
+        if not (_d/_f).is_file(): errors.append(f"Fastlane {_loc} manquant : {_f}")
+    if (_d/"short_description.txt").is_file() and len((_d/"short_description.txt").read_text().strip())>80:
+        errors.append(f"Fastlane {_loc} description courte > 80 caractères")
+    if (_d/"full_description.txt").is_file():
+        _full=(_d/"full_description.txt").read_text()
+        if len(_full)>4000: errors.append(f"Fastlane {_loc} description longue > 4000 caractères")
+        if "Code généré par IA" not in _full and "AI-generated code" not in _full:
+            errors.append(f"Fastlane {_loc} mention code IA manquante")
+    if (_d/"images/icon.png").is_file():
+        _png=(_d/"images/icon.png").read_bytes()
+        if _png[:8]!=b"\x89PNG\r\n\x1a\n" or struct.unpack(">II",_png[16:24])!=(512,512):
+            errors.append(f"Fastlane {_loc} icône pas un PNG 512x512")
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

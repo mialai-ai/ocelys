@@ -1,0 +1,1 @@
+OCR local optionnel via Ocelys Downloader (modèles transférés localement, aucun réseau dans Ocelys), édition visuelle en section bêta, masquage intelligent par contexte, capture de zone dessinée dans les épingles, raccourcis internes des applications, boussole, niveau, règle et lampe. Refonte batterie de fond : rien de vivant sans carte ni besoin. Attention : Code généré par IA.

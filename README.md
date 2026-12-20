@@ -4,8 +4,8 @@
 
 Ocelys (anciennement Orbit Touch) est une île flottante Android
 personnalisable : notifications et activités en direct, gestes de bord,
-actions assignables, apparence réglable. Le dépôt GitHub garde son nom
-historique `orbit-touch` ; l'application s'installe par-dessus les
+actions assignables, apparence réglable. Le dépôt GitHub est `mialai-ai/ocelys` (renommé depuis
+`orbit-touch`) ; l'application s'installe par-dessus les
 versions précédentes (même `applicationId` `dev.miai.orbittouch`, même
 signature épinglée, réglages conservés).
 
@@ -58,3 +58,8 @@ réglages.
 
 Licence : GPL-3.0 (voir `LICENSE`). En-têtes d'origine conservés,
 modifications marquées dans les fichiers touchés.
+
+Déploiement : Obtainium est le canal principal (releases GitHub
+stables sur tag) ; les métadonnées F-Droid sont préparées mais
+aucune demande n'est déposée (voir `docs/DEPLOIEMENT.md` et
+`docs/FDROID.md`).

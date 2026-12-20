@@ -1,0 +1,1 @@
+Optional local OCR via Ocelys Downloader (models transferred locally, no network in Ocelys), visual editing beta section, smart context hiding, drawn-area capture in pins, in-app shortcuts, compass, level, ruler and torch. Deep battery rework: nothing alive without a card or a need. Warning: AI-generated code.
