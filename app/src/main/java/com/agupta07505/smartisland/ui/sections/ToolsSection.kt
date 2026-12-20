@@ -239,12 +239,16 @@ private fun MacrosCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
         }))
     }
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.tools_macros_title),
+        stateKey = "tools.macros",
+        searchKeyPrefix = "tools.macros",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.tools_macros_title))
             AppSwitchRow(
                 title = stringResource(R.string.tools_macros_enable),
                 subtitle = stringResource(R.string.tools_macros_desc),
@@ -473,12 +477,17 @@ private fun ClipboardCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit)
     var title by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.tools_clipboard_title),
+        stateKey = "tools.clipboard",
+        searchKeyPrefix = "tools.clipboard",
+        searchKeyPrefixes = listOf("tools.copyScreenText", "tools.translateScreen"),
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.tools_clipboard_title))
             AppSwitchRow(
                 title = stringResource(R.string.tools_clipboard_enable),
                 subtitle = stringResource(R.string.tools_clipboard_desc),
@@ -637,12 +646,16 @@ private fun OneHandCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
     var result by remember { mutableStateOf("") }
     val opacityOverride = tools.panelOpacityPercent[ToolsSettings.ONE_HAND_OPACITY_KEY]
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.one_hand_title),
+        stateKey = "tools.oneHand",
+        searchKeyPrefix = "tools.oneHand",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.one_hand_title))
             AppSwitchRow(
                 title = stringResource(R.string.one_hand_enable),
                 subtitle = stringResource(R.string.one_hand_desc),
@@ -802,12 +815,16 @@ private fun ProfilesCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) 
         calendar.get(Calendar.MINUTE)
     val active = tools.activeProfile(minuteOfDay, null, landscape = false)
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.tools_profiles_title),
+        stateKey = "tools.profiles",
+        searchKeyPrefix = "tools.profiles",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.tools_profiles_title))
             AppSwitchRow(
                 title = stringResource(R.string.tools_profiles_enable),
                 subtitle = stringResource(R.string.tools_profiles_desc),
@@ -1082,12 +1099,17 @@ private fun OverrideRow(label: String, value: Boolean?, onChange: (Boolean?) -> 
 @Composable
 private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
     val context = LocalContext.current
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.tools_panels_title),
+        stateKey = "tools.panels",
+        searchKeyPrefix = "tools.panels",
+        searchKeyPrefixes = listOf("tools.reminder", "tools.historyPanel", "tools.islandControl", "tools.internalShortcuts", "tools.utilityTools", "tools.ocr", "tools.breezy", "tools.recents"),
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.tools_panels_title))
             SettingsDescription(stringResource(R.string.tools_panels_desc))
             AppSwitchRow(
                 title = stringResource(R.string.tools_panel_tasks),
@@ -1350,12 +1372,16 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
 
 @Composable
 private fun CaffeineCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.tools_caffeine_title),
+        stateKey = "tools.caffeine",
+        searchKeyPrefix = "tools.caffeine",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.tools_caffeine_title))
             AppSwitchRow(
                 title = stringResource(R.string.tools_caffeine_enable),
                 subtitle = stringResource(R.string.tools_caffeine_desc),

@@ -55,6 +55,7 @@ import com.agupta07505.smartisland.model.TwoFingerGesture
 import com.agupta07505.smartisland.model.TwoFingerSurfaceKey
 import com.agupta07505.smartisland.service.TwoFingerTracker
 import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.actions.SharedActionPickerDialog
@@ -125,12 +126,16 @@ internal fun TwoFingerGesturesCard(
         )
     }
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.two_finger_title),
+        stateKey = "tools.twoFinger",
+        searchKeyPrefix = "tools.twoFinger",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.two_finger_title))
             AppSwitchRow(
                 title = stringResource(R.string.two_finger_enable),
                 subtitle = stringResource(R.string.two_finger_desc),

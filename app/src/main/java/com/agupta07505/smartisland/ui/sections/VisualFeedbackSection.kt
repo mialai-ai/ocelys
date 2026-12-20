@@ -58,6 +58,8 @@ import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.model.TwoFingerSurfaceKey
 import com.agupta07505.smartisland.service.EdgeGestureFeedback
 import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.search.searchAnchor
@@ -127,16 +129,17 @@ internal fun VisualFeedbackCard(
         FeedbackFamily.Island -> GestureAnimation.NONE
     }
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.visual_feedback_title),
+        stateKey = "tools.visualFeedback",
+        searchKeyPrefix = "tools.visualFeedback",
+        initiallyExpanded = false
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth()
-                .searchAnchor("tools.visualFeedback")
-                .padding(16.dp),
+                .searchAnchor("tools.visualFeedback"),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(
-                stringResource(R.string.visual_feedback_title)
-            )
             SettingsDescription(
                 stringResource(R.string.visual_feedback_desc)
             )

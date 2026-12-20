@@ -1,1 +1,1 @@
-Gestes restaurés après réactivation de l’accessibilité ; ignorer une notification affiche la suivante ; toucher hors de la carte ferme l’île.
+Gestes restaurés après réactivation de l’accessibilité ; ignorer une notification affiche la suivante ; toucher hors de la carte ferme l’île ; grandes sections des paramètres dépliantes, état mémorisé.

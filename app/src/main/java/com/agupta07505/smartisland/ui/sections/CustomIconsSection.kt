@@ -59,6 +59,7 @@ import com.agupta07505.smartisland.model.CustomIconChoice
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.actions.gestureActionLabel
@@ -110,12 +111,16 @@ internal fun CustomIconsCard(
         }
     }
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.custom_icons_title),
+        stateKey = "tools.customIcons",
+        searchKeyPrefix = "tools.customIcons",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.custom_icons_title))
             AppSwitchRow(
                 title = stringResource(R.string.custom_icons_enable),
                 subtitle = stringResource(R.string.custom_icons_desc),

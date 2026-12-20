@@ -33,6 +33,7 @@ import com.agupta07505.smartisland.model.StatsStripItem
 import com.agupta07505.smartisland.model.StatsStripSettings
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.SliderSettingItem
@@ -48,12 +49,16 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
     fun updateStrip(updated: StatsStripSettings) =
         update(tools.copy(statsStrip = updated))
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.stats_strip_title),
+        stateKey = "tools.statsStrip",
+        searchKeyPrefix = "tools.statsStrip",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.stats_strip_title))
             AppSwitchRow(
                 title = stringResource(R.string.stats_strip_enable),
                 subtitle = stringResource(R.string.stats_strip_desc),

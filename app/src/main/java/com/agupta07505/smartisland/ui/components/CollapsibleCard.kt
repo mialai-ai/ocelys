@@ -37,7 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,17 +64,31 @@ fun CollapsibleCard(
     initiallyExpanded: Boolean = false,
     framed: Boolean = true,
     searchKeyPrefix: String? = null,
+    searchKeyPrefixes: List<String> = emptyList(),
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    var expanded by rememberSaveable(stateKey) { mutableStateOf(initiallyExpanded) }
+    // DEMANDE-013 : état enroulé/déroulé mémorisé entre visites
+    // et redémarrages (préférences locales, aucune écriture sinon).
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("ocelys_ui_sections", android.content.Context.MODE_PRIVATE)
+    }
+    var expanded by remember(stateKey) {
+        mutableStateOf(prefs.getBoolean(stateKey, initiallyExpanded))
+    }
+    fun setExpanded(value: Boolean) {
+        expanded = value
+        prefs.edit().putBoolean(stateKey, value).apply()
+    }
 
     // A settings-search result inside this card opens it so the row can be scrolled to
     val searchFocus = LocalSearchFocus.current
     LaunchedEffect(searchFocus?.token) {
         val target = searchFocus?.key
-        if (searchKeyPrefix != null && target != null && target.startsWith(searchKeyPrefix)) {
-            expanded = true
+        val prefixes = listOfNotNull(searchKeyPrefix) + searchKeyPrefixes
+        if (target != null && prefixes.any { target.startsWith(it) }) {
+            setExpanded(true)
         }
     }
 
@@ -89,7 +104,7 @@ fun CollapsibleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { expanded = !expanded }
+                    .clickable { setExpanded(!expanded) }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -112,7 +127,7 @@ fun CollapsibleCard(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (!summary.isNullOrBlank()) {
+                    if (expanded && !summary.isNullOrBlank()) {
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,

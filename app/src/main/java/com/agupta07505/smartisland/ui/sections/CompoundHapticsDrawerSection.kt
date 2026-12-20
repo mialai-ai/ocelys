@@ -70,6 +70,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.components.CollapsibleCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.SliderSettingItem
@@ -198,12 +199,16 @@ internal fun CompoundGesturesCard(
         }))
     }
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.compound_title),
+        stateKey = "tools.compound",
+        searchKeyPrefix = "tools.compound",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.compound_title))
             AppSwitchRow(
                 title = stringResource(R.string.compound_enable),
                 subtitle = stringResource(R.string.compound_desc),
@@ -811,12 +816,16 @@ internal fun HapticPatternsCard(
     val context = LocalContext.current
     var actionPickerOpen by remember { mutableStateOf(false) }
 
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.haptic_patterns_title),
+        stateKey = "tools.haptics",
+        searchKeyPrefix = "tools.haptics",
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.haptic_patterns_title))
             AppSwitchRow(
                 title = stringResource(R.string.haptic_patterns_enable),
                 subtitle = stringResource(R.string.haptic_patterns_desc),
@@ -1013,15 +1022,20 @@ internal fun AppDrawerCard(
 ) {
     val context = LocalContext.current
     var favoritePickerOpen by remember { mutableStateOf(false) }
-    SettingsCard {
+    CollapsibleCard(
+        title = stringResource(R.string.app_drawer_title),
+        stateKey = "tools.appDrawer",
+        searchKeyPrefix = "tools.appDrawer",
+        searchKeyPrefixes = listOf("tools.recents"),
+        initiallyExpanded = false
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // DEMANDE-009 : un seul panneau Applications, un seul
             // interrupteur. Il écrit les deux anciens champs
             // (récentes + tiroir) : migration et import sans perte.
-            SettingsGroupTitle(stringResource(R.string.app_drawer_title))
             AppSwitchRow(
                 title = stringResource(R.string.app_drawer_enable),
                 subtitle = stringResource(R.string.app_drawer_desc),
