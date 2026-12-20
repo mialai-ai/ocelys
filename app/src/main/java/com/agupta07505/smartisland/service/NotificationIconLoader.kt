@@ -158,9 +158,11 @@ internal class NotificationIconLoader(private val context: Context) {
     private fun Icon.sourceKey(packageName: String): String? = when (type) {
         Icon.TYPE_RESOURCE ->
             "$packageName|$type|${resPackage?.takeIf { it.isNotEmpty() } ?: packageName}|$resId|"
-        Icon.TYPE_URI, Icon.TYPE_URI_WITH_ADAPTIVE_BITMAP ->
+        Icon.TYPE_URI ->
             uri?.let { "$packageName|$type|||$it" }
-        else -> null
+        // Autres types porteurs d'URI (adaptive bitmap) : la constante
+        // n'existe pas dans le SDK de compilation, l'URI suffit.
+        else -> uri?.let { "$packageName|$type|||$it" }
     }
 
     fun action(action: Notification.Action, packageName: String): Bitmap? {
