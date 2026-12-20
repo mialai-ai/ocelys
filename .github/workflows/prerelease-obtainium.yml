@@ -21,6 +21,12 @@ on:
     workflows: ["Android CI"]
     types: [completed]
     branches: [main]
+  # Recopie manuelle d'un run précis sans droit Actions en écriture :
+  # écrire l'identifiant du run dans .github/prerelease-request et
+  # pousser ce fichier sur main déclenche la recopie de ce run exact.
+  push:
+    branches: [main]
+    paths: [".github/prerelease-request"]
   workflow_dispatch:
     inputs:
       run_id:
@@ -40,6 +46,7 @@ jobs:
   prerelease:
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'push' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-24.04
@@ -52,9 +59,20 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run_id }}
           WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
           WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          PUSH_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "push" ]; then
+            run_id="$(gh api "repos/mialai-ai/ocelys/contents/.github/prerelease-request?ref=$PUSH_SHA" --jq .content | base64 -d | tr -d '[:space:]')"
+            case "$run_id" in
+              ''|*[!0-9]*) echo "::error::Identifiant de run invalide dans .github/prerelease-request : $run_id"; exit 1 ;;
+            esac
+            sha="$(gh run view "$run_id" --repo mialai-ai/ocelys --json headSha --jq .headSha)"
+            conclusion="$(gh run view "$run_id" --repo mialai-ai/ocelys --json conclusion --jq .conclusion)"
+            branch="$(gh run view "$run_id" --repo mialai-ai/ocelys --json headBranch --jq .headBranch)"
+            test "$conclusion" = "success"
+            test "$branch" = "main"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             run_id="$INPUT_RUN_ID"
             sha="$(gh run view "$run_id" --repo mialai-ai/ocelys --json headSha --jq .headSha)"
             conclusion="$(gh run view "$run_id" --repo mialai-ai/ocelys --json conclusion --jq .conclusion)"

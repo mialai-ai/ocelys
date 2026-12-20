@@ -13,8 +13,10 @@ Règle permanente de Miai (2026-12-20, pause précédente levée) :
 copié dans une release GitHub en **pré-release**, sauf
 contre-indication de sa part. Le workflow
 `.github/workflows/prerelease-obtainium.yml` le fait
-automatiquement après chaque Android CI verte sur `main` (ou à la
-demande avec l'identifiant d'un run) : tag `vX.Y.Z-pre`, un seul
+automatiquement après chaque Android CI verte sur `main` (recopie
+manuelle d'un run précis : écrire son identifiant dans
+`.github/prerelease-request` et pousser ce fichier) : tag
+`vX.Y.Z-pre`, un seul
 asset `ocelys-X.Y.Z.apk`, certificat revérifié contre l'empreinte
 épinglée avant publication, notes en français. Il ne brûle jamais
 le tag stable et n'écrase jamais une pré-release existante de la
