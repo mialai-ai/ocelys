@@ -1,0 +1,1 @@
+Island control panel: full text readable in a fixed-height scrolling area, buttons always in the same place. Install over the previous version, settings preserved.

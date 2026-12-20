@@ -955,9 +955,10 @@ class ToolsPanelController(
             this.text = text
             setTextColor(color)
             textSize = size
+            // BUG-067 retour : texte entier, retour à la ligne,
+            // jamais tronqué ; c'est la zone défilante à hauteur
+            // fixe qui borne, pas les trois points.
             minLines = lines
-            maxLines = lines
-            ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, dp(topPad), 0, dp(bottomPad))
         }
         fun bottomClose() {
@@ -977,46 +978,69 @@ class ToolsPanelController(
             )
             content.addView(closeRow)
         }
-        val state = IslandControlBridge.state?.invoke()
-        if (state == null) {
+        // BUG-067 retour : zone texte défilante à hauteur fixe,
+        // texte lisible en entier au doigt, boutons immobiles.
+        fun textZone(block: LinearLayout.() -> Unit) {
+            val inner = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                block()
+            }
             content.addView(
-                fixedText(
-                    context.getString(R.string.island_control_unavailable),
-                    14.5f, 4, Color.argb(242, 255, 255, 255), 4, 6
+                android.widget.ScrollView(context).apply {
+                    isVerticalScrollBarEnabled = true
+                    addView(inner)
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(168)
                 )
             )
+        }
+        val state = IslandControlBridge.state?.invoke()
+        if (state == null) {
+            textZone {
+                addView(
+                    fixedText(
+                        context.getString(R.string.island_control_unavailable),
+                        14.5f, 4, Color.argb(242, 255, 255, 255), 4, 6
+                    )
+                )
+            }
             bottomClose()
             return
         }
         val current = state.current
         if (current == null) {
-            content.addView(
-                fixedText(
-                    context.getString(R.string.island_control_empty),
-                    14.5f, 4, Color.argb(242, 255, 255, 255), 4, 6
+            textZone {
+                addView(
+                    fixedText(
+                        context.getString(R.string.island_control_empty),
+                        14.5f, 4, Color.argb(242, 255, 255, 255), 4, 6
+                    )
                 )
-            )
+            }
             bottomClose()
             return
         }
-        content.addView(
-            fixedText(
-                current.appName, 13.5f, 1,
-                Color.argb(178, 255, 255, 255), 8, 4
+        textZone {
+            addView(
+                fixedText(
+                    current.appName, 13.5f, 1,
+                    Color.argb(178, 255, 255, 255), 8, 4
+                )
             )
-        )
-        content.addView(
-            fixedText(
-                current.title.ifBlank { current.appName }, 14.5f, 2,
-                Color.argb(242, 255, 255, 255), 0, 2
+            addView(
+                fixedText(
+                    current.title.ifBlank { current.appName }, 14.5f, 1,
+                    Color.argb(242, 255, 255, 255), 0, 2
+                )
             )
-        )
-        content.addView(
-            fixedText(
-                current.text, 13.5f, 3,
-                Color.argb(190, 255, 255, 255), 2, 6
+            addView(
+                fixedText(
+                    current.text, 13.5f, 1,
+                    Color.argb(190, 255, 255, 255), 2, 6
+                )
             )
-        )
+        }
         content.addView(
             TextView(context).apply {
                 text = context.getString(

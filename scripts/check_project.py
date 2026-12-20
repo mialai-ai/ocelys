@@ -287,6 +287,12 @@ _apps=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/sections/AppsSecti
 if "CollapsibleCard" not in _apps or "AppProfileOverrides" not in _apps:
     errors.append("Fiche application sans titres dépliants fusionnés (DEMANDE-015)")
 
+# BUG-067 retour : texte du contrôle de l'île lisible en entier
+# dans une zone défilante à hauteur fixe, boutons immobiles.
+_tools=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ToolsOverlay.kt").read_text()
+if "fun textZone" not in _tools or "ScrollView" not in _tools:
+    errors.append("Zone texte défilante du contrôle absente (BUG-067)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

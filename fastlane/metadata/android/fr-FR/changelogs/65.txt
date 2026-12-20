@@ -1,0 +1,1 @@
+Panneau contrôle de l'île : texte lisible en entier dans une zone défilante à hauteur fixe, boutons toujours à la même place. Installation par-dessus, réglages conservés.
