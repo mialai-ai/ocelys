@@ -1205,7 +1205,7 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 searchKey = "tools.ocr"
             )
             if (tools.ocrEnabled) {
-                OcrModelsSettings(tools = tools, update = update)
+                OcrModelsSettings()
             }
             AppSwitchRow(
                 title = stringResource(R.string.tools_panel_breezy),
@@ -1382,36 +1382,25 @@ private fun CaffeineCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) 
 
 /**
  * Modèles OCR : récupération via Ocelys Downloader (bridge lecture
- * seule opt-in), espace occupé et suppression par modèle. La
- * première récupération montre l'empreinte de signature de
- * l'extension à confirmer (confiance au premier usage, en
- * attendant sa première release signée à épingler).
+ * seule opt-in), espace occupé et suppression par modèle. Seule
+ * l'extension portant le certificat stable épinglé dans
+ * OcrModels est acceptée ; un échec s'affiche en dialogue lisible,
+ * jamais en toast tronqué.
  */
 @Composable
-private fun OcrModelsSettings(
-    tools: ToolsSettings,
-    update: (ToolsSettings) -> Unit
-) {
+private fun OcrModelsSettings() {
     val context = LocalContext.current
     var refresh by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var pendingTrust by remember {
-        mutableStateOf<Pair<
-            com.agupta07505.smartisland.util.OcrModel, String>?>(
-            null
-        )
-    }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
-    fun fetch(
-        model: com.agupta07505.smartisland.util.OcrModel,
-        trusted: String
-    ) {
+    fun fetch(model: com.agupta07505.smartisland.util.OcrModel) {
         busy = true
         Thread {
             val result = com.agupta07505.smartisland.util.OcrModels
-                .fetch(context, model, trusted)
+                .fetch(context, model)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 busy = false
                 when (result) {
@@ -1426,10 +1415,8 @@ private fun OcrModelsSettings(
                         )
                     }
                     is com.agupta07505.smartisland.util.OcrModels
-                        .FetchResult.NeedsTrust ->
-                        pendingTrust = model to result.certSha256
-                    is com.agupta07505.smartisland.util.OcrModels
-                        .FetchResult.Failed -> toast(result.message)
+                        .FetchResult.Failed ->
+                        errorMessage = result.message
                 }
             }
         }.start()
@@ -1487,7 +1474,7 @@ private fun OcrModelsSettings(
                 Button(
                     enabled = !busy,
                     onClick = {
-                        fetch(model, tools.ocrTrustedCertSha256)
+                        fetch(model)
                     }
                 ) {
                     Text(stringResource(R.string.tools_ocr_model_fetch))
@@ -1495,31 +1482,16 @@ private fun OcrModelsSettings(
             }
         }
     }
-    pendingTrust?.let { (model, cert) ->
+    errorMessage?.let { message ->
         AlertDialog(
-            onDismissRequest = { pendingTrust = null },
+            onDismissRequest = { errorMessage = null },
             title = {
-                Text(stringResource(R.string.tools_ocr_trust_title))
+                Text(stringResource(R.string.tools_ocr_fetch_failed_title))
             },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.tools_ocr_trust_text, cert
-                    )
-                )
-            },
+            text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = {
-                    pendingTrust = null
-                    update(tools.copy(ocrTrustedCertSha256 = cert))
-                    fetch(model, cert)
-                }) {
-                    Text(stringResource(R.string.tools_ocr_trust_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingTrust = null }) {
-                    Text(stringResource(android.R.string.cancel))
+                TextButton(onClick = { errorMessage = null }) {
+                    Text(stringResource(android.R.string.ok))
                 }
             }
         )

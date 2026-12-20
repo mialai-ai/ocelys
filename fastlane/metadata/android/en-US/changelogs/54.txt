@@ -1,0 +1,1 @@
+Ocelys Downloader's stable signing certificate is now pinned in Ocelys: OCR models are only accepted from extension 0.2.1 or newer, with no first-use confirmation. An old debug build is refused with an explanation and the steps to fix it. Attention: AI-generated code.

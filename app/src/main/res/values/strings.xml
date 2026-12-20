@@ -2625,6 +2625,7 @@
     <string name="tools_ocr_no_model_toast">No OCR model installed: fetch one via Ocelys Downloader in settings.</string>
     <string name="tools_ocr_failed_toast">Capture failed (protected screen?): OCR cancelled.</string>
     <string name="tools_ocr_empty">No text recognized on this capture.</string>
+    <string name="tools_ocr_fetch_failed_title">Transfer refused</string>
     <string name="tools_ocr_space">Installed OCR models: %1$d KiB. After transfer you can delete the copy in Ocelys Downloader.</string>
     <string name="tools_ocr_model_eng">English</string>
     <string name="tools_ocr_model_fra">French</string>
@@ -2632,7 +2633,4 @@
     <string name="tools_ocr_model_fetch">Fetch</string>
     <string name="tools_ocr_model_delete">Delete</string>
     <string name="tools_ocr_model_installed">Model %1$s installed and verified.</string>
-    <string name="tools_ocr_trust_title">First fetch</string>
-    <string name="tools_ocr_trust_text">Ocelys Downloader presents this signing fingerprint:\n%1$s\n\nIts first signed release does not exist yet, so the fingerprint cannot be pinned in advance. If this is your extension, confirm: it will be required identically afterwards.</string>
-    <string name="tools_ocr_trust_confirm">This is my extension</string>
 </resources>

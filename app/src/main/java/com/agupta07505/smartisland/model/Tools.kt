@@ -439,8 +439,6 @@ data class ToolsSettings(
     val utilityLampLevelPercent: Float = 100f,
     /** OCR local Tesseract : opt-in, désactivé par défaut. */
     val ocrEnabled: Boolean = false,
-    /** Empreinte extension confirmée (confiance premier usage). */
-    val ocrTrustedCertSha256: String = "",
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
@@ -616,7 +614,6 @@ data class ToolsSettings(
         put("utilityToolsPanelEnabled", utilityToolsPanelEnabled)
         put("utilityLampLevelPercent", utilityLampLevelPercent.toDouble())
         put("ocrEnabled", ocrEnabled)
-        put("ocrTrustedCertSha256", ocrTrustedCertSha256)
         put("islandControlXPercent", islandControlXPercent.toDouble())
         put("islandControlYPercent", islandControlYPercent.toDouble())
         put("favoriteApps", JSONArray().apply { favoriteApps.forEach { put(it) } })
@@ -832,8 +829,6 @@ data class ToolsSettings(
                     json.optDouble("utilityLampLevelPercent", 100.0)
                         .toFloat().coerceIn(10f, 100f),
                 ocrEnabled = json.boolOr("ocrEnabled", false),
-                ocrTrustedCertSha256 =
-                    json.optString("ocrTrustedCertSha256", "").take(128),
                 islandControlXPercent =
                     json.optDouble("islandControlXPercent", -1.0)
                         .toFloat().coerceIn(-1f, 100f),

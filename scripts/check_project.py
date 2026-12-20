@@ -202,6 +202,13 @@ for _loc in ["fr-FR","en-US"]:
         _png=(_d/"images/icon.png").read_bytes()
         if _png[:8]!=b"\x89PNG\r\n\x1a\n" or struct.unpack(">II",_png[16:24])!=(512,512):
             errors.append(f"Fastlane {_loc} icône pas un PNG 512x512")
+# Certificat Downloader stable épinglé (0.2.1+) : plus aucune
+# confiance au premier usage côté Ocelys.
+_ocr=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/OcrModels.kt").read_text()
+if "b0eb1f24d2adf41eed080fa67a556f25a7115c349b87cf4770cbc276774089a4" not in _ocr:
+    errors.append("Certificat stable Downloader non épinglé dans OcrModels.kt")
+if "NeedsTrust" in _ocr or "ocrTrustedCertSha256" in tools_model:
+    errors.append("Confiance au premier usage Downloader revenue")
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

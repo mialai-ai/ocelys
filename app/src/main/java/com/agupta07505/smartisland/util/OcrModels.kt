@@ -11,13 +11,10 @@
  * fichiers de modèles publics transitent, dans l'autre sens.
  *
  * Vérification symétrique : package dev.miai.ocelys.downloader et
- * certificat de signature. L'empreinte release de l'extension
- * n'existe pas encore (secrets de signature côté Miai) : tant
- * qu'elle n'est pas épinglée ici, la première récupération exige
- * une confirmation explicite montrant l'empreinte présentée, qui
- * est ensuite mémorisée et exigée à l'identique (confiance au
- * premier usage, dite franchement). Dès la première release
- * signée, épingler DOWNLOADER_CERT_SHA256 et retirer ce chemin.
+ * certificat de signature stable épinglé ci-dessous (Downloader
+ * 0.2.1 et suivantes). Aucune confiance au premier usage : une
+ * autre signature, par exemple l'ancienne debug éphémère, est
+ * refusée avec l'explication et la marche à suivre.
  * Catalogue épinglé dans Ocelys : taille et SHA-256 attendus ne
  * viennent jamais de l'extension seule. Installation atomique
  * (temporaire privé, vérification, renommage), suppression et
@@ -47,8 +44,9 @@ object OcrModels {
     const val DOWNLOADER_PACKAGE = "dev.miai.ocelys.downloader"
     private const val AUTHORITY = "dev.miai.ocelys.downloader.models"
 
-    /** À épingler dès la première release signée de l'extension. */
-    const val DOWNLOADER_CERT_SHA256 = ""
+    /** Certificat stable d'Ocelys Downloader (0.2.1 et suivantes). */
+    const val DOWNLOADER_CERT_SHA256 =
+        "b0eb1f24d2adf41eed080fa67a556f25a7115c349b87cf4770cbc276774089a4"
 
     val catalog = listOf(
         OcrModel(
@@ -109,30 +107,26 @@ object OcrModels {
 
     sealed interface FetchResult {
         data object Ok : FetchResult
-        data class NeedsTrust(val certSha256: String) : FetchResult
         data class Failed(val message: String) : FetchResult
     }
 
     /**
-     * Récupère un modèle via le bridge. [trustedCertSha256] est
-     * l'empreinte confirmée par l'utilisateur ou épinglée ; vide =
-     * première fois, on demande confirmation sans rien installer.
+     * Récupère un modèle via le bridge, seulement si l'extension
+     * installée porte le certificat stable épinglé.
      */
-    fun fetch(
-        context: Context,
-        model: OcrModel,
-        trustedCertSha256: String
-    ): FetchResult {
+    fun fetch(context: Context, model: OcrModel): FetchResult {
         val cert = downloaderCertSha256(context)
             ?: return FetchResult.Failed(
                 "Ocelys Downloader introuvable ou signature illisible."
             )
-        val expected = DOWNLOADER_CERT_SHA256.ifBlank { trustedCertSha256 }
-        if (expected.isBlank()) return FetchResult.NeedsTrust(cert)
-        if (!cert.equals(expected, ignoreCase = true)) {
+        if (!cert.equals(DOWNLOADER_CERT_SHA256, ignoreCase = true)) {
             return FetchResult.Failed(
-                "Signature d'Ocelys Downloader différente de celle " +
-                    "attendue : transfert refusé."
+                "L'Ocelys Downloader installé n'a pas la signature " +
+                    "stable attendue : c'est probablement une ancienne " +
+                    "version debug. Transfert refusé, rien installé. " +
+                    "Désinstalle cet ancien Downloader, installe la " +
+                    "version stable 0.2.1 ou plus récente, retélécharge " +
+                    "le modèle dedans, puis réessaie ici."
             )
         }
         val uri = Uri.parse("content://$AUTHORITY/models/${model.id}")
