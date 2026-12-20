@@ -1,0 +1,1 @@
+Pilule caméra : un appui bascule notifications et widgets au repos dans les deux sens, sans ouvrir la notification au passage.

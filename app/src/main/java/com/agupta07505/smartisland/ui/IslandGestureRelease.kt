@@ -225,12 +225,30 @@ private fun TouchState.tapCollapsedPill() {
         ui.onWidgetValueTap?.invoke()
     } else if (wiring.view.notifications.isEmpty() && wiring.view.hasIdleStoredCards) {
         wiring.actions.idle.revealCards()
+    } else if (wiring.view.notifications.isNotEmpty() &&
+        settings.idleWidgetsEnabled &&
+        pillCenterTapHit(
+            xPx = downPosition.x, yPx = downPosition.y,
+            shellWidthPx = shellWidthPx,
+            pillWidthPx = settings.width * density,
+            pillHeightPx = settings.height * density,
+            bandShiftPx = bandShiftPx, bandWidthPx = bandWidthPx
+        )
+    ) {
+        // BUG-069 : widgets au repos activés, la pilule caméra est
+        // la bascule notifications <-> widgets, dans les deux
+        // sens, en un seul appui. Avant, ce sens-ci ouvrait la
+        // notification (BUG-061) et il fallait un second appui,
+        // une fois ouverte, pour basculer : double action.
+        // Hors de la bande caméra, l'appui ouvre toujours.
+        wiring.actions.idle.dotTap()
     } else if (wiring.view.notifications.isNotEmpty()) {
         // BUG-061 : appui court sur l'île avec notification = ouvrir,
-        // centre compris. Avant, le centre portrait partait en
-        // contrôle d'inactivité (cartes rangées) : l'appui court
-        // semblait sans effet, puis le panneau de contrôle ne
-        // trouvait plus de carte visible à ouvrir.
+        // centre compris quand les widgets au repos sont coupés
+        // (pas de bascule à servir). Avant, le centre portrait
+        // partait en contrôle d'inactivité (cartes rangées) :
+        // l'appui court semblait sans effet, puis le panneau de
+        // contrôle ne trouvait plus de carte visible à ouvrir.
         wiring.actions.expand.toggle()
     } else if (portraitCenterTapIsIdleControl(isLandscape, settings.enableNotchMode,
         wiring.view.notifications.isNotEmpty()) &&

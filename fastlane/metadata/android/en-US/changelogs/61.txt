@@ -1,0 +1,1 @@
+Camera pill: one tap toggles notifications and idle widgets both ways, without opening the notification on the way.

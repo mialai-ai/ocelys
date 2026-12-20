@@ -185,12 +185,6 @@ jobs:
           - Aucune permission réseau dans Ocelys.
           - Run CI source : https://github.com/mialai-ai/ocelys/actions/runs/${RUN_ID}
           - Commit : \`${SHA}\`
-
-          Lien Obtainium :
-
-          \`\`\`
-          obtainium://add/https://github.com/mialai-ai/ocelys
-          \`\`\`
           EOF
           if gh release view "$tag" --repo mialai-ai/ocelys >/dev/null 2>&1; then
             echo "Pré-release $tag déjà présente : vérification, aucun écrasement."

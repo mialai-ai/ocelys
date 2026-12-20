@@ -22,6 +22,12 @@ asset `ocelys-X.Y.Z.apk`, certificat revérifié contre l'empreinte
 le tag stable et n'écrase jamais une pré-release existante de la
 même version.
 
+Annonce de livraison à Miai (précision du 2026-12-20) : donner le
+lien de la **pré-release** en texte brut copiable, utile à chaque
+fois. Ne **pas** redonner le lien d'ajout Obtainium
+(`obtainium://add/...`) à chaque livraison : seulement s'il le
+demande ou pour un nouveau dépôt.
+
 Une release GitHub stable reste publiée par la CI quand un tag
 `vX.Y.Z` est poussé sur `main` : un seul APK release signé,
 nommé `ocelys-X.Y.Z.apk`, notes de version jointes. Obtainium

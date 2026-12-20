@@ -183,6 +183,10 @@ for token in ["startMoveMode", "finishMoveMode(save = true)",
         errors.append(f"Bande de statistiques déplaçable incomplète : {token} (DEMANDE-011)")
 if stats_overlay.count("FLAG_NOT_TOUCHABLE") < 2:
     errors.append("Bande de statistiques sans retour au non-tactile après déplacement (DEMANDE-011)")
+gesture_release=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/IslandGestureRelease.kt").read_text()
+for token in ["BUG-069", "settings.idleWidgetsEnabled", "wiring.actions.idle.dotTap()"]:
+    if token not in gesture_release:
+        errors.append(f"Pilule caméra bascule widgets incomplète : {token} (BUG-069)")
 pins_capture=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ScreenshotPinCapture.kt").read_text()
 for token in ["BUG-068", "actionsBottom", "weighted = true"]:
     if token not in pins_capture:
