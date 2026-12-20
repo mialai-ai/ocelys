@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -248,7 +249,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.GRAVITY_TRIGGER -> Icons.Rounded.AutoAwesome
     GestureAction.INTERNAL_SHORTCUTS_PANEL -> Icons.Rounded.Apps
     GestureAction.UTILITY_TOOLS_PANEL -> Icons.Rounded.Explore
-    GestureAction.OCR_SCREEN -> Icons.Rounded.DocumentScanner
+    GestureAction.OCR_SCREEN -> Icons.Rounded.TextFields
     else -> Icons.Rounded.Block
 }
 

@@ -1082,7 +1082,7 @@ class ToolsPanelController(
                     )
                     android.widget.Toast.makeText(
                         context,
-                        R.string.copy_screen_copied,
+                        R.string.tools_copied,
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
