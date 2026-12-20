@@ -844,7 +844,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         "tools.statsStrip", str(R.string.stats_strip_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.stats_strip_desc),
-        listOf("statistiques", "stats", "bande", "temperature batterie", "battery temperature", "ram", "memoire", "memory", "stockage", "storage", "cpu", "processeur", "flottant", "floating", "deplacer", "déplacer", "position libre", "au doigt"), "tools.statsStrip"
+        listOf("statistiques", "stats", "bande", "temperature batterie", "battery temperature", "ram", "memoire", "memory", "stockage", "storage", "cpu", "processeur", "flottant", "floating", "deplacer", "déplacer", "position libre", "au doigt", "double clic", "double tap", "colonne", "column", "position par application", "per app position"), "tools.statsStrip"
     )
     add(
         "home.app_profiles", str(R.string.detail_title_app_profiles),

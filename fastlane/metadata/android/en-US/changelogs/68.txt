@@ -1,0 +1,1 @@
+Stats strip: double-tap to drag it, row or column display, position remembered per app. Install over the previous version, settings preserved.

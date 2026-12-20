@@ -183,6 +183,16 @@ for token in ["startMoveMode", "finishMoveMode(save = true)",
         errors.append(f"Bande de statistiques déplaçable incomplète : {token} (DEMANDE-011)")
 if stats_overlay.count("FLAG_NOT_TOUCHABLE") < 2:
     errors.append("Bande de statistiques sans retour au non-tactile après déplacement (DEMANDE-011)")
+# DEMANDE-016 : double clic, colonne, position par application.
+for token in ["doubleTapMove", "perAppPosition", "appPositions",
+              "StatsStripOrientation", "positionFor", "MAX_APP_POSITIONS"]:
+    if token not in stats_model:
+        errors.append(f"Bande de statistiques DEMANDE-016 incomplète : {token}")
+for token in ["onBandTouch", "DOUBLE_TAP_MS", "setForegroundPackage"]:
+    if token not in stats_overlay:
+        errors.append(f"Bande de statistiques DEMANDE-016 incomplète : {token}")
+if "statsStrip.setForegroundPackage" not in host:
+    errors.append("Bande de statistiques : paquet périmé possible (DEMANDE-016)")
 gesture_release=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/IslandGestureRelease.kt").read_text()
 for token in ["BUG-069", "settings.idleWidgetsEnabled", "wiring.actions.idle.dotTap()"]:
     if token not in gesture_release:

@@ -7,6 +7,9 @@
  * (température batterie, niveau, RAM, stockage, CPU si lisible).
  * Optionnelle et désactivée par défaut ; contenu, position et
  * opacité (exception du global des panneaux) personnalisables.
+ * DEMANDE-016 : affichage en ligne ou en colonne, déplacement au
+ * double clic sur la bande, position libre mémorisée par
+ * application au premier plan (repli : position globale).
  * Aucune permission nouvelle, aucune donnée ne quitte le téléphone :
  * les valeurs sont lues localement et jamais conservées.
  */
@@ -30,6 +33,12 @@ enum class StatsStripEdge { Top, Bottom }
 
 /** Alignement horizontal de la bande. */
 enum class StatsStripAlignment { Start, Center, End }
+
+/** Sens d'affichage des statistiques (DEMANDE-016). */
+enum class StatsStripOrientation { Row, Column }
+
+/** Position libre en pourcentage du trajet possible (0 à 100). */
+data class StatsStripPosition(val xPercent: Float, val yPercent: Float)
 
 data class StatsStripSettings(
     /** Interrupteur maître : désactivée par défaut, rien d'imposé. */
@@ -60,7 +69,27 @@ data class StatsStripSettings(
      * et au changement de largeur du texte.
      */
     val freeXPercent: Float = -1f,
-    val freeYPercent: Float = -1f
+    val freeYPercent: Float = -1f,
+    /** Ligne (défaut historique) ou colonne (DEMANDE-016). */
+    val orientation: StatsStripOrientation = StatsStripOrientation.Row,
+    /**
+     * Double clic sur la bande pour la déplacer (DEMANDE-016).
+     * Une fenêtre traversante ne reçoit aucun toucher : activer
+     * ceci rend la seule surface de la bande tactile (bornée,
+     * non focalisable), un appui simple dessus est alors capté.
+     * Désactivé = bande entièrement traversante comme avant,
+     * déplacement seulement par le bouton des réglages.
+     */
+    val doubleTapMove: Boolean = true,
+    /**
+     * Position libre mémorisée par application au premier plan
+     * (DEMANDE-016). Sans position propre, l'application utilise
+     * la position globale ci-dessus ; déplacer dans une
+     * application ne déplace donc pas la bande dans les autres.
+     */
+    val perAppPosition: Boolean = true,
+    /** Positions par paquet, bornées (voir MAX_APP_POSITIONS). */
+    val appPositions: Map<String, StatsStripPosition> = emptyMap()
 ) {
     /** Vrai si Miai a posé la bande au doigt. */
     val hasFreePosition: Boolean
@@ -69,6 +98,49 @@ data class StatsStripSettings(
     /** Revient au bord/alignement/écarts choisis. */
     fun withoutFreePosition(): StatsStripSettings =
         copy(freeXPercent = -1f, freeYPercent = -1f)
+
+    /**
+     * Position libre effective pour [packageName] : celle de
+     * l'application si le mode par application est actif et
+     * qu'elle en a une, sinon la position globale, sinon null
+     * (bord/alignement/écarts).
+     */
+    fun positionFor(packageName: String?): StatsStripPosition? {
+        if (perAppPosition && !packageName.isNullOrBlank()) {
+            appPositions[packageName]?.let { return it }
+        }
+        return if (hasFreePosition) {
+            StatsStripPosition(freeXPercent, freeYPercent)
+        } else {
+            null
+        }
+    }
+
+    /** Mémorise une position posée au doigt, bornée et plafonnée. */
+    fun withMovedPosition(
+        packageName: String?,
+        xPercent: Float,
+        yPercent: Float
+    ): StatsStripSettings {
+        val position = StatsStripPosition(
+            xPercent.coerceIn(0f, 100f),
+            yPercent.coerceIn(0f, 100f)
+        )
+        return if (perAppPosition && isValidPackage(packageName)) {
+            val next = LinkedHashMap(appPositions)
+            next.remove(packageName)
+            next[packageName!!] = position
+            while (next.size > MAX_APP_POSITIONS) {
+                next.remove(next.keys.first())
+            }
+            copy(appPositions = next)
+        } else {
+            copy(
+                freeXPercent = position.xPercent,
+                freeYPercent = position.yPercent
+            )
+        }
+    }
 
     /** Contenu effectif, dans l'ordre fixe d'affichage, jamais vide. */
     val effectiveItems: List<StatsStripItem>
@@ -98,10 +170,29 @@ data class StatsStripSettings(
         put("refreshSeconds", refreshSeconds.toDouble())
         put("freeXPercent", freeXPercent.toDouble())
         put("freeYPercent", freeYPercent.toDouble())
+        put("orientation", orientation.name)
+        put("doubleTapMove", doubleTapMove)
+        put("perAppPosition", perAppPosition)
+        put("appPositions", JSONObject().apply {
+            appPositions.entries.take(MAX_APP_POSITIONS).forEach { (pkg, pos) ->
+                put(pkg, JSONArray().apply {
+                    put(pos.xPercent.toDouble())
+                    put(pos.yPercent.toDouble())
+                })
+            }
+        })
     }
 
     companion object {
         val Default = StatsStripSettings()
+
+        /** Plafond de positions par application conservées. */
+        const val MAX_APP_POSITIONS = 64
+
+        /** Nom de paquet plausible, borné (import tolérant). */
+        fun isValidPackage(packageName: String?): Boolean =
+            !packageName.isNullOrBlank() && packageName.length <= 255 &&
+                packageName.all { it.isLetterOrDigit() || it == '.' || it == '_' }
 
         /** Rythmes proposés, du plus vif au plus économe. */
         val REFRESH_CHOICES = listOf(2f, 5f, 10f, 30f)
@@ -142,8 +233,39 @@ data class StatsStripSettings(
                     kotlin.math.abs(choice - floatOr("refreshSeconds", 5f, 2f, 30f))
                 } ?: 5f,
                 freeXPercent = floatOr("freeXPercent", -1f, -1f, 100f),
-                freeYPercent = floatOr("freeYPercent", -1f, -1f, 100f)
+                freeYPercent = floatOr("freeYPercent", -1f, -1f, 100f),
+                orientation = StatsStripOrientation.entries.firstOrNull {
+                    it.name == json.optString("orientation", "")
+                } ?: StatsStripOrientation.Row,
+                // Absent des anciennes sauvegardes : la demande de
+                // Miai (DEMANDE-016) vaut activation, désactivable.
+                doubleTapMove = json.opt("doubleTapMove") as? Boolean ?: true,
+                perAppPosition = json.opt("perAppPosition") as? Boolean ?: true,
+                appPositions = parseAppPositions(json.optJSONObject("appPositions"))
             )
+        }
+
+        /** Lecture tolérante : paquets invalides et valeurs hors
+         * bornes écartés ou clampés, plafond respecté. */
+        private fun parseAppPositions(
+            json: JSONObject?
+        ): Map<String, StatsStripPosition> {
+            if (json == null) return emptyMap()
+            val result = LinkedHashMap<String, StatsStripPosition>()
+            val keys = json.keys()
+            while (keys.hasNext() && result.size < MAX_APP_POSITIONS) {
+                val pkg = keys.next()
+                if (!isValidPackage(pkg)) continue
+                val array = json.optJSONArray(pkg) ?: continue
+                val x = (array.opt(0) as? Number)?.toFloat() ?: continue
+                val y = (array.opt(1) as? Number)?.toFloat() ?: continue
+                if (!x.isFinite() || !y.isFinite()) continue
+                result[pkg] = StatsStripPosition(
+                    x.coerceIn(0f, 100f),
+                    y.coerceIn(0f, 100f)
+                )
+            }
+            return result
         }
     }
 }

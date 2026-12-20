@@ -888,9 +888,26 @@ class EdgeGestureHost(
             appOverride?.elements,
             appOverride?.panels,
             profile?.gesturesOverride,
-            profile?.elementsOverride
+            profile?.elementsOverride,
+            // DEMANDE-016 : position de la bande pour cette
+            // application (pas le paquet brut : deux applications
+            // à même position effective ne reconstruisent rien).
+            if (toolsSettings.statsStrip.enabled &&
+                toolsSettings.statsStrip.perAppPosition
+            ) {
+                toolsSettings.statsStrip.positionFor(
+                    if (inApp) service.packageName else foregroundPackage
+                )
+            } else {
+                null
+            }
         )
-        if (signature == lastRefreshSignature) return
+        if (signature == lastRefreshSignature) {
+            statsStrip.setForegroundPackage(
+                if (inApp) service.packageName else foregroundPackage
+            )
+            return
+        }
         BatteryDiagnostics.onGestureRebuild()
         val gesturesEnabled = appOverride?.gestures ?: profile?.gesturesOverride
         val elementsEnabled = appOverride?.elements ?: profile?.elementsOverride
@@ -948,13 +965,19 @@ class EdgeGestureHost(
             com.agupta07505.smartisland.model.ContextHideSurface.Panels !in contextHidden
         oneHand.onSettingsChanged(toolsSettings, oneHandAllowed)
         // Bande de statistiques : visible aussi dans Ocelys, comme
-        // aperçu direct pendant le réglage (non tactile, elle ne
-        // gêne aucun toucher) ; coupée par l'exception
-        // « panneaux interdits » de l'app au premier plan.
+        // aperçu direct pendant le réglage ; coupée par
+        // l'exception « panneaux interdits » de l'app au premier
+        // plan. Le paquet au premier plan (événements existants,
+        // aucun sondage) sert à la position par application.
         statsStrip.update(
             toolsSettings,
             allowed = appOverride?.panels != false &&
-                com.agupta07505.smartisland.model.ContextHideSurface.StatsStrip !in contextHidden
+                com.agupta07505.smartisland.model.ContextHideSurface.StatsStrip !in contextHidden,
+            foregroundPackage = if (inApp) {
+                service.packageName
+            } else {
+                foregroundPackage
+            }
         )
         // Posée seulement après application complète : un échec en
         // cours de route laisse la prochaine demande reconstruire.

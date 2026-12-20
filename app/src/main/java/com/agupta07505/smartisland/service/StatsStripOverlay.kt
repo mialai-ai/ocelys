@@ -5,9 +5,12 @@
  *
  * DEMANDE-011 : fine bande flottante de statistiques locales.
  * Garde-fous tactiles (BUG-005, tactile totalement bloqué) : la
- * fenêtre est bornée à la bande elle-même et FLAG_NOT_TOUCHABLE en
- * permanence — aucun toucher n'est jamais intercepté, elle ne peut
- * ni bloquer ni gêner, même posée sur un bouton. Non focalisable,
+ * fenêtre est bornée à la bande elle-même. Par défaut elle reste
+ * traversante, sauf le double clic de déplacement demandé en
+ * DEMANDE-016 : la seule surface de la bande devient alors
+ * tactile (un appui simple dessus est capté, dit dans les
+ * réglages et désactivable pour revenir au traversant total).
+ * Non focalisable,
  * jamais plein écran. Retrait immédiat : désactivation, exception
  * « panneaux interdits », écran éteint (quiescence), arrêt
  * d'urgence Haut-Bas-Haut-Bas ou arrêt du service, via l'hôte.
@@ -48,6 +51,7 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.model.StatsStripAlignment
 import com.agupta07505.smartisland.model.StatsStripEdge
 import com.agupta07505.smartisland.model.StatsStripItem
+import com.agupta07505.smartisland.model.StatsStripOrientation
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.util.OcelysMessage
@@ -83,6 +87,16 @@ class StatsStripOverlayController(private val context: Context) {
     // toucher. Hors de ce mode, FLAG_NOT_TOUCHABLE en permanence.
     private var moveMode = false
     private var lastAllowed = true
+    // DEMANDE-016 : application au premier plan (fournie par
+    // l'hôte depuis ses événements de fenêtre, aucun sondage) et
+    // détection du double clic, horloge monotone, aucun minuteur.
+    private var foregroundPackage: String? = null
+    private var lastTapUpMs = 0L
+    private var lastTapRawX = 0f
+    private var lastTapRawY = 0f
+    private var tapDownMs = 0L
+    private var tapDownRawX = 0f
+    private var tapDownRawY = 0f
     private var dragStartRawX = 0f
     private var dragStartRawY = 0f
     private var dragStartX = 0
@@ -119,9 +133,14 @@ class StatsStripOverlayController(private val context: Context) {
      * qui concerne la bande n'a changé, on ne touche à rien et le
      * minuteur continue sans être repoussé.
      */
-    fun update(settings: ToolsSettings, allowed: Boolean) {
+    fun update(
+        settings: ToolsSettings,
+        allowed: Boolean,
+        foregroundPackage: String? = null
+    ) {
         tools = settings
         lastAllowed = allowed
+        this.foregroundPackage = foregroundPackage
         val strip = settings.statsStrip
         if (!strip.enabled || !allowed) {
             removeAll()
@@ -130,7 +149,11 @@ class StatsStripOverlayController(private val context: Context) {
         val metrics = context.resources.displayMetrics
         val key = listOf<Any?>(
             strip, settings.statsStripOpacityPercent(), settings.panelOledBlack,
-            metrics.widthPixels, metrics.heightPixels
+            metrics.widthPixels, metrics.heightPixels,
+            // Position par application : seul le paquet compte, et
+            // seulement si le mode est actif (sinon aucun réveil
+            // de la bande aux changements d'application).
+            if (strip.perAppPosition) foregroundPackage else null
         )
         if (moveMode && view?.parent != null) {
             // Sous le doigt de Miai : ne pas reconstruire la
@@ -146,25 +169,31 @@ class StatsStripOverlayController(private val context: Context) {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            // Jamais tactile, jamais focalisable : les touchers
-            // traversent la bande comme si elle n'existait pas.
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            // Jamais focalisable. Tactile seulement si le double
+            // clic de déplacement est activé (surface bornée à la
+            // bande) ; sinon traversante comme avant.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).also { params = it }
+        layout.flags = if (strip.doubleTapMove) {
+            layout.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
         refreshText()
-        if (strip.hasFreePosition) {
+        val freePosition = strip.positionFor(foregroundPackage)
+        if (freePosition != null) {
             // Position posée au doigt : pourcentage du trajet
             // possible, bornée à l'écran quelle que soit la
             // largeur du texte du moment.
             val (bandWidth, bandHeight) = measuredSize(band)
             layout.gravity = Gravity.TOP or Gravity.START
             layout.x = ((metrics.widthPixels - bandWidth).coerceAtLeast(0) *
-                strip.freeXPercent / 100f).roundToInt()
+                freePosition.xPercent / 100f).roundToInt()
             layout.y = ((metrics.heightPixels - bandHeight).coerceAtLeast(0) *
-                strip.freeYPercent / 100f).roundToInt()
+                freePosition.yPercent / 100f).roundToInt()
         } else {
             val vertical = when (strip.edge) {
                 StatsStripEdge.Top -> Gravity.TOP
@@ -201,10 +230,21 @@ class StatsStripOverlayController(private val context: Context) {
         lastKey = null
     }
 
+    /**
+     * Paquet au premier plan à jour même quand le refresh de
+     * l'hôte est court-circuité (même position effective) : un
+     * déplacement au double clic doit sauvegarder pour la bonne
+     * application. Simple affectation, aucun travail.
+     */
+    fun setForegroundPackage(packageName: String?) {
+        if (!moveMode) foregroundPackage = packageName
+    }
+
     /** Retrait immédiat et arrêt du minuteur (urgence, écran éteint…). */
     fun removeAll() {
         handler.removeCallbacks(endMoveMode)
         moveMode = false
+        lastTapUpMs = 0L
         handler.removeCallbacks(tick)
         lastKey = null
         reader.resetTransient()
@@ -225,7 +265,7 @@ class StatsStripOverlayController(private val context: Context) {
      * non focalisable ; elle redevient traversante au doigt levé
      * ou après 30 s. Retourne faux si la bande n'est pas là.
      */
-    fun startMoveMode(): Boolean {
+    fun startMoveMode(showHint: Boolean = true): Boolean {
         val band = view ?: return false
         val layout = params ?: return false
         if (band.parent == null || !tools.statsStrip.enabled) return false
@@ -243,7 +283,9 @@ class StatsStripOverlayController(private val context: Context) {
             }
         handler.removeCallbacks(endMoveMode)
         handler.postDelayed(endMoveMode, MOVE_MODE_TIMEOUT_MS)
-        OcelysMessage.show(context, R.string.stats_strip_move_hint, long = true)
+        if (showHint) {
+            OcelysMessage.show(context, R.string.stats_strip_move_hint, long = true)
+        }
         return true
     }
 
@@ -268,10 +310,11 @@ class StatsStripOverlayController(private val context: Context) {
             val travelY = (metrics.heightPixels - normalHeight).coerceAtLeast(1)
             val current = ToolsStore.load(context)
             val saved = current.copy(
-                statsStrip = current.statsStrip.copy(
-                    freeXPercent = ((centerX - normalWidth / 2f) * 100f / travelX)
+                statsStrip = current.statsStrip.withMovedPosition(
+                    foregroundPackage,
+                    ((centerX - normalWidth / 2f) * 100f / travelX)
                         .coerceIn(0f, 100f),
-                    freeYPercent = ((centerY - normalHeight / 2f) * 100f / travelY)
+                    ((centerY - normalHeight / 2f) * 100f / travelY)
                         .coerceIn(0f, 100f)
                 )
             )
@@ -280,15 +323,62 @@ class StatsStripOverlayController(private val context: Context) {
             OcelysMessage.show(context, R.string.stats_strip_move_saved)
         }
         if (band != null && layout != null && band.parent != null) {
-            // Retour immédiat au traversant, marge normale.
+            // Retour immédiat à l'état normal : traversante, ou
+            // tactile bornée si le double clic est activé.
             band.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
-            layout.flags = layout.flags or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            layout.flags = if (tools.statsStrip.doubleTapMove) {
+                layout.flags and
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            } else {
+                layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            }
             applyStyle(band, tools)
             refreshText()
             lastKey = null
-            update(tools, allowed = lastAllowed)
+            update(tools, allowed = lastAllowed, foregroundPackage)
         }
+    }
+
+    /**
+     * Toucher sur la bande. Hors déplacement : seul le double
+     * clic compte (DEMANDE-016) — le second appui, bref et proche
+     * du premier, entre en déplacement et le glisser continue
+     * sous le même doigt. En déplacement : glisser borné.
+     */
+    private fun onBandTouch(event: MotionEvent): Boolean {
+        if (!moveMode) {
+            if (!tools.statsStrip.doubleTapMove) return false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val now = event.eventTime
+                    val near = kotlin.math.abs(event.rawX - lastTapRawX) <= dp(48f) &&
+                        kotlin.math.abs(event.rawY - lastTapRawY) <= dp(48f)
+                    if (lastTapUpMs > 0L && now - lastTapUpMs <= DOUBLE_TAP_MS && near) {
+                        lastTapUpMs = 0L
+                        if (!startMoveMode(showHint = false)) return true
+                        return onMoveTouch(event)
+                    }
+                    tapDownMs = now
+                    tapDownRawX = event.rawX
+                    tapDownRawY = event.rawY
+                }
+                MotionEvent.ACTION_UP -> {
+                    val brief = event.eventTime - tapDownMs <= TAP_MAX_MS
+                    val still = kotlin.math.abs(event.rawX - tapDownRawX) <= dp(24f) &&
+                        kotlin.math.abs(event.rawY - tapDownRawY) <= dp(24f)
+                    if (brief && still) {
+                        lastTapUpMs = event.eventTime
+                        lastTapRawX = event.rawX
+                        lastTapRawY = event.rawY
+                    } else {
+                        lastTapUpMs = 0L
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> lastTapUpMs = 0L
+            }
+            return true
+        }
+        return onMoveTouch(event)
     }
 
     /** Glisser du mode déplacement : borné à l'écran, un doigt. */
@@ -345,7 +435,9 @@ class StatsStripOverlayController(private val context: Context) {
 
     private fun refreshText() {
         val band = view ?: return
-        val base = reader.text(tools.statsStrip.effectiveItems)
+        val column =
+            tools.statsStrip.orientation == StatsStripOrientation.Column
+        val base = reader.text(tools.statsStrip.effectiveItems, column)
         val text = if (moveMode) {
             context.getString(R.string.stats_strip_move_label, base)
         } else {
@@ -360,7 +452,6 @@ class StatsStripOverlayController(private val context: Context) {
         isClickable = false
         isFocusable = false
         isFocusableInTouchMode = false
-        maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -372,12 +463,20 @@ class StatsStripOverlayController(private val context: Context) {
         // N'écoute que pendant le mode déplacement explicite ;
         // hors de ce mode la fenêtre est FLAG_NOT_TOUCHABLE et
         // aucun événement n'arrive jusqu'ici.
-        setOnTouchListener { _, event -> onMoveTouch(event) }
+        setOnTouchListener { _, event -> onBandTouch(event) }
     }
 
     private fun applyStyle(band: TextView, settings: ToolsSettings) {
         val metrics = context.resources.displayMetrics
         band.maxWidth = (metrics.widthPixels * 0.96f).toInt()
+        val column =
+            settings.statsStrip.orientation == StatsStripOrientation.Column
+        band.maxLines = if (column) {
+            settings.statsStrip.effectiveItems.size + 1
+        } else {
+            1
+        }
+        band.gravity = if (column) Gravity.CENTER else Gravity.START
         band.setTextSize(
             TypedValue.COMPLEX_UNIT_SP,
             settings.statsStrip.textSizeSp.coerceIn(9f, 16f)
@@ -385,7 +484,7 @@ class StatsStripOverlayController(private val context: Context) {
         val alpha = (settings.statsStripOpacityPercent() * 255f / 100f)
             .toInt().coerceIn(0, 255)
         band.background = GradientDrawable().apply {
-            cornerRadius = dp(999f).toFloat()
+            cornerRadius = if (column) dp(18f).toFloat() else dp(999f).toFloat()
             // Même fond que les panneaux, noir pur OLED si choisi.
             if (settings.panelOledBlack) {
                 setColor(Color.argb(alpha, 0, 0, 0))
@@ -432,7 +531,7 @@ private class StatsReader(private val context: Context) {
     private var cachedBatteryIntent: Intent? = null
     private var batteryIntentRead = false
 
-    fun text(items: List<StatsStripItem>): String {
+    fun text(items: List<StatsStripItem>, column: Boolean = false): String {
         batteryIntentRead = false
         cachedBatteryIntent = null
         val segments = items.mapNotNull { item ->
@@ -447,7 +546,7 @@ private class StatsReader(private val context: Context) {
         return if (segments.isEmpty()) {
             context.getString(R.string.stats_strip_unavailable)
         } else {
-            segments.joinToString(" · ")
+            segments.joinToString(if (column) "\n" else " · ")
         }
     }
 
@@ -580,3 +679,5 @@ private class StatsReader(private val context: Context) {
 }
 
 private const val MOVE_MODE_TIMEOUT_MS = 30_000L
+private const val DOUBLE_TAP_MS = 400L
+private const val TAP_MAX_MS = 300L

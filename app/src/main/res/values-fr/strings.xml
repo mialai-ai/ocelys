@@ -2523,7 +2523,7 @@
     <string name="stats_strip_title">Bande de statistiques</string>
     <string name="stats_strip_enable">Afficher la bande de statistiques</string>
     <string name="stats_strip_desc">Fine bande flottante, très discrète : température de la batterie, RAM et autres statistiques locales, par-dessus les applications.</string>
-    <string name="stats_strip_how">La bande ne capte aucun toucher : les appuis la traversent comme si elle n\'existait pas, elle ne peut jamais gêner. Seule exception : le bouton « Déplacer la bande au doigt » ci-dessous la rend tactile le temps d\'un glisser, puis elle redevient traversante et se souvient de sa place. Elle reste visible dans Ocelys pendant le réglage, comme aperçu direct. L\'urgence Volume haut, bas, haut, bas la coupe comme les autres fenêtres, et elle disparaît écran éteint.</string>
+    <string name="stats_strip_how">Par défaut, double-clique la bande pour la déplacer au doigt, elle se souvient de sa place (par application si l\'option est active). Pour capter ce double clic, sa seule surface capte les appuis ; désactive « Déplacer au double clic » et elle redevient entièrement traversante, déplacement par le bouton ci-dessous seulement. Elle reste visible dans Ocelys pendant le réglage, comme aperçu direct. L\'urgence Volume haut, bas, haut, bas la coupe comme les autres fenêtres, et elle disparaît écran éteint.</string>
     <string name="stats_strip_limits">Limites franches : tout est lu sur ce téléphone, sans autorisation nouvelle et sans rien conserver. Le CPU n\'apparaît que si Android laisse le lire sans root, sinon son segment est simplement absent ; quand il est lisible, il apparaît à partir du deuxième rafraîchissement. Le stockage est relu au plus toutes les minutes.</string>
     <string name="stats_strip_content">Contenu affiché</string>
     <string name="stats_strip_item_temperature">Température de la batterie</string>
@@ -2557,8 +2557,17 @@
     <string name="stats_strip_move_unavailable">Active d\'abord la bande et le service d\'accessibilité d\'Ocelys, puis réessaie.</string>
     <string name="stats_strip_move_label">Déplacer : %1$s</string>
     <string name="stats_strip_move_description">Bande de statistiques, déplaçable pendant le mode déplacement</string>
-    <string name="stats_strip_free_position">Position libre mémorisée : elle remplace le bord et l\'alignement ci-dessous. Choisir un bord ou un alignement, ou le bouton ci-dessous, revient à la position réglée.</string>
+    <string name="stats_strip_free_position">Position libre globale mémorisée : elle remplace le bord et l\'alignement ci-dessous pour les applications sans position propre. Choisir un bord ou un alignement, ou le bouton ci-dessous, revient à la position réglée.</string>
     <string name="stats_strip_reset_position">Revenir au bord et à l\'alignement réglés</string>
+    <string name="stats_strip_orientation">Affichage</string>
+    <string name="stats_strip_orientation_row">En ligne</string>
+    <string name="stats_strip_orientation_column">En colonne</string>
+    <string name="stats_strip_double_tap">Déplacer au double clic</string>
+    <string name="stats_strip_double_tap_desc">Double-clique la bande puis glisse-la : elle se souvient de sa place. Pour capter ce double clic, la bande capte les appuis sur sa seule surface ; désactive pour qu\'elle redevienne entièrement traversante (déplacement par le bouton ci-dessous seulement).</string>
+    <string name="stats_strip_per_app">Position par application</string>
+    <string name="stats_strip_per_app_desc">La bande se souvient d\'une place par application au premier plan. Sans place propre, une application utilise la position globale. Désactivé : une seule position partout.</string>
+    <string name="stats_strip_per_app_count">Positions mémorisées pour %1$d application(s).</string>
+    <string name="stats_strip_per_app_clear">Effacer les positions par application</string>
     <string name="context_hide_title">Masquage intelligent par contexte</string>
     <string name="context_hide_desc">Masque les surfaces choisies quand un contexte choisi est actif. Désactivé par défaut, aucun sondage : retour immédiat dès que le contexte cesse. Jeu et vidéo reposent sur la catégorie déclarée par l\'application, souvent absente ; le plein écran est le signal le plus fiable.</string>
     <string name="context_hide_contexts">Contextes</string>

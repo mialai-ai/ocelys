@@ -33,6 +33,7 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.model.StatsStripAlignment
 import com.agupta07505.smartisland.model.StatsStripEdge
 import com.agupta07505.smartisland.model.StatsStripItem
+import com.agupta07505.smartisland.model.StatsStripOrientation
 import com.agupta07505.smartisland.model.StatsStripSettings
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.service.StatsStripMoveBridge
@@ -101,9 +102,67 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
             SettingsDescription(stringResource(R.string.stats_strip_content_hint))
 
             Text(
+                text = stringResource(R.string.stats_strip_orientation),
+                style = MaterialTheme.typography.labelLarge
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatsStripOrientation.entries.forEach { orientation ->
+                    FilterChip(
+                        selected = strip.orientation == orientation,
+                        onClick = {
+                            updateStrip(strip.copy(orientation = orientation))
+                        },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (orientation == StatsStripOrientation.Row) {
+                                        R.string.stats_strip_orientation_row
+                                    } else {
+                                        R.string.stats_strip_orientation_column
+                                    }
+                                )
+                            )
+                        }
+                    )
+                }
+            }
+
+            Text(
                 text = stringResource(R.string.stats_strip_position),
                 style = MaterialTheme.typography.labelLarge
             )
+            AppSwitchRow(
+                title = stringResource(R.string.stats_strip_double_tap),
+                subtitle = stringResource(R.string.stats_strip_double_tap_desc),
+                checked = strip.doubleTapMove,
+                onCheckedChange = {
+                    updateStrip(strip.copy(doubleTapMove = it))
+                }
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.stats_strip_per_app),
+                subtitle = stringResource(R.string.stats_strip_per_app_desc),
+                checked = strip.perAppPosition,
+                onCheckedChange = {
+                    updateStrip(strip.copy(perAppPosition = it))
+                }
+            )
+            if (strip.appPositions.isNotEmpty()) {
+                SettingsDescription(
+                    stringResource(
+                        R.string.stats_strip_per_app_count,
+                        strip.appPositions.size
+                    )
+                )
+                OutlinedButton(
+                    onClick = {
+                        updateStrip(strip.copy(appPositions = emptyMap()))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.stats_strip_per_app_clear))
+                }
+            }
             val context = LocalContext.current
             Button(
                 onClick = {

@@ -1,0 +1,1 @@
+Bande de statistiques : double-clic pour la déplacer au doigt, affichage en ligne ou en colonne, position mémorisée par application. Installation par-dessus, réglages conservés.
