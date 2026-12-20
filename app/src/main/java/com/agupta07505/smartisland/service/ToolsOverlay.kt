@@ -260,7 +260,11 @@ class ToolsPanelController(
         // sauter la carte pendant son animation.
         val needsFocus = kind == PanelKind.Tasks || kind == PanelKind.Notes ||
             kind == PanelKind.Reminder || kind == PanelKind.History ||
-            kind == PanelKind.AppDrawer
+            kind == PanelKind.AppDrawer ||
+            // BUG-060 : les poignées de sélection du grand champ
+            // demandent une fenêtre focalisable ; le champ est en
+            // lecture seule sans clavier (voir buildScreenTextCopy).
+            kind == PanelKind.ScreenTextCopy
         val params = WindowManager.LayoutParams(
             width,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -2331,8 +2335,14 @@ class ToolsPanelController(
      * sélection multiple ou tout copier. La lecture vit en
      * mémoire seulement et est effacée à la fermeture du panneau.
      */
+    /**
+     * BUG-060 : un seul grand champ de texte sélectionnable plutôt
+     * que des blocs imposés avec cases. Sélection libre aux poignées
+     * Android, copier la sélection ou tout. Lecture seule, aucun
+     * clavier, défilement interne borné ; la lecture partagée ne lit
+     * jamais les mots de passe et s'efface à la fermeture.
+     */
     private fun buildScreenTextCopy(content: LinearLayout) {
-        // DEMANDE-009 : limite dite franchement, derrière « i ».
         val capture = ScreenTextCaptureStore.last
         if (capture == null) {
             content.addView(label(context.getString(R.string.copy_screen_hint)))
@@ -2342,109 +2352,78 @@ class ToolsPanelController(
             content.addView(label(context.getString(R.string.copy_screen_empty)))
             return
         }
-        val selected = mutableSetOf<Int>()
-        var copySelectedButton: Button? = null
-        fun refreshSelectionButton() {
-            copySelectedButton?.apply {
-                text = context.getString(
-                    R.string.copy_screen_copy_selected, selected.size
-                )
-                isEnabled = selected.isNotEmpty()
-                alpha = if (selected.isEmpty()) 0.45f else 1f
-            }
-        }
+        val fullText = buildList {
+            capture.selection?.takeIf { it.isNotBlank() }?.let { add(it) }
+            addAll(capture.candidates)
+        }.joinToString("\n\n").take(ScreenTextCapture.MAX_COPY_CHARS)
 
-        capture.selection?.takeIf { it.isNotBlank() }?.let { selection ->
-            content.addView(
-                sectionLabel(context.getString(R.string.copy_screen_selection_title))
-            )
-            content.addView(copyTextRow(
-                text = selection,
-                primary = true,
-                onCheckedChange = null
-            ))
+        content.addView(label(context.getString(R.string.copy_screen_field_hint)))
+        val field = EditText(context).apply {
+            setText(fullText)
+            setTextColor(Color.argb(242, 255, 255, 255))
+            setHintTextColor(Color.argb(140, 255, 255, 255))
+            textSize = 15f
+            setLineSpacing(0f, 1.15f)
+            // Lecture seule mais sélectionnable : pas de clavier,
+            // pas de modification, poignées de sélection libres.
+            inputType = android.text.InputType.TYPE_NULL
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isCursorVisible = false
+            setTextIsSelectable(true)
+            showSoftInputOnFocus = false
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = ripplePill(Color.argb(20, 255, 255, 255), radiusDp = 18)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(340)
+            ).apply { bottomMargin = dp(8) }
         }
+        content.addView(field)
 
-        if (capture.candidates.isNotEmpty()) {
-            content.addView(
-                sectionLabel(context.getString(R.string.copy_screen_visible_title))
-            )
-            capture.candidates.forEachIndexed { index, candidate ->
-                content.addView(copyTextRow(
-                    text = candidate,
-                    primary = false,
-                    onCheckedChange = { checked ->
-                        if (checked) selected += index else selected -= index
-                        refreshSelectionButton()
-                    }
-                ))
-            }
-            val footer = row()
-            footer.addView(
-                smallButton(R.string.copy_screen_copy_all, primary = true) {
-                    copyToClipboard(capture.allTextForCopy)
-                    close()
-                },
-                LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { marginEnd = dp(6) }
-            )
-            val selectedButton = smallButton(R.string.copy_screen_copy_selected) {
-                val text = capture.candidates
-                    .filterIndexed { index, _ -> index in selected }
-                    .joinToString("\n")
-                    .take(ScreenTextCapture.MAX_COPY_CHARS)
-                if (text.isNotBlank()) {
-                    copyToClipboard(text)
-                    close()
+        val footer = row()
+        footer.addView(
+            smallButton(R.string.copy_screen_copy_selection, primary = true) {
+                val start = field.selectionStart.coerceAtLeast(0)
+                val end = field.selectionEnd.coerceAtLeast(0)
+                val chosen = if (end > start) {
+                    field.text.substring(start, end)
+                } else {
+                    ""
                 }
-            }
-            copySelectedButton = selectedButton
-            footer.addView(
-                selectedButton,
-                LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                )
-            )
-            content.addView(footer)
-            refreshSelectionButton()
-        }
-    }
-
-    /** Une ligne copiable : case de sélection, texte, Copier. */
-    private fun copyTextRow(
-        text: String,
-        primary: Boolean,
-        onCheckedChange: ((Boolean) -> Unit)?
-    ): View {
-        val row = row(card = true)
-        if (onCheckedChange != null) {
-            row.addView(CheckBox(context).apply {
-                buttonTintList = ColorStateList.valueOf(ACCENT)
-                contentDescription =
-                    context.getString(R.string.copy_screen_select_cd)
-                setOnCheckedChangeListener { _, checked ->
-                    onCheckedChange(checked)
+                if (chosen.isNotBlank()) {
+                    copyToClipboard(chosen.take(ScreenTextCapture.MAX_COPY_CHARS))
+                    close()
+                } else {
+                    toast(context.getString(R.string.copy_screen_field_hint))
                 }
-            })
-        }
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        column.addView(bodyText(text).apply { maxLines = 3 })
-        val actions = row()
-        actions.addView(smallButton(R.string.tools_copy, primary = primary) {
-            copyToClipboard(text.take(ScreenTextCapture.MAX_COPY_CHARS))
-            close()
-        })
-        column.addView(actions)
-        row.addView(
-            column,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            },
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = dp(6) }
         )
-        return row
+        footer.addView(
+            smallButton(R.string.copy_screen_select_all) {
+                field.requestFocus()
+                field.selectAll()
+            },
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = dp(6) }
+        )
+        footer.addView(
+            smallButton(R.string.copy_screen_copy_all) {
+                copyToClipboard(fullText)
+                close()
+            },
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        )
+        content.addView(footer)
     }
-
 
     /**
      * Traduction assistée locale (1.4.0) : dictionnaire embarqué

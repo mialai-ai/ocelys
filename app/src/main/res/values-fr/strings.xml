@@ -2587,4 +2587,7 @@
     <string name="visual_editor_y">Position verticale</string>
     <string name="visual_editor_corner">Coins arrondis</string>
     <string name="visual_editor_text_size">Taille du texte</string>
+    <string name="copy_screen_copy_selection">Copier la sélection</string>
+    <string name="copy_screen_select_all">Tout sélectionner</string>
+    <string name="copy_screen_field_hint">Appui long puis poignées pour choisir librement le texte à copier.</string>
 </resources>
