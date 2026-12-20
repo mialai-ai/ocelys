@@ -194,6 +194,7 @@ class EdgeGestureExecutor(
                 panels.toggle(PanelKind.InternalShortcuts)
             GestureAction.UTILITY_TOOLS_PANEL ->
                 panels.toggle(PanelKind.UtilityTools)
+            GestureAction.OCR_SCREEN -> runOcrScreen()
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }
@@ -873,6 +874,71 @@ class EdgeGestureExecutor(
             )
         }
         toast(service.getString(R.string.gesture_write_settings_needed))
+    }
+
+    /**
+     * OCR local : capture au premier plan sur action explicite,
+     * modèles via Ocelys Downloader, résultat en mémoire dans un
+     * panneau borné. Aucun envoi, aucun réseau.
+     */
+    private fun runOcrScreen() {
+        val settings = ToolsStore.load(service)
+        if (!settings.ocrEnabled) {
+            toast(service.getString(R.string.tools_ocr_disabled_toast))
+            return
+        }
+        if (com.agupta07505.smartisland.util.OcrModels
+                .installedLanguages(service).isEmpty()
+        ) {
+            toast(service.getString(R.string.tools_ocr_no_model_toast))
+            return
+        }
+        panels.close()
+        macroScope.launch {
+            delay(250)
+            service.takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                service.mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(
+                        result: AccessibilityService.ScreenshotResult
+                    ) {
+                        val bitmap = android.graphics.Bitmap
+                            .wrapHardwareBuffer(
+                                result.hardwareBuffer, result.colorSpace
+                            )?.copy(
+                                android.graphics.Bitmap.Config.ARGB_8888,
+                                false
+                            )
+                        result.hardwareBuffer.close()
+                        if (bitmap == null) {
+                            toast(
+                                service.getString(
+                                    R.string.tools_ocr_failed_toast
+                                )
+                            )
+                            return
+                        }
+                        macroScope.launch(Dispatchers.Default) {
+                            val text = com.agupta07505.smartisland.util
+                                .OcrModels.recognize(service, bitmap)
+                            bitmap.recycle()
+                            launch(Dispatchers.Main) {
+                                com.agupta07505.smartisland.util
+                                    .OcrResultStore.text = text
+                                panels.show(PanelKind.Ocr)
+                            }
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        toast(
+                            service.getString(R.string.tools_ocr_failed_toast)
+                        )
+                    }
+                }
+            )
+        }
     }
 
     private fun toast(message: String) {

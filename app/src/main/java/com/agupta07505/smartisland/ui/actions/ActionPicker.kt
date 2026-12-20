@@ -190,6 +190,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.GRAVITY_TRIGGER -> R.string.gesture_action_gravity
     GestureAction.INTERNAL_SHORTCUTS_PANEL -> R.string.gesture_action_internal_shortcuts
     GestureAction.UTILITY_TOOLS_PANEL -> R.string.gesture_action_utility_tools
+    GestureAction.OCR_SCREEN -> R.string.gesture_action_ocr_screen
     else -> R.string.gesture_action_unavailable
 }
 
@@ -247,6 +248,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.GRAVITY_TRIGGER -> Icons.Rounded.AutoAwesome
     GestureAction.INTERNAL_SHORTCUTS_PANEL -> Icons.Rounded.Apps
     GestureAction.UTILITY_TOOLS_PANEL -> Icons.Rounded.Explore
+    GestureAction.OCR_SCREEN -> Icons.Rounded.DocumentScanner
     else -> Icons.Rounded.Block
 }
 

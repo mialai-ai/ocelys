@@ -120,7 +120,8 @@ object ActionCatalog {
         gesture(GestureAction.ONE_HAND_TOGGLE, ActionCategory.Tools),
         gesture(GestureAction.GRAVITY_TRIGGER, ActionCategory.Tools),
         gesture(GestureAction.INTERNAL_SHORTCUTS_PANEL, ActionCategory.Open),
-        gesture(GestureAction.UTILITY_TOOLS_PANEL, ActionCategory.Tools)
+        gesture(GestureAction.UTILITY_TOOLS_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.OCR_SCREEN, ActionCategory.Tools)
     ) + SwipeAction.entries
         // BUG-031 : NextPrevious est l'ancien nom de NextNotification
         // (même titre, même description, même effet) — le garder dans

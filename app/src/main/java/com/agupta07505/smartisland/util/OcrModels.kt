@@ -1,0 +1,215 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License.
+ *
+ * OCR local Tesseract (choix rituel Downloader 1) : modèles
+ * anglais/français récupérés depuis Ocelys Downloader par son
+ * ContentProvider lecture seule opt-in (docs/BRIDGE.md côté
+ * extension). Ocelys garde zéro permission réseau et n'envoie
+ * jamais texte, capture ni image à l'extension : seuls des
+ * fichiers de modèles publics transitent, dans l'autre sens.
+ *
+ * Vérification symétrique : package dev.miai.ocelys.downloader et
+ * certificat de signature. L'empreinte release de l'extension
+ * n'existe pas encore (secrets de signature côté Miai) : tant
+ * qu'elle n'est pas épinglée ici, la première récupération exige
+ * une confirmation explicite montrant l'empreinte présentée, qui
+ * est ensuite mémorisée et exigée à l'identique (confiance au
+ * premier usage, dite franchement). Dès la première release
+ * signée, épingler DOWNLOADER_CERT_SHA256 et retirer ce chemin.
+ * Catalogue épinglé dans Ocelys : taille et SHA-256 attendus ne
+ * viennent jamais de l'extension seule. Installation atomique
+ * (temporaire privé, vérification, renommage), suppression et
+ * espace affichés dans les réglages.
+ */
+
+package com.agupta07505.smartisland.util
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
+import java.security.MessageDigest
+
+data class OcrModel(
+    val id: String,
+    val language: String,
+    val fileName: String,
+    val sizeBytes: Long,
+    val sha256: String
+)
+
+object OcrModels {
+    const val DOWNLOADER_PACKAGE = "dev.miai.ocelys.downloader"
+    private const val AUTHORITY = "dev.miai.ocelys.downloader.models"
+
+    /** À épingler dès la première release signée de l'extension. */
+    const val DOWNLOADER_CERT_SHA256 = ""
+
+    val catalog = listOf(
+        OcrModel(
+            "ocr-eng", "eng", "eng.traineddata", 4_113_088L,
+            "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+        ),
+        OcrModel(
+            "ocr-fra", "fra", "fra.traineddata", 1_130_365L,
+            "ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca"
+        )
+    )
+
+    fun tessdataDir(context: Context): File =
+        File(context.filesDir, "ocr/tessdata").apply { mkdirs() }
+
+    fun fileFor(context: Context, model: OcrModel): File =
+        File(tessdataDir(context), model.fileName)
+
+    fun isInstalled(context: Context, model: OcrModel): Boolean {
+        val file = fileFor(context, model)
+        return file.isFile && file.length() == model.sizeBytes
+    }
+
+    fun installedLanguages(context: Context): List<String> =
+        catalog.filter { isInstalled(context, it) }.map { it.language }
+
+    fun installedBytes(context: Context): Long =
+        catalog.filter { isInstalled(context, it) }.sumOf { it.sizeBytes }
+
+    fun delete(context: Context, model: OcrModel): Boolean =
+        runCatching { fileFor(context, model).delete() }.getOrDefault(false)
+
+    /** Empreinte SHA-256 du certificat unique de l'extension, ou null. */
+    fun downloaderCertSha256(context: Context): String? = runCatching {
+        val pm = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageInfo(
+                DOWNLOADER_PACKAGE,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(DOWNLOADER_PACKAGE, PackageManager.GET_SIGNATURES)
+        }
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = info.signingInfo ?: return null
+            if (signing.hasMultipleSigners()) return null
+            signing.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        }
+        val signature = signatures?.singleOrNull() ?: return null
+        MessageDigest.getInstance("SHA-256")
+            .digest(signature.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    sealed interface FetchResult {
+        data object Ok : FetchResult
+        data class NeedsTrust(val certSha256: String) : FetchResult
+        data class Failed(val message: String) : FetchResult
+    }
+
+    /**
+     * Récupère un modèle via le bridge. [trustedCertSha256] est
+     * l'empreinte confirmée par l'utilisateur ou épinglée ; vide =
+     * première fois, on demande confirmation sans rien installer.
+     */
+    fun fetch(
+        context: Context,
+        model: OcrModel,
+        trustedCertSha256: String
+    ): FetchResult {
+        val cert = downloaderCertSha256(context)
+            ?: return FetchResult.Failed(
+                "Ocelys Downloader introuvable ou signature illisible."
+            )
+        val expected = DOWNLOADER_CERT_SHA256.ifBlank { trustedCertSha256 }
+        if (expected.isBlank()) return FetchResult.NeedsTrust(cert)
+        if (!cert.equals(expected, ignoreCase = true)) {
+            return FetchResult.Failed(
+                "Signature d'Ocelys Downloader différente de celle " +
+                    "attendue : transfert refusé."
+            )
+        }
+        val uri = Uri.parse("content://$AUTHORITY/models/${model.id}")
+        val temp = File(tessdataDir(context), model.fileName + ".part")
+        return try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return FetchResult.Failed("Modèle absent dans l'extension.")
+            var copied = 0L
+            val digest = MessageDigest.getInstance("SHA-256")
+            input.use { stream ->
+                temp.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > model.sizeBytes) {
+                            return FetchResult.Failed(
+                                "Taille inattendue, modèle refusé."
+                            )
+                        }
+                        digest.update(buffer, 0, read)
+                        out.write(buffer, 0, read)
+                    }
+                }
+            }
+            val sha = digest.digest()
+                .joinToString("") { "%02x".format(it) }
+            if (copied != model.sizeBytes || sha != model.sha256) {
+                temp.delete()
+                return FetchResult.Failed(
+                    "Empreinte du modèle invalide, rien installé."
+                )
+            }
+            val target = fileFor(context, model)
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+            FetchResult.Ok
+        } catch (e: SecurityException) {
+            temp.delete()
+            FetchResult.Failed(
+                "Bridge refusé : active « Autoriser Ocelys à " +
+                    "récupérer les modèles » dans Ocelys Downloader."
+            )
+        } catch (e: Exception) {
+            temp.delete()
+            FetchResult.Failed(
+                "Transfert impossible : ${e.message ?: "erreur inconnue"}"
+            )
+        }
+    }
+
+    /** OCR local borné, action explicite seulement, hors fil principal. */
+    fun recognize(context: Context, bitmap: Bitmap): String? {
+        val languages = installedLanguages(context)
+        if (languages.isEmpty()) return null
+        val api = TessBaseAPI()
+        return try {
+            val dataPath = File(context.filesDir, "ocr").absolutePath
+            if (!api.init(dataPath, languages.joinToString("+"))) return null
+            api.setImage(bitmap)
+            api.utF8Text?.trim()?.ifBlank { null }
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { api.recycle() }
+        }
+    }
+}
+
+/** Résultat OCR en mémoire seulement, effacé à la fermeture du panneau. */
+object OcrResultStore {
+    @Volatile var text: String? = null
+    fun clear() {
+        text = null
+    }
+}

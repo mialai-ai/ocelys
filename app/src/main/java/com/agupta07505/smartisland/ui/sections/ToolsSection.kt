@@ -1196,6 +1196,18 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 searchKey = "tools.utilityTools"
             )
             AppSwitchRow(
+                title = stringResource(R.string.tools_ocr_title),
+                subtitle = stringResource(R.string.tools_ocr_desc),
+                checked = tools.ocrEnabled,
+                onCheckedChange = {
+                    update(tools.copy(ocrEnabled = it))
+                },
+                searchKey = "tools.ocr"
+            )
+            if (tools.ocrEnabled) {
+                OcrModelsSettings(tools = tools, update = update)
+            }
+            AppSwitchRow(
                 title = stringResource(R.string.tools_panel_breezy),
                 subtitle = stringResource(R.string.tools_panel_breezy_desc),
                 checked = tools.breezyPanelEnabled,
@@ -1236,7 +1248,9 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.InternalShortcuts to
                     R.string.tools_panel_internal_shortcuts,
                 com.agupta07505.smartisland.model.PanelKind.UtilityTools to
-                    R.string.tools_panel_utility_tools
+                    R.string.tools_panel_utility_tools,
+                com.agupta07505.smartisland.model.PanelKind.Ocr to
+                    R.string.tools_ocr_title
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(
@@ -1363,5 +1377,151 @@ private fun CaffeineCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) 
                 onCheckedChange = { update(tools.copy(caffeineIndicator = it)) }
             )
         }
+    }
+}
+
+/**
+ * Modèles OCR : récupération via Ocelys Downloader (bridge lecture
+ * seule opt-in), espace occupé et suppression par modèle. La
+ * première récupération montre l'empreinte de signature de
+ * l'extension à confirmer (confiance au premier usage, en
+ * attendant sa première release signée à épingler).
+ */
+@Composable
+private fun OcrModelsSettings(
+    tools: ToolsSettings,
+    update: (ToolsSettings) -> Unit
+) {
+    val context = LocalContext.current
+    var refresh by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var pendingTrust by remember {
+        mutableStateOf<Pair<
+            com.agupta07505.smartisland.util.OcrModel, String>?>(
+            null
+        )
+    }
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+    fun fetch(
+        model: com.agupta07505.smartisland.util.OcrModel,
+        trusted: String
+    ) {
+        busy = true
+        Thread {
+            val result = com.agupta07505.smartisland.util.OcrModels
+                .fetch(context, model, trusted)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                busy = false
+                when (result) {
+                    is com.agupta07505.smartisland.util.OcrModels
+                        .FetchResult.Ok -> {
+                        refresh++
+                        toast(
+                            context.getString(
+                                R.string.tools_ocr_model_installed,
+                                model.language
+                            )
+                        )
+                    }
+                    is com.agupta07505.smartisland.util.OcrModels
+                        .FetchResult.NeedsTrust ->
+                        pendingTrust = model to result.certSha256
+                    is com.agupta07505.smartisland.util.OcrModels
+                        .FetchResult.Failed -> toast(result.message)
+                }
+            }
+        }.start()
+    }
+    val installedBytes = remember(refresh) {
+        com.agupta07505.smartisland.util.OcrModels
+            .installedBytes(context)
+    }
+    SettingsDescription(
+        stringResource(
+            R.string.tools_ocr_space,
+            installedBytes / 1024
+        )
+    )
+    com.agupta07505.smartisland.util.OcrModels.catalog.forEach { model ->
+        val installed = remember(refresh) {
+            com.agupta07505.smartisland.util.OcrModels
+                .isInstalled(context, model)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(
+                    if (model.language == "eng") {
+                        R.string.tools_ocr_model_eng
+                    } else {
+                        R.string.tools_ocr_model_fra
+                    }
+                ) + " · " + (model.sizeBytes / 1024) + " Kio" +
+                    if (installed) {
+                        " · " + stringResource(
+                            R.string.tools_ocr_model_present
+                        )
+                    } else {
+                        ""
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            if (installed) {
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        com.agupta07505.smartisland.util.OcrModels
+                            .delete(context, model)
+                        refresh++
+                    }
+                ) {
+                    Text(stringResource(R.string.tools_ocr_model_delete))
+                }
+            } else {
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        fetch(model, tools.ocrTrustedCertSha256)
+                    }
+                ) {
+                    Text(stringResource(R.string.tools_ocr_model_fetch))
+                }
+            }
+        }
+    }
+    pendingTrust?.let { (model, cert) ->
+        AlertDialog(
+            onDismissRequest = { pendingTrust = null },
+            title = {
+                Text(stringResource(R.string.tools_ocr_trust_title))
+            },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.tools_ocr_trust_text, cert
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingTrust = null
+                    update(tools.copy(ocrTrustedCertSha256 = cert))
+                    fetch(model, cert)
+                }) {
+                    Text(stringResource(R.string.tools_ocr_trust_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingTrust = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
     }
 }

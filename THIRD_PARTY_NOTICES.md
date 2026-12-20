@@ -42,3 +42,12 @@ Aucune dépendance propriétaire, aucun Play Services, aucune analytics.
 Shizuku et HiddenApiBypass ont été entièrement retirés du code (aucun
 stub, aucune carte, aucune chaîne) ; ils ne sont mentionnés ici et dans
 le README qu'à titre historique, pour expliquer cette exclusion.
+
+## OCR local (1.11.0)
+
+- Tesseract OCR 5 et Tesseract4Android (Adaptech), Apache-2.0 ;
+  Leptonica (BSD), libjpeg et libpng (licences libres respectives),
+  embarqués par Tesseract4Android.
+- Modèles `tessdata_fast` anglais/français, Apache-2.0, non
+  embarqués : téléchargés par l'application séparée Ocelys
+  Downloader puis transférés localement, empreintes vérifiées.

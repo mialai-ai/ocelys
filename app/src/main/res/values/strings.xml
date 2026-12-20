@@ -2618,4 +2618,21 @@
     <string name="pins_annotate">Annotate</string>
     <string name="pins_undo_annotation">Undo stroke</string>
     <string name="pins_selector_desc_v2">Draw the region with your finger, rectangle or freehand, then annotate if you like.</string>
+    <string name="tools_ocr_title">Screen OCR (Tesseract)</string>
+    <string name="tools_ocr_desc">Local text recognition on explicit action. English/French models fetched via Ocelys Downloader, never sent anywhere: Ocelys keeps zero network.</string>
+    <string name="gesture_action_ocr_screen">Screen OCR</string>
+    <string name="tools_ocr_disabled_toast">Enable OCR first in Panels and actions.</string>
+    <string name="tools_ocr_no_model_toast">No OCR model installed: fetch one via Ocelys Downloader in settings.</string>
+    <string name="tools_ocr_failed_toast">Capture failed (protected screen?): OCR cancelled.</string>
+    <string name="tools_ocr_empty">No text recognized on this capture.</string>
+    <string name="tools_ocr_space">Installed OCR models: %1$d KiB. After transfer you can delete the copy in Ocelys Downloader.</string>
+    <string name="tools_ocr_model_eng">English</string>
+    <string name="tools_ocr_model_fra">French</string>
+    <string name="tools_ocr_model_present">installed</string>
+    <string name="tools_ocr_model_fetch">Fetch</string>
+    <string name="tools_ocr_model_delete">Delete</string>
+    <string name="tools_ocr_model_installed">Model %1$s installed and verified.</string>
+    <string name="tools_ocr_trust_title">First fetch</string>
+    <string name="tools_ocr_trust_text">Ocelys Downloader presents this signing fingerprint:\n%1$s\n\nIts first signed release does not exist yet, so the fingerprint cannot be pinned in advance. If this is your extension, confirm: it will be required identically afterwards.</string>
+    <string name="tools_ocr_trust_confirm">This is my extension</string>
 </resources>

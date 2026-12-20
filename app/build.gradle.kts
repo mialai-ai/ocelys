@@ -43,8 +43,10 @@ android {
         applicationId = "dev.miai.orbittouch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 52
-        versionName = "1.10.0"
+        versionCode = 53
+        versionName = "1.11.0"
+        // Moteur OCR natif : architectures bornées pour la taille.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -238,6 +240,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.google.dagger:hilt-android:2.60.1")
+    // OCR local Tesseract 5 (Apache-2.0), modèles via Ocelys Downloader.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     kapt("com.google.dagger:hilt-compiler:2.60.1")
 
 

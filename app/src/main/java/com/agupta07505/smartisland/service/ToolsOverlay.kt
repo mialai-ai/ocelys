@@ -237,7 +237,7 @@ class ToolsPanelController(
             PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
             PanelKind.Reminder, PanelKind.History,
             PanelKind.IslandControl, PanelKind.Recents,
-            PanelKind.InternalShortcuts, PanelKind.UtilityTools,
+            PanelKind.InternalShortcuts, PanelKind.UtilityTools, PanelKind.Ocr,
             PanelKind.AppDrawer -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
@@ -551,6 +551,8 @@ class ToolsPanelController(
             context.getString(R.string.internal_shortcuts_dynamic_note)
         PanelKind.UtilityTools ->
             context.getString(R.string.tools_panel_utility_tools_desc)
+        PanelKind.Ocr ->
+            context.getString(R.string.tools_ocr_desc)
         else -> null
     }
 
@@ -624,6 +626,7 @@ class ToolsPanelController(
                         PanelKind.IslandControl -> "◉"
                         PanelKind.InternalShortcuts -> "↗"
                         PanelKind.UtilityTools -> "◎"
+                        PanelKind.Ocr -> "⌕"
                     }
                     gravity = Gravity.CENTER
                     setTextColor(ACCENT)
@@ -658,6 +661,7 @@ class ToolsPanelController(
                         PanelKind.InternalShortcuts ->
                             R.string.internal_shortcuts_title
                         PanelKind.UtilityTools -> R.string.utility_tools_title
+                        PanelKind.Ocr -> R.string.tools_ocr_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -718,6 +722,7 @@ class ToolsPanelController(
             PanelKind.AppDrawer -> buildAppDrawer(content)
             PanelKind.InternalShortcuts -> buildInternalShortcuts(content)
             PanelKind.UtilityTools -> buildUtilityTools(content)
+            PanelKind.Ocr -> buildOcr(content)
         }
         if (compact) {
             card.addView(content)
@@ -1044,6 +1049,45 @@ class ToolsPanelController(
                 }
             }
         }.start()
+    }
+
+    // ---------- OCR local Tesseract ----------
+
+    private fun buildOcr(content: LinearLayout) {
+        val text = com.agupta07505.smartisland.util.OcrResultStore.text
+        if (text.isNullOrBlank()) {
+            content.addView(
+                label(context.getString(R.string.tools_ocr_empty))
+            )
+            return
+        }
+        val field = android.widget.EditText(context).apply {
+            setText(text)
+            isFocusable = false
+            setTextIsSelectable(true)
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            background = null
+        }
+        content.addView(field)
+        content.addView(
+            android.widget.Button(context).apply {
+                setText(R.string.copy_screen_copy_all)
+                setOnClickListener {
+                    val clipboard = context.getSystemService(
+                        Context.CLIPBOARD_SERVICE
+                    ) as? android.content.ClipboardManager
+                    clipboard?.setPrimaryClip(
+                        android.content.ClipData.newPlainText("OCR", text)
+                    )
+                    android.widget.Toast.makeText(
+                        context,
+                        R.string.copy_screen_copied,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
     }
 
     // ---------- Idée 84 : boussole, niveau, règle, lampe ----------

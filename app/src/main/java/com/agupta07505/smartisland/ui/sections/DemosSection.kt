@@ -195,6 +195,9 @@ private fun demoEnableUpdate(
         GestureAction.UTILITY_TOOLS_PANEL ->
             if (tools.utilityToolsPanelEnabled) null
             else tools.copy(utilityToolsPanelEnabled = true)
+        GestureAction.OCR_SCREEN ->
+            if (tools.ocrEnabled) null
+            else tools.copy(ocrEnabled = true)
         GestureAction.CAFFEINE ->
             if (tools.caffeineEnabled) null else tools.copy(caffeineEnabled = true)
         GestureAction.ONE_HAND_TOGGLE ->
@@ -418,7 +421,8 @@ private fun ToolsDemoCard() {
         GestureAction.INTERNAL_SHORTCUTS_PANEL to
             R.string.tools_panel_internal_shortcuts,
         GestureAction.UTILITY_TOOLS_PANEL to
-            R.string.tools_panel_utility_tools
+            R.string.tools_panel_utility_tools,
+        GestureAction.OCR_SCREEN to R.string.tools_ocr_title
     )
 
     fun execute(choice: GestureActionChoice, afterEnable: Boolean = false) {

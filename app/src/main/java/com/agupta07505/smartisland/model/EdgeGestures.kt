@@ -117,7 +117,9 @@ enum class GestureAction(val supported: Boolean = true) {
     // Idée 64 : panneau des raccourcis internes des applications.
     INTERNAL_SHORTCUTS_PANEL,
     // Idée 84 : panneau boussole, niveau, règle, lampe.
-    UTILITY_TOOLS_PANEL;
+    UTILITY_TOOLS_PANEL,
+    // OCR local Tesseract, modèles via Ocelys Downloader.
+    OCR_SCREEN;
 
     companion object {
         fun fromName(name: String?): GestureAction =

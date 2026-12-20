@@ -296,7 +296,7 @@ data class ReminderItem(
 enum class PanelKind {
     Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents,
     Breezy, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History,
-    IslandControl, AppDrawer, InternalShortcuts, UtilityTools;
+    IslandControl, AppDrawer, InternalShortcuts, UtilityTools, Ocr;
 
     /** Panneau réellement affiché : l'alias récentes ouvre Applications. */
     fun canonical(): PanelKind = if (this == Recents) AppDrawer else this
@@ -437,6 +437,10 @@ data class ToolsSettings(
     val utilityToolsPanelEnabled: Boolean = false,
     /** Intensité lampe en pour cent, si l'appareil la règle. */
     val utilityLampLevelPercent: Float = 100f,
+    /** OCR local Tesseract : opt-in, désactivé par défaut. */
+    val ocrEnabled: Boolean = false,
+    /** Empreinte extension confirmée (confiance premier usage). */
+    val ocrTrustedCertSha256: String = "",
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
@@ -476,6 +480,7 @@ data class ToolsSettings(
         PanelKind.AppDrawer -> appsPanelEnabled
         PanelKind.InternalShortcuts -> internalShortcutsPanelEnabled
         PanelKind.UtilityTools -> utilityToolsPanelEnabled
+        PanelKind.Ocr -> ocrEnabled
     }
 
     /** Motif effectif : exception d'action, sinon d'événement, sinon global. */
@@ -610,6 +615,8 @@ data class ToolsSettings(
         put("internalShortcutPackages", JSONArray(internalShortcutPackages))
         put("utilityToolsPanelEnabled", utilityToolsPanelEnabled)
         put("utilityLampLevelPercent", utilityLampLevelPercent.toDouble())
+        put("ocrEnabled", ocrEnabled)
+        put("ocrTrustedCertSha256", ocrTrustedCertSha256)
         put("islandControlXPercent", islandControlXPercent.toDouble())
         put("islandControlYPercent", islandControlYPercent.toDouble())
         put("favoriteApps", JSONArray().apply { favoriteApps.forEach { put(it) } })
@@ -824,6 +831,9 @@ data class ToolsSettings(
                 utilityLampLevelPercent =
                     json.optDouble("utilityLampLevelPercent", 100.0)
                         .toFloat().coerceIn(10f, 100f),
+                ocrEnabled = json.boolOr("ocrEnabled", false),
+                ocrTrustedCertSha256 =
+                    json.optString("ocrTrustedCertSha256", "").take(128),
                 islandControlXPercent =
                     json.optDouble("islandControlXPercent", -1.0)
                         .toFloat().coerceIn(-1f, 100f),

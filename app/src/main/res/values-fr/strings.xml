@@ -2618,4 +2618,21 @@
     <string name="pins_annotate">Annoter</string>
     <string name="pins_undo_annotation">Annuler le trait</string>
     <string name="pins_selector_desc_v2">Dessine la zone au doigt, rectangle ou forme libre, puis annote si tu veux.</string>
+    <string name="tools_ocr_title">OCR de l\'écran (Tesseract)</string>
+    <string name="tools_ocr_desc">Reconnaissance de texte locale sur action explicite. Modèles anglais/français récupérés via Ocelys Downloader, jamais envoyés : Ocelys garde zéro réseau.</string>
+    <string name="gesture_action_ocr_screen">OCR de l\'écran</string>
+    <string name="tools_ocr_disabled_toast">Active d\'abord l\'OCR dans Panneaux et actions.</string>
+    <string name="tools_ocr_no_model_toast">Aucun modèle OCR installé : récupère-en un via Ocelys Downloader dans les réglages.</string>
+    <string name="tools_ocr_failed_toast">Capture impossible (écran protégé ?) : OCR annulé.</string>
+    <string name="tools_ocr_empty">Aucun texte reconnu sur cette capture.</string>
+    <string name="tools_ocr_space">Modèles OCR installés : %1$d Kio. Après transfert, tu peux supprimer la copie dans Ocelys Downloader.</string>
+    <string name="tools_ocr_model_eng">Anglais</string>
+    <string name="tools_ocr_model_fra">Français</string>
+    <string name="tools_ocr_model_present">installé</string>
+    <string name="tools_ocr_model_fetch">Récupérer</string>
+    <string name="tools_ocr_model_delete">Supprimer</string>
+    <string name="tools_ocr_model_installed">Modèle %1$s installé et vérifié.</string>
+    <string name="tools_ocr_trust_title">Première récupération</string>
+    <string name="tools_ocr_trust_text">Ocelys Downloader présente cette empreinte de signature :\n%1$s\n\nSa première version signée n\'existe pas encore, l\'empreinte ne peut pas être épinglée d\'avance. Si c\'est bien ton extension, confirme : elle sera exigée à l\'identique ensuite.</string>
+    <string name="tools_ocr_trust_confirm">C\'est mon extension</string>
 </resources>
