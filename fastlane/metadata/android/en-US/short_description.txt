@@ -1,0 +1,1 @@
+Dynamic island, edge gestures and customizable panels, no network.

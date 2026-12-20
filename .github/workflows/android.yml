@@ -4,6 +4,7 @@ name: Android CI
 on:
   push:
     branches: [main, refonte]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -23,6 +24,8 @@ env:
 
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -236,3 +239,21 @@ jobs:
           name: ocelys-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+
+      # Obtainium : sur tag vX.Y.Z, release GitHub stable avec un
+      # seul APK release signé, nommé avec la version.
+      - name: Publier la release GitHub (Obtainium)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          apk="ocelys-${version}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          notes="Ocelys ${version} — APK release signé (même clé épinglée, installation par-dessus, réglages conservés). Attention : Code généré par IA."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" \
+              --title "Ocelys ${version}" --notes "$notes" --verify-tag
+          fi

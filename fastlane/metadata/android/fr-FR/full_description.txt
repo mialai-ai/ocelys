@@ -1,0 +1,5 @@
+Ocelys est une application Android libre et indépendante de personnalisation : île dynamique pour les notifications et activités, gestes de bord, boutons et barres flottants, panneaux, macros et automatisation visuelle locale.
+
+Tout est optionnel et désactivable séparément. Aucune permission réseau : rien ne quitte l'appareil. L'accessibilité sert aux gestes, à l'île et aux actions choisies par l'utilisateur ; la superposition sert aux surfaces flottantes bornées, coupées par un raccourci d'urgence physique.
+
+Attention : Code généré par IA. Projet indépendant, non affilié à Smart Island, Aura Island, Breezy Weather, Tasks.org ni Kvaesitso, avec crédits visibles dans l'application.
