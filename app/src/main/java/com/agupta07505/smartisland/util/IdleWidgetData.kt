@@ -420,7 +420,9 @@ private const val SPEED_SAMPLE_MS = 2000L
 private const val CALENDAR_POLL_MS = 60_000L
 
 private const val USAGE_SAVE_EVERY = 15
-private const val MODE_POLL_MS = 5000L
+// 1.8.0 : le broadcast annonce les changements DND ; filet 60 s
+// au lieu d'un sondage 5 s (widget Modes actif seulement).
+private const val MODE_POLL_MS = 60_000L
 
 internal fun readBattery(context: Context, data: IdleWidgetData, intent: Intent) {
     val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)

@@ -212,6 +212,7 @@ class SmartIslandOverlayService : AccessibilityService() {
      */
     private fun onScreenOffQuiesce() {
         screenOn = false
+        torch.setScreenOn(false)
         viewModel.widgetIsland.close(snap = true)
         statusBarReapplier.stopWatcher()
         // The shade closes with the screen; its window event may come late
@@ -235,6 +236,7 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     private fun onScreenOnResume() {
         screenOn = true
+        torch.setScreenOn(true)
         overlayOwners.resume()
         isLockScreenActive = isKeyguardLocked()
         faceUnlock.onScreenOn(isLockScreenActive)
@@ -820,6 +822,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         rotation.refreshOrientation()
         rotation.registerRotationListener()
         registerSystemReceivers()
+        torch.setScreenOn(screenOn)
         torch.start()
         startEventMonitors()
         faceUnlock.start(isLockScreenActive)

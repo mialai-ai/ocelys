@@ -53,6 +53,12 @@ internal class OverlayTorchController(
     private val viewModel: IslandViewModel get() = viewModelHolder.get()
 
     private var torchCallbackRegistered = false
+    private val screenOnFlow = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    /** 1.8.0 : écran éteint, callback torche désenregistré et thread arrêté. */
+    fun setScreenOn(on: Boolean) {
+        screenOnFlow.value = on
+    }
 
     fun start() {
         try {
@@ -93,8 +99,11 @@ internal class OverlayTorchController(
             // suit les réglages en direct.
             scope.launch {
                 runSuspendCatchingLogged(TAG, "Torch arming collector failed") {
-                    viewModel.displaySettings
-                        .map { it.enabled && it.isEventEnabled(IslandEvent.FLASHLIGHT.id) }
+                    kotlinx.coroutines.flow.combine(
+                        viewModel.displaySettings
+                            .map { it.enabled && it.isEventEnabled(IslandEvent.FLASHLIGHT.id) },
+                        screenOnFlow
+                    ) { eventArmed, screenOn -> eventArmed && screenOn }
                         .distinctUntilChanged()
                         .collect { armed ->
                             if (armed) registerTorchCallback() else unregisterTorchCallback()

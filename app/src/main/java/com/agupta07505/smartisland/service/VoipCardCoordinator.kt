@@ -8,7 +8,12 @@
 package com.agupta07505.smartisland.service
 
 import android.app.Notification
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import android.service.notification.StatusBarNotification
 import com.agupta07505.smartisland.data.INotificationRepository
 import com.agupta07505.smartisland.data.SmartIslandSettings
@@ -60,13 +65,63 @@ internal class VoipCardCoordinator(
     private var voipMonitor: VoipCallMonitor? = null
     private val voipPromotedKeys = ConcurrentHashMap.newKeySet<String>()
 
+    // 1.8.0 (quiescence réelle) : le moniteur VoIP n'est armé que si
+    // l'événement Appel est activé ET l'écran allumé. Avant, il était
+    // démarré à la connexion du listener et restait enregistré
+    // (callback audio) écran éteint et événement coupé. Sur Android
+    // 12+ c'est un listener, pas un sondage ; le sondage 1,5 s ne
+    // concerne que les versions plus anciennes.
+    @Volatile private var screenOn = true
+    private var screenReceiver: BroadcastReceiver? = null
+    @Volatile private var started = false
+
     fun start() {
-        if (voipMonitor != null) return
-        voipMonitor = VoipCallMonitor(
-            context = context,
-            scope = scope,
-            onChanged = { reconcile() }
-        ).also { it.start() }
+        started = true
+        screenOn = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+            ?.isInteractive != false
+        if (screenReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_OFF -> { screenOn = false; reconcileArming() }
+                        Intent.ACTION_SCREEN_ON -> { screenOn = true; reconcileArming() }
+                    }
+                }
+            }
+            runCatchingLogged(TAG, "VoIP screen receiver failed") {
+                ContextCompat.registerReceiver(
+                    context, receiver,
+                    IntentFilter().apply {
+                        addAction(Intent.ACTION_SCREEN_ON)
+                        addAction(Intent.ACTION_SCREEN_OFF)
+                    },
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                screenReceiver = receiver
+            }
+        }
+        reconcileArming()
+    }
+
+    /** Réglages relus : armer/désarmer selon l'événement Appel. */
+    fun onSettingsChanged() {
+        if (started) reconcileArming()
+    }
+
+    private fun reconcileArming() {
+        val settings = host.settings
+        val armed = started && screenOn && settings.enabled &&
+            settings.isEventEnabled(IslandEvent.CALL.id)
+        if (armed && voipMonitor == null) {
+            voipMonitor = VoipCallMonitor(
+                context = context,
+                scope = scope,
+                onChanged = { reconcile() }
+            ).also { it.start() }
+        } else if (!armed && voipMonitor != null) {
+            voipMonitor?.stop()
+            voipMonitor = null
+        }
     }
 
     private fun reconcile() {
@@ -159,6 +214,13 @@ internal class VoipCardCoordinator(
     }
 
     fun stop() {
+        started = false
+        screenReceiver?.let { receiver ->
+            runCatchingLogged(TAG, "VoIP screen receiver unregister failed") {
+                context.unregisterReceiver(receiver)
+            }
+        }
+        screenReceiver = null
         voipMonitor?.stop()
         voipMonitor = null
     }

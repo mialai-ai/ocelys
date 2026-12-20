@@ -173,6 +173,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 var wasEnabled: Boolean? = null
                 repository.listenerSettings.collect { settings ->
                     currentSettings = settings
+                    voip.onSettingsChanged()
                     if (settings.enabled && wasEnabled == false && isSystemConnected) {
                         serviceScope.launch {
                             runSuspendCatchingLogged(TAG, "Shade sync after enabling failed") {
