@@ -1,0 +1,218 @@
+# Attention : Code généré par IA
+# Règle permanente de Miai (2026-12-20) : à chaque mise à jour, copier
+# l'APK des Actions dans une release GitHub en PRÉ-RELEASE, sauf
+# contre-indication de sa part, pour qu'Obtainium (pré-releases incluses)
+# le trouve. La pause précédente est levée : la release restée en 1.10.0
+# ne suffisait plus.
+#
+# La pré-release contient l'APK RELEASE signé par la clé épinglée du
+# projet (empreinte lue dans android.yml au commit du run, source
+# unique), jamais l'APK debug. Le certificat de l'APK recopié est
+# revérifié ici avant publication ; en cas d'écart, rien n'est publié.
+# Elle ne brûle jamais le tag stable v<version>, réservé à la release
+# stable : tag v<version>-pre, un seul asset ocelys-<version>.apk.
+# Idempotent par version : si v<version>-pre existe déjà avec son
+# asset, il est vérifié et jamais écrasé ; une nouvelle mise à jour
+# incrémente la version.
+name: Pré-release Obtainium
+
+on:
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run Android CI dont recopier l'APK release signé"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: prerelease-obtainium
+  cancel-in-progress: false
+
+jobs:
+  prerelease:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Identifier le run, la version et l'empreinte épinglée
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            run_id="$INPUT_RUN_ID"
+            sha="$(gh run view "$run_id" --repo mialai-ai/ocelys --json headSha --jq .headSha)"
+            conclusion="$(gh run view "$run_id" --repo mialai-ai/ocelys --json conclusion --jq .conclusion)"
+            branch="$(gh run view "$run_id" --repo mialai-ai/ocelys --json headBranch --jq .headBranch)"
+            test "$conclusion" = "success"
+            test "$branch" = "main"
+          else
+            run_id="$WORKFLOW_RUN_ID"
+            sha="$WORKFLOW_RUN_SHA"
+          fi
+          build_gradle="$(gh api "repos/mialai-ai/ocelys/contents/app/build.gradle.kts?ref=$sha" --jq .content | base64 -d)"
+          version="$(printf '%s' "$build_gradle" | grep -oP 'versionName = "\K[^"]+' | head -n 1)"
+          version_code="$(printf '%s' "$build_gradle" | grep -oP 'versionCode = \K[0-9]+' | head -n 1)"
+          workflow="$(gh api "repos/mialai-ai/ocelys/contents/.github/workflows/android.yml?ref=$sha" --jq .content | base64 -d)"
+          expected="$(printf '%s' "$workflow" | grep -oP 'EXPECTED_DEBUG_KEY_SHA256: "\K[^"]*' | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          test -n "$version"
+          test -n "$version_code"
+          test -n "$expected"
+          changelog="$(gh api "repos/mialai-ai/ocelys/contents/fastlane/metadata/android/fr-FR/changelogs/${version_code}.txt?ref=$sha" --jq .content 2>/dev/null | base64 -d 2>/dev/null || true)"
+          {
+            echo "run_id=$run_id"
+            echo "sha=$sha"
+            echo "version=$version"
+            echo "version_code=$version_code"
+            echo "expected_cert=$expected"
+            echo "changelog<<CHANGELOG_EOF"
+            printf '%s\n' "$changelog"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Run $run_id, commit $sha, version $version ($version_code), empreinte épinglée présente."
+
+      - name: Récupérer l'artefact APK release signé du run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.meta.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          gh run download "$RUN_ID" \
+            --repo mialai-ai/ocelys \
+            --name ocelys-release-apk \
+            --dir artifact
+          find artifact -type f -print
+
+      - name: Installer le SDK Android (apksigner)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Vérifier l'APK signé et son certificat épinglé
+        id: apk
+        env:
+          EXPECTED_CERT: ${{ steps.meta.outputs.expected_cert }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          count="$(find artifact -name '*.apk' -type f | wc -l)"
+          test "$count" = "1"
+          apk="$(find artifact -name '*.apk' -type f | head -n 1)"
+          size="$(stat -c%s "$apk")"
+          sha256="$(sha256sum "$apk" | cut -d' ' -f1)"
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          cert="$("$apksigner" verify --print-certs "$apk" \
+            | grep -iE 'certificate SHA-256 digest:' | head -n 1 \
+            | sed -E 's/.*digest:[[:space:]]*//' \
+            | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$cert" ] || [ "$cert" != "$expected" ]; then
+            echo "::error::Certificat de l'APK différent de l'empreinte épinglée : pré-release refusée."
+            exit 1
+          fi
+          name="ocelys-${VERSION}.apk"
+          cp "$apk" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "cert=$cert" >> "$GITHUB_OUTPUT"
+          echo "$name : $size octets, SHA-256 $sha256, certificat épinglé vérifié"
+
+      - name: Créer la pré-release (ou vérifier l'existante)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA: ${{ steps.meta.outputs.sha }}
+          RUN_ID: ${{ steps.meta.outputs.run_id }}
+          CHANGELOG: ${{ steps.meta.outputs.changelog }}
+          APK_NAME: ${{ steps.apk.outputs.name }}
+          APK_SIZE: ${{ steps.apk.outputs.size }}
+          APK_SHA256: ${{ steps.apk.outputs.sha256 }}
+          CERT_SHA256: ${{ steps.apk.outputs.cert }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}-pre"
+          cat > notes.md <<EOF
+          Attention : Code généré par IA
+
+          Ocelys ${VERSION} en **pré-release** pour Obtainium (activer
+          « Inclure les pre-releases »). Règle du projet : chaque mise
+          à jour copie l'APK release signé des Actions en pré-release,
+          sauf contre-indication.
+
+          ${CHANGELOG}
+
+          - APK release signé par la **clé épinglée du projet**,
+            certificat revérifié avant publication : installation
+            **par-dessus** la version installée, réglages conservés.
+          - Un seul asset : \`${APK_NAME}\` (${APK_SIZE} octets).
+          - SHA-256 de l'APK : \`${APK_SHA256}\`
+          - SHA-256 du certificat de signature : \`${CERT_SHA256}\`
+          - Aucune permission réseau dans Ocelys.
+          - Run CI source : https://github.com/mialai-ai/ocelys/actions/runs/${RUN_ID}
+          - Commit : \`${SHA}\`
+
+          Lien Obtainium :
+
+          \`\`\`
+          obtainium://add/https://github.com/mialai-ai/ocelys
+          \`\`\`
+          EOF
+          if gh release view "$tag" --repo mialai-ai/ocelys >/dev/null 2>&1; then
+            echo "Pré-release $tag déjà présente : vérification, aucun écrasement."
+            gh release view "$tag" --repo mialai-ai/ocelys \
+              --json tagName,isPrerelease,assets > existing.json
+            python3 - "$APK_NAME" <<'PYEOF'
+          import json, sys
+          data = json.load(open("existing.json"))
+          assert data["isPrerelease"] is True, "la release existante n'est pas une pré-release"
+          assets = data["assets"]
+          assert len(assets) == 1, f"asset unique attendu, {len(assets)} trouvé(s)"
+          assert assets[0]["name"] == sys.argv[1], f"asset inattendu : {assets[0]['name']}"
+          print(f"Existante vérifiée : {data['tagName']}, 1 asset {assets[0]['name']} ({assets[0]['size']} octets)")
+          PYEOF
+          else
+            gh release create "$tag" "$APK_NAME" \
+              --repo mialai-ai/ocelys \
+              --target "$SHA" \
+              --prerelease \
+              --title "Ocelys ${VERSION} — pré-release" \
+              --notes-file notes.md
+          fi
+
+      - name: Vérifier la pré-release publiée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          APK_NAME: ${{ steps.apk.outputs.name }}
+        run: |
+          set -euo pipefail
+          gh release view "v${VERSION}-pre" --repo mialai-ai/ocelys \
+            --json tagName,name,isPrerelease,targetCommitish,url,assets > published.json
+          cat published.json
+          python3 - "$APK_NAME" <<'PYEOF'
+          import json, sys
+          data = json.load(open("published.json"))
+          assert data["isPrerelease"] is True
+          assets = data["assets"]
+          assert len(assets) == 1, f"asset unique attendu, {len(assets)} trouvé(s)"
+          assert assets[0]["name"] == sys.argv[1]
+          assert assets[0]["size"] > 0
+          print(f"Pré-release vérifiée : {data['url']} — 1 asset {assets[0]['name']} ({assets[0]['size']} octets)")
+          PYEOF

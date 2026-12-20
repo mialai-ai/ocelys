@@ -59,7 +59,8 @@ réglages.
 Licence : GPL-3.0 (voir `LICENSE`). En-têtes d'origine conservés,
 modifications marquées dans les fichiers touchés.
 
-Déploiement : Obtainium est le canal principal (releases GitHub
-stables sur tag) ; les métadonnées F-Droid sont préparées mais
+Déploiement : Obtainium est le canal principal (pré-release
+GitHub à chaque mise à jour, release stable sur tag) ; les
+métadonnées F-Droid sont préparées mais
 aucune demande n'est déposée (voir `docs/DEPLOIEMENT.md` et
 `docs/FDROID.md`).

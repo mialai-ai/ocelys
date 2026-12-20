@@ -8,14 +8,23 @@ Dépôt : https://github.com/mialai-ai/ocelys (renommé depuis
 
 ## Obtainium (canal principal)
 
-Les pré-releases GitHub automatiques sont **en pause** : un push
-sur `main` ne publie que les artefacts des Actions. Seul un tag
-`vX.Y.Z` publie une release stable pour Obtainium.
+Règle permanente de Miai (2026-12-20, pause précédente levée) :
+à **chaque mise à jour**, l'APK release signé des Actions est
+copié dans une release GitHub en **pré-release**, sauf
+contre-indication de sa part. Le workflow
+`.github/workflows/prerelease-obtainium.yml` le fait
+automatiquement après chaque Android CI verte sur `main` (ou à la
+demande avec l'identifiant d'un run) : tag `vX.Y.Z-pre`, un seul
+asset `ocelys-X.Y.Z.apk`, certificat revérifié contre l'empreinte
+épinglée avant publication, notes en français. Il ne brûle jamais
+le tag stable et n'écrase jamais une pré-release existante de la
+même version.
 
-Une release GitHub stable est publiée par la CI quand un tag
+Une release GitHub stable reste publiée par la CI quand un tag
 `vX.Y.Z` est poussé sur `main` : un seul APK release signé,
 nommé `ocelys-X.Y.Z.apk`, notes de version jointes. Obtainium
-suit alors les releases du dépôt :
+suit les releases du dépôt (activer « Inclure les
+pre-releases » pour recevoir les pré-releases) :
 
 ```
 https://github.com/mialai-ai/ocelys

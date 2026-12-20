@@ -4,9 +4,9 @@
 
 État au 2026-12-20, version 1.11.0 (versionCode 53) : métadonnées
 préparées, **aucune demande déposée**. Le dépôt de la demande attend
-le feu vert explicite de Miai. Obtainium reste le canal principal ;
-les pré-releases GitHub sont en pause et cette préparation ne les
-réactive pas.
+le feu vert explicite de Miai. Obtainium reste le canal principal,
+avec pré-release GitHub à chaque mise à jour (règle permanente de
+Miai, voir `docs/DEPLOIEMENT.md`).
 
 Dépôt : https://github.com/mialai-ai/ocelys
 ApplicationId : `dev.miai.orbittouch` (historique, conservé pour
