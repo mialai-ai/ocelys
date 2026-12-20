@@ -51,6 +51,8 @@ data class PinItem(
     val yPercent: Float = 30f,
     /** Réduite en icône discrète, ou déployée en miniature. */
     val collapsed: Boolean = false,
+    /** Largeur déployée en dp, redimensionnable au doigt (BUG-063). */
+    val widthDp: Int = DEFAULT_WIDTH_DP,
     /** Affichée en flottant ; sinon seulement dans la liste. */
     val floating: Boolean = true
 ) {
@@ -65,10 +67,14 @@ data class PinItem(
         put("xPercent", xPercent.toDouble())
         put("yPercent", yPercent.toDouble())
         put("collapsed", collapsed)
+        put("widthDp", widthDp)
         put("floating", floating)
     }
 
     companion object {
+        const val DEFAULT_WIDTH_DP = 248
+        const val MIN_WIDTH_DP = 120
+        const val MAX_WIDTH_DP = 420
         private val SAFE_FILE_NAME = Regex("[A-Za-z0-9._-]{1,80}")
 
         fun isSafeImageFile(name: String): Boolean =
@@ -97,6 +103,8 @@ data class PinItem(
                 xPercent = percent("xPercent", 78f),
                 yPercent = percent("yPercent", 30f),
                 collapsed = json.opt("collapsed") as? Boolean ?: false,
+                widthDp = json.optInt("widthDp", DEFAULT_WIDTH_DP)
+                    .coerceIn(MIN_WIDTH_DP, MAX_WIDTH_DP),
                 floating = json.opt("floating") as? Boolean ?: true
             )
         }

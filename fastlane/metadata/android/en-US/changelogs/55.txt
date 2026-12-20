@@ -1,0 +1,1 @@
+Resizable screenshot pins (handle or pinch), size remembered. Signing key cache keepalive and encrypted backup export.

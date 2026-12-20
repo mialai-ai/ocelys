@@ -1945,6 +1945,7 @@
     <string name="pins_disabled">Pins are off: enable them in the Pins section, with your consent.</string>
     <string name="pins_show">Show floating</string>
     <string name="pins_hide">Hide</string>
+    <string name="pins_resize">Resize pin: drag the handle or pinch</string>
     <string name="pins_collapse">Shrink to icon</string>
     <string name="pins_open_link">Open</string>
     <string name="pins_link_unavailable">No app can open this link.</string>

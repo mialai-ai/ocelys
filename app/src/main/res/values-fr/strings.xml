@@ -1945,6 +1945,7 @@
     <string name="pins_disabled">Les épingles sont éteintes : active-les dans la section Épingles, avec ton consentement.</string>
     <string name="pins_show">Afficher en flottant</string>
     <string name="pins_hide">Masquer</string>
+    <string name="pins_resize">Redimensionner l\'épingle : glisser la poignée ou pincer</string>
     <string name="pins_collapse">Réduire en icône</string>
     <string name="pins_open_link">Ouvrir</string>
     <string name="pins_link_unavailable">Aucune application ne peut ouvrir ce lien.</string>

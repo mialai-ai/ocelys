@@ -1,0 +1,92 @@
+# Attention : Code généré par IA
+# Export manuel et unique d'une sauvegarde CHIFFRÉE de la clé de
+# signature, pour la garder hors GitHub (docs/SIGNATURE.md).
+# Déclenchement manuel uniquement, jamais sur push ni pull request.
+# La clé en clair ne quitte jamais le runner : seul le fichier
+# chiffré avec le secret SIGNING_BACKUP_PASSPHRASE est publié, en
+# artefact à rétention courte. Le déchiffrement est revérifié dans
+# le même run avant publication.
+name: Exporter la sauvegarde chiffrée de la clé
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: export-sauvegarde-cle
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Récupérer le code (empreinte épinglée)
+        uses: actions/checkout@v4
+
+      - name: Restaurer la clé de signature
+        id: signing-keystore
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: orbit-touch-debug-keystore-v1
+
+      - name: Vérifier, chiffrer, re-déchiffrer, revérifier
+        env:
+          CACHE_HIT: ${{ steps.signing-keystore.outputs.cache-hit }}
+          SIGNING_BACKUP_PASSPHRASE: ${{ secrets.SIGNING_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ "$CACHE_HIT" != "true" ]; then
+            echo "::error::Cache de la clé de signature absent : export impossible, voir docs/SIGNATURE.md."
+            exit 1
+          fi
+          if [ -z "${SIGNING_BACKUP_PASSPHRASE:-}" ]; then
+            echo "::error::Secret SIGNING_BACKUP_PASSPHRASE absent : créez-le dans Settings, Secrets and variables, Actions, puis relancez ce workflow."
+            exit 1
+          fi
+          expected="$(grep -oP 'EXPECTED_DEBUG_KEY_SHA256: "\K[^"]*' .github/workflows/android.yml | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          fingerprint() {
+            keytool -list -v -keystore "$1" -storepass android -alias androiddebugkey \
+              | grep -E 'SHA-?256:' | head -n 1 | sed -E 's/.*SHA-?256:[[:space:]]*//' \
+              | tr -d ':[:space:]\r' | tr '[:upper:]' '[:lower:]'
+          }
+          actual="$(fingerprint ~/.android/debug.keystore)"
+          echo "Empreinte de la clé : ${actual:-introuvable}"
+          test -n "$expected"
+          test "$actual" = "$expected"
+          mkdir -p sauvegarde
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+            -in ~/.android/debug.keystore \
+            -out sauvegarde/ocelys-cle-signature.keystore.enc \
+            -pass env:SIGNING_BACKUP_PASSPHRASE
+          # Re-déchiffrement de contrôle dans le runner, jamais publié.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -in sauvegarde/ocelys-cle-signature.keystore.enc \
+            -out /tmp/cle-verification.keystore \
+            -pass env:SIGNING_BACKUP_PASSPHRASE
+          verified="$(fingerprint /tmp/cle-verification.keystore)"
+          rm -f /tmp/cle-verification.keystore
+          test "$verified" = "$expected"
+          echo "Sauvegarde chiffrée vérifiée : déchiffrement et empreinte conformes."
+          {
+            echo "## Sauvegarde chiffrée de la clé de signature Ocelys"
+            echo ""
+            echo "Téléchargez l'artefact ci-dessous, gardez-le en deux endroits hors GitHub, puis supprimez l'artefact."
+            echo "La phrase de passe reste dans votre gestionnaire de mots de passe, jamais dans le chat."
+            echo ""
+            echo "SHA-256 du fichier chiffré :"
+            echo '```'
+            sha256sum sauvegarde/ocelys-cle-signature.keystore.enc | cut -d' ' -f1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier uniquement le fichier chiffré (rétention courte)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocelys-signature-sauvegarde-chiffree
+          path: sauvegarde/ocelys-cle-signature.keystore.enc
+          if-no-files-found: error
+          retention-days: 3

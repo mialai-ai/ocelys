@@ -80,7 +80,7 @@ class PinsOverlayController(
             append(metrics.widthPixels).append('x').append(metrics.heightPixels)
             floating.forEach { pin ->
                 append('|').append(pin.id).append(':').append(pin.collapsed)
-                    .append(':').append(pin.title).append(':').append(pin.imageFile)
+                    .append(':').append(pin.title).append(':').append(pin.imageFile).append(':').append(pin.widthDp)
             }
         }
         if (key == lastKey) {
@@ -168,7 +168,7 @@ class PinsOverlayController(
     private fun addWindow(pin: PinItem, opacityPercent: Float, oledBlack: Boolean) {
         val (screenWidth, _) = screenSize()
         val width = if (pin.collapsed) dp(COLLAPSED_DP)
-        else min(dp(EXPANDED_DP), (screenWidth * 0.86f).toInt())
+        else min(dp(pin.widthDp), (screenWidth * 0.92f).toInt())
         val view = buildView(pin, opacityPercent, oledBlack)
         val params = WindowManager.LayoutParams(
             width,
@@ -181,6 +181,7 @@ class PinsOverlayController(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         val window = PinWindow(pin, view, params)
         attachDrag(window)
+        attachResizeHandle(window)
         view.alpha = 0f
         view.scaleX = 0.92f
         view.scaleY = 0.92f
@@ -207,9 +208,21 @@ class PinsOverlayController(
         var startX = 0
         var startY = 0
         var dragging = false
+        var pinchDistance = 0f
+        var pinchStartWidth = 0
+        var pinching = false
         window.view.setOnTouchListener { _, event ->
             val (screenWidth, screenHeight) = screenSize()
             when (event.actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (!window.pin.collapsed && event.pointerCount == 2) {
+                        pinching = true
+                        dragging = false
+                        pinchDistance = pointerDistance(event)
+                        pinchStartWidth = window.params.width
+                    }
+                    true
+                }
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
@@ -219,6 +232,11 @@ class PinsOverlayController(
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (pinching && event.pointerCount >= 2 && pinchDistance > 0f) {
+                        val ratio = pointerDistance(event) / pinchDistance
+                        resizeWindow(window, (pinchStartWidth * ratio).toInt())
+                        return@setOnTouchListener true
+                    }
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
                     if (!dragging && (abs(dx) > dp(8) || abs(dy) > dp(8))) {
@@ -237,8 +255,25 @@ class PinsOverlayController(
                     }
                     true
                 }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (pinching) {
+                        pinching = false
+                        persistSize(window)
+                        // Évite un saut de glisser avec le doigt restant.
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        startX = window.params.x
+                        startY = window.params.y
+                    }
+                    true
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (dragging && event.actionMasked == MotionEvent.ACTION_UP) {
+                    if (pinching) {
+                        pinching = false
+                        if (event.actionMasked == MotionEvent.ACTION_UP) {
+                            persistSize(window)
+                        }
+                    } else if (dragging && event.actionMasked == MotionEvent.ACTION_UP) {
                         val width = window.view.width.coerceAtLeast(window.params.width)
                         val height = window.view.height
                         val xPercent = if (screenWidth > 0) {
@@ -261,6 +296,81 @@ class PinsOverlayController(
                     dragging = false
                     true
                 }
+                else -> false
+            }
+        }
+    }
+
+    private fun pointerDistance(event: MotionEvent): Float {
+        val dx = event.getX(0) - event.getX(1)
+        val dy = event.getY(0) - event.getY(1)
+        return kotlin.math.hypot(dx, dy)
+    }
+
+    /** Redimensionne dans les bornes, fenêtre toujours sur l'écran. */
+    private fun resizeWindow(window: PinWindow, widthPx: Int) {
+        val (screenWidth, screenHeight) = screenSize()
+        val maxWidth = min(dp(PinItem.MAX_WIDTH_DP), (screenWidth * 0.92f).toInt())
+        window.params.width = widthPx.coerceIn(dp(PinItem.MIN_WIDTH_DP), maxWidth)
+        window.params.x = window.params.x
+            .coerceIn(0, max(0, screenWidth - window.params.width))
+        val height = window.view.height
+        if (height > 0) {
+            window.params.y = window.params.y
+                .coerceIn(0, max(0, screenHeight - height))
+        }
+        if (window.view.parent != null) {
+            runCatching { windowManager.updateViewLayout(window.view, window.params) }
+        }
+    }
+
+    /** Mémorise taille et centre après pincement ou poignée. */
+    private fun persistSize(window: PinWindow) {
+        val (screenWidth, screenHeight) = screenSize()
+        val widthDp = (window.params.width /
+            context.resources.displayMetrics.density).toInt()
+            .coerceIn(PinItem.MIN_WIDTH_DP, PinItem.MAX_WIDTH_DP)
+        val height = window.view.height
+        val resized = window.pin.copy(
+            widthDp = widthDp,
+            xPercent = if (screenWidth > 0) {
+                ((window.params.x + window.params.width / 2f) * 100f /
+                    screenWidth).coerceIn(0f, 100f)
+            } else window.pin.xPercent,
+            yPercent = if (screenHeight > 0 && height > 0) {
+                ((window.params.y + height / 2f) * 100f /
+                    screenHeight).coerceIn(0f, 100f)
+            } else window.pin.yPercent
+        )
+        window.pin = resized
+        onPinChanged(resized)
+    }
+
+    /** Poignée bas-droite : glisser horizontalement redimensionne. */
+    private fun attachResizeHandle(window: PinWindow) {
+        val handle = window.view.findViewWithTag<View>(RESIZE_HANDLE_TAG)
+            ?: return
+        var downRawX = 0f
+        var startWidth = 0
+        handle.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    startWidth = window.params.width
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    resizeWindow(
+                        window,
+                        startWidth + (event.rawX - downRawX).toInt()
+                    )
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    persistSize(window)
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
                 else -> false
             }
         }
@@ -331,14 +441,14 @@ class PinsOverlayController(
         card.addView(header)
         // Miniature de la capture, décodée en échantillonnant.
         val bitmap = PinImages.decodeSampled(
-            context, pin.imageFile, dp(EXPANDED_DP)
+            context, pin.imageFile, dp(pin.widthDp)
         )
         if (bitmap != null) {
             card.addView(
                 ImageView(context).apply {
                     setImageBitmap(bitmap)
                     adjustViewBounds = true
-                    maxHeight = dp(340)
+                    maxHeight = dp((340f * pin.widthDp / EXPANDED_DP).toInt().coerceIn(160, 560))
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     contentDescription = pin.title
                 },
@@ -355,6 +465,24 @@ class PinsOverlayController(
                     textSize = 13f
                     setPadding(0, dp(8), 0, dp(4))
                 }
+            )
+        }
+        if (!pin.collapsed) {
+            card.addView(
+                TextView(context).apply {
+                    tag = RESIZE_HANDLE_TAG
+                    text = "⤡"
+                    setTextColor(Color.argb(200, 255, 255, 255))
+                    textSize = 16f
+                    gravity = Gravity.END
+                    setPadding(dp(8), dp(2), dp(4), dp(2))
+                    contentDescription =
+                        context.getString(R.string.pins_resize)
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
             )
         }
         return card
@@ -397,5 +525,6 @@ class PinsOverlayController(
         const val COLLAPSED_DP = 52
         const val EXPANDED_DP = 248
         const val EXPANDED_ESTIMATE_DP = 170
+        const val RESIZE_HANDLE_TAG = "pins-resize-handle"
     }
 }

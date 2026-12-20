@@ -1,0 +1,54 @@
+# Attention : Code généré par IA
+# Garde le cache de la clé de signature vivant : GitHub évince les
+# caches non utilisés depuis 7 jours. Restauration légère deux fois
+# par semaine, vérification de l'empreinte épinglée, aucune
+# publication, aucune régénération. Limite : GitHub peut désactiver
+# les workflows planifiés après une longue inactivité du dépôt
+# public ; la sauvegarde chiffrée (export-sauvegarde-cle.yml) reste
+# la protection durable.
+name: Garder la clé de signature en cache
+
+on:
+  schedule:
+    - cron: "23 4 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-cle-stable
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Récupérer le code (empreinte épinglée)
+        uses: actions/checkout@v4
+
+      - name: Restaurer la clé de signature
+        id: signing-keystore
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: orbit-touch-debug-keystore-v1
+
+      - name: Vérifier la clé et son empreinte
+        env:
+          CACHE_HIT: ${{ steps.signing-keystore.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [ "$CACHE_HIT" != "true" ]; then
+            echo "::error::Cache de la clé de signature absent : voir docs/SIGNATURE.md, aucune régénération silencieuse."
+            exit 1
+          fi
+          expected="$(grep -oP 'EXPECTED_DEBUG_KEY_SHA256: "\K[^"]*' .github/workflows/android.yml | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          actual="$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
+            | grep -E 'SHA-?256:' | head -n 1 | sed -E 's/.*SHA-?256:[[:space:]]*//' \
+            | tr -d ':[:space:]\r' | tr '[:upper:]' '[:lower:]')"
+          echo "Empreinte de la clé : ${actual:-introuvable}"
+          test -n "$expected"
+          test "$actual" = "$expected"
+          echo "Cache vivant, empreinte conforme."

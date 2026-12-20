@@ -1,0 +1,1 @@
+Épingles redimensionnables au doigt (poignée ou pincement), taille mémorisée. Garde du cache de la clé de signature et export de sauvegarde chiffrée.
