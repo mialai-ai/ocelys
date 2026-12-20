@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -297,7 +298,8 @@ fun IslandOverlayView(
     // a card that is pre-composed while collapsed reports its real height itself
     val animSpeedNow = settings.animationSpeed(isLandscape)
     val screenOn = rememberScreenInteractive()
-    val prewarmWanted = notifications.isNotEmpty() && CardPrewarm.shouldPrewarm(activeMode, screenOn)
+    val prewarmWanted = notifications.isNotEmpty() &&
+        CardPrewarm.shouldPrewarm(activeMode, screenOn, fullscreenHidden || pillHidden)
     var expandedHeight by rememberExpandedHeight(activeMode, notifications.isEmpty(), expanded, prewarmWanted)
     AutoHideEffects(
         expanded, notifications, selectedIndex, settings, ui,
@@ -456,8 +458,28 @@ fun IslandOverlayView(
         } else 1f
         minOf(hiding, fullscreenPresence.value)
     }
+    // BUG-020 (urgence batterie) : île masquée plein écran (ou
+    // pilule masquée sans carte survivante), le contenu n'est plus
+    // composé ni dessiné du tout — avant, il vivait à alpha 0
+    // pendant le jeu (widgets, LED, glyphes infinis, visualiseur,
+    // pré-chauffage). L'état (ui, layout) est conservé au-dessus,
+    // le relais tactile encoche du service reste séparé, et le
+    // peek / la sortie plein écran recomposent immédiatement à la
+    // même géométrie. Seule la cible tactile invisible de
+    // réapparition de la pilule reste, hors plein écran.
+    val contentSuspended = fullscreenHidden ||
+        (pillHidden && notifications.isEmpty() && !expanded && !widgetIslandOpen)
+    if (contentSuspended) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            if (!fullscreenHidden && !edgeLayoutOn) {
+                HiddenPillTouchTarget(settings, layout, wiring, ui)
+            }
+        }
+        return
+    }
     Box(
         modifier = modifier
+            .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandDraw() }
             // Edge layout keeps the lens clear for the shell too (only while the edge layout is on)
             .edgeLensClear(if (edgeStyle && (edgeLayoutOn || edgeAlive)) edgeCamera else null)
             .hideSink(sinkPivot, hidePresence)

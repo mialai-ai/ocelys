@@ -221,6 +221,7 @@ class VisualAutomationEngine(
         com.agupta07505.smartisland.util.BatteryDiagnostics.onAutomationScan()
         if (!isArmed() || EmergencyStop.isStopped(service)) return
         expireTestIfNeeded()
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onRootRead()
         val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return
         val rootPackage = root.packageName?.toString().orEmpty()
         if (rootPackage.isEmpty() || rootPackage == service.packageName) return
@@ -310,6 +311,7 @@ class VisualAutomationEngine(
                 }
             }
         }
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onAutomationNodes(visited)
         return found
     }
 

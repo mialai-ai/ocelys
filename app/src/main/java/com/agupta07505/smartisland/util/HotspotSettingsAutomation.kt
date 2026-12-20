@@ -49,6 +49,10 @@ object HotspotSettingsAutomation {
     internal fun firstOnSwitch(items: List<Item>): Int? =
         items.indexOfFirst { it.isSwitch && it.checked && it.enabled }.takeIf { it >= 0 }
 
+    /** BUG-020 : gardes avant lecture IPC de la racine. */
+    fun wantsWindow(nowMs: Long): Boolean =
+        (hotspotOn || nowMs < turnOffUntilMs) && nowMs - lastScanMs >= SCAN_GAP_MS
+
     fun onWindow(root: AccessibilityNodeInfo?, nowMs: Long) {
         val turningOff = nowMs < turnOffUntilMs
         if (root == null || (!hotspotOn && !turningOff)) return

@@ -581,6 +581,24 @@ private fun DiagnosticItem(label: String, value: String) {
  */
 @Composable
 private fun BatteryDiagnosticsCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingReport by remember { mutableStateOf<String?>(null) }
+    val exportReportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        val report = pendingReport
+        pendingReport = null
+        if (uri != null && report != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        it.write(report.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+        }
+    }
     var enabled by remember { mutableStateOf(BatteryDiagnostics.enabled) }
     var snapshot by remember { mutableStateOf(BatteryDiagnostics.snapshot()) }
     var elapsed by remember { mutableStateOf(BatteryDiagnostics.elapsedSeconds()) }
@@ -607,12 +625,15 @@ private fun BatteryDiagnosticsCard() {
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CardTitleBlock(
-                    title = "Diagnostic batterie (compteurs)",
-                    description = "Compte localement les réveils du socle " +
-                        "(événements, lectures de fenêtres, analyses de " +
-                        "réglages, moniteurs, scans, recompositions) pour " +
-                        "comparer avant/après à protocole égal. Désactivé " +
-                        "par défaut, aucun réseau, rien sur le disque.",
+                    title = "Rapport diagnostic batterie",
+                    description = "Mesure localement le temps CPU et les " +
+                        "réveils du socle pour comparer avant/après à " +
+                        "protocole égal, avec un rapport texte à copier, " +
+                        "partager ou exporter. Attention : le rapport " +
+                        "liste les paquets qui ont posté des notifications " +
+                        "(noms de paquets seulement, jamais titre, texte " +
+                        "ni clé). Désactivé par défaut, aucun réseau, " +
+                        "rien sur le disque tant que vous n'exportez pas.",
                     modifier = Modifier.weight(1f)
                 )
                 Switch(
@@ -647,6 +668,28 @@ private fun BatteryDiagnosticsCard() {
                     }
                 ) {
                     Text("Remettre les compteurs à zéro")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val report = BatteryDiagnostics.report(BuildConfig.VERSION_NAME)
+                        val clipboard = context.getSystemService(
+                            Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText("Rapport diagnostic batterie Ocelys", report))
+                    }) { Text("Copier") }
+                    OutlinedButton(onClick = {
+                        val report = BatteryDiagnostics.report(BuildConfig.VERSION_NAME)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Rapport diagnostic batterie Ocelys")
+                            putExtra(Intent.EXTRA_TEXT, report)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Partager le rapport"))
+                    }) { Text("Partager") }
+                    OutlinedButton(onClick = {
+                        pendingReport = BatteryDiagnostics.report(BuildConfig.VERSION_NAME)
+                        exportReportLauncher.launch("rapport-diagnostic-ocelys.txt")
+                    }) { Text("Exporter") }
                 }
             }
         }

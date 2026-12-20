@@ -11,6 +11,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.util.AppLogRecorder
+import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.util.runSuspendCatchingLogged
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +58,17 @@ internal class ShadeSuppressor(
     // Keys the listener cancelled itself to make them island-only
     private val keys = SuppressedKeys(clock, SUPPRESSED_KEY_TTL_MS, MAX_SUPPRESSED_KEYS)
     private val pendingJobs = ConcurrentHashMap<String, Job>()
+    // BUG-020 : retraits vus par callback, pour ne relire le
+    // volet que si aucun retrait n'arrive sous ~300 ms.
+    private val removedAtMs = ConcurrentHashMap<String, Long>()
+
+    fun noteRemoved(key: String) {
+        if (removedAtMs.size > 256) removedAtMs.clear()
+        removedAtMs[key] = clock()
+    }
+
+    private fun removedSince(key: String, sinceMs: Long): Boolean =
+        (removedAtMs[key] ?: 0L) >= sinceMs
     private val groupJobs = mutableSetOf<Job>()
 
     fun mark(key: String) = keys.mark(key)
@@ -109,19 +121,28 @@ internal class ShadeSuppressor(
         pendingJobs.remove(key)?.cancel()
 
         if (!isRecentlySuppressed) {
-            runCatchingLogged(TAG, "sync cancel failed") { cancel(key) }
+            runCatchingLogged(TAG, "sync cancel failed") {
+                BatteryDiagnostics.onShadeCancel()
+                cancel(key)
+            }
         }
 
         val job = scope.launch {
             runSuspendCatchingLogged(TAG, "Notification suppression retries failed") {
-                repeat(3) { attempt ->
-                    delay(100L * (attempt + 1)) // 100, 200, 300ms
+                // BUG-020 : on attend d'abord le callback de
+                // retrait (~300 ms) ; s'il arrive, aucune relecture
+                // IPC du volet. Avant : relecture à 100/200/300 ms
+                // à chaque annulation, même réussie.
+                delay(300L)
+                if (removedSince(key, now)) return@runSuspendCatchingLogged
+                repeat(2) { attempt ->
                     if (!settings().enabled ||
                         !settings().hideFromNotificationShade
                     ) {
                         clear(key)
                         return@runSuspendCatchingLogged
                     }
+                    BatteryDiagnostics.onShadeRead()
                     val stillActive = runCatchingLogged(TAG, "Failed checking stillActive") {
                         readActive()?.any { it.key == key }
                     } ?: false
@@ -129,10 +150,14 @@ internal class ShadeSuppressor(
                         return@runSuspendCatchingLogged
                     }
                     try {
+                        BatteryDiagnostics.onShadeRetry()
+                        BatteryDiagnostics.onShadeCancel()
                         cancel(key)
                     } catch (e: Exception) {
                         AppLogRecorder.e(TAG, "cancel retry $attempt failed", e)
                     }
+                    delay(300L)
+                    if (removedSince(key, now)) return@runSuspendCatchingLogged
                 }
                 AppLogRecorder.w(TAG, "could not suppress after retries: $key")
             }
@@ -161,35 +186,45 @@ internal class ShadeSuppressor(
             mark(sbn.key)
             pendingJobs.remove(sbn.key)?.cancel()
             if (!recently) {
-                runCatchingLogged(TAG, "sync cancel failed") { cancel(sbn.key) }
+                runCatchingLogged(TAG, "sync cancel failed") {
+                    BatteryDiagnostics.onShadeCancel()
+                    cancel(sbn.key)
+                }
             }
         }
         val targetKeys = targets.map { it.key }
         val job = scope.launch {
             val self = coroutineContext[Job]
             runSuspendCatchingLogged(TAG, "Notification suppression retries failed") {
-                repeat(3) { attempt ->
-                    delay(100L * (attempt + 1)) // 100, 200, 300ms
+                // BUG-020 : même garde callback que suppress().
+                delay(300L)
+                repeat(2) { attempt ->
                     if (!settings().enabled || !settings().hideFromNotificationShade) {
                         targetKeys.forEach { clear(it) }
                         return@runSuspendCatchingLogged
                     }
+                    BatteryDiagnostics.onShadeRead()
                     val activeKeys = runCatchingLogged(TAG, "Failed checking stillActive") {
                         readActive()?.mapTo(HashSet()) { it.key }
                     } ?: return@runSuspendCatchingLogged
-                    // Une clé effacée entre-temps (clear) n'est plus à masquer.
-                    val remaining = targetKeys.filter { it in activeKeys && keys.lastMarked(it) != 0L }
+                    // Une clé effacée ou retirée (callback) n'est plus à masquer.
+                    val remaining = targetKeys.filter {
+                        it in activeKeys && keys.lastMarked(it) != 0L && !removedSince(it, now)
+                    }
                     if (remaining.isEmpty()) return@runSuspendCatchingLogged
                     remaining.forEach { key ->
                         try {
+                            BatteryDiagnostics.onShadeRetry()
+                            BatteryDiagnostics.onShadeCancel()
                             cancel(key)
                         } catch (e: Exception) {
                             AppLogRecorder.e(TAG, "cancel retry $attempt failed", e)
                         }
                     }
-                    if (attempt == 2) {
+                    if (attempt == 1) {
                         AppLogRecorder.w(TAG, "could not suppress after retries: $remaining")
                     }
+                    delay(300L)
                 }
             }
             synchronized(groupJobs) { groupJobs.remove(self) }

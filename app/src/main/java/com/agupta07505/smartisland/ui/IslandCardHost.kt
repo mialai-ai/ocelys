@@ -460,8 +460,11 @@ internal fun ExpandedCardHost(
     // dans une fenêtre translucide pleine largeur. L'empreinte du
     // contenu relance une mesure brève si le texte change ; à
     // l'ouverture, la hauteur mesurée est déjà connue.
+    // BUG-020 : empreinte sans le texte volatile (progression,
+    // minuteur) : il relançait un pré-chauffage à chaque repost.
+    // Le titre et la structure suffisent pour la hauteur.
     val prewarmFingerprint = activeNotification?.let {
-        listOf(it.key, it.mode, it.title, it.text, it.bigText, it.media.size,
+        listOf(it.key, it.mode, it.title, it.bigText.length / 80, it.media.size,
             it.actionIntents.size, it.suggestedReplies.size, settings.ocelysIslandExtrasJson)
     }
     var prewarmDoneFor by remember { mutableStateOf<List<Any?>?>(null) }
@@ -474,6 +477,13 @@ internal fun ExpandedCardHost(
     LaunchedEffect(prewarmActive, prewarmFingerprint, prewarmHeightReports) {
         if (!prewarmActive || prewarmHeightReports == 0) return@LaunchedEffect
         kotlinx.coroutines.delay(400L)
+        if (!cardLiveNow) prewarmDoneFor = prewarmFingerprint
+    }
+    // BUG-020 : plafond dur ~1,5 s par empreinte, même si aucune
+    // hauteur n'est jamais rapportée (carte qui boucle en coulisses).
+    LaunchedEffect(prewarmActive, prewarmFingerprint) {
+        if (!prewarmActive) return@LaunchedEffect
+        kotlinx.coroutines.delay(1500L)
         if (!cardLiveNow) prewarmDoneFor = prewarmFingerprint
     }
     WarmMediaArt(activeNotification, settings)

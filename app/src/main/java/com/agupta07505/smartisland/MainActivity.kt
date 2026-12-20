@@ -11,6 +11,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +40,10 @@ class MainActivity : ComponentActivity() {
         SystemServiceRecovery.requestRecovery(this)
 
         setContent {
+            // Diagnostic batterie : inerte si désactivé.
+            SideEffect {
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onSettingsRecomposition()
+            }
             val themeSettings by settingsRepository.settings.collectAsStateWithLifecycle(
                 initialValue = SmartIslandSettings.Default
             )

@@ -139,6 +139,11 @@ internal class NotificationAdmission(
         NotificationModeRules.isIslandOnly(mode) { CallStyleExtras.isRinging(notification) }
 
     fun shouldHideFromShade(notification: Notification, mode: IslandMode, packageName: String): Boolean {
+        // BUG-020/071 : un pense-bête admis (catégorie rappel,
+        // Notinotes) reste dans le volet à sa juste importance.
+        // L'annuler faisait reposter l'application en boucle
+        // (post -> carte -> annulation -> repost), CPU à la clé.
+        if (NotificationModeRules.isStickyNote(packageName, notification.category)) return false
         if (!shouldBeIslandOnly(notification, mode)) return false
         val event = listenerEventFor(notification, mode, packageName) ?: return true
         return !settings().isEventDisabledSomewhere(event.id)

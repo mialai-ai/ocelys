@@ -133,6 +133,8 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             transferExpiryJob?.cancel(); transferExpiryJob = null
             pendingRemovals.values.forEach { it.cancel() }
             pendingRemovals.clear()
+            postCoalesceJobs.values.forEach { it.cancel() }
+            postCoalesceJobs.clear()
             cooldownReleaseJobs.values.forEach { it.cancel() }
             cooldownReleaseJobs.clear()
             latePictures.cancelAll()
@@ -220,6 +222,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     @Inject lateinit var historyRepository: INotificationHistoryRepository
     private val historyRecorder by lazy { NotificationHistoryRecorder(serviceScope) { historyRepository } }
     private val cooldownReleaseJobs = ConcurrentHashMap<String, Job>()
+    // BUG-020 : coalescence des reposts même clé (500 ms, dernier gagne)
+    private val postCoalesceJobs = ConcurrentHashMap<String, Job>()
+    private val lastPostProcessedMs = ConcurrentHashMap<String, Long>()
+    private val lastPostSignature = ConcurrentHashMap<String, String>()
     private val dismissedMediaTracks = ConcurrentHashMap<String, String>()
     private val autoExpandSlot = AutoExpandSlot(
         SystemClock::elapsedRealtime, AUTO_EXPAND_DEBOUNCE_MS, AUTO_EXPAND_BURST_MS
@@ -417,8 +423,21 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                     dismissedMediaTracks.remove(snapshot.packageName)
                     notificationRepository.removeNotification(card.key)
                 } else {
-                    notificationRepository.updateNotification(card.key) { old ->
-                        MediaCardPatch.apply(old, snapshot)
+                    // BUG-020 : snapshot ignoré si les champs
+                    // visibles sont inchangés ; la position seule ne
+                    // passe qu'à résolution utile (1 s), sinon chaque
+                    // callback média recomposait l'île pour rien.
+                    val patched = MediaCardPatch.apply(card, snapshot)
+                    val positionJump = kotlin.math.abs(
+                        (patched.mediaPositionMs ?: 0L) - (card.mediaPositionMs ?: 0L))
+                    val visibleChanged = patched.title != card.title ||
+                        patched.text != card.text ||
+                        patched.largeIcon !== card.largeIcon ||
+                        patched.mediaDurationMs != card.mediaDurationMs ||
+                        patched.mediaIsPlaying != card.mediaIsPlaying ||
+                        positionJump >= 1_000L
+                    if (visibleChanged) {
+                        notificationRepository.updateNotification(card.key) { patched }
                     }
                 }
             }
@@ -661,7 +680,64 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
-        BatteryDiagnostics.onNotificationPost()
+        // BUG-020 : reposts même clé fusionnés 500 ms (dernier
+        // gagne) quand seul le volatile bouge (progression,
+        // position musique, minuteur, pense-bête). Titre, texte
+        // ou actions qui changent, ou état terminé : immédiat.
+        val signature = importantPostSignature(sbn.notification)
+        val nowMs = SystemClock.elapsedRealtime()
+        val lastMs = lastPostProcessedMs[sbn.key]
+        val coalesce = lastMs != null && nowMs - lastMs < POST_COALESCE_MS &&
+            lastPostSignature[sbn.key] == signature &&
+            !isFinishedPost(sbn.notification) &&
+            sbn.packageName != packageName && screenInteractive &&
+            !(settingsLoaded && !currentSettings.enabled)
+        if (coalesce) {
+            BatteryDiagnostics.onNotificationPost(sbn.packageName, repost = true)
+            BatteryDiagnostics.onNotificationCoalesced()
+            val waitMs = (POST_COALESCE_MS - (nowMs - (lastMs ?: nowMs))).coerceAtLeast(1L)
+            postCoalesceJobs.put(sbn.key, serviceScope.launch {
+                delay(waitMs)
+                postCoalesceJobs.remove(sbn.key)
+                lastPostProcessedMs[sbn.key] = SystemClock.elapsedRealtime()
+                lastPostSignature[sbn.key] = signature
+                processNotificationPosted(sbn, rankingMap)
+            })?.cancel()
+            return
+        }
+        postCoalesceJobs.remove(sbn.key)?.cancel()
+        if (lastPostProcessedMs.size > 256) {
+            lastPostProcessedMs.clear(); lastPostSignature.clear()
+        }
+        val repost = lastMs != null
+        lastPostProcessedMs[sbn.key] = nowMs
+        lastPostSignature[sbn.key] = signature
+        BatteryDiagnostics.onNotificationPost(sbn.packageName, repost)
+        processNotificationPosted(sbn, rankingMap)
+    }
+
+    /** Ce qui, s'il change, mérite un passage immédiat. */
+    private fun importantPostSignature(notification: Notification): String {
+        val extras = notification.extras
+        val actions = notification.actions?.joinToString(",") { it.title?.toString().orEmpty() }.orEmpty()
+        return listOf(
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
+            notification.category.orEmpty(),
+            actions
+        ).joinToString("|")
+    }
+
+    private fun isFinishedPost(notification: Notification): Boolean {
+        val extras = notification.extras
+        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val progress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
+        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        return max > 0 && progress >= max && !indeterminate
+    }
+
+    private fun processNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         runCatchingLogged(TAG, "onNotificationPosted callback failed") {
         if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runCatchingLogged
         // Écran éteint/AOD : travail minimal et différé, rien d'autre.
@@ -711,8 +787,15 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         }
 
         // Capture channel sound and ranking synchronously before synchronous cancel removes it from currentRanking
+        // BUG-020 : currentRanking (IPC) n'est lu que si la map
+        // fournie est absente ; en argument il était évalué toujours.
         val capturedRanking = runCatchingLogged(TAG, "Failed to capture notification ranking") {
-            NotificationSoundPlayer.captureRanking(sbn.key, rankingMap, currentRanking)
+            if (rankingMap != null) {
+                NotificationSoundPlayer.captureRanking(sbn.key, rankingMap, null)
+            } else {
+                BatteryDiagnostics.onRankingRead()
+                NotificationSoundPlayer.captureRanking(sbn.key, null, currentRanking)
+            }
         }
 
         // Suppress from the shade synchronously, before the coroutine is scheduled
@@ -725,7 +808,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 if (shouldHideFromShade(notification, modeQuick, sbn.packageName)) {
                     markSuppressed(sbn.key)
                     tracer.traceStage(sbn, "SHADE-CANCEL", "mode=$modeQuick (island-only, hidden from the system shade)")
-                    runCatchingLogged(TAG, "Immediate cancel failed") { cancelNotification(sbn.key) }
+                    runCatchingLogged(TAG, "Immediate cancel failed") {
+                        BatteryDiagnostics.onShadeCancel()
+                        cancelNotification(sbn.key)
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -758,6 +844,8 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        BatteryDiagnostics.onNotificationRemoval()
+        shadeSuppressor.noteRemoved(sbn.key)
         runCatchingLogged(TAG, "onNotificationRemoved callback failed") {
         if (!screenNow()) {
             pendingResync = true
@@ -786,6 +874,11 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         forgetExtras: () -> Unit = {}
     ) {
         pendingRemovals.remove(sbn.key)?.cancel()
+        // Un retrait annule tout repost fusionné en attente et
+        // réarme le passage immédiat pour un éventuel nouveau post.
+        postCoalesceJobs.remove(sbn.key)?.cancel()
+        lastPostProcessedMs.remove(sbn.key)
+        lastPostSignature.remove(sbn.key)
         val endedAtMs = System.currentTimeMillis()
         if (reason != null && reason != REASON_LISTENER_CANCEL) callPostGuard.noteRemoved(sbn.key, sbn.postTime)
 
@@ -840,6 +933,8 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
 
     // Keep the no-arg override as a fallback (some OEMs may only call this one).
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        BatteryDiagnostics.onNotificationRemoval()
+        shadeSuppressor.noteRemoved(sbn.key)
         runCatchingLogged(TAG, "onNotificationRemoved fallback callback failed") {
         if (!screenNow()) {
             pendingResync = true
@@ -1156,7 +1251,13 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
             latePictures.schedule(sbn, notification, content.text)
         }
 
-        if (settings.enableNotificationHistory && mode != IslandMode.Music) {
+        // BUG-020 : pas d'insertion d'historique par repost de
+        // progression même clé non terminée (disque + CPU).
+        val progressRepost = !isNewNotif && !isFinishedPost(notification) && mode in setOf(
+            IslandMode.DownloadUpload, IslandMode.LiveActivity,
+            IslandMode.Timer, IslandMode.Stopwatch, IslandMode.Navigation
+        )
+        if (settings.enableNotificationHistory && mode != IslandMode.Music && !progressRepost) {
             historyRecorder.save(
                 sbn, notification, settings, mode, content.appName, content.title, content.text, content.timeMillis,
                 content.actions
@@ -1565,5 +1666,6 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         private const val REPLY_GRACE_MS = 6000L
         private const val AUTO_EXPAND_DEBOUNCE_MS = 1500L
         private const val AUTO_EXPAND_BURST_MS = 250L
+        private const val POST_COALESCE_MS = 500L
     }
 }

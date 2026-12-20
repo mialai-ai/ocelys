@@ -345,7 +345,11 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        BatteryDiagnostics.onAccessibilityEvent()
+        BatteryDiagnostics.onAccessibilityEvent(
+            event?.eventType ?: 0,
+            event?.packageName?.toString() == packageName,
+            screenOn
+        )
         if (!screenOn) return
         updateAccessibilityEventTypes()
         // Edge gestures first: its anti-loop filter ignores our overlay
@@ -370,8 +374,13 @@ class SmartIslandOverlayService : AccessibilityService() {
             if (ownWindowEvent) return@runCatchingLogged
             if ((eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
                     eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) &&
-                event?.packageName?.toString()?.contains("settings", ignoreCase = true) == true
+                event?.packageName?.toString()?.contains("settings", ignoreCase = true) == true &&
+                // BUG-020 : la racine (IPC coûteux) n'est lue
+                // qu'après les gardes point d'accès/délai ; avant,
+                // chaque événement des réglages la payait pour rien.
+                HotspotSettingsAutomation.wantsWindow(nowMs)
             ) {
+                BatteryDiagnostics.onRootRead()
                 HotspotSettingsAutomation.onWindow(rootInActiveWindow, nowMs)
             }
             if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
@@ -428,6 +437,18 @@ class SmartIslandOverlayService : AccessibilityService() {
             openedPackage == "com.android.systemui" ||
             inputMethods.isInputMethodPackage(openedPackage)
         ) return
+        // BUG-020 : même paquet + même classe sous 1 s = doublon
+        // (rafales d'état en jeu) ; le premier passage a déjà posé
+        // premier plan, exceptions et disposition.
+        val openedClass = event?.className?.toString().orEmpty()
+        val openedNow = SystemClock.elapsedRealtime()
+        if (openedPackage == lastOpenedPackage && openedClass == lastOpenedClass &&
+            openedNow - lastOpenedAtMs < 1_000L &&
+            viewModel.foregroundPackage.value == openedPackage
+        ) return
+        lastOpenedPackage = openedPackage
+        lastOpenedClass = openedClass
+        lastOpenedAtMs = openedNow
         // another app's window came up
         viewModel.widgetIsland.close(snap = false, graceMs = WIDGET_ISLAND_EVENT_GRACE_MS)
         // a recorder's Save/Stop opened its app
@@ -541,6 +562,9 @@ class SmartIslandOverlayService : AccessibilityService() {
     /** Top of the keyboard window, Int.MAX_VALUE with none: touches on it are typing, not a tap away from the island. */
     @Volatile private var imeTopPx = Int.MAX_VALUE
     private var lastKeyguardPollMs = 0L
+    private var lastOpenedPackage: String? = null
+    private var lastOpenedClass: String = ""
+    private var lastOpenedAtMs = 0L
     private var lastWindowRefreshMs = 0L
     private var windowRefreshPending = false
     private val windowHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -586,20 +610,30 @@ class SmartIslandOverlayService : AccessibilityService() {
     private fun refreshWindowsThrottled(locked: Boolean): Boolean {
         val now = SystemClock.elapsedRealtime()
         val since = now - lastWindowRefreshMs
-        if (since >= WINDOW_REFRESH_MIN_MS) {
+        // BUG-020 : plein écran, premier plan inchangé, les
+        // lectures fenêtres sont fusionnées à 1 s (le jeu émet des
+        // rafales) ; un changement de premier plan repasse par
+        // handleOpenedPackage et la lecture différée ci-dessous.
+        val minMs = if (viewModel.fullscreenHidden.value) 1_000L else WINDOW_REFRESH_MIN_MS
+        if (since >= minMs) {
             windowHandler.removeCallbacks(windowRefreshRunnable)
             windowRefreshPending = false
             return refreshWindowsNow(locked)
         }
         if (!windowRefreshPending) {
             windowRefreshPending = true
-            windowHandler.postDelayed(windowRefreshRunnable, WINDOW_REFRESH_MIN_MS - since)
+            windowHandler.postDelayed(windowRefreshRunnable, minMs - since)
         }
         return true
     }
 
+    private var settleScanArmedAtMs = 0L
     private val settleScanRunnable = Runnable {
         if (destroyed || !viewModelHolder.ready) return@Runnable
+        // BUG-020 : plafond dur — si une lecture fenêtres a déjà
+        // eu lieu depuis l'armement, le scan de stabilisation est
+        // annulé au lieu de relire toute la liste.
+        if (lastWindowRefreshMs > settleScanArmedAtMs) return@Runnable
         runCatchingLogged(TAG, "Settle window scan failed") {
             val locked = isKeyguardLocked()
             setLocked(locked)
@@ -614,6 +648,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         // l'application au premier plan bouge encore à ce moment,
         // son événement d'état relance de toute façon une lecture.
         windowHandler.removeCallbacks(settleScanRunnable)
+        settleScanArmedAtMs = SystemClock.elapsedRealtime()
         windowHandler.postDelayed(settleScanRunnable, SETTLE_SCAN_FIRST_MS)
     }
 
@@ -1146,10 +1181,20 @@ class SmartIslandOverlayService : AccessibilityService() {
             shadeOpen = viewModel.shadeOpen,
             // Île masquée par le contexte : les sondages des
             // moniteurs se coupent, les récepteurs ponctuels restent.
-            islandVisibleFlow = viewModel.islandExemption
-                .map { it != ExemptMode.Off },
+            // BUG-020 : plein écran masqué et pilule masquée
+            // coupent aussi les sondages (transfert par débit,
+            // point d'accès), comme l'exemption Off ; reprise
+            // immédiate au peek / à la réapparition.
+            islandVisibleFlow = combine(
+                viewModel.islandExemption,
+                viewModel.fullscreenHidden,
+                viewModel.pillHidden
+            ) { exempt, fullscreen, pill ->
+                exempt != ExemptMode.Off && !fullscreen && !pill
+            },
             islandVisibleNow = {
-                viewModel.islandExemption.value != ExemptMode.Off
+                viewModel.islandExemption.value != ExemptMode.Off &&
+                    !viewModel.fullscreenHidden.value && !viewModel.pillHidden.value
             },
             isVolumeCardExpanded = {
                 viewModel.expanded.value &&

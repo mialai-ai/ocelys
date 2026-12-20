@@ -33,4 +33,6 @@ fun <T> rememberLiveSaver(intervalMs: Long = LIVE_SAVE_INTERVAL_MS, write: suspe
     return remember(queue) { { value: T -> queue.trySend(value); Unit } }
 }
 
-const val LIVE_SAVE_INTERVAL_MS = 50L
+// BUG-020 : 50 ms réécrivait les réglages 20 fois/s pendant un
+// glissement de curseur ; 175 ms reste fluide à l'œil.
+const val LIVE_SAVE_INTERVAL_MS = 175L

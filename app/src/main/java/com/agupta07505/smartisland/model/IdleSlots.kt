@@ -141,7 +141,8 @@ object IdleSlots {
 
     fun beatDue(onlyOnChange: Boolean, changed: Boolean): Boolean = !onlyOnChange || changed
 
-    fun beatPaused(screenOn: Boolean, islandOpen: Boolean): Boolean = !screenOn || islandOpen
+    fun beatPaused(screenOn: Boolean, islandOpen: Boolean, hidden: Boolean = false): Boolean =
+        !screenOn || islandOpen || hidden
 
     fun ticksAnimate(saverOn: Boolean, systemAnimationsOff: Boolean): Boolean =
         WeatherDisplay.iconAnimates(enabled = true, pauseOnSaver = true, saverOn = saverOn,

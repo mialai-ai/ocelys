@@ -31,4 +31,8 @@ object CardPrewarm {
     // quel que soit le mode (défense en profondeur).
     fun shouldPrewarm(mode: IslandMode?, screenOn: Boolean): Boolean =
         screenOn && (shouldPrewarm(mode) || mode == IslandMode.Music)
+
+    // BUG-020 : aucun pré-chauffage île masquée plein écran.
+    fun shouldPrewarm(mode: IslandMode?, screenOn: Boolean, fullscreenHidden: Boolean): Boolean =
+        !fullscreenHidden && shouldPrewarm(mode, screenOn)
 }

@@ -598,6 +598,7 @@ class ToolsPanelController(
     }
 
     private fun buildPanel(kind: PanelKind): View {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onPanelBuild()
         val tools = ToolsStore.load(context)
         // Opacité : exception de l'app au premier plan, sinon opacité
         // du panneau (elle-même exception ou global, voir ToolsSettings).
