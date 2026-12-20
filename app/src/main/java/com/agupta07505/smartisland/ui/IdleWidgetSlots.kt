@@ -180,6 +180,7 @@ private fun SideTickBox(
             }
             if (!IdleSlots.beatDue(f.beatOnlyOnChange, key != seen[0])) continue
             seen[0] = key
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onWidgetBeat()
             // the heavy tick: hang back a little, slowly, then snap out
             pull.animateTo(1f, tween(SIDE_WINDUP_MS, easing = FastOutSlowInEasing))
             x.animateTo(1f, tween(SIDE_TICK_MS, easing = FastOutLinearInEasing))
@@ -315,7 +316,10 @@ private fun AlarmLeftSlot(frame: IdleWidgetFrame) {
     val context = LocalContext.current
     val is24 = DateFormat.is24HourFormat(context)
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    // BUG-020 : alternance heure/icône chaque seconde seulement
+    // si les animations tournent ; sinon face statique, zéro réveil.
+    LaunchedEffect(frame.tickAnimates) {
+        if (!frame.tickAnimates) return@LaunchedEffect
         while (true) {
             delay(1000L)
             tick++

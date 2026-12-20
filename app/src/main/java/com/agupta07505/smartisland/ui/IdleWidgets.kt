@@ -455,6 +455,7 @@ private fun IdleRotationTimer(rotates: Boolean, cycleMs: Long, rotation: IdleRot
         rotation.cycleStartAt = SystemClock.elapsedRealtime()
         while (true) {
             delay(cycleMs)
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onWidgetRotation()
             rotation.autoSwitched = true
             rotation.step++
             val now = SystemClock.elapsedRealtime()

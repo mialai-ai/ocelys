@@ -313,7 +313,10 @@ fun OverlayIsland(
         onOpenSiblingPicker = { viewModel.openSiblingPicker() },
         isFullWidth = isFullWidth,
         hasIdleStoredCards = hasIdleStoredCards && !quiet,
-        idleWidgetsSuppressed = idleSuppressed || quiet,
+        // BUG-020 : volet ouvert, les widgets sous le volet ne
+        // battent plus et leurs données s'arrêtent ; reprise à la
+        // fermeture. Invisible pour l'utilisateur, le volet couvre.
+        idleWidgetsSuppressed = idleSuppressed || quiet || shadeOpen,
         tickPillHold = tickHold,
         onTickPillHold = { viewModel.setTickHold(it) },
         textSelecting = textSelecting,

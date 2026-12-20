@@ -266,6 +266,7 @@ private class LedBoardState(initial: LedGrid) {
      * [to]
      */
     suspend fun fade(from: LedGrid, to: LedGrid) {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onWidgetBeat()
         busy = true
         try {
             fadeBody(from, to)
@@ -301,6 +302,7 @@ private class LedBoardState(initial: LedGrid) {
     }
 
     suspend fun burst(from: LedGrid, to: LedGrid, towardsDown: Boolean, config: LedTickConfig, beat: Long) {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onWidgetBeat()
         busy = true
         try {
             burstBody(from, to, towardsDown, config, beat)

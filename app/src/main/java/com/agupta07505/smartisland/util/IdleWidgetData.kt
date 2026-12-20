@@ -289,6 +289,7 @@ private fun CalendarEffect(context: Context, data: IdleWidgetData, wantsCalendar
             return@LaunchedEffect
         }
         while (true) {
+            BatteryDiagnostics.onWidgetDataSample()
             runSuspendCatchingLogged("IdleWidgetData", "Calendar query failed") {
                 val event = withContext(Dispatchers.IO) { CalendarReader.nextEvent(context, System.currentTimeMillis()) }
                 if (event != data.nextEvent) data.nextEvent = event
@@ -344,6 +345,7 @@ private suspend fun sampleNetSpeed(context: Context, data: IdleWidgetData, maxSa
         while (samples < maxSamples) {
             samples++
             delay(SPEED_SAMPLE_MS)
+            BatteryDiagnostics.onWidgetDataSample()
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
             val mobile = mobileTrafficTotal()

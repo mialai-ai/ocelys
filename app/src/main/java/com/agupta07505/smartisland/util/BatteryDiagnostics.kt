@@ -74,6 +74,11 @@ object BatteryDiagnostics {
     private val islandDraws = AtomicLong(0)
     private val settingsRecompositions = AtomicLong(0)
     private val panelBuilds = AtomicLong(0)
+    private val widgetBeats = AtomicLong(0)
+    private val widgetRotations = AtomicLong(0)
+    private val widgetDataSamples = AtomicLong(0)
+    private val statsTicks = AtomicLong(0)
+    private val gestureRebuilds = AtomicLong(0)
     private val settingsEmissions = AtomicLong(0)
     private val settingsParses = AtomicLong(0)
     private val monitorWakeups = AtomicLong(0)
@@ -101,6 +106,7 @@ object BatteryDiagnostics {
             gestureRefreshes, notificationPosts, notificationRemovals,
             notificationReposts, notificationCoalesced, shadeCancels, shadeRetries,
             islandRecompositions, islandDraws, settingsRecompositions, panelBuilds,
+            widgetBeats, widgetRotations, widgetDataSamples, statsTicks, gestureRebuilds,
             settingsEmissions, settingsParses, monitorWakeups, automationScans,
             automationNodes, feedbackFrames, windowLayoutApplies
         ).forEach { it.set(0) }
@@ -164,6 +170,11 @@ object BatteryDiagnostics {
     fun onIslandDraw() { if (enabled) islandDraws.incrementAndGet() }
     fun onSettingsRecomposition() { if (enabled) settingsRecompositions.incrementAndGet() }
     fun onPanelBuild() { if (enabled) panelBuilds.incrementAndGet() }
+    fun onWidgetBeat() { if (enabled) widgetBeats.incrementAndGet() }
+    fun onWidgetRotation() { if (enabled) widgetRotations.incrementAndGet() }
+    fun onWidgetDataSample() { if (enabled) widgetDataSamples.incrementAndGet() }
+    fun onStatsTick() { if (enabled) statsTicks.incrementAndGet() }
+    fun onGestureRebuild() { if (enabled) gestureRebuilds.incrementAndGet() }
     fun onSettingsEmission() { if (enabled) settingsEmissions.incrementAndGet() }
     fun onSettingsParse() { if (enabled) settingsParses.incrementAndGet() }
     fun onMonitorWakeup() { if (enabled) monitorWakeups.incrementAndGet() }
@@ -191,6 +202,11 @@ object BatteryDiagnostics {
         "Recompositions de l'île" to islandRecompositions.get(),
         "Recompositions des réglages" to settingsRecompositions.get(),
         "Constructions de panneaux" to panelBuilds.get(),
+        "Battements widgets au repos" to widgetBeats.get(),
+        "Rotations widgets au repos" to widgetRotations.get(),
+        "Échantillons données widgets" to widgetDataSamples.get(),
+        "Ticks bande de statistiques" to statsTicks.get(),
+        "Reconstructions zones de gestes (après signature)" to gestureRebuilds.get(),
         "Lectures IPC fenêtres" to windowListReads.get(),
         "Lectures IPC racine" to rootReads.get(),
         "Lectures IPC volet" to shadeReads.get(),

@@ -1,0 +1,1 @@
+Battery emergency: the hidden island no longer works behind the scenes, sticky notes stay in the shade, repeated notifications are coalesced. New battery diagnostic report in developer options. Install over the previous version, settings preserved.

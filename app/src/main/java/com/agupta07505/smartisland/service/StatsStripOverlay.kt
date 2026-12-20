@@ -102,6 +102,7 @@ class StatsStripOverlayController(private val context: Context) {
                 removeAll()
                 return
             }
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onStatsTick()
             refreshText()
             handler.postDelayed(this, refreshDelayMs())
         }
@@ -426,7 +427,14 @@ private class StatsReader(private val context: Context) {
         storageReadAtMs = 0L
     }
 
+    // BUG-020 : une seule lecture de l'intention batterie par tick
+    // (température + niveau la relisaient chacun).
+    private var cachedBatteryIntent: Intent? = null
+    private var batteryIntentRead = false
+
     fun text(items: List<StatsStripItem>): String {
+        batteryIntentRead = false
+        cachedBatteryIntent = null
         val segments = items.mapNotNull { item ->
             when (item) {
                 StatsStripItem.BatteryTemperature -> batteryTemperature()
@@ -444,12 +452,18 @@ private class StatsReader(private val context: Context) {
     }
 
     /** Intention batterie collante du système : aucun écouteur à tenir. */
-    private fun batteryIntent(): Intent? = runCatching {
-        context.registerReceiver(
-            null,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        )
-    }.getOrNull()
+    private fun batteryIntent(): Intent? {
+        if (!batteryIntentRead) {
+            batteryIntentRead = true
+            cachedBatteryIntent = runCatching {
+                context.registerReceiver(
+                    null,
+                    IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                )
+            }.getOrNull()
+        }
+        return cachedBatteryIntent
+    }
 
     private fun batteryTemperature(): String? {
         val intent = batteryIntent() ?: return null

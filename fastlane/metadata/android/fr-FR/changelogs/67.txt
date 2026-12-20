@@ -1,0 +1,1 @@
+Urgence batterie : l'île masquée ne travaille plus en coulisses, les pense-bêtes restent dans le volet, les notifications répétées sont fusionnées. Nouveau rapport diagnostic batterie dans les options développeur. Installation par-dessus, réglages conservés.

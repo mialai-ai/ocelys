@@ -891,6 +891,7 @@ class EdgeGestureHost(
             profile?.elementsOverride
         )
         if (signature == lastRefreshSignature) return
+        BatteryDiagnostics.onGestureRebuild()
         val gesturesEnabled = appOverride?.gestures ?: profile?.gesturesOverride
         val elementsEnabled = appOverride?.elements ?: profile?.elementsOverride
         val effectiveGestures = gesturesEnabled
