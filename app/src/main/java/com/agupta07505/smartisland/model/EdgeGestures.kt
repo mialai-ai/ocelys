@@ -113,7 +113,11 @@ enum class GestureAction(val supported: Boolean = true) {
     OPEN_APP_FLOATING,
     // BUG-030 : ouvrir une ou deux applications choisies en écran
     // partagé (target = "haut|bas" ou "haut" seul, voir SplitPair).
-    OPEN_SPLIT_PAIR;
+    OPEN_SPLIT_PAIR,
+    // Idée 64 : panneau des raccourcis internes des applications.
+    INTERNAL_SHORTCUTS_PANEL,
+    // Idée 84 : panneau boussole, niveau, règle, lampe.
+    UTILITY_TOOLS_PANEL;
 
     companion object {
         fun fromName(name: String?): GestureAction =

@@ -238,12 +238,24 @@ class ScreenshotPinController(
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         })
         card.addView(TextView(service).apply {
-            text = service.getString(R.string.pins_selector_desc)
+            text = service.getString(R.string.pins_selector_desc_v2)
             setTextColor(Color.argb(205, 255, 255, 255))
             textSize = 13f
             setPadding(0, dp(4), 0, dp(10))
         })
         val selector = ZoneSelectionView(service, bitmap, imageMaxHeight)
+        val modes = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        fun modeButton(res: Int, mode: PinDrawMode) =
+            selectorButton(res) { selector.mode = mode }
+        modes.addView(modeButton(R.string.pins_mode_rectangle, PinDrawMode.Rectangle))
+        modes.addView(modeButton(R.string.pins_mode_freehand, PinDrawMode.Freehand))
+        modes.addView(modeButton(R.string.pins_mode_arrow, PinDrawMode.Arrow))
+        modes.addView(modeButton(R.string.pins_mode_blur, PinDrawMode.Blur))
+        modes.addView(modeButton(R.string.pins_mode_marker, PinDrawMode.Marker))
+        card.addView(modes)
         card.addView(
             selector,
             LinearLayout.LayoutParams(
@@ -259,18 +271,19 @@ class ScreenshotPinController(
         actions.addView(selectorButton(R.string.pins_selector_cancel) {
             closeSelector()
         })
+        actions.addView(selectorButton(R.string.pins_undo_annotation) {
+            selector.undoAnnotation()
+        })
         actions.addView(View(service), LinearLayout.LayoutParams(0, 1, 1f))
         actions.addView(selectorButton(R.string.pins_selector_whole) {
             confirmPin(bitmap, Rect(0, 0, bitmap.width, bitmap.height))
         })
         actions.addView(selectorButton(R.string.pins_selector_pin, primary = true) {
-            val rect = selector.selectionInBitmap()
-            if (rect == null || rect.width() < MIN_ZONE_PX ||
-                rect.height() < MIN_ZONE_PX
-            ) {
+            val rendered = selector.renderResult()
+            if (rendered == null) {
                 toast(service.getString(R.string.pins_selector_too_small))
             } else {
-                confirmPin(bitmap, rect)
+                confirmRendered(rendered)
             }
         })
         card.addView(actions)
@@ -413,6 +426,42 @@ class ScreenshotPinController(
         toast(service.getString(R.string.pins_added))
     }
 
+    /** Épingle déjà rendue (zone dessinée + annotations appliquées). */
+    private fun confirmRendered(rendered: Bitmap) {
+        val cropped = downscale(rendered, MAX_PIN_DIMENSION_PX)
+        val id = UUID.randomUUID().toString()
+        val fileName = PinImages.save(service, cropped, id)
+        val width = cropped.width
+        val height = cropped.height
+        cropped.recycle()
+        if (fileName == null) {
+            toast(service.getString(R.string.pins_capture_failed))
+            closeSelector()
+            return
+        }
+        val current = PinsStore.load(service)
+        val slot = current.pins.count { it.floating } %
+            com.agupta07505.smartisland.model.PinsSettings.MAX_FLOATING
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        PinsStore.save(
+            service,
+            current.copy(enabled = true).withPin(
+                PinItem(
+                    id = id,
+                    title = service.getString(R.string.pins_capture_title_at, time),
+                    imageFile = fileName,
+                    imageWidthPx = width,
+                    imageHeightPx = height,
+                    sourcePackage = foregroundPackageProvider().orEmpty(),
+                    xPercent = 72f,
+                    yPercent = (26f + slot * 11f).coerceAtMost(78f)
+                )
+            )
+        )
+        closeSelector()
+        toast(service.getString(R.string.pins_added))
+    }
+
     private fun downscale(bitmap: Bitmap, maxDimension: Int): Bitmap {
         val largest = max(bitmap.width, bitmap.height)
         if (largest <= maxDimension) return bitmap
@@ -447,10 +496,21 @@ class ScreenshotPinController(
     }
 }
 
+/** Modes du sélecteur d'épingle (idée 61). */
+enum class PinDrawMode { Rectangle, Freehand, Arrow, Blur, Marker }
+
+private data class PinAnnotation(
+    val mode: PinDrawMode,
+    val points: List<Pair<Float, Float>>
+)
+
 /**
- * Image capturée + rectangle de sélection au doigt. La vue est
- * bornée à la carte du sélecteur ; les coordonnées sont converties
- * vers les pixels de la capture.
+ * Image capturée + zone dessinée au doigt et annotations simples
+ * (idée 61) : rectangle ou forme libre, puis flèche, flou au doigt
+ * ou marqueur, annulables trait par trait. Vue bornée à la carte
+ * du sélecteur ; tout est rendu localement dans l'image épinglée.
+ * Pas de texte libre : il faudrait le clavier dans cette fenêtre
+ * non focalisable, risque tactile écarté volontairement.
  */
 private class ZoneSelectionView(
     context: android.content.Context,
@@ -458,8 +518,12 @@ private class ZoneSelectionView(
     private val maxHeightPx: Int
 ) : View(context) {
 
+    var mode: PinDrawMode = PinDrawMode.Rectangle
     private val imageRect = RectF()
     private var selection: RectF? = null
+    private var freehand: MutableList<Pair<Float, Float>>? = null
+    private val annotations = mutableListOf<PinAnnotation>()
+    private var currentStroke: MutableList<Pair<Float, Float>>? = null
     private var downX = 0f
     private var downY = 0f
 
@@ -472,6 +536,8 @@ private class ZoneSelectionView(
         style = Paint.Style.STROKE
         strokeWidth = 3f * resources.displayMetrics.density
         isAntiAlias = true
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
     }
     private val bitmapPaint = Paint().apply {
         isFilterBitmap = true
@@ -479,8 +545,12 @@ private class ZoneSelectionView(
     }
 
     init {
-        contentDescription =
-            context.getString(R.string.pins_selector_desc)
+        contentDescription = context.getString(R.string.pins_selector_desc_v2)
+    }
+
+    fun undoAnnotation() {
+        if (annotations.isNotEmpty()) annotations.removeAt(annotations.lastIndex)
+        invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -508,16 +578,123 @@ private class ZoneSelectionView(
         )
     }
 
+    private fun pathOf(points: List<Pair<Float, Float>>): android.graphics.Path {
+        val path = android.graphics.Path()
+        points.forEachIndexed { index, (x, y) ->
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        return path
+    }
+
+    private fun drawAnnotation(
+        canvas: Canvas,
+        annotation: PinAnnotation,
+        transform: (Float, Float) -> Pair<Float, Float>,
+        scale: Float,
+        source: Bitmap?
+    ) {
+        val points = annotation.points.map { (x, y) -> transform(x, y) }
+        if (points.size < 2) return
+        val density = resources.displayMetrics.density
+        when (annotation.mode) {
+            PinDrawMode.Marker -> {
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(170, 250, 204, 21)
+                    style = Paint.Style.STROKE
+                    strokeWidth = 14f * density * scale
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+                canvas.drawPath(pathOf(points), paint)
+            }
+            PinDrawMode.Arrow -> {
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(244, 114, 182)
+                    style = Paint.Style.STROKE
+                    strokeWidth = 4f * density * scale
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val (x1, y1) = points.first()
+                val (x2, y2) = points.last()
+                canvas.drawLine(x1, y1, x2, y2, paint)
+                val angle = kotlin.math.atan2(y2 - y1, x2 - x1)
+                val head = 18f * density * scale
+                for (offset in listOf(2.6f, -2.6f)) {
+                    canvas.drawLine(
+                        x2, y2,
+                        x2 + head * kotlin.math.cos(angle + offset),
+                        y2 + head * kotlin.math.sin(angle + offset),
+                        paint
+                    )
+                }
+            }
+            PinDrawMode.Blur -> {
+                // Flou par pixelisation le long du trait, borné.
+                if (source == null) {
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(160, 148, 163, 184)
+                        style = Paint.Style.STROKE
+                        strokeWidth = 26f * density * scale
+                        strokeCap = Paint.Cap.ROUND
+                        strokeJoin = Paint.Join.ROUND
+                    }
+                    canvas.drawPath(pathOf(points), paint)
+                } else {
+                    val small = Bitmap.createScaledBitmap(
+                        source,
+                        max(1, source.width / 24),
+                        max(1, source.height / 24),
+                        true
+                    )
+                    canvas.save()
+                    val clip = android.graphics.Path()
+                    val strokePaint = Paint().apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 26f * density * scale
+                        strokeCap = Paint.Cap.ROUND
+                        strokeJoin = Paint.Join.ROUND
+                    }
+                    strokePaint.getFillPath(pathOf(points), clip)
+                    canvas.clipPath(clip)
+                    canvas.drawBitmap(
+                        small, null,
+                        RectF(0f, 0f, source.width.toFloat(), source.height.toFloat()),
+                        bitmapPaint
+                    )
+                    canvas.restore()
+                    small.recycle()
+                }
+            }
+            else -> Unit
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawBitmap(bitmap, null, imageRect, bitmapPaint)
-        val sel = selection ?: return
-        // Assombrir hors sélection, bordure accent sur la zone.
-        canvas.drawRect(imageRect.left, imageRect.top, imageRect.right, sel.top, dimPaint)
-        canvas.drawRect(imageRect.left, sel.bottom, imageRect.right, imageRect.bottom, dimPaint)
-        canvas.drawRect(imageRect.left, sel.top, sel.left, sel.bottom, dimPaint)
-        canvas.drawRect(sel.right, sel.top, imageRect.right, sel.bottom, dimPaint)
-        canvas.drawRoundRect(sel, 12f, 12f, borderPaint)
+        val sel = selection
+        if (sel != null) {
+            canvas.drawRect(imageRect.left, imageRect.top, imageRect.right, sel.top, dimPaint)
+            canvas.drawRect(imageRect.left, sel.bottom, imageRect.right, imageRect.bottom, dimPaint)
+            canvas.drawRect(imageRect.left, sel.top, sel.left, sel.bottom, dimPaint)
+            canvas.drawRect(sel.right, sel.top, imageRect.right, sel.bottom, dimPaint)
+            canvas.drawRoundRect(sel, 12f, 12f, borderPaint)
+        }
+        freehand?.takeIf { it.size > 1 }?.let { points ->
+            val path = pathOf(points).apply { close() }
+            canvas.save()
+            canvas.clipOutPath(path)
+            canvas.drawRect(imageRect, dimPaint)
+            canvas.restore()
+            canvas.drawPath(path, borderPaint)
+        }
+        val all = annotations + listOfNotNull(
+            currentStroke?.takeIf { it.size > 1 }
+                ?.let { PinAnnotation(mode, it.toList()) }
+        )
+        for (annotation in all) {
+            drawAnnotation(canvas, annotation, { x, y -> x to y }, 1f, null)
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -527,25 +704,53 @@ private class ZoneSelectionView(
             MotionEvent.ACTION_DOWN -> {
                 downX = x
                 downY = y
-                selection = RectF(x, y, x, y)
+                when (mode) {
+                    PinDrawMode.Rectangle -> {
+                        freehand = null
+                        selection = RectF(x, y, x, y)
+                    }
+                    PinDrawMode.Freehand -> {
+                        selection = null
+                        freehand = mutableListOf(x to y)
+                    }
+                    else -> currentStroke = mutableListOf(x to y)
+                }
                 parent?.requestDisallowInterceptTouchEvent(true)
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                selection = RectF(
-                    min(downX, x), min(downY, y),
-                    max(downX, x), max(downY, y)
-                )
+                when (mode) {
+                    PinDrawMode.Rectangle -> selection = RectF(
+                        min(downX, x), min(downY, y),
+                        max(downX, x), max(downY, y)
+                    )
+                    PinDrawMode.Freehand -> freehand?.add(x to y)
+                    else -> currentStroke?.add(x to y)
+                }
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (selection != null &&
-                    (abs(selection!!.width()) < 8f ||
-                        abs(selection!!.height()) < 8f)
-                ) {
-                    selection = null
+                when (mode) {
+                    PinDrawMode.Rectangle -> {
+                        if (selection != null &&
+                            (abs(selection!!.width()) < 8f ||
+                                abs(selection!!.height()) < 8f)
+                        ) selection = null
+                    }
+                    PinDrawMode.Freehand -> {
+                        val points = freehand
+                        if (points == null || points.size < 8) freehand = null
+                    }
+                    else -> {
+                        currentStroke?.takeIf { it.size > 1 }?.let {
+                            if (annotations.size < 40) {
+                                annotations += PinAnnotation(mode, it.toList())
+                            }
+                        }
+                        currentStroke = null
+                    }
                 }
                 invalidate()
                 performClick()
@@ -557,17 +762,53 @@ private class ZoneSelectionView(
 
     override fun performClick(): Boolean = super.performClick()
 
-    /** Sélection convertie en pixels de la capture, ou null. */
-    fun selectionInBitmap(): Rect? {
-        val sel = selection ?: return null
+    /** Bornes de la zone en coordonnées vue, ou null. */
+    private fun selectionBounds(): RectF? {
+        selection?.let { return RectF(it) }
+        val points = freehand ?: return null
+        if (points.size < 8) return null
+        return RectF(
+            points.minOf { it.first }, points.minOf { it.second },
+            points.maxOf { it.first }, points.maxOf { it.second }
+        )
+    }
+
+    /** Image finale : zone recadrée, hors forme assombri, annotations. */
+    fun renderResult(): Bitmap? {
+        val bounds = selectionBounds() ?: return null
         if (imageRect.width() <= 0f || imageRect.height() <= 0f) return null
         val scaleX = bitmap.width / imageRect.width()
         val scaleY = bitmap.height / imageRect.height()
-        return Rect(
-            ((sel.left - imageRect.left) * scaleX).toInt(),
-            ((sel.top - imageRect.top) * scaleY).toInt(),
-            ((sel.right - imageRect.left) * scaleX).toInt(),
-            ((sel.bottom - imageRect.top) * scaleY).toInt()
-        )
+        val left = ((bounds.left - imageRect.left) * scaleX).toInt()
+            .coerceIn(0, bitmap.width - 1)
+        val top = ((bounds.top - imageRect.top) * scaleY).toInt()
+            .coerceIn(0, bitmap.height - 1)
+        val right = ((bounds.right - imageRect.left) * scaleX).toInt()
+            .coerceIn(left + 1, bitmap.width)
+        val bottom = ((bounds.bottom - imageRect.top) * scaleY).toInt()
+            .coerceIn(top + 1, bitmap.height)
+        if (right - left < 24 || bottom - top < 24) return null
+        val result = Bitmap.createBitmap(
+            bitmap, left, top, right - left, bottom - top
+        ).copy(Bitmap.Config.ARGB_8888, true) ?: return null
+        val canvas = Canvas(result)
+        fun transform(x: Float, y: Float): Pair<Float, Float> =
+            ((x - imageRect.left) * scaleX - left) to
+                ((y - imageRect.top) * scaleY - top)
+        freehand?.let { points ->
+            val path = pathOf(points.map { (x, y) -> transform(x, y) })
+                .apply { close() }
+            canvas.save()
+            canvas.clipOutPath(path)
+            canvas.drawRect(
+                0f, 0f, result.width.toFloat(), result.height.toFloat(),
+                Paint().apply { color = Color.rgb(10, 12, 16) }
+            )
+            canvas.restore()
+        }
+        for (annotation in annotations) {
+            drawAnnotation(canvas, annotation, ::transform, scaleX, result)
+        }
+        return result
     }
 }

@@ -63,7 +63,7 @@ fun SupportSection() {
                     subtitle = stringResource(R.string.star_on_github_desc),
                     icon = Icons.Rounded.Star,
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mialai-ai/orbit-touch"))
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mialai-ai/ocelys"))
                         runCatchingLogged(TAG, "Failed to open Star on GitHub link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")
@@ -77,7 +77,7 @@ fun SupportSection() {
                     icon = Icons.Rounded.Feedback,
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/mialai-ai/orbit-touch/issues"))
+                            Uri.parse("https://github.com/mialai-ai/ocelys/issues"))
                         runCatchingLogged(TAG, "Failed to open Feature Request link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")
@@ -91,7 +91,7 @@ fun SupportSection() {
                     icon = Icons.Rounded.BugReport,
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/mialai-ai/orbit-touch/issues"))
+                            Uri.parse("https://github.com/mialai-ai/ocelys/issues"))
                         runCatchingLogged(TAG, "Failed to open Bug Report link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")
@@ -105,7 +105,7 @@ fun SupportSection() {
                     icon = Icons.Rounded.Gavel,
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/mialai-ai/orbit-touch/blob/refonte/LICENSE"))
+                            Uri.parse("https://github.com/mialai-ai/ocelys/blob/main/LICENSE"))
                         runCatchingLogged(TAG, "Failed to open License link") {
                             context.startActivity(intent)
                         } ?: context.showToast("Cannot open link")

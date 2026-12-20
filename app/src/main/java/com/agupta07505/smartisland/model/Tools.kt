@@ -296,7 +296,7 @@ data class ReminderItem(
 enum class PanelKind {
     Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents,
     Breezy, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History,
-    IslandControl, AppDrawer;
+    IslandControl, AppDrawer, InternalShortcuts, UtilityTools;
 
     /** Panneau réellement affiché : l'alias récentes ouvre Applications. */
     fun canonical(): PanelKind = if (this == Recents) AppDrawer else this
@@ -429,6 +429,14 @@ data class ToolsSettings(
      *  par défaut ; contenu/position dans StatsStripSettings,
      *  opacité en exception du global des panneaux ci-dessous. */
     val statsStrip: StatsStripSettings = StatsStripSettings.Default,
+    /** Raccourcis internes (idée 64) : opt-in, désactivé par défaut. */
+    val internalShortcutsPanelEnabled: Boolean = false,
+    /** Applications dont montrer les raccourcis ; vide = favoris. */
+    val internalShortcutPackages: List<String> = emptyList(),
+    /** Outils boussole/niveau/règle/lampe (idée 84) : opt-in. */
+    val utilityToolsPanelEnabled: Boolean = false,
+    /** Intensité lampe en pour cent, si l'appareil la règle. */
+    val utilityLampLevelPercent: Float = 100f,
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
     val caffeineIndicator: Boolean = true
@@ -466,6 +474,8 @@ data class ToolsSettings(
         PanelKind.History -> historyPanelEnabled
         PanelKind.IslandControl -> islandControlPanelEnabled
         PanelKind.AppDrawer -> appsPanelEnabled
+        PanelKind.InternalShortcuts -> internalShortcutsPanelEnabled
+        PanelKind.UtilityTools -> utilityToolsPanelEnabled
     }
 
     /** Motif effectif : exception d'action, sinon d'événement, sinon global. */
@@ -596,6 +606,10 @@ data class ToolsSettings(
         put("reminders", JSONArray().apply { reminders.forEach { put(it.toJson()) } })
         put("historyPanelEnabled", historyPanelEnabled)
         put("islandControlPanelEnabled", islandControlPanelEnabled)
+        put("internalShortcutsPanelEnabled", internalShortcutsPanelEnabled)
+        put("internalShortcutPackages", JSONArray(internalShortcutPackages))
+        put("utilityToolsPanelEnabled", utilityToolsPanelEnabled)
+        put("utilityLampLevelPercent", utilityLampLevelPercent.toDouble())
         put("islandControlXPercent", islandControlXPercent.toDouble())
         put("islandControlYPercent", islandControlYPercent.toDouble())
         put("favoriteApps", JSONArray().apply { favoriteApps.forEach { put(it) } })
@@ -795,6 +809,21 @@ data class ToolsSettings(
                 historyPanelEnabled = json.boolOr("historyPanelEnabled", false),
                 islandControlPanelEnabled =
                     json.boolOr("islandControlPanelEnabled", false),
+                internalShortcutsPanelEnabled =
+                    json.boolOr("internalShortcutsPanelEnabled", false),
+                internalShortcutPackages = run {
+                    val array = json.optJSONArray("internalShortcutPackages")
+                    if (array == null) emptyList() else
+                        (0 until minOf(array.length(), 24))
+                            .mapNotNull { array.optString(it, "").take(200)
+                                .ifBlank { null } }
+                            .distinct()
+                },
+                utilityToolsPanelEnabled =
+                    json.boolOr("utilityToolsPanelEnabled", false),
+                utilityLampLevelPercent =
+                    json.optDouble("utilityLampLevelPercent", 100.0)
+                        .toFloat().coerceIn(10f, 100f),
                 islandControlXPercent =
                     json.optDouble("islandControlXPercent", -1.0)
                         .toFloat().coerceIn(-1f, 100f),

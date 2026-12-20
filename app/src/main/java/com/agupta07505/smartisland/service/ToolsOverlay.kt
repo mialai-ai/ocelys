@@ -122,6 +122,18 @@ class ToolsPanelController(
     // Idée 58 : masquage par contexte, posé par le service.
     private var contextHidden: Boolean = false
 
+    // Idée 84 : capteurs seulement panneau outils ouvert.
+    private var utilitySensorManager: android.hardware.SensorManager? = null
+    private var utilitySensorListener:
+        android.hardware.SensorEventListener? = null
+
+    private fun stopUtilitySensors() {
+        val listener = utilitySensorListener ?: return
+        utilitySensorListener = null
+        runCatching { utilitySensorManager?.unregisterListener(listener) }
+        utilitySensorManager = null
+    }
+
     fun setContextHidden(hidden: Boolean) {
         if (contextHidden == hidden) return
         contextHidden = hidden
@@ -225,6 +237,7 @@ class ToolsPanelController(
             PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
             PanelKind.Reminder, PanelKind.History,
             PanelKind.IslandControl, PanelKind.Recents,
+            PanelKind.InternalShortcuts, PanelKind.UtilityTools,
             PanelKind.AppDrawer -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
@@ -373,6 +386,7 @@ class ToolsPanelController(
      * interrompue.
      */
     fun close() {
+        stopUtilitySensors()
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
         if (currentKind == PanelKind.IslandControl) {
             IslandControlBridge.holdIsland?.invoke(false)
@@ -457,6 +471,7 @@ class ToolsPanelController(
     }
 
     private fun removeCurrentNow() {
+        stopUtilitySensors()
         autoCloseHandler.removeCallbacks(autoCloseRunnable)
         // Remplacement par un autre panneau : l'île n'est plus
         // maintenue, sauf si le nouveau panneau est le contrôle.
@@ -532,6 +547,10 @@ class ToolsPanelController(
             context.getString(R.string.copy_screen_intro)
         PanelKind.ScreenTranslate ->
             context.getString(R.string.translate_screen_intro)
+        PanelKind.InternalShortcuts ->
+            context.getString(R.string.internal_shortcuts_dynamic_note)
+        PanelKind.UtilityTools ->
+            context.getString(R.string.tools_panel_utility_tools_desc)
         else -> null
     }
 
@@ -603,6 +622,8 @@ class ToolsPanelController(
                         PanelKind.Reminder, PanelKind.History,
                         PanelKind.AppDrawer -> ""
                         PanelKind.IslandControl -> "◉"
+                        PanelKind.InternalShortcuts -> "↗"
+                        PanelKind.UtilityTools -> "◎"
                     }
                     gravity = Gravity.CENTER
                     setTextColor(ACCENT)
@@ -634,6 +655,9 @@ class ToolsPanelController(
                         PanelKind.History -> R.string.tools_history_title
                         PanelKind.IslandControl -> R.string.island_control_title
                         PanelKind.AppDrawer -> R.string.app_drawer_title
+                        PanelKind.InternalShortcuts ->
+                            R.string.internal_shortcuts_title
+                        PanelKind.UtilityTools -> R.string.utility_tools_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -692,6 +716,8 @@ class ToolsPanelController(
             PanelKind.History -> buildHistory(content)
             PanelKind.IslandControl -> buildIslandControl(content)
             PanelKind.AppDrawer -> buildAppDrawer(content)
+            PanelKind.InternalShortcuts -> buildInternalShortcuts(content)
+            PanelKind.UtilityTools -> buildUtilityTools(content)
         }
         if (compact) {
             card.addView(content)
@@ -952,6 +978,266 @@ class ToolsPanelController(
             content.addView(
                 label(context.getString(R.string.island_control_no_reply))
             )
+        }
+    }
+
+    // ---------- Idée 64 : raccourcis internes ----------
+
+    private fun buildInternalShortcuts(content: LinearLayout) {
+        val tools = ToolsStore.load(context)
+        val packages = tools.internalShortcutPackages
+            .ifEmpty { tools.favoriteApps }
+        val status = label(
+            context.getString(R.string.internal_shortcuts_empty)
+        )
+        content.addView(status)
+        if (packages.isEmpty()) return
+        status.text = "…"
+        // Lecture locale bornée hors fil principal, à l'ouverture.
+        Thread {
+            val shortcuts = com.agupta07505.smartisland.util
+                .InternalShortcuts.load(context, packages)
+            handler.post {
+                if (currentKind != PanelKind.InternalShortcuts ||
+                    panelView == null
+                ) return@post
+                if (shortcuts.isEmpty()) {
+                    status.text = context.getString(
+                        R.string.internal_shortcuts_empty
+                    )
+                    return@post
+                }
+                content.removeView(status)
+                var lastApp = ""
+                for (shortcut in shortcuts) {
+                    if (shortcut.appLabel != lastApp) {
+                        lastApp = shortcut.appLabel
+                        content.addView(sectionLabel(lastApp))
+                    }
+                    val rowView = row(card = true)
+                    rowView.addView(
+                        bodyText(shortcut.label),
+                        LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                        )
+                    )
+                    rowView.isClickable = true
+                    rowView.setOnClickListener {
+                        val launched = com.agupta07505.smartisland.util
+                            .InternalShortcuts.launch(context, shortcut)
+                        if (launched) {
+                            close()
+                        } else {
+                            toast(
+                                context.getString(
+                                    R.string.internal_shortcuts_fallback
+                                )
+                            )
+                            com.agupta07505.smartisland.util
+                                .InternalShortcuts.launchApp(
+                                    context, shortcut.packageName
+                                )
+                            close()
+                        }
+                    }
+                    content.addView(rowView)
+                }
+            }
+        }.start()
+    }
+
+    // ---------- Idée 84 : boussole, niveau, règle, lampe ----------
+
+    private fun buildUtilityTools(content: LinearLayout) {
+        val tools = ToolsStore.load(context)
+        content.addView(sectionLabel(context.getString(R.string.utility_compass)))
+        val compassText = bodyText("— °")
+        compassText.textSize = 22f
+        content.addView(compassText)
+        content.addView(sectionLabel(context.getString(R.string.utility_level)))
+        val levelText = bodyText("— °")
+        levelText.textSize = 22f
+        content.addView(levelText)
+
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE)
+            as? android.hardware.SensorManager
+        val rotation = sensorManager?.getDefaultSensor(
+            android.hardware.Sensor.TYPE_ROTATION_VECTOR
+        )
+        val accel = sensorManager?.getDefaultSensor(
+            android.hardware.Sensor.TYPE_ACCELEROMETER
+        )
+        if (sensorManager == null || (rotation == null && accel == null)) {
+            content.addView(
+                label(context.getString(R.string.utility_no_sensor))
+            )
+        } else {
+            stopUtilitySensors()
+            val listener = object : android.hardware.SensorEventListener {
+                private var lastUpdateMs = 0L
+                override fun onAccuracyChanged(
+                    sensor: android.hardware.Sensor?, accuracy: Int
+                ) = Unit
+
+                override fun onSensorChanged(
+                    event: android.hardware.SensorEvent
+                ) {
+                    // Au plus ~10 mises à jour par seconde, panneau ouvert.
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (now - lastUpdateMs < 100L) return
+                    lastUpdateMs = now
+                    if (event.sensor.type ==
+                        android.hardware.Sensor.TYPE_ROTATION_VECTOR
+                    ) {
+                        val matrix = FloatArray(9)
+                        android.hardware.SensorManager
+                            .getRotationMatrixFromVector(matrix, event.values)
+                        val orientation = FloatArray(3)
+                        android.hardware.SensorManager
+                            .getOrientation(matrix, orientation)
+                        var azimuth = Math.toDegrees(
+                            orientation[0].toDouble()
+                        ).toFloat()
+                        if (azimuth < 0f) azimuth += 360f
+                        val cardinal = arrayOf(
+                            "N", "NE", "E", "SE", "S", "SO", "O", "NO"
+                        )[((azimuth + 22.5f) / 45f).toInt() % 8]
+                        compassText.text =
+                            "${azimuth.toInt()}° $cardinal"
+                    } else if (event.sensor.type ==
+                        android.hardware.Sensor.TYPE_ACCELEROMETER
+                    ) {
+                        val x = event.values[0]
+                        val y = event.values[1]
+                        val z = event.values[2]
+                        val tilt = Math.toDegrees(
+                            kotlin.math.atan2(
+                                kotlin.math.sqrt(
+                                    (x * x + y * y).toDouble()
+                                ),
+                                kotlin.math.abs(z.toDouble())
+                            )
+                        )
+                        levelText.text = "${"%.1f".format(tilt)}°"
+                    }
+                }
+            }
+            utilitySensorManager = sensorManager
+            utilitySensorListener = listener
+            rotation?.let {
+                sensorManager.registerListener(
+                    listener, it,
+                    android.hardware.SensorManager.SENSOR_DELAY_UI
+                )
+            }
+            accel?.let {
+                sensorManager.registerListener(
+                    listener, it,
+                    android.hardware.SensorManager.SENSOR_DELAY_UI
+                )
+            }
+        }
+
+        content.addView(sectionLabel(context.getString(R.string.utility_ruler)))
+        content.addView(RulerView(context))
+        content.addView(
+            label(context.getString(R.string.utility_ruler_note))
+        )
+
+        content.addView(sectionLabel(context.getString(R.string.utility_lamp)))
+        val lampRow = row()
+        lampRow.addView(
+            smallButton(R.string.utility_lamp_on, primary = true) {
+                com.agupta07505.smartisland.util.TorchController
+                    .attach(context, true)
+                com.agupta07505.smartisland.util.TorchController.powerTap()
+            }
+        )
+        val levelLabel = label(
+            context.getString(
+                R.string.utility_lamp_level,
+                tools.utilityLampLevelPercent.toInt()
+            )
+        )
+        lampRow.addView(levelLabel)
+        content.addView(lampRow)
+        val seek = SeekBar(context).apply {
+            max = 90
+            progress = (tools.utilityLampLevelPercent - 10f)
+                .toInt().coerceIn(0, 90)
+            setOnSeekBarChangeListener(
+                object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(
+                        bar: SeekBar?, progress: Int, fromUser: Boolean
+                    ) {
+                        if (!fromUser) return
+                        val percent = progress + 10
+                        levelLabel.text = context.getString(
+                            R.string.utility_lamp_level, percent
+                        )
+                        val current = ToolsStore.load(context)
+                        ToolsStore.save(
+                            context,
+                            current.copy(
+                                utilityLampLevelPercent = percent.toFloat()
+                            )
+                        )
+                        // Niveau 1..10 approximatif, borné par l'appareil.
+                        com.agupta07505.smartisland.util.TorchController
+                            .attach(context, true)
+                        com.agupta07505.smartisland.util.TorchController
+                            .setLevel((percent / 10).coerceIn(1, 10))
+                    }
+
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+                }
+            )
+        }
+        content.addView(seek)
+    }
+
+    /** Règle horizontale en centimètres, densité déclarée de l'écran. */
+    private inner class RulerView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(220, 255, 255, 255)
+            strokeWidth = dp(1).toFloat()
+            textSize = dp(11).toFloat()
+        }
+
+        override fun onMeasure(
+            widthMeasureSpec: Int, heightMeasureSpec: Int
+        ) {
+            setMeasuredDimension(
+                MeasureSpec.getSize(widthMeasureSpec), dp(44)
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val xdpi = resources.displayMetrics.xdpi
+                .takeIf { it > 50f } ?: resources.displayMetrics.densityDpi
+                    .toFloat()
+            val pxPerCm = xdpi / 2.54f
+            val baseline = height - dp(14).toFloat()
+            canvas.drawLine(0f, baseline, width.toFloat(), baseline, paint)
+            var mm = 0
+            while (mm * pxPerCm / 10f <= width) {
+                val x = mm * pxPerCm / 10f
+                val len = when {
+                    mm % 10 == 0 -> dp(16)
+                    mm % 5 == 0 -> dp(10)
+                    else -> dp(6)
+                }.toFloat()
+                canvas.drawLine(x, baseline, x, baseline - len, paint)
+                if (mm % 10 == 0) {
+                    canvas.drawText(
+                        "${mm / 10}", x + dp(2), baseline - dp(18).toFloat(),
+                        paint
+                    )
+                }
+                mm++
+            }
         }
     }
 

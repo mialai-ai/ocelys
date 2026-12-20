@@ -190,6 +190,10 @@ class EdgeGestureExecutor(
             GestureAction.TRANSLATE_SCREEN_TEXT -> translateScreenText()
             GestureAction.ONE_HAND_TOGGLE -> oneHandToggle()
             GestureAction.GRAVITY_TRIGGER -> gravityTrigger()
+            GestureAction.INTERNAL_SHORTCUTS_PANEL ->
+                panels.toggle(PanelKind.InternalShortcuts)
+            GestureAction.UTILITY_TOOLS_PANEL ->
+                panels.toggle(PanelKind.UtilityTools)
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }

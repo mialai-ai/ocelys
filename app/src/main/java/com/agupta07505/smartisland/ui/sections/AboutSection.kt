@@ -173,26 +173,26 @@ private fun AboutRepoCard(
                     icon = Icons.Rounded.Star,
                     label = "Stars",
                     tint = MaterialTheme.colorScheme.primary,
-                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch")) }
+                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/ocelys")) }
                 )
                 RepoBadge(
                     icon = Icons.Rounded.ForkRight,
                     label = "Forks",
                     tint = MaterialTheme.colorScheme.primary,
-                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch/fork")) }
+                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/ocelys/fork")) }
                 )
                 RepoBadge(
                     icon = Icons.Rounded.BugReport,
                     label = "Issues",
                     tint = MaterialTheme.colorScheme.primary,
-                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch/issues")) }
+                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/ocelys/issues")) }
                 )
                 RepoBadge(
                     icon = Icons.Rounded.Description,
                     label = "License",
                     value = "GPL-3.0",
                     tint = MaterialTheme.colorScheme.primary,
-                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/orbit-touch/blob/refonte/LICENSE")) }
+                    onClick = { context.startActivity(viewIntent("https://github.com/mialai-ai/ocelys/blob/main/LICENSE")) }
                 )
             }
         }
@@ -272,7 +272,7 @@ private fun AboutLinksCard(
                 label = stringResource(R.string.privacy_policy_title),
                 subtitle = stringResource(R.string.privacy_policy_desc),
                 icon = Icons.Rounded.Lock,
-                onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch/blob/refonte/docs/PRIVACY.md", "Failed to open Privacy Policy") }
+                onClick = { openLink(context, "https://github.com/mialai-ai/ocelys/blob/main/docs/PRIVACY.md", "Failed to open Privacy Policy") }
             )
             SettingsDivider(alpha = 0.25f)
 
@@ -281,7 +281,7 @@ private fun AboutLinksCard(
                 subtitle = stringResource(R.string.license_title),
                 infoDescription = null,
                 icon = Icons.Rounded.Description,
-                onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch/blob/refonte/LICENSE", "Failed to open Terms of Use") }
+                onClick = { openLink(context, "https://github.com/mialai-ai/ocelys/blob/main/LICENSE", "Failed to open Terms of Use") }
             )
             SettingsDivider(alpha = 0.25f)
 
@@ -290,7 +290,7 @@ private fun AboutLinksCard(
                 subtitle = stringResource(R.string.star_on_github),
                 infoDescription = null,
                 icon = Icons.Rounded.Code,
-                onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch", "Failed to open Ocelys repository") }
+                onClick = { openLink(context, "https://github.com/mialai-ai/ocelys", "Failed to open Ocelys repository") }
             )
             SettingsDivider(alpha = 0.25f)
 
@@ -339,7 +339,7 @@ private fun DeveloperContactCard(context: Context) {
                 ContactButton(
                     icon = { GithubIcon(tint = MaterialTheme.colorScheme.onSurface) },
                     label = "Ocelys",
-                    onClick = { openLink(context, "https://github.com/mialai-ai/orbit-touch", "Failed to open Ocelys repository") },
+                    onClick = { openLink(context, "https://github.com/mialai-ai/ocelys", "Failed to open Ocelys repository") },
                     modifier = Modifier.weight(1f)
                 )
                 ContactButton(

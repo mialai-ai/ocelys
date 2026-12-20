@@ -189,6 +189,12 @@ private fun demoEnableUpdate(
         GestureAction.APP_DRAWER_PANEL ->
             if (tools.appsPanelEnabled) null
             else tools.withAppsPanelEnabled(true)
+        GestureAction.INTERNAL_SHORTCUTS_PANEL ->
+            if (tools.internalShortcutsPanelEnabled) null
+            else tools.copy(internalShortcutsPanelEnabled = true)
+        GestureAction.UTILITY_TOOLS_PANEL ->
+            if (tools.utilityToolsPanelEnabled) null
+            else tools.copy(utilityToolsPanelEnabled = true)
         GestureAction.CAFFEINE ->
             if (tools.caffeineEnabled) null else tools.copy(caffeineEnabled = true)
         GestureAction.ONE_HAND_TOGGLE ->
@@ -408,7 +414,11 @@ private fun ToolsDemoCard() {
         GestureAction.PINS_PANEL to R.string.pins_title,
         GestureAction.PIN_SCREEN_TEXT to R.string.gesture_action_pin_screen_text,
         GestureAction.ONE_HAND_TOGGLE to R.string.one_hand_title,
-        GestureAction.GRAVITY_TRIGGER to R.string.gravity_title
+        GestureAction.GRAVITY_TRIGGER to R.string.gravity_title,
+        GestureAction.INTERNAL_SHORTCUTS_PANEL to
+            R.string.tools_panel_internal_shortcuts,
+        GestureAction.UTILITY_TOOLS_PANEL to
+            R.string.tools_panel_utility_tools
     )
 
     fun execute(choice: GestureActionChoice, afterEnable: Boolean = false) {

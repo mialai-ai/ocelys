@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -187,6 +188,8 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.RUN_SEQUENCE -> R.string.gesture_action_run_sequence
     GestureAction.ONE_HAND_TOGGLE -> R.string.gesture_action_one_hand
     GestureAction.GRAVITY_TRIGGER -> R.string.gesture_action_gravity
+    GestureAction.INTERNAL_SHORTCUTS_PANEL -> R.string.gesture_action_internal_shortcuts
+    GestureAction.UTILITY_TOOLS_PANEL -> R.string.gesture_action_utility_tools
     else -> R.string.gesture_action_unavailable
 }
 
@@ -242,6 +245,8 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.RUN_SEQUENCE -> Icons.Rounded.PlayArrow
     GestureAction.ONE_HAND_TOGGLE -> Icons.Rounded.TouchApp
     GestureAction.GRAVITY_TRIGGER -> Icons.Rounded.AutoAwesome
+    GestureAction.INTERNAL_SHORTCUTS_PANEL -> Icons.Rounded.Apps
+    GestureAction.UTILITY_TOOLS_PANEL -> Icons.Rounded.Explore
     else -> Icons.Rounded.Block
 }
 

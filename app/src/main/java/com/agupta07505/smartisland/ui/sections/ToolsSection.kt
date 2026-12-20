@@ -1174,6 +1174,28 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 searchKey = "tools.islandControl"
             )
             AppSwitchRow(
+                title = stringResource(R.string.tools_panel_internal_shortcuts),
+                subtitle = stringResource(
+                    R.string.tools_panel_internal_shortcuts_desc
+                ),
+                checked = tools.internalShortcutsPanelEnabled,
+                onCheckedChange = {
+                    update(tools.copy(internalShortcutsPanelEnabled = it))
+                },
+                searchKey = "tools.internalShortcuts"
+            )
+            AppSwitchRow(
+                title = stringResource(R.string.tools_panel_utility_tools),
+                subtitle = stringResource(
+                    R.string.tools_panel_utility_tools_desc
+                ),
+                checked = tools.utilityToolsPanelEnabled,
+                onCheckedChange = {
+                    update(tools.copy(utilityToolsPanelEnabled = it))
+                },
+                searchKey = "tools.utilityTools"
+            )
+            AppSwitchRow(
                 title = stringResource(R.string.tools_panel_breezy),
                 subtitle = stringResource(R.string.tools_panel_breezy_desc),
                 checked = tools.breezyPanelEnabled,
@@ -1210,7 +1232,11 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.IslandControl to
                     R.string.tools_panel_island_control,
                 com.agupta07505.smartisland.model.PanelKind.AppDrawer to
-                    R.string.app_drawer_title
+                    R.string.app_drawer_title,
+                com.agupta07505.smartisland.model.PanelKind.InternalShortcuts to
+                    R.string.tools_panel_internal_shortcuts,
+                com.agupta07505.smartisland.model.PanelKind.UtilityTools to
+                    R.string.tools_panel_utility_tools
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(
