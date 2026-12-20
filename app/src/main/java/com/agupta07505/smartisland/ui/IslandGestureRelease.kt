@@ -225,6 +225,13 @@ private fun TouchState.tapCollapsedPill() {
         ui.onWidgetValueTap?.invoke()
     } else if (wiring.view.notifications.isEmpty() && wiring.view.hasIdleStoredCards) {
         wiring.actions.idle.revealCards()
+    } else if (wiring.view.notifications.isNotEmpty()) {
+        // BUG-061 : appui court sur l'île avec notification = ouvrir,
+        // centre compris. Avant, le centre portrait partait en
+        // contrôle d'inactivité (cartes rangées) : l'appui court
+        // semblait sans effet, puis le panneau de contrôle ne
+        // trouvait plus de carte visible à ouvrir.
+        wiring.actions.expand.toggle()
     } else if (portraitCenterTapIsIdleControl(isLandscape, settings.enableNotchMode,
         wiring.view.notifications.isNotEmpty()) &&
         pillCenterTapHit(

@@ -1310,12 +1310,32 @@ class IslandViewModel(
      */
     fun openForControlPanel(): Boolean {
         if (feed.allCards().isEmpty()) return false
+        // BUG-061 : cartes rangées (appui central, délai d'inactivité)
+        // ou liste visible en retard d'un pas sur la révélation :
+        // révéler franchement, puis réessayer borné jusqu'à ce que
+        // la carte visible existe, au lieu d'échouer en silence.
+        feed.setIdleClosedByTap(false)
+        revealIdleCards(tapAnimation = false)
         revealStoredBesideLive()
         if (expanded.value) {
             resetAutoCollapseTimer()
             return true
         }
-        return openFromGesture(null)
+        if (openFromGesture(null)) return true
+        if (shadeOpen.value) return false
+        viewModelScope.launch {
+            repeat(25) {
+                delay(40)
+                if (expanded.value) return@launch
+                if (visibleNotifications.value.isNotEmpty() &&
+                    openFromGesture(null)
+                ) {
+                    resetAutoCollapseTimer()
+                    return@launch
+                }
+            }
+        }
+        return true
     }
 
     /**
