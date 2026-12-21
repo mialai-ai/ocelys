@@ -127,8 +127,19 @@ class FullscreenDetector(
         scheduleTick()
         appKey = null
         panelPresent = false
-        val present = runCatchingLogged(TAG, "Status bar could not be read") {
-            readStatusBarPresent(service.windows.orEmpty())
+        // Diagnostic : lecture IPC de la liste et analyse chronométrées
+        // séparément (l'analyse partagée ci-dessous n'a pas d'IPC).
+        val windows = runCatchingLogged(TAG, "Window list could not be read") {
+            BatteryDiagnostics.timed(BatteryDiagnostics.fullscreenIpcTime) {
+                service.windows.orEmpty()
+            }
+        }
+        val present = if (windows == null) null else runCatchingLogged(
+            TAG, "Status bar could not be read"
+        ) {
+            BatteryDiagnostics.timed(BatteryDiagnostics.fullscreenAnalysisTime) {
+                readStatusBarPresent(windows)
+            }
         }
         applyReading(present)
     }
@@ -154,7 +165,9 @@ class FullscreenDetector(
         appKey = null
         panelPresent = false
         val present = runCatchingLogged(TAG, "Status bar could not be read") {
-            readStatusBarPresent(windows)
+            BatteryDiagnostics.timed(BatteryDiagnostics.fullscreenAnalysisTime) {
+                readStatusBarPresent(windows)
+            }
         }
         applyReading(present)
     }

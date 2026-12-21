@@ -54,6 +54,8 @@ import com.agupta07505.smartisland.model.StatsStripItem
 import com.agupta07505.smartisland.model.StatsStripOrientation
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.ToolsSettings
+import com.agupta07505.smartisland.util.BatteryDiagnostics
+import com.agupta07505.smartisland.util.BatterySurface
 import com.agupta07505.smartisland.util.OcelysMessage
 import java.io.File
 import java.util.Locale
@@ -73,6 +75,9 @@ class StatsStripOverlayController(private val context: Context) {
 
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    // Batterie : service système en cache, pas de getSystemService par tick.
+    private val powerManager =
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val handler = Handler(Looper.getMainLooper())
     private val reader = StatsReader(context)
 
@@ -110,14 +115,16 @@ class StatsStripOverlayController(private val context: Context) {
             // Défense en profondeur : l'hôte coupe déjà écran
             // éteint, mais si un réveil nous échappe, on s'arrête
             // au lieu de continuer à lire des statistiques.
-            val interactive = (context.getSystemService(Context.POWER_SERVICE)
-                as? PowerManager)?.isInteractive != false
+            val interactive = powerManager?.isInteractive != false
             if (!interactive) {
                 removeAll()
                 return
             }
-            com.agupta07505.smartisland.util.BatteryDiagnostics.onStatsTick()
-            refreshText()
+            BatteryDiagnostics.onStatsTick()
+            val textChanged = BatteryDiagnostics.timed(BatteryDiagnostics.statsTickTime) {
+                refreshText()
+            }
+            if (textChanged) BatteryDiagnostics.onStatsTextChanged()
             handler.postDelayed(this, refreshDelayMs())
         }
     }
@@ -219,8 +226,12 @@ class StatsStripOverlayController(private val context: Context) {
                 lastKey = null
                 return
             }
+            BatteryDiagnostics.registerWindow(band, BatterySurface.StatsStrip, layout)
         } else {
-            runCatching { windowManager.updateViewLayout(band, layout) }
+            runCatching {
+                windowManager.updateViewLayout(band, layout)
+                BatteryDiagnostics.onWindowUpdateLayout(band, BatterySurface.StatsStrip, layout)
+            }
         }
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, refreshDelayMs())
@@ -250,6 +261,7 @@ class StatsStripOverlayController(private val context: Context) {
         reader.resetTransient()
         view?.let { band ->
             band.animate().cancel()
+            BatteryDiagnostics.unregisterWindow(band)
             if (band.parent != null) {
                 runCatching { windowManager.removeView(band) }
             }
@@ -276,7 +288,10 @@ class StatsStripOverlayController(private val context: Context) {
         refreshText()
         layout.flags = layout.flags and
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        runCatching { windowManager.updateViewLayout(band, layout) }
+        runCatching {
+            windowManager.updateViewLayout(band, layout)
+            BatteryDiagnostics.onWindowUpdateLayout(band, BatterySurface.StatsStrip, layout)
+        }
             .onFailure {
                 moveMode = false
                 return false
@@ -399,7 +414,10 @@ class StatsStripOverlayController(private val context: Context) {
                 dragStartRawY = event.rawY
                 dragStartX = layout.x
                 dragStartY = layout.y
-                runCatching { windowManager.updateViewLayout(band, layout) }
+                runCatching {
+            windowManager.updateViewLayout(band, layout)
+            BatteryDiagnostics.onWindowUpdateLayout(band, BatterySurface.StatsStrip, layout)
+        }
             }
             MotionEvent.ACTION_MOVE -> {
                 layout.x = (dragStartX + (event.rawX - dragStartRawX).toInt())
@@ -412,7 +430,10 @@ class StatsStripOverlayController(private val context: Context) {
                         0,
                         (metrics.heightPixels - band.height).coerceAtLeast(0)
                     )
-                runCatching { windowManager.updateViewLayout(band, layout) }
+                runCatching {
+            windowManager.updateViewLayout(band, layout)
+            BatteryDiagnostics.onWindowUpdateLayout(band, BatterySurface.StatsStrip, layout)
+        }
             }
             MotionEvent.ACTION_UP -> finishMoveMode(save = true)
             MotionEvent.ACTION_CANCEL -> finishMoveMode(save = false)
@@ -433,8 +454,9 @@ class StatsStripOverlayController(private val context: Context) {
         return band.measuredWidth to band.measuredHeight
     }
 
-    private fun refreshText() {
-        val band = view ?: return
+    /** Rend vrai si le texte affiché a changé (diagnostic batterie). */
+    private fun refreshText(): Boolean {
+        val band = view ?: return false
         val column =
             tools.statsStrip.orientation == StatsStripOrientation.Column
         val base = reader.text(tools.statsStrip.effectiveItems, column)
@@ -445,7 +467,9 @@ class StatsStripOverlayController(private val context: Context) {
         }
         if (band.text?.toString() != text) {
             band.text = text
+            return true
         }
+        return false
     }
 
     private fun buildView(): TextView = TextView(context).apply {
@@ -511,6 +535,10 @@ class StatsStripOverlayController(private val context: Context) {
  * mémoire, effacés dès que la bande disparaît.
  */
 private class StatsReader(private val context: Context) {
+
+    // Batterie : service système en cache, pas de getSystemService par tick.
+    private val activityManager =
+        context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
 
     private var previousCpuTotal: Long = -1L
     private var previousCpuIdle: Long = -1L
@@ -596,8 +624,7 @@ private class StatsReader(private val context: Context) {
     }
 
     private fun ram(): String? {
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE)
-            as? ActivityManager ?: return null
+        val manager = activityManager ?: return null
         val info = ActivityManager.MemoryInfo()
         runCatching { manager.getMemoryInfo(info) }.getOrElse { return null }
         if (info.totalMem <= 0L) return null
@@ -644,7 +671,7 @@ private class StatsReader(private val context: Context) {
         val sample = runCatching {
             val line = File("/proc/stat").bufferedReader().use { it.readLine() }
                 ?: return@runCatching null
-            val fields = line.split(Regex("\\s+"))
+            val fields = line.split(WHITESPACE)
             if (fields.firstOrNull() != "cpu" || fields.size < 9) {
                 return@runCatching null
             }
@@ -675,6 +702,8 @@ private class StatsReader(private val context: Context) {
     private companion object {
         const val STORAGE_CACHE_MS = 60_000L
         const val CPU_RETRY_MS = 60_000L
+        // Batterie : Regex précompilée, pas reconstruite à chaque tick CPU.
+        val WHITESPACE = Regex("\\s+")
     }
 }
 

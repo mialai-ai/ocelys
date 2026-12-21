@@ -50,6 +50,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import com.agupta07505.smartisland.util.BatteryDiagnostics
+import com.agupta07505.smartisland.util.BatterySurface
 
 class ElementsOverlayController(
     private val context: Context,
@@ -160,7 +162,10 @@ class ElementsOverlayController(
                 onPositionChanged = onPositionChanged
             )
             runCatching { windowManager.addView(view, params) }
-                .onSuccess { views.add(view to params) }
+                .onSuccess {
+                    views.add(view to params)
+                    BatteryDiagnostics.registerWindow(view, BatterySurface.Elements, params)
+                }
         }
     }
 
@@ -178,6 +183,7 @@ class ElementsOverlayController(
         gravityAnimator.cancel(restore = false)
         views.forEach { (view, _) ->
             view.rotation = 0f
+            BatteryDiagnostics.unregisterWindow(view)
             runCatching { windowManager.removeView(view) }
         }
         views.clear()
@@ -215,7 +221,10 @@ class ElementsOverlayController(
 
     private fun closeMenu() {
         menuHandler.removeCallbacks(menuAutoClose)
-        menuView?.let { view -> runCatching { windowManager.removeView(view) } }
+        menuView?.let { view ->
+            BatteryDiagnostics.unregisterWindow(view)
+            runCatching { windowManager.removeView(view) }
+        }
         menuView = null
     }
 
@@ -260,6 +269,7 @@ class ElementsOverlayController(
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         runCatching { windowManager.addView(view, params) }
             .onSuccess {
+                BatteryDiagnostics.registerWindow(view, BatterySurface.Elements, params)
                 menuView = view
                 menuHandler.postDelayed(menuAutoClose, 20_000L)
             }
@@ -492,7 +502,10 @@ private class ElementView(
             } else {
                 screenWidth - peek
             }
-            runCatching { windowManager.updateViewLayout(this, params) }
+            runCatching {
+                windowManager.updateViewLayout(this, params)
+                BatteryDiagnostics.onWindowUpdateLayout(this, BatterySurface.Elements, params)
+            }
         }
     }
 
@@ -500,7 +513,10 @@ private class ElementView(
         alpha = 1f
         if (homeX >= 0 && params.x != homeX) {
             params.x = homeX
-            runCatching { windowManager.updateViewLayout(this, params) }
+            runCatching {
+                windowManager.updateViewLayout(this, params)
+                BatteryDiagnostics.onWindowUpdateLayout(this, BatterySurface.Elements, params)
+            }
         }
     }
 
@@ -819,7 +835,10 @@ private class ElementView(
                     }
                     params.x = nextX
                     params.y = nextY
-                    runCatching { windowManager.updateViewLayout(this, params) }
+                    runCatching {
+                windowManager.updateViewLayout(this, params)
+                BatteryDiagnostics.onWindowUpdateLayout(this, BatterySurface.Elements, params)
+            }
                     invalidate()
                     return true
                 }

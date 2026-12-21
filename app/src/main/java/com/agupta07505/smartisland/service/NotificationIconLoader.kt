@@ -146,7 +146,11 @@ internal class NotificationIconLoader(private val context: Context) {
         keyPrefix: String,
         failureLabel: String
     ): Bitmap? {
-        val key = icon.sourceKey(packageName)?.let { "$keyPrefix|$it" }
+        // Appel protégé : une empreinte illisible ne doit jamais faire
+        // perdre la carte, on charge alors sans cache.
+        val key = runCatchingLogged(TAG, "Icon sourceKey failed") {
+            icon.sourceKey(packageName)
+        }?.let { "$keyPrefix|$it" }
         if (key != null) largeIcons.get(key)?.let { return it }
         return runCatchingLogged(TAG, failureLabel) {
             icon.loadDrawable(context)
@@ -154,15 +158,22 @@ internal class NotificationIconLoader(private val context: Context) {
         }?.also { bitmap -> if (key != null) largeIcons.put(key, bitmap) }
     }
 
-    /** Empreinte stable d'une source Icon, null sans descripteur stable (bitmap/données). */
+    /**
+     * Empreinte stable d'une source Icon, null sans descripteur stable.
+     * Ne lire [Icon.getUri] que pour les types porteurs d'URI : pour un
+     * bitmap (TYPE_BITMAP) ou des données, getUri() lève
+     * IllegalStateException — c'était le bug qui faisait perdre les
+     * cartes à grande icône bitmap (exceptions dans les journaux).
+     * Types : 4 = TYPE_URI, 5 = TYPE_ADAPTIVE_BITMAP (bitmap, pas
+     * d'URI : null), 6 = TYPE_URI_ADAPTIVE_BITMAP. Valeurs numériques
+     * pour ne pas dépendre du niveau d'API des constantes.
+     */
     private fun Icon.sourceKey(packageName: String): String? = when (type) {
         Icon.TYPE_RESOURCE ->
             "$packageName|$type|${resPackage?.takeIf { it.isNotEmpty() } ?: packageName}|$resId|"
-        Icon.TYPE_URI ->
+        Icon.TYPE_URI, 6 ->
             uri?.let { "$packageName|$type|||$it" }
-        // Autres types porteurs d'URI (adaptive bitmap) : la constante
-        // n'existe pas dans le SDK de compilation, l'URI suffit.
-        else -> uri?.let { "$packageName|$type|||$it" }
+        else -> null
     }
 
     fun action(action: Notification.Action, packageName: String): Bitmap? {

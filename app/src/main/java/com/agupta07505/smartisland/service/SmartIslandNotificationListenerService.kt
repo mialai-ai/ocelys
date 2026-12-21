@@ -794,7 +794,10 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
                 NotificationSoundPlayer.captureRanking(sbn.key, rankingMap, null)
             } else {
                 BatteryDiagnostics.onRankingRead()
-                NotificationSoundPlayer.captureRanking(sbn.key, null, currentRanking)
+                val ranking = BatteryDiagnostics.timed(BatteryDiagnostics.rankingIpcTime) {
+                    currentRanking
+                }
+                NotificationSoundPlayer.captureRanking(sbn.key, null, ranking)
             }
         }
 

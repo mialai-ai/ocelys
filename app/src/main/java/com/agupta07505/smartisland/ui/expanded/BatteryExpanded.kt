@@ -98,7 +98,7 @@ fun BatteryExpanded(
     val visual = resolveBatteryVisual(notification.category, notification.title, pct)
     val batteryColor = batteryVisualColor(visual, Color(settings.batteryColor), settings.cardEventColor)
     val saverOn by rememberBatterySaverOn(track = true)
-    val pulse = rememberBatteryPulse(visual)
+    val pulse = rememberBatteryPulse(visual, shown = com.agupta07505.smartisland.ui.LocalCardShown.current)
 
     val animatedProgress = remember { Animatable(0f) }
     LaunchedEffect(progress) {

@@ -38,6 +38,12 @@ object AppLogRecorder {
     private const val STATE_PREFS = "smartisland_log_state"
     private const val KEY_RECORDING = "recording"
 
+    // Batterie : SimpleDateFormat réutilisé, un par fil (il n'est pas
+    // thread-safe) au lieu d'en reconstruire un à chaque entrée.
+    private val timestampFormat = ThreadLocal.withInitial {
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    }
+
     private val inMemoryLogs = ConcurrentLinkedQueue<String>()
     private val logCount = AtomicInteger(0)
 
@@ -166,10 +172,18 @@ object AppLogRecorder {
     }
 
     fun record(level: String, tag: String, message: String, tr: Throwable? = null) {
+        // Diagnostic batterie : durée de record() (sort avant nanoTime
+        // si le diagnostic est coupé).
+        BatteryDiagnostics.timed(BatteryDiagnostics.logRecordTime) {
+            recordInternal(level, tag, message, tr)
+        }
+    }
+
+    private fun recordInternal(level: String, tag: String, message: String, tr: Throwable?) {
         if (BuildConfig.DEBUG) mirrorToLogcat(level, tag, message, tr)
         if (!isRecording) return
 
-        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+        val timestamp = timestampFormat.get()!!.format(Date())
         val threadName = Thread.currentThread().name
         val entry = buildString {
             append("[$timestamp] [Thread: $threadName] [$level/$tag] $message")
@@ -210,13 +224,17 @@ object AppLogRecorder {
         val file = logFile ?: return
         runCatching {
             diskExecutor.execute {
-                runCatching {
-                    if (file.exists() && file.length() > MAX_FILE_BYTES) {
-                        val text = file.readText(Charsets.UTF_8)
-                        val cut = text.indexOf(ENTRY_SEPARATOR, text.length / 2)
-                        file.writeText(if (cut >= 0) text.substring(cut + 1) else "", Charsets.UTF_8)
+                // Diagnostic batterie : durée réelle d'écriture, sur le
+                // fil d'écriture.
+                BatteryDiagnostics.timed(BatteryDiagnostics.logDiskWriteTime) {
+                    runCatching {
+                        if (file.exists() && file.length() > MAX_FILE_BYTES) {
+                            val text = file.readText(Charsets.UTF_8)
+                            val cut = text.indexOf(ENTRY_SEPARATOR, text.length / 2)
+                            file.writeText(if (cut >= 0) text.substring(cut + 1) else "", Charsets.UTF_8)
+                        }
+                        FileWriter(file, true).use { it.write(entry + ENTRY_SEPARATOR + "\n") }
                     }
-                    FileWriter(file, true).use { it.write(entry + ENTRY_SEPARATOR + "\n") }
                 }
             }
         }
@@ -249,7 +267,7 @@ object AppLogRecorder {
 
     /** Synchronous, the process is dying. Records even when the recorder is off. */
     fun recordCrash(thread: Thread, error: Throwable) {
-        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+        val timestamp = timestampFormat.get()!!.format(Date())
         val entry = "[$timestamp] [Thread: ${thread.name}] [E/CRASH] Uncaught exception, process is dying\n" +
             Log.getStackTraceString(error)
         inMemoryLogs.add(entry)

@@ -9,10 +9,16 @@ package com.agupta07505.smartisland.util
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
+import java.util.Collections
 import java.util.Date
 import java.util.Locale
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /** Formatage pur du rapport (testable sans Android). */
@@ -33,23 +39,74 @@ object BatteryReportFormat {
         if (total <= 0.0) "—" else String.format(Locale.FRANCE, "%.1f %%", part * 100.0 / total)
     fun line(label: String, count: Long, elapsedSeconds: Long): String =
         "- $label : $count (${perMinute(count, elapsedSeconds)})"
+    /** Durée en millisecondes, une décimale, depuis des nanosecondes. */
+    fun ms(nanos: Long): String =
+        String.format(Locale.FRANCE, "%.1f ms", nanos.coerceAtLeast(0L) / 1_000_000.0)
+    /** Durée CPU en millisecondes entières, formatée en s/min si longue. */
+    fun cpuMs(ms: Long): String =
+        if (ms < 1000L) "$ms ms" else duration(ms / 1000L)
+}
+
+/**
+ * Compteur de durées du diagnostic : nombre d'appels, total et maximum.
+ * Ne coûte rien diagnostic coupé : [BatteryDiagnostics.timed] sort
+ * avant tout nanoTime et n'appelle jamais [record].
+ */
+class TimedCounter {
+    private val count = AtomicLong(0)
+    private val totalNs = AtomicLong(0)
+    private val maxNs = AtomicLong(0)
+
+    fun record(durationNs: Long) {
+        if (durationNs < 0L) return
+        count.incrementAndGet()
+        totalNs.addAndGet(durationNs)
+        while (true) {
+            val current = maxNs.get()
+            if (durationNs <= current || maxNs.compareAndSet(current, durationNs)) break
+        }
+    }
+
+    fun reset() {
+        count.set(0); totalNs.set(0); maxNs.set(0)
+    }
+
+    data class Snapshot(val count: Long, val totalNs: Long, val maxNs: Long) {
+        val averageNs: Long get() = if (count > 0L) totalNs / count else 0L
+    }
+
+    fun snapshot(): Snapshot = Snapshot(count.get(), totalNs.get(), maxNs.get())
+}
+
+/** Surfaces principales suivies en dessins/fenêtres par le diagnostic. */
+enum class BatterySurface(val label: String) {
+    Island("Île"),
+    StatsStrip("Bande de statistiques"),
+    GestureZones("Zones de gestes"),
+    Elements("Éléments flottants"),
+    Panels("Panneaux")
 }
 
 /**
  * BUG-020 (consommation batterie élevée) : diagnostic local,
  * désactivé par défaut. Coupé, chaque point de mesure ne coûte
- * qu'une lecture de booléen volatil ; aucun minuteur, aucun
- * réseau, aucune écriture disque, aucune boucle d'images.
- * Activé depuis les options développeur, il compte les réveils
- * réels et le temps CPU du processus pour prouver avant/après
- * sur l'appareil. Jamais de titre, texte ou clé de notification ;
- * seuls les noms de paquets des posts sont comptés (32 max),
- * et le rapport le dit. Mémoire seulement, perdu au redémarrage.
+ * qu'une lecture de booléen volatil : aucun /proc, aucun nanoTime,
+ * aucun écouteur de dessin, aucun minuteur, aucun réseau, aucune
+ * écriture disque, aucune boucle d'images (seul le registre de
+ * fenêtres, références faibles, reçoit un put aux add/remove/
+ * updateLayout déjà existants). Activé depuis les options
+ * développeur, il compte les réveils réels, le CPU par fil, les
+ * dessins par surface et les durées des chemins chauds, pour
+ * prouver avant/après sur l'appareil. Jamais de titre, texte ou
+ * clé de notification ; seuls les noms de paquets des posts sont
+ * comptés (32 max), et le rapport le dit. Mémoire seulement, perdu
+ * au redémarrage, rien n'est conservé entre deux activations.
  */
 object BatteryDiagnostics {
 
     @Volatile
     var enabled: Boolean = false
+        private set
 
     private val accessibilityEvents = AtomicLong(0)
     // état/fenêtres/contenu/clic/clic long/autre × propre/autre
@@ -78,6 +135,7 @@ object BatteryDiagnostics {
     private val widgetRotations = AtomicLong(0)
     private val widgetDataSamples = AtomicLong(0)
     private val statsTicks = AtomicLong(0)
+    private val statsTextChanges = AtomicLong(0)
     private val gestureRebuilds = AtomicLong(0)
     private val settingsEmissions = AtomicLong(0)
     private val settingsParses = AtomicLong(0)
@@ -87,6 +145,27 @@ object BatteryDiagnostics {
     private val feedbackFrames = AtomicLong(0)
     private val windowLayoutApplies = AtomicLong(0)
 
+    // Durées des chemins chauds (diagnostic activé seulement).
+    val statsTickTime = TimedCounter()
+    val windowListIpcTime = TimedCounter()
+    val rootIpcTime = TimedCounter()
+    val shadeIpcTime = TimedCounter()
+    val rankingIpcTime = TimedCounter()
+    val fullscreenIpcTime = TimedCounter()
+    val fullscreenAnalysisTime = TimedCounter()
+    val logRecordTime = TimedCounter()
+    val logDiskWriteTime = TimedCounter()
+
+    private val timedCounters: List<Pair<String, TimedCounter>> = listOf(
+        "Ticks bande de statistiques (lecture + texte)" to statsTickTime,
+        "Lecture IPC liste des fenêtres" to windowListIpcTime,
+        "Lectures IPC racine (rootInActiveWindow / racine de fenêtre)" to rootIpcTime,
+        "Lectures IPC volet (notifications actives)" to shadeIpcTime,
+        "Lecture IPC classement (ranking)" to rankingIpcTime,
+        "Plein écran : lecture IPC de la liste" to fullscreenIpcTime,
+        "Plein écran : analyse de la liste partagée" to fullscreenAnalysisTime
+    )
+
     private val topPackages = HashMap<String, Long>()
 
     @Volatile private var startedAtMs: Long = 0L
@@ -94,10 +173,20 @@ object BatteryDiagnostics {
     @Volatile private var cpuBaselineMs: Long = -1L
     @Volatile private var mainCpuBaselineNs: Long = -1L
     @Volatile private var mainCpuThreadId: Long = -1L
+    @Volatile private var threadBaseline: ThreadCpuSnapshot? = null
+
+    // Coût propre du diagnostic, dit dans le rapport.
+    private val procCaptures = AtomicLong(0)
+    private val drawListenerCalls = AtomicLong(0)
 
     fun updateEnabled(value: Boolean) {
-        if (value && !enabled) reset()
-        enabled = value
+        if (value && !enabled) {
+            enabled = true
+            reset()
+        } else if (!value && enabled) {
+            enabled = false
+            detachDrawListeners()
+        }
     }
 
     fun reset() {
@@ -106,12 +195,18 @@ object BatteryDiagnostics {
             gestureRefreshes, notificationPosts, notificationRemovals,
             notificationReposts, notificationCoalesced, shadeCancels, shadeRetries,
             islandRecompositions, islandDraws, settingsRecompositions, panelBuilds,
-            widgetBeats, widgetRotations, widgetDataSamples, statsTicks, gestureRebuilds,
-            settingsEmissions, settingsParses, monitorWakeups, automationScans,
-            automationNodes, feedbackFrames, windowLayoutApplies
+            widgetBeats, widgetRotations, widgetDataSamples, statsTicks, statsTextChanges,
+            gestureRebuilds, settingsEmissions, settingsParses, monitorWakeups,
+            automationScans, automationNodes, feedbackFrames, windowLayoutApplies,
+            procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
         a11yOwn.forEach { it.set(0) }
         a11yOther.forEach { it.set(0) }
+        timedCounters.forEach { it.second.reset() }
+        logRecordTime.reset()
+        logDiskWriteTime.reset()
+        surfaceStats.values.forEach { it.reset() }
+        synchronized(windows) { windows.values.forEach { it.lastDrawNs = 0L } }
         synchronized(topPackages) { topPackages.clear() }
         startedAtMs = System.currentTimeMillis()
         startedElapsedMs = SystemClock.elapsedRealtime()
@@ -119,6 +214,28 @@ object BatteryDiagnostics {
         // Même fil à la lecture qu'à la base, sinon indisponible.
         mainCpuThreadId = Thread.currentThread().id
         mainCpuBaselineNs = Debug.threadCpuTimeNanos()
+        // Base CPU par fil : /proc lu seulement diagnostic activé.
+        threadBaseline = if (enabled) captureThreads() else null
+        if (enabled) attachDrawListeners()
+    }
+
+    private fun captureThreads(): ThreadCpuSnapshot? {
+        procCaptures.incrementAndGet()
+        return ThreadCpuReader.capture()
+    }
+
+    /**
+     * Chronomètre [block] dans [counter], diagnostic activé seulement.
+     * Coupé, sort avant tout nanoTime : seul le booléen volatil est lu.
+     */
+    inline fun <T> timed(counter: TimedCounter, block: () -> T): T {
+        if (!enabled) return block()
+        val start = System.nanoTime()
+        try {
+            return block()
+        } finally {
+            counter.record(System.nanoTime() - start)
+        }
     }
 
     fun onAccessibilityEvent() { if (enabled) accessibilityEvents.incrementAndGet() }
@@ -174,6 +291,7 @@ object BatteryDiagnostics {
     fun onWidgetRotation() { if (enabled) widgetRotations.incrementAndGet() }
     fun onWidgetDataSample() { if (enabled) widgetDataSamples.incrementAndGet() }
     fun onStatsTick() { if (enabled) statsTicks.incrementAndGet() }
+    fun onStatsTextChanged() { if (enabled) statsTextChanges.incrementAndGet() }
     fun onGestureRebuild() { if (enabled) gestureRebuilds.incrementAndGet() }
     fun onSettingsEmission() { if (enabled) settingsEmissions.incrementAndGet() }
     fun onSettingsParse() { if (enabled) settingsParses.incrementAndGet() }
@@ -184,6 +302,148 @@ object BatteryDiagnostics {
     }
     fun onFeedbackFrame() { if (enabled) feedbackFrames.incrementAndGet() }
     fun onWindowLayoutApply() { if (enabled) windowLayoutApplies.incrementAndGet() }
+
+    // -----------------------------------------------------------------
+    // Registre des fenêtres des surfaces principales.
+    // Références faibles : le registre ne retient aucune vue. Les
+    // add/remove/updateLayout existants s'y branchent ; diagnostic
+    // coupé, aucun écouteur de dessin n'est attaché.
+    // -----------------------------------------------------------------
+
+    private class WindowEntry(
+        var surface: BatterySurface,
+        var params: WeakReference<WindowManager.LayoutParams>?
+    ) {
+        var listener: ViewTreeObserver.OnDrawListener? = null
+        @Volatile var lastDrawNs: Long = 0L
+    }
+
+    private val windows: MutableMap<View, WindowEntry> =
+        Collections.synchronizedMap(WeakHashMap<View, WindowEntry>())
+
+    private class SurfaceStats {
+        val draws = AtomicLong(0)
+        val updateLayouts = AtomicLong(0)
+        val histLt16 = AtomicLong(0)
+        val hist16To33 = AtomicLong(0)
+        val hist33To100 = AtomicLong(0)
+        val histGe100 = AtomicLong(0)
+        @Volatile var maxDrawsPerSecond: Long = 0L
+        private var bucketSecond: Long = -1L
+        private var bucketCount: Long = 0L
+
+        @Synchronized
+        fun recordDraw(nowNs: Long, lastDrawNs: Long) {
+            draws.incrementAndGet()
+            if (lastDrawNs > 0L) {
+                val intervalMs = (nowNs - lastDrawNs) / 1_000_000L
+                when {
+                    intervalMs < 16L -> histLt16.incrementAndGet()
+                    intervalMs < 33L -> hist16To33.incrementAndGet()
+                    intervalMs < 100L -> hist33To100.incrementAndGet()
+                    else -> histGe100.incrementAndGet()
+                }
+            }
+            // Max par seconde calendaire (bucket), pas fenêtre glissante.
+            val second = nowNs / 1_000_000_000L
+            if (second != bucketSecond) {
+                bucketSecond = second
+                bucketCount = 0L
+            }
+            bucketCount += 1L
+            if (bucketCount > maxDrawsPerSecond) maxDrawsPerSecond = bucketCount
+        }
+
+        @Synchronized
+        fun reset() {
+            draws.set(0); updateLayouts.set(0)
+            histLt16.set(0); hist16To33.set(0); hist33To100.set(0); histGe100.set(0)
+            maxDrawsPerSecond = 0L
+            bucketSecond = -1L; bucketCount = 0L
+        }
+    }
+
+    private val surfaceStats: Map<BatterySurface, SurfaceStats> =
+        BatterySurface.entries.associateWith { SurfaceStats() }
+
+    /** À appeler après un addView réussi d'une surface principale. */
+    fun registerWindow(
+        view: View,
+        surface: BatterySurface,
+        params: WindowManager.LayoutParams? = null
+    ) {
+        val entry = synchronized(windows) {
+            val existing = windows[view]
+            if (existing != null) {
+                existing.surface = surface
+                if (params != null && existing.params?.get() !== params) {
+                    existing.params = WeakReference(params)
+                }
+                existing
+            } else {
+                WindowEntry(surface, params?.let { WeakReference(it) })
+                    .also { windows[view] = it }
+            }
+        }
+        if (enabled) attachDrawListener(view, entry)
+    }
+
+    /** À appeler avant le removeView d'une surface principale. */
+    fun unregisterWindow(view: View) {
+        val entry = synchronized(windows) { windows.remove(view) } ?: return
+        detachDrawListener(view, entry)
+    }
+
+    /**
+     * À appeler à chaque updateViewLayout d'une surface principale :
+     * compté diagnostic activé, registre tenu à jour dans tous les cas.
+     */
+    fun onWindowUpdateLayout(
+        view: View,
+        surface: BatterySurface,
+        params: WindowManager.LayoutParams? = null
+    ) {
+        if (enabled) surfaceStats.getValue(surface).updateLayouts.incrementAndGet()
+        registerWindow(view, surface, params)
+    }
+
+    private fun attachDrawListeners() {
+        val snapshot = synchronized(windows) { windows.entries.map { it.key to it.value } }
+        snapshot.forEach { (view, entry) -> attachDrawListener(view, entry) }
+    }
+
+    private fun detachDrawListeners() {
+        val snapshot = synchronized(windows) { windows.entries.map { it.key to it.value } }
+        snapshot.forEach { (view, entry) -> detachDrawListener(view, entry) }
+    }
+
+    private fun attachDrawListener(view: View, entry: WindowEntry) {
+        if (entry.listener != null) return
+        // Garde d'identité : si un détachement a manqué (vue détachée
+        // au moment de couper), l'ancien écouteur resté dans un
+        // observateur périmé ne compte pas en double à la réactivation.
+        lateinit var listener: ViewTreeObserver.OnDrawListener
+        listener = ViewTreeObserver.OnDrawListener {
+            if (!enabled || entry.listener !== listener) return@OnDrawListener
+            drawListenerCalls.incrementAndGet()
+            val nowNs = System.nanoTime()
+            val last = entry.lastDrawNs
+            entry.lastDrawNs = nowNs
+            surfaceStats.getValue(entry.surface).recordDraw(nowNs, last)
+        }
+        entry.listener = listener
+        runCatching { view.viewTreeObserver.addOnDrawListener(listener) }
+            .onFailure { entry.listener = null }
+    }
+
+    private fun detachDrawListener(view: View, entry: WindowEntry) {
+        val listener = entry.listener ?: return
+        entry.listener = null
+        runCatching {
+            val observer = view.viewTreeObserver
+            if (observer.isAlive) observer.removeOnDrawListener(listener)
+        }
+    }
 
     fun elapsedSeconds(): Long =
         if (startedElapsedMs <= 0L) 0L
@@ -206,6 +466,7 @@ object BatteryDiagnostics {
         "Rotations widgets au repos" to widgetRotations.get(),
         "Échantillons données widgets" to widgetDataSamples.get(),
         "Ticks bande de statistiques" to statsTicks.get(),
+        "Textes bande de statistiques changés" to statsTextChanges.get(),
         "Reconstructions zones de gestes (après signature)" to gestureRebuilds.get(),
         "Lectures IPC fenêtres" to windowListReads.get(),
         "Lectures IPC racine" to rootReads.get(),
@@ -237,6 +498,10 @@ object BatteryDiagnostics {
         val mainDeltaMs = if (mainCpuBaselineNs >= 0L && mainNowNs >= mainCpuBaselineNs &&
             Thread.currentThread().id == mainCpuThreadId)
             (mainNowNs - mainCpuBaselineNs) / 1_000_000L else -1L
+        // Lecture /proc seulement diagnostic activé.
+        val captureStartNs = if (enabled) System.nanoTime() else 0L
+        val threadNow = if (enabled) captureThreads() else null
+        val captureMs = if (enabled) (System.nanoTime() - captureStartNs) / 1_000_000L else 0L
         val labels = listOf("état de fenêtre", "fenêtres", "contenu", "clic", "clic long", "autre")
         return buildString {
             appendLine("Rapport diagnostic batterie Ocelys")
@@ -247,18 +512,19 @@ object BatteryDiagnostics {
                     cpuDeltaMs.toDouble(), (elapsed * 1000L).toDouble())
                 appendLine("CPU processus : ${BatteryReportFormat.duration(cpuDeltaMs / 1000L)} " +
                     "($core d'un cœur en moyenne)")
-                if (mainDeltaMs >= 0L) {
-                    val share = BatteryReportFormat.percent(
-                        mainDeltaMs.toDouble(), cpuDeltaMs.toDouble())
-                    appendLine("CPU fil principal : ${BatteryReportFormat.duration(mainDeltaMs / 1000L)} " +
-                        "($share du CPU du processus, reste " +
-                        "${BatteryReportFormat.duration((cpuDeltaMs - mainDeltaMs).coerceAtLeast(0L) / 1000L)})")
-                } else {
-                    appendLine("CPU fil principal : indisponible sur cet appareil ou fil différent")
-                }
             } else {
                 appendLine("CPU processus : indisponible")
             }
+            appendLine()
+            appendThreadCpuSection(threadNow, cpuDeltaMs, mainDeltaMs)
+            appendLine()
+            appendSurfaceSection(elapsed)
+            appendLine()
+            appendDurationSection()
+            appendLine()
+            appendWindowSection()
+            appendLine()
+            appendJournalSection()
             appendLine()
             appendLine("Compteurs (total et par minute) :")
             snapshot().forEach { (label, value) ->
@@ -285,7 +551,166 @@ object BatteryDiagnostics {
             tops.forEach { (pkg, count) ->
                 appendLine(BatteryReportFormat.line(pkg, count, elapsed))
             }
+            appendLine()
+            appendDiagnosticCostSection(captureMs)
+            appendLine()
+            appendLimitsSection()
         }.trimEnd()
+    }
+
+    private fun StringBuilder.appendThreadCpuSection(
+        threadNow: ThreadCpuSnapshot?,
+        cpuDeltaMs: Long,
+        mainDeltaMs: Long
+    ) {
+        appendLine("CPU par fil (delta depuis l'activation ou la remise à zéro) :")
+        val base = threadBaseline
+        if (!enabled || base == null || threadNow == null) {
+            appendLine("- indisponible (diagnostic coupé ou /proc illisible sur cet appareil)")
+            if (mainDeltaMs >= 0L && cpuDeltaMs >= 0L) {
+                val share = BatteryReportFormat.percent(
+                    mainDeltaMs.toDouble(), cpuDeltaMs.toDouble())
+                appendLine("- fil principal (mesure de repli) : " +
+                    "${BatteryReportFormat.cpuMs(mainDeltaMs)} ($share du CPU du processus)")
+            }
+            return
+        }
+        val deltas = ThreadCpuReader.deltas(base, threadNow)
+        fun share(ms: Long): String =
+            if (cpuDeltaMs > 0L) " (${BatteryReportFormat.percent(ms.toDouble(), cpuDeltaMs.toDouble())} du processus)"
+            else ""
+        val main = deltas.firstOrNull { it.tid == threadNow.pid }
+        if (main != null) {
+            appendLine("- fil principal (tid ${main.tid}) : " +
+                "${BatteryReportFormat.cpuMs(main.deltaMs)}${share(main.deltaMs)}")
+        } else {
+            appendLine("- fil principal : indisponible")
+        }
+        val renderMs = deltas.filter { it.comm.contains("RenderThread") }.sumOf { it.deltaMs }
+        appendLine("- RenderThread : ${BatteryReportFormat.cpuMs(renderMs)}${share(renderMs)}")
+        val binderMs = deltas.filter { it.comm.startsWith("Binder") }.sumOf { it.deltaMs }
+        appendLine("- agrégat Binder : ${BatteryReportFormat.cpuMs(binderMs)}${share(binderMs)}")
+        val defaultMs = deltas.filter { it.comm.startsWith("DefaultDispatch") }.sumOf { it.deltaMs }
+        appendLine("- agrégat DefaultDispatcher : ${BatteryReportFormat.cpuMs(defaultMs)}${share(defaultMs)}")
+        val poolMs = deltas.filter { it.comm.contains("pool", ignoreCase = true) }.sumOf { it.deltaMs }
+        appendLine("- agrégat pools (nom contenant « pool ») : " +
+            "${BatteryReportFormat.cpuMs(poolMs)}${share(poolMs)}")
+        appendLine("- plus gros fils (les agrégats ci-dessus les recoupent) :")
+        deltas.take(8).forEach { delta ->
+            val born = if (delta.bornDuringWindow) ", né pendant la fenêtre" else ""
+            appendLine("  - ${delta.comm} (tid ${delta.tid}) : " +
+                "${BatteryReportFormat.cpuMs(delta.deltaMs)}${share(delta.deltaMs)}$born")
+        }
+        val sumMs = deltas.sumOf { it.deltaMs }
+        appendLine("- somme des fils vivants : ${BatteryReportFormat.cpuMs(sumMs)}${share(sumMs)}")
+        if (cpuDeltaMs >= 0L) {
+            val unattributed = cpuDeltaMs - sumMs
+            appendLine("- non attribué (processus − somme des fils vivants) : " +
+                "${BatteryReportFormat.cpuMs(unattributed.coerceAtLeast(0L))}" +
+                if (unattributed < 0L) " (somme supérieure au processus : arrondis des ticks)" else "")
+        }
+        val bornCount = deltas.count { it.bornDuringWindow }
+        appendLine("- fils vivants : ${deltas.size} (dont $bornCount nés pendant la fenêtre)")
+    }
+
+    private fun StringBuilder.appendSurfaceSection(elapsed: Long) {
+        appendLine("Dessins par surface (écouteur de dessin, diagnostic activé seulement) :")
+        BatterySurface.entries.forEach { surface ->
+            val stats = surfaceStats.getValue(surface)
+            appendLine("- ${surface.label} : ${stats.draws.get()} dessins " +
+                "(${BatteryReportFormat.perMinute(stats.draws.get(), elapsed)}), " +
+                "max ${stats.maxDrawsPerSecond} dessins/s, " +
+                "${stats.updateLayouts.get()} updateLayout")
+            appendLine("  intervalles entre dessins d'une même fenêtre : " +
+                "<16 ms : ${stats.histLt16.get()}, 16-33 ms : ${stats.hist16To33.get()}, " +
+                "33-100 ms : ${stats.hist33To100.get()}, ≥100 ms : ${stats.histGe100.get()}")
+        }
+    }
+
+    private fun StringBuilder.appendDurationSection() {
+        appendLine("Durées mesurées (appels, total, moyenne, maximum) :")
+        timedCounters.forEach { (label, counter) ->
+            val snap = counter.snapshot()
+            appendLine("- $label : ${snap.count} appels, total " +
+                "${BatteryReportFormat.ms(snap.totalNs)}, moyenne " +
+                "${BatteryReportFormat.ms(snap.averageNs)}, max " +
+                BatteryReportFormat.ms(snap.maxNs))
+        }
+        appendLine("- textes bande de statistiques changés : ${statsTextChanges.get()}")
+    }
+
+    private fun StringBuilder.appendWindowSection() {
+        val inventory = synchronized(windows) {
+            windows.entries.map { (view, entry) ->
+                val params = entry.params?.get()
+                val width = when {
+                    view.width > 0 -> view.width
+                    params != null && params.width > 0 -> params.width
+                    else -> 0
+                }
+                val height = when {
+                    view.height > 0 -> view.height
+                    params != null && params.height > 0 -> params.height
+                    else -> 0
+                }
+                Triple(entry.surface, width to height, view.isAttachedToWindow)
+            }
+        }
+        appendLine("Fenêtres vivantes des surfaces principales (registre, références faibles) :")
+        if (inventory.isEmpty()) {
+            appendLine("- aucune fenêtre enregistrée")
+            return
+        }
+        var totalPx = 0L
+        BatterySurface.entries.forEach { surface ->
+            val ofSurface = inventory.filter { it.first == surface }
+            if (ofSurface.isEmpty()) return@forEach
+            val sizes = ofSurface.joinToString(", ") { (_, size, attached) ->
+                totalPx += size.first.toLong() * size.second.toLong()
+                "${size.first}×${size.second} px" + if (attached) "" else " (non attachée)"
+            }
+            appendLine("- ${surface.label} : ${ofSurface.size} fenêtre(s) : $sizes")
+        }
+        val megaPx = String.format(Locale.FRANCE, "%.2f", totalPx / 1_000_000.0)
+        appendLine("- surface totale des fenêtres enregistrées : $totalPx px ($megaPx Mpx)")
+    }
+
+    private fun StringBuilder.appendJournalSection() {
+        appendLine("Journal (enregistrement des logs) :")
+        val record = logRecordTime.snapshot()
+        appendLine("- record() : ${record.count} appels, total " +
+            "${BatteryReportFormat.ms(record.totalNs)}, moyenne " +
+            "${BatteryReportFormat.ms(record.averageNs)}, max " +
+            BatteryReportFormat.ms(record.maxNs))
+        val disk = logDiskWriteTime.snapshot()
+        appendLine("- écriture disque (fil d'écriture) : ${disk.count} écritures, total " +
+            "${BatteryReportFormat.ms(disk.totalNs)}, moyenne " +
+            "${BatteryReportFormat.ms(disk.averageNs)}, max " +
+            BatteryReportFormat.ms(disk.maxNs))
+    }
+
+    private fun StringBuilder.appendDiagnosticCostSection(captureMs: Long) {
+        val timedSamples = timedCounters.sumOf { it.second.snapshot().count } +
+            logRecordTime.snapshot().count + logDiskWriteTime.snapshot().count
+        appendLine("Coût du diagnostic lui-même :")
+        appendLine("- lectures /proc des fils : ${procCaptures.get()} " +
+            "(base + rapports, dernière lecture $captureMs ms)")
+        appendLine("- appels de l'écouteur de dessin : ${drawListenerCalls.get()}")
+        appendLine("- échantillons chronométrés : $timedSamples")
+        appendLine("- diagnostic coupé : aucun /proc, aucun nanoTime, " +
+            "aucun écouteur de dessin ; seuls les add/remove/updateLayout " +
+            "déjà existants touchent le registre de fenêtres")
+    }
+
+    private fun StringBuilder.appendLimitsSection() {
+        appendLine("Limites de ce rapport :")
+        appendLine("- GPU, SurfaceFlinger et travail système hors du processus : hors champ")
+        appendLine("- fils morts pendant la fenêtre : leur CPU tombe dans le non attribué")
+        appendLine("- noms de fils tronqués à 15 caractères par le noyau")
+        appendLine("- max dessins/s : par seconde calendaire, pas fenêtre glissante ; " +
+            "histogramme agrégé par surface, intervalles mesurés par fenêtre")
+        appendLine("- mémoire seulement : rien n'est conservé entre deux activations " +
+            "ni après un redémarrage")
     }
 
     private const val MAX_TOP_PACKAGES = 32

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -255,10 +256,14 @@ private fun CustomPremiumTransferIcon(
     isUpload: Boolean,
     color: Color,
     modifier: Modifier = Modifier,
-    motionProgress: Float = 0.5f,
-    alphaFraction: Float = 1f
+    // Batterie (BUG-020) : phase en State, lue seulement dans le Canvas
+    // (phase dessin) ; l'alpha fondu vit dans le graphicsLayer de
+    // l'appelant. Avant, la phase était lue en composition et toute la
+    // pilule recomposait à chaque frame du transfert.
+    motionState: State<Float>
 ) {
     Canvas(modifier = modifier) {
+        val motionProgress = motionState.value
         val w = size.width
         val h = size.height
         val cx = w / 2f
@@ -275,7 +280,7 @@ private fun CustomPremiumTransferIcon(
         val tipY = if (isUpload) currentCenterY - shaftLength / 2f else currentCenterY + shaftLength / 2f
         val tailY = if (isUpload) currentCenterY + shaftLength / 2f else currentCenterY - shaftLength / 2f
 
-        val drawAlpha = alphaFraction.coerceIn(0f, 1f)
+        val drawAlpha = 1f
         val drawColor = color.copy(alpha = drawAlpha)
 
         drawLine(
@@ -342,13 +347,7 @@ internal fun DownloadUploadCollapsedRight(
         periodMs = 1_400L,
         reverse = false
     )
-    val motionFraction = motionState.value
-
-    val arrowAlpha = when {
-        motionFraction < 0.2f -> motionFraction / 0.2f
-        motionFraction > 0.8f -> (1f - motionFraction) / 0.2f
-        else -> 1f
-    }.coerceIn(0f, 1f)
+    // Phase jamais lue ici (composition) : seulement en couche/dessin.
 
     Box(
         modifier = Modifier.size(22.dp),
@@ -390,13 +389,23 @@ internal fun DownloadUploadCollapsedRight(
                         modifier = Modifier.size(14.dp)
                     )
                 } else {
-                    CustomPremiumTransferIcon(
-                        isUpload = isUpload,
-                        color = accentColor,
-                        motionProgress = motionFraction,
-                        alphaFraction = arrowAlpha,
-                        modifier = Modifier.size(14.dp)
-                    )
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            val f = motionState.value
+                            alpha = when {
+                                f < 0.2f -> f / 0.2f
+                                f > 0.8f -> (1f - f) / 0.2f
+                                else -> 1f
+                            }.coerceIn(0f, 1f)
+                        }
+                    ) {
+                        CustomPremiumTransferIcon(
+                            isUpload = isUpload,
+                            color = accentColor,
+                            motionState = motionState,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }

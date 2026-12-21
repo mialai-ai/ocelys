@@ -15,7 +15,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -42,10 +44,14 @@ internal fun TransferKindGlyph(kind: TransferKind, color: Color, modifier: Modif
     if (period <= 0) return
     // 1.8.0 : animations réduites = aucune transition infinie créée
     // (avant, elle tournait à chaque frame pour une phase fixe).
-    var phase = TransferGlyphMotion.restPhase(kind)
-    if (!SystemAnimScale.animationsOff()) {
+    // Batterie (BUG-020) : phase en State, lue seulement dans le Canvas
+    // (phase dessin). Avant, le délégué `by` la lisait en composition :
+    // la pilule recomposait à chaque frame du glyphe.
+    val phaseState: State<Float> = if (SystemAnimScale.animationsOff()) {
+        remember(kind) { mutableFloatStateOf(TransferGlyphMotion.restPhase(kind)) }
+    } else {
         val transition = rememberInfiniteTransition(label = "transferKindGlyph")
-        val loop by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -54,9 +60,9 @@ internal fun TransferKindGlyph(kind: TransferKind, color: Color, modifier: Modif
             ),
             label = "transferKindGlyphPhase"
         )
-        phase = loop
     }
     Canvas(modifier = modifier) {
+        val phase = phaseState.value
         when (kind) {
             TransferKind.COPY_MOVE -> drawCopyGlyph(color, TransferGlyphMotion.copy(phase))
             TransferKind.DELETE -> drawDeleteGlyph(color, TransferGlyphMotion.delete(phase))

@@ -89,13 +89,15 @@ private val SolidPulse: State<Float> = mutableFloatStateOf(1f)
 
 /** Low fades softly, Full and PluggedIn glow slowly, the rest stay solid. */
 @Composable
-fun rememberBatteryPulse(visual: BatteryVisual): State<Float> {
+fun rememberBatteryPulse(visual: BatteryVisual, shown: Boolean = true): State<Float> {
     // 1.8.0 : pas de transition infinie pour les états solides ni en
-    // animations réduites.
+    // animations réduites. Batterie (BUG-020) : carte pré-composée mais
+    // non montrée (LocalCardShown faux, comme l'enregistreur et la
+    // musique) = aucune transition non plus.
     val pulsing = visual == BatteryVisual.Low || visual == BatteryVisual.Hot ||
         visual == BatteryVisual.PluggedOut || visual == BatteryVisual.Full ||
         visual == BatteryVisual.PluggedIn
-    if (!pulsing || com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
+    if (!shown || !pulsing || com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
         return SolidPulse
     }
     val transition = rememberInfiniteTransition(label = "batteryPulse")

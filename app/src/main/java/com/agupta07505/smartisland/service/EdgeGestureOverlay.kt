@@ -39,6 +39,8 @@ import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.GestureZone
 import com.agupta07505.smartisland.model.DoubleTapAnimation
 import com.agupta07505.smartisland.model.FeedbackFamily
+import com.agupta07505.smartisland.util.BatteryDiagnostics
+import com.agupta07505.smartisland.util.BatterySurface
 import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -143,6 +145,7 @@ class EdgeGestureOverlayController(
                 .onSuccess {
                     views.add(view)
                     activeZoneCount = views.size
+                    BatteryDiagnostics.registerWindow(view, BatterySurface.GestureZones, params)
                 }
         }
     }
@@ -172,7 +175,10 @@ class EdgeGestureOverlayController(
     }
 
     private fun removeViews() {
-        views.forEach { view -> runCatching { windowManager.removeView(view) } }
+        views.forEach { view ->
+            BatteryDiagnostics.unregisterWindow(view)
+            runCatching { windowManager.removeView(view) }
+        }
         views.clear()
         activeZoneCount = 0
     }

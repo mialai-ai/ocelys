@@ -76,6 +76,8 @@ import com.agupta07505.smartisland.model.ScreenTranslator
 import com.agupta07505.smartisland.model.TranslateDirection
 import com.agupta07505.smartisland.model.TaskItem
 import com.agupta07505.smartisland.model.ToolsSettings
+import com.agupta07505.smartisland.util.BatteryDiagnostics
+import com.agupta07505.smartisland.util.BatterySurface
 import com.agupta07505.smartisland.util.CalendarReader
 import com.agupta07505.smartisland.util.SystemAnimScale
 import java.text.SimpleDateFormat
@@ -356,6 +358,7 @@ class ToolsPanelController(
         }
         runCatching { windowManager.addView(view, params) }
             .onSuccess {
+                BatteryDiagnostics.registerWindow(view, BatterySurface.Panels, params)
                 panelView = view
                 panelParams = params
                 autoCloseHandler.removeCallbacks(autoCloseRunnable)
@@ -478,7 +481,10 @@ class ToolsPanelController(
             params.flags = params.flags or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            runCatching { windowManager.updateViewLayout(view, params) }
+            runCatching {
+                windowManager.updateViewLayout(view, params)
+                BatteryDiagnostics.onWindowUpdateLayout(view, BatterySurface.Panels, params)
+            }
         }
         view.setOnTouchListener { _, _ -> true }
         view.animate().cancel()
@@ -503,6 +509,7 @@ class ToolsPanelController(
 
     private fun removeNow(view: View) {
         view.setLayerType(View.LAYER_TYPE_NONE, null)
+        BatteryDiagnostics.unregisterWindow(view)
         if (view.parent != null) {
             runCatching { windowManager.removeView(view) }
         }
@@ -909,6 +916,8 @@ class ToolsPanelController(
                         startY = params.y
                         runCatching {
                             windowManager.updateViewLayout(view, params)
+                            BatteryDiagnostics.onWindowUpdateLayout(
+                                view, BatterySurface.Panels, params)
                         }
                         true
                     }
@@ -921,6 +930,8 @@ class ToolsPanelController(
                                 .coerceAtLeast(0))
                         runCatching {
                             windowManager.updateViewLayout(view, params)
+                            BatteryDiagnostics.onWindowUpdateLayout(
+                                view, BatterySurface.Panels, params)
                         }
                         true
                     }

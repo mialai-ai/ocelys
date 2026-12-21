@@ -358,7 +358,15 @@ internal fun WidgetIslandLayer(
             },
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        // Batterie (BUG-020) : fermée et animation terminée, le contenu
+        // n'est pas composé du tout. Avant, il vivait en permanence sous
+        // alpha 0 (lastFrame) : ses glyphes infinis (météo, vent, alarme)
+        // demandaient une frame à chaque vsync, invisibles aux compteurs
+        // de dessins/recompositions de l'île. Ouverte, le contenu est là
+        // dès le premier instant (alpha 0 jusqu'à 55 % de la croissance,
+        // donc aucun flash à la réouverture) ; en fermeture, il reste
+        // composé jusqu'à la fin du ressort, comme avant.
+        if (open || progress.isRunning) Box(
             modifier = Modifier
                 .requiredSize(target.widthDp.dp, target.heightDp.dp)
                 .graphicsLayer {

@@ -72,6 +72,8 @@ import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
 import com.agupta07505.smartisland.ui.SettingsGroupTitle
 import com.agupta07505.smartisland.ui.glass.Switch
+import com.agupta07505.smartisland.ui.search.BATTERY_DIAGNOSTIC_ROW_KEY
+import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.FoldDetector
@@ -602,17 +604,14 @@ private fun BatteryDiagnosticsCard() {
     var enabled by remember { mutableStateOf(BatteryDiagnostics.enabled) }
     var snapshot by remember { mutableStateOf(BatteryDiagnostics.snapshot()) }
     var elapsed by remember { mutableStateOf(BatteryDiagnostics.elapsedSeconds()) }
+    // Batterie : plus de rafraîchissement automatique toutes les 5 s
+    // (il recomposait la carte en boucle pendant la mesure) ; les
+    // compteurs se relisent au bouton « Actualiser » ci-dessous.
     LaunchedEffect(enabled) {
         snapshot = BatteryDiagnostics.snapshot()
         elapsed = BatteryDiagnostics.elapsedSeconds()
-        if (!enabled) return@LaunchedEffect
-        while (isActive) {
-            delay(5000L)
-            snapshot = BatteryDiagnostics.snapshot()
-            elapsed = BatteryDiagnostics.elapsedSeconds()
-        }
     }
-    SettingsCard {
+    SettingsCard(modifier = Modifier.searchAnchor(BATTERY_DIAGNOSTIC_ROW_KEY)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -633,7 +632,10 @@ private fun BatteryDiagnosticsCard() {
                         "liste les paquets qui ont posté des notifications " +
                         "(noms de paquets seulement, jamais titre, texte " +
                         "ni clé). Désactivé par défaut, aucun réseau, " +
-                        "rien sur le disque tant que vous n'exportez pas.",
+                        "rien sur le disque tant que vous n'exportez pas. " +
+                        "Les mesures vivent en mémoire seulement : elles " +
+                        "sont perdues au redémarrage de l'application et " +
+                        "remises à zéro à chaque activation.",
                     modifier = Modifier.weight(1f)
                 )
                 Switch(
@@ -660,14 +662,24 @@ private fun BatteryDiagnosticsCard() {
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                OutlinedButton(
-                    onClick = {
-                        BatteryDiagnostics.reset()
-                        snapshot = BatteryDiagnostics.snapshot()
-                        elapsed = 0L
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            snapshot = BatteryDiagnostics.snapshot()
+                            elapsed = BatteryDiagnostics.elapsedSeconds()
+                        }
+                    ) {
+                        Text("Actualiser")
                     }
-                ) {
-                    Text("Remettre les compteurs à zéro")
+                    OutlinedButton(
+                        onClick = {
+                            BatteryDiagnostics.reset()
+                            snapshot = BatteryDiagnostics.snapshot()
+                            elapsed = 0L
+                        }
+                    ) {
+                        Text("Remettre les compteurs à zéro")
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {

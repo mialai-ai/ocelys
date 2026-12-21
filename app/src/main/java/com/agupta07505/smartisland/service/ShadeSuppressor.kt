@@ -107,7 +107,8 @@ internal class ShadeSuppressor(
         val packageName = knownPackage ?: runCatchingLogged(
             TAG, "Failed to get active notifications for key lookup"
         ) {
-            readActive()?.find { it.key == key }?.packageName
+            BatteryDiagnostics.timed(BatteryDiagnostics.shadeIpcTime) { readActive() }
+                ?.find { it.key == key }?.packageName
         }
         if (packageName != null && packageName in settings().disabledNotificationPackages) return
 
@@ -144,7 +145,8 @@ internal class ShadeSuppressor(
                     }
                     BatteryDiagnostics.onShadeRead()
                     val stillActive = runCatchingLogged(TAG, "Failed checking stillActive") {
-                        readActive()?.any { it.key == key }
+                        BatteryDiagnostics.timed(BatteryDiagnostics.shadeIpcTime) { readActive() }
+                            ?.any { it.key == key }
                     } ?: false
                     if (!stillActive) {
                         return@runSuspendCatchingLogged
@@ -205,7 +207,8 @@ internal class ShadeSuppressor(
                     }
                     BatteryDiagnostics.onShadeRead()
                     val activeKeys = runCatchingLogged(TAG, "Failed checking stillActive") {
-                        readActive()?.mapTo(HashSet()) { it.key }
+                        BatteryDiagnostics.timed(BatteryDiagnostics.shadeIpcTime) { readActive() }
+                            ?.mapTo(HashSet()) { it.key }
                     } ?: return@runSuspendCatchingLogged
                     // Une clé effacée ou retirée (callback) n'est plus à masquer.
                     val remaining = targetKeys.filter {

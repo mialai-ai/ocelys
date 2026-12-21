@@ -243,7 +243,9 @@ internal fun AttentionGlyph(icon: ImageVector, attention: GlyphAttention, size: 
         return
     }
     val transition = rememberInfiniteTransition(label = "glyphAttention")
-    val phase by transition.animateFloat(
+    // Batterie (BUG-020) : phase en State, lue seulement en graphicsLayer
+    // (phase couche), jamais en composition.
+    val phaseState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(AttentionStates.periodMs(attention), easing = LinearEasing)),
@@ -256,7 +258,7 @@ internal fun AttentionGlyph(icon: ImageVector, attention: GlyphAttention, size: 
                 modifier = Modifier
                     .requiredSize(size * 1.6f)
                     .graphicsLayer {
-                        val breath = AttentionStates.breath(phase)
+                        val breath = AttentionStates.breath(phaseState.value)
                         alpha = AttentionStates.glowAlpha(breath)
                         scaleX = AttentionStates.glowScale(breath)
                         scaleY = AttentionStates.glowScale(breath)
@@ -270,7 +272,7 @@ internal fun AttentionGlyph(icon: ImageVector, attention: GlyphAttention, size: 
             tint = Color.White,
             modifier = Modifier.size(size).graphicsLayer {
                 if (attention == GlyphAttention.SpeedPulse) {
-                    val s = AttentionStates.pulseScale(AttentionStates.breath(phase))
+                    val s = AttentionStates.pulseScale(AttentionStates.breath(phaseState.value))
                     scaleX = s
                     scaleY = s
                 }
@@ -287,7 +289,7 @@ private fun MotionGlyph(icon: ImageVector, motion: GlyphMotion, size: Dp) {
     }
     val transition = rememberInfiniteTransition(label = "glyphMotion")
     // A new loop length (the wind changed) restarts the loop at the new speed
-    val phase by transition.animateFloat(
+    val phaseState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(motion.periodMs, easing = LinearEasing)),
@@ -298,25 +300,29 @@ private fun MotionGlyph(icon: ImageVector, motion: GlyphMotion, size: Dp) {
             imageVector = icon,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(size).graphicsLayer { rotationZ = GlyphMotions.sunAngle(phase) }
+            modifier = Modifier.size(size).graphicsLayer { rotationZ = GlyphMotions.sunAngle(phaseState.value) }
         )
         GlyphMotionKind.WindSway -> Icon(
             imageVector = icon,
             contentDescription = null,
             tint = Color.White,
             modifier = Modifier.size(size).graphicsLayer { translationX =
-                GlyphMotions.windOffsetShare(phase) * this.size.width }
+                GlyphMotions.windOffsetShare(phaseState.value) * this.size.width }
         )
         GlyphMotionKind.RainFall -> Box(modifier = Modifier.size(size).clipToBounds(),
             contentAlignment = Alignment.Center) {
             // Two small drops half a loop apart, each fading in at the top and out at the bottom
             for (shift in floatArrayOf(0f, 0.5f)) {
-                val drop = GlyphMotions.drop(phase + shift)
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = Color.White,
+                    // Batterie (BUG-020) : drop() calculé dans le
+                    // graphicsLayer de chaque goutte (phase couche).
+                    // Avant, il était calculé en composition : la pilule
+                    // recomposait à chaque frame de pluie.
                     modifier = Modifier.size(size * 0.6f).graphicsLayer {
+                        val drop = GlyphMotions.drop(phaseState.value + shift)
                         translationY = drop.offsetShare * this.size.height
                         alpha = drop.alpha
                     }

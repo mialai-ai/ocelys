@@ -68,9 +68,8 @@ import com.agupta07505.smartisland.util.ScreenPowerState
 import com.agupta07505.smartisland.util.ScreenPowerWatcher
 import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.BatteryDiagnostics
-import com.agupta07505.smartisland.util.AppWindow
+import com.agupta07505.smartisland.util.BatterySurface
 import com.agupta07505.smartisland.util.FaceIdController
-import com.agupta07505.smartisland.util.ForegroundApp
 import com.agupta07505.smartisland.util.FullscreenProbe
 import com.agupta07505.smartisland.util.FullscreenProbeRunner
 import com.agupta07505.smartisland.util.HotspotSettingsAutomation
@@ -381,7 +380,10 @@ class SmartIslandOverlayService : AccessibilityService() {
                 HotspotSettingsAutomation.wantsWindow(nowMs)
             ) {
                 BatteryDiagnostics.onRootRead()
-                HotspotSettingsAutomation.onWindow(rootInActiveWindow, nowMs)
+                val root = BatteryDiagnostics.timed(BatteryDiagnostics.rootIpcTime) {
+                    rootInActiveWindow
+                }
+                HotspotSettingsAutomation.onWindow(root, nowMs)
             }
             if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
                 // Contenu seul : aucun travail ici (l'automatisation a
@@ -523,30 +525,41 @@ class SmartIslandOverlayService : AccessibilityService() {
         edgeGestures?.onKeyboardChanged(imeTopPx != Int.MAX_VALUE)
         // Idée 58 : même signal clavier pour le masquage par contexte.
         viewModel.setKeyboardOpen(imeTopPx != Int.MAX_VALUE)
-        val appWindows = runCatchingLogged(TAG, "Reading windows for the foreground app failed") {
-            windowList.map { w ->
-                AppWindow(
-                    packageName = if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                        windowPackage(w)
-                    } else null,
-                    isApplicationType = w.type == AccessibilityWindowInfo.TYPE_APPLICATION,
-                    isActive = w.isActive,
-                    isFocused = w.isFocused
-                )
-            }
-        } ?: return false
         val ignoredPackage: (String) -> Boolean = { pkg ->
             pkg == packageName || pkg == ShadeDetector.SYSTEM_UI || inputMethods.isInputMethodPackage(pkg)
         }
-        var picked = ForegroundApp.pick(appWindows, ignoredPackage)
+        // Batterie : racines paresseuses. ForegroundApp.pick ne retient
+        // que la première fenêtre application focalisée non ignorée,
+        // sinon la première active non ignorée ; les autres racines
+        // (IPC chacune) ne sont plus lues. Sémantique inchangée, y
+        // compris le cas « paquet vide sur fenêtre focalisée/active »
+        // ci-dessous : sans choix, toutes les focalisées/actives ont
+        // été résolues, donc l'absence de paquet est connue.
+        val appTypeWindows = windowList.filter {
+            it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        }
+        var picked: String? = null
+        var emptyFocusedOrActive = false
+        runCatchingLogged(TAG, "Reading windows for the foreground app failed") {
+            val ordered = appTypeWindows.filter { it.isFocused } +
+                appTypeWindows.filter { !it.isFocused && it.isActive }
+            for (w in ordered) {
+                val pkg = windowPackage(w)
+                if (pkg.isNullOrEmpty()) {
+                    emptyFocusedOrActive = true
+                } else if (!ignoredPackage(pkg)) {
+                    picked = pkg
+                    break
+                }
+            }
+            true
+        } ?: return false
         var fromUsage = false
-        if (picked == null && !locked && appWindows.none { it.isApplicationType }) {
+        if (picked == null && !locked && appTypeWindows.isEmpty()) {
             picked = usageForeground.current(ignoredPackage)
             fromUsage = picked != null
         }
-        if (picked == null && !locked &&
-            appWindows.any { it.isApplicationType && it.packageName.isNullOrEmpty() && (it.isFocused || it.isActive) }
-        ) return false
+        if (picked == null && !locked && emptyFocusedOrActive) return false
         val next = picked ?: if (locked) null else viewModel.foregroundPackage.value
         if (next != viewModel.foregroundPackage.value) {
             viewModel.foregroundPackage.value = next
@@ -601,7 +614,10 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     private fun windowPackage(w: AccessibilityWindowInfo): String? {
         windowPackageCache[w.id]?.let { return it }
-        val pkg = w.root?.packageName?.toString() ?: return null
+        BatteryDiagnostics.onRootRead()
+        val pkg = BatteryDiagnostics.timed(BatteryDiagnostics.rootIpcTime) {
+            w.root?.packageName?.toString()
+        } ?: return null
         if (windowPackageCache.size >= WINDOW_PACKAGE_CACHE_MAX) windowPackageCache.clear()
         windowPackageCache[w.id] = pkg
         return pkg
@@ -659,7 +675,9 @@ class SmartIslandOverlayService : AccessibilityService() {
         // écran à chaque événement + son sondage 10 s + un scan de
         // stabilisation systématique après chaque rafale.
         BatteryDiagnostics.onWindowListRead()
-        val list = runCatchingLogged(TAG, "Reading the window list failed") { windows.toList() } ?: return false
+        val list = runCatchingLogged(TAG, "Reading the window list failed") {
+            BatteryDiagnostics.timed(BatteryDiagnostics.windowListIpcTime) { windows.toList() }
+        } ?: return false
         val beforeForeground = viewModel.foregroundPackage.value
         val beforeShade = shade.shadeOpen
         val beforeIme = imeTopPx
@@ -1846,9 +1864,16 @@ class SmartIslandOverlayService : AccessibilityService() {
 
                 touchableRegion.setupTouchableRegion(this)
             }
-            runCatchingLogged(TAG, "windowManager.addView failed") {
-                windowManager.addView(islandView, collapsedParams(viewModel.displaySettings.value))
-            } ?: run {
+            val islandParams = collapsedParams(viewModel.displaySettings.value)
+            val added = runCatchingLogged(TAG, "windowManager.addView failed") {
+                windowManager.addView(islandView, islandParams)
+                true
+            }
+            if (added == true) {
+                islandView?.let {
+                    BatteryDiagnostics.registerWindow(it, BatterySurface.Island, islandParams)
+                }
+            } else {
                 islandView = null
             }
         } catch (e: Exception) {
@@ -2093,6 +2118,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         lastParams = params
         runCatchingLogged(TAG, "Failed to update view layout") {
             windowManager.updateViewLayout(view, params)
+            BatteryDiagnostics.onWindowUpdateLayout(view, BatterySurface.Island, params)
         }
     }
 
@@ -2180,12 +2206,19 @@ class SmartIslandOverlayService : AccessibilityService() {
                 }
             }
             touchRelayView = relay
-            runCatchingLogged(TAG, "touch relay addView failed") {
+            val relayAdded = runCatchingLogged(TAG, "touch relay addView failed") {
                 windowManager.addView(relay, params)
-            } ?: run { touchRelayView = null; lastRelayRect = null }
+                true
+            }
+            if (relayAdded == true) {
+                BatteryDiagnostics.registerWindow(relay, BatterySurface.Island, params)
+            } else {
+                touchRelayView = null; lastRelayRect = null
+            }
         } else {
             runCatchingLogged(TAG, "touch relay updateViewLayout failed") {
                 windowManager.updateViewLayout(existing, params)
+                BatteryDiagnostics.onWindowUpdateLayout(existing, BatterySurface.Island, params)
             }
         }
     }
@@ -2194,6 +2227,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         val relay = touchRelayView ?: return
         touchRelayView = null
         lastRelayRect = null
+        BatteryDiagnostics.unregisterWindow(relay)
         if (!::windowManager.isInitialized) return
         runCatchingLogged(TAG, "touch relay removeView failed") {
             if (relay.isAttachedToWindow) windowManager.removeViewImmediate(relay)
@@ -2211,6 +2245,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         isWindowExpanded = false
         collapseJob?.cancel()
         collapseJob = null
+        BatteryDiagnostics.unregisterWindow(view)
         if (!::windowManager.isInitialized) return
         runCatchingLogged(TAG, "Failed to remove view") {
             if (view.isAttachedToWindow) {

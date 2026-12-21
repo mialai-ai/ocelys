@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,8 +88,6 @@ fun RecorderCard(
     val timerText = formatRecordingTime(rememberRecordingSeconds(notification))
 
     val pulse = rememberRecorderPulse()
-    val pulseAlpha = pulse.alpha
-    val pulseScale = pulse.scale
     val animate = !isPaused
 
     val buttons = recorderButtons(notification, actualPaused)
@@ -110,8 +110,8 @@ fun RecorderCard(
                 accent = accent,
                 leadingIcon = leadingIcon,
                 animate = animate,
-                pulseAlpha = pulseAlpha,
-                pulseScale = pulseScale
+                pulseAlpha = pulse.alpha,
+                pulseScale = pulse.scale
             )
 
             RecorderTexts(
@@ -148,23 +148,26 @@ fun RecorderCard(
     }
 }
 
-private class RecorderPulse(val alpha: Float, val scale: Float)
+// Batterie (BUG-020) : alpha/échelle en State, lus seulement en
+// dessin/couche ; avant, les délégués les lisaient en composition et
+// la carte recomposait à chaque frame de pulsation.
+private class RecorderPulse(val alpha: State<Float>, val scale: State<Float>)
 
 @Composable
 private fun rememberRecorderPulse(): RecorderPulse {
     // No pulse while the card waits collapsed (pre-composed)
     val cardShown = LocalCardShown.current
-    var pulseAlpha = 0.95f
-    var pulseScale = 1f
+    var pulseAlpha: State<Float> = remember { mutableFloatStateOf(0.95f) }
+    var pulseScale: State<Float> = remember { mutableFloatStateOf(1f) }
     if (cardShown) {
         val pulse = rememberInfiniteTransition(label = "recorderPulse")
-        val alphaAnim by pulse.animateFloat(
+        val alphaAnim = pulse.animateFloat(
             initialValue = 0.3f,
             targetValue = 0.95f,
             animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "pulseAlpha"
         )
-        val scaleAnim by pulse.animateFloat(
+        val scaleAnim = pulse.animateFloat(
             initialValue = 0.9f,
             targetValue = 1.15f,
             animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -181,14 +184,14 @@ private fun RecorderGlyph(
     accent: Color,
     leadingIcon: ImageVector?,
     animate: Boolean,
-    pulseAlpha: Float,
-    pulseScale: Float
+    pulseAlpha: State<Float>,
+    pulseScale: State<Float>
 ) {
     Box(
         modifier = Modifier
             .size(42.dp)
             .clip(CircleShape)
-            .drawBehind { drawRect(accent.copy(alpha = (if (animate) pulseAlpha else 0.5f) * 0.3f)) },
+            .drawBehind { drawRect(accent.copy(alpha = (if (animate) pulseAlpha.value else 0.5f) * 0.3f)) },
         contentAlignment = Alignment.Center
     ) {
         if (leadingIcon != null) {
@@ -200,8 +203,8 @@ private fun RecorderGlyph(
                     .size(20.dp)
                     .graphicsLayer {
                         if (animate) {
-                            scaleX = pulseScale
-                            scaleY = pulseScale
+                            scaleX = pulseScale.value
+                            scaleY = pulseScale.value
                         }
                     }
             )
@@ -211,8 +214,8 @@ private fun RecorderGlyph(
                     .size(16.dp)
                     .graphicsLayer {
                         if (animate) {
-                            scaleX = pulseScale
-                            scaleY = pulseScale
+                            scaleX = pulseScale.value
+                            scaleY = pulseScale.value
                         }
                     }
                     .clip(CircleShape)

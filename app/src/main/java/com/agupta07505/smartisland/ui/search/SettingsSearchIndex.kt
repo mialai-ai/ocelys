@@ -694,7 +694,23 @@ private fun SearchIndexBuilder.addScreenEntries() {
         str(R.string.card_developer_options_desc),
         listOf("developer", "debug", "dev", "logs", "options", "mock", "test")
     )
+    // Diagnostic batterie : trouvable directement, ancré sur sa carte
+    // (options de développement, après le mode éco).
+    add(
+        BATTERY_DIAGNOSTIC_SEARCH_ID, "Rapport diagnostic batterie",
+        detail(FeatureDetailSection.DeveloperOptions), devScreen, Icons.Rounded.Bolt,
+        "Mesurer la consommation et le temps CPU pour comparer avant/après",
+        BATTERY_DIAGNOSTIC_KEYWORDS, BATTERY_DIAGNOSTIC_ROW_KEY
+    )
 }
+
+internal const val BATTERY_DIAGNOSTIC_SEARCH_ID = "dev.battery_diagnostic"
+internal const val BATTERY_DIAGNOSTIC_ROW_KEY = "dev.battery_diagnostic"
+internal val BATTERY_DIAGNOSTIC_KEYWORDS = listOf(
+    "diagnostic batterie", "consommation", "decharge", "cpu", "batterie",
+    "rapport", "energie", "autonomie", "processeur", "reveils", "dessins",
+    "fenetres", "bug-020"
+)
 
 /**
  * Ocelys (1.0.0-refonte.6) : grandes sections de l'accueil, curseurs des
