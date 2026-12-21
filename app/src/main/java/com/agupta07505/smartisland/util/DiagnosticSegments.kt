@@ -359,7 +359,7 @@ class WindowInstanceTracker(
             if (screenOnSinceMs < 0L) return screenOnIntervals
             val end = if (live) nowMs else removedMs
             return if (end > screenOnSinceMs) {
-                screenOnIntervals + listOf(screenOnSinceMs until end)
+                screenOnIntervals + listOf(screenOnSinceMs..end)
             } else screenOnIntervals
         }
     }
@@ -420,7 +420,7 @@ class WindowInstanceTracker(
         if (instance.screenOnSinceMs >= 0L) {
             if (instance.removedMs > instance.screenOnSinceMs) {
                 instance.screenOnIntervals +=
-                    (instance.screenOnSinceMs until instance.removedMs)
+                    (instance.screenOnSinceMs..instance.removedMs)
             }
             instance.screenOnSinceMs = -1L
         }
@@ -451,7 +451,7 @@ class WindowInstanceTracker(
             } else if (instance.screenOnSinceMs >= 0L) {
                 if (nowMs > instance.screenOnSinceMs) {
                     instance.screenOnIntervals +=
-                        (instance.screenOnSinceMs until nowMs)
+                        (instance.screenOnSinceMs..nowMs)
                 }
                 instance.screenOnSinceMs = -1L
             }
@@ -480,7 +480,7 @@ class WindowInstanceTracker(
             if (instance.screenOnSinceMs >= 0L) {
                 if (nowMs > instance.screenOnSinceMs) {
                     instance.screenOnIntervals +=
-                        (instance.screenOnSinceMs until nowMs)
+                        (instance.screenOnSinceMs..nowMs)
                 }
                 instance.screenOnSinceMs = -1L
             }
@@ -572,7 +572,7 @@ class WindowInstanceTracker(
                 drawsScreenOff = instances.sumOf { it.drawsScreenOff },
                 wallSumMs = instances.sumOf { it.wallMs(nowMs) },
                 wallUnionMs = unionMs(instances.map {
-                    it.bornMs until (if (it.live) nowMs else it.removedMs)
+                    it.bornMs..(if (it.live) nowMs else it.removedMs)
                 }),
                 screenOnSumMs = instances.sumOf { it.screenOnMs(nowMs) },
                 screenOnUnionMs = unionMs(
@@ -644,7 +644,7 @@ class WindowInstanceTracker(
                         val start = nowMs + (bounds[0].toLongOrNull() ?: 0L)
                         val end = nowMs + (bounds[1].toLongOrNull() ?: 0L)
                         if (end > start) {
-                            instance.screenOnIntervals += (start until end)
+                            instance.screenOnIntervals += (start..end)
                         }
                     }
                 }

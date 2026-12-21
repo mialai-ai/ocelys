@@ -34,15 +34,17 @@ class AmbientAnimationsTest {
         assertTrue(AmbientAnimationName.BatteryPulse.stepMs in 100L..150L)
         assertTrue(AmbientAnimationName.RecorderPulse.stepMs in 50L..80L)
         assertEquals(50L, AmbientAnimationName.MusicWave.stepMs)
-        // Visualiseur replié : 110 ms ≈ 9 pas/s (55 ms valait ~18).
-        assertEquals(110L, AmbientAnimationName.AudioVisualizer.stepMs)
-        // Marquee développé en ticker : pas de 50 ms, pas vsync.
-        assertEquals(50L, AmbientAnimationName.ExpandedMarquee.stepMs)
+        // Visualiseur replié : 55 ms ≈ 18 img/s, cadence d'origine
+        // restaurée (110 ms ≈ 9 img/s était saccadé, retour Miai).
+        assertEquals(55L, AmbientAnimationName.AudioVisualizer.stepMs)
+        // Défilement texte fluide vsync, visible seulement.
+        assertEquals(16L, AmbientAnimationName.ExpandedMarquee.stepMs)
+        assertEquals(16L, AmbientAnimationName.PulseTextScroll.stepMs)
         // Boucles hors escalier enregistrées, périodes réelles.
         assertEquals(600L, AmbientAnimationName.WifiArcs.stepMs)
-        assertEquals(3_000L, AmbientAnimationName.BluetoothAlternate.stepMs)
-        assertEquals(100L, AmbientAnimationName.MusicPosition.stepMs)
-        assertEquals(1_000L, AmbientAnimationName.AlarmAlternate.stepMs)
+        assertEquals(3_025L, AmbientAnimationName.BluetoothAlternate.stepMs)
+        assertEquals(110L, AmbientAnimationName.MusicPosition.stepMs)
+        assertEquals(990L, AmbientAnimationName.AlarmAlternate.stepMs)
         assertTrue(AmbientAnimationName.WidgetRotation.stepMs >= 3_000L)
         assertTrue(AmbientAnimationName.BurnIn.stepMs >= 60_000L)
         // Seules exceptions sous 50 ms : vsync justifiés en
@@ -51,7 +53,9 @@ class AmbientAnimationsTest {
         assertEquals(
             setOf(
                 AmbientAnimationName.FlashlightPattern,
-                AmbientAnimationName.DownloadIndeterminate
+                AmbientAnimationName.DownloadIndeterminate,
+                AmbientAnimationName.ExpandedMarquee,
+                AmbientAnimationName.PulseTextScroll
             ),
             under50.toSet()
         )

@@ -174,6 +174,13 @@ object EdgeGestureDecision {
                 hasLong && distance < longThresholdPx &&
                     !has(zone, compoundTriggers, direction) ->
                     GestureTrigger.SWIPE_LONG
+                // Diagonal surtout vers l'intérieur sans directionnel
+                // configuré : le glisser est le candidat en approche
+                // (non armé tant que l'intérieur n'a pas franchi le
+                // seuil), comme en dessous du seuil.
+                inward > 0f && inward > abs(along) * 0.6f &&
+                    has(zone, compoundTriggers, GestureTrigger.SWIPE) ->
+                    GestureTrigger.SWIPE
                 // S'arrêter arme le maintien.
                 hasAnyHold(zone, compoundTriggers) ->
                     holdTrigger(zone, compoundTriggers, dx, dy)
