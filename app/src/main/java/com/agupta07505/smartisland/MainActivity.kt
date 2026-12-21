@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestedSection = intent?.getStringExtra(UtilityNavigation.EXTRA_OPEN_SECTION)
         SystemServiceRecovery.requestRecovery(this)
+        // BUG-076 : reprendre le diagnostic batterie persisté.
+        com.agupta07505.smartisland.util.BatteryDiagnostics.restore(this)
 
         setContent {
             // Diagnostic batterie : inerte si désactivé.
@@ -80,5 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SystemServiceRecovery.requestRecovery(this)
+        // BUG-076 : reprendre le diagnostic batterie persisté.
+        com.agupta07505.smartisland.util.BatteryDiagnostics.restore(this)
     }
 }

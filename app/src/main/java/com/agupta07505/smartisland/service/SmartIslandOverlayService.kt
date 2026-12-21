@@ -1568,6 +1568,8 @@ class SmartIslandOverlayService : AccessibilityService() {
         installIslandControlBridge()
         InAppStopwatch.restore(this)
         InAppTimer.restore(this)
+        // BUG-076 : reprendre le diagnostic batterie persisté.
+        BatteryDiagnostics.restore(this)
         AppLogRecorder.i("OverlayLifecycle", "overlay service bound (pid=${Process.myPid()})")
         // BUG-046/BUG-065 : reconnexion du service = état cohérent
         // complet, île et gestes ensemble, jamais l'un sans l'autre.
@@ -1777,6 +1779,12 @@ class SmartIslandOverlayService : AccessibilityService() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun ensureCollapsedWindow() {
+        // BUG-076 (BadTokenException, journal du 2026-12-21) :
+        // TYPE_ACCESSIBILITY_OVERLAY exige un service connecté ;
+        // avant onServiceConnected, addView lève BadTokenException
+        // (token null). onServiceConnected relance la session,
+        // la fenêtre sera créée alors, sans exception.
+        if (!isSystemConnected) return
         if (!screenOn) return
         if (EmergencyStop.isStopped(this)) return
         if (destroyed ||

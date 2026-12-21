@@ -387,6 +387,21 @@ for _loc in ["values", "values-fr"]:
             errors.append(f"Apostrophe non échappée dans {_loc}/strings.xml : {_m.group(1)[:60]}")
             break
 
+# BUG-076 : diagnostic batterie persistant (état + durée choisie,
+# reprise après redémarrage du processus, rapport honnête) et
+# fenêtre île jamais ajoutée avant connexion du service
+# (BadTokenException TYPE_ACCESSIBILITY_OVERLAY).
+_diag=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/BatteryDiagnostics.kt").read_text()
+for _token in ["fun restore(context: Context)", "plannedDurationMinutes",
+               "processRestarts", "checkExpiry"]:
+    if _token not in _diag:
+        errors.append(f"Diagnostic batterie non persistant : {_token} (BUG-076)")
+_overlay_svc=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/SmartIslandOverlayService.kt").read_text()
+if "if (!isSystemConnected) return" not in _overlay_svc:
+    errors.append("Garde BadToken avant connexion absente (BUG-076)")
+if "BatteryDiagnostics.restore(this)" not in _overlay_svc:
+    errors.append("Reprise diagnostic au service absente (BUG-076)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

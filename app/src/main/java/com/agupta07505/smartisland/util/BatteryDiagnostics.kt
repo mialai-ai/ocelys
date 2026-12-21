@@ -6,6 +6,7 @@
 
 package com.agupta07505.smartisland.util
 
+import android.content.Context
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
@@ -108,6 +109,69 @@ object BatteryDiagnostics {
     var enabled: Boolean = false
         private set
 
+    // BUG-076 : l'état activé et la durée choisie sont persistés.
+    // Avant, tout vivait en mémoire : un redémarrage du processus
+    // pendant le test (journal du 2026-12-21, processus relancé à
+    // 10 h 49) retombait silencieusement à désactivé, compteurs
+    // perdus, interrupteur mensonger. Maintenant le diagnostic
+    // reprend tout seul, et le rapport dit honnêtement le nombre
+    // de redémarrages et que les compteurs ne couvrent que la
+    // fenêtre depuis le dernier.
+    @Volatile var plannedDurationMinutes: Int = 0
+        private set
+    @Volatile var sessionStartedAtMs: Long = 0L
+        private set
+    @Volatile var processRestarts: Int = 0
+        private set
+    @Volatile var restoredAfterRestart: Boolean = false
+        private set
+    @Volatile var lastSessionExpired: Boolean = false
+        private set
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(
+            "battery_diagnostics", Context.MODE_PRIVATE)
+
+    /** Reprend une session persistée après redémarrage du processus. */
+    fun restore(context: Context) {
+        if (enabled) return
+        val prefs = prefs(context)
+        if (!prefs.getBoolean("enabled", false)) return
+        plannedDurationMinutes = prefs.getInt("plannedMinutes", 0)
+        sessionStartedAtMs = prefs.getLong("sessionStartedAtMs", 0L)
+        if (plannedDurationMinutes > 0 && sessionStartedAtMs > 0L &&
+            System.currentTimeMillis() - sessionStartedAtMs >
+            plannedDurationMinutes * 60_000L
+        ) {
+            // Durée écoulée pendant que le processus était mort :
+            // état honnête, pas de reprise fantôme.
+            prefs.edit().putBoolean("enabled", false).apply()
+            lastSessionExpired = true
+            return
+        }
+        processRestarts = prefs.getInt("processRestarts", 0) + 1
+        prefs.edit().putInt("processRestarts", processRestarts).apply()
+        restoredAfterRestart = true
+        enabled = true
+        reset()
+    }
+
+    /** Arrête proprement si la durée choisie est écoulée. */
+    fun checkExpiry(context: Context): Boolean {
+        if (!enabled || plannedDurationMinutes <= 0 ||
+            sessionStartedAtMs <= 0L) return false
+        if (System.currentTimeMillis() - sessionStartedAtMs <=
+            plannedDurationMinutes * 60_000L) return false
+        lastSessionExpired = true
+        updateEnabled(context, false)
+        return true
+    }
+
+    fun sessionElapsedSeconds(): Long =
+        if (sessionStartedAtMs <= 0L) elapsedSeconds()
+        else ((System.currentTimeMillis() - sessionStartedAtMs) / 1000L)
+            .coerceAtLeast(0L)
+
     private val accessibilityEvents = AtomicLong(0)
     // état/fenêtres/contenu/clic/clic long/autre × propre/autre
     private val a11yOwn = Array(6) { AtomicLong(0) }
@@ -179,13 +243,31 @@ object BatteryDiagnostics {
     private val procCaptures = AtomicLong(0)
     private val drawListenerCalls = AtomicLong(0)
 
-    fun updateEnabled(value: Boolean) {
+    fun updateEnabled(context: Context, value: Boolean,
+                      durationMinutes: Int = plannedDurationMinutes) {
         if (value && !enabled) {
             enabled = true
+            plannedDurationMinutes = durationMinutes.coerceAtLeast(0)
+            sessionStartedAtMs = System.currentTimeMillis()
+            processRestarts = 0
+            restoredAfterRestart = false
+            lastSessionExpired = false
+            prefs(context).edit()
+                .putBoolean("enabled", true)
+                .putInt("plannedMinutes", plannedDurationMinutes)
+                .putLong("sessionStartedAtMs", sessionStartedAtMs)
+                .putInt("processRestarts", 0)
+                .apply()
             reset()
         } else if (!value && enabled) {
             enabled = false
             detachDrawListeners()
+            prefs(context).edit().putBoolean("enabled", false).apply()
+        } else if (value && enabled &&
+            durationMinutes != plannedDurationMinutes) {
+            plannedDurationMinutes = durationMinutes.coerceAtLeast(0)
+            prefs(context).edit()
+                .putInt("plannedMinutes", plannedDurationMinutes).apply()
         }
     }
 
@@ -506,7 +588,26 @@ object BatteryDiagnostics {
         return buildString {
             appendLine("Rapport diagnostic batterie Ocelys")
             appendLine("Version : $versionName")
-            appendLine("Fenêtre : $start → $end (${BatteryReportFormat.duration(elapsed)})")
+            appendLine("État : " + if (enabled) "actif" else "arrêté")
+            if (sessionStartedAtMs > 0L) {
+                appendLine("Session commencée le " +
+                    fmt.format(Date(sessionStartedAtMs)) +
+                    " (durée totale " +
+                    BatteryReportFormat.duration(sessionElapsedSeconds()) + ")")
+            }
+            appendLine("Durée choisie : " + if (plannedDurationMinutes > 0)
+                "$plannedDurationMinutes min" else "sans limite")
+            if (processRestarts > 0) {
+                appendLine("Redémarrages du processus pendant la session : " +
+                    "$processRestarts — le diagnostic a repris tout seul, " +
+                    "mais les compteurs ci-dessous ne couvrent que la " +
+                    "fenêtre depuis le dernier redémarrage.")
+            }
+            if (lastSessionExpired) {
+                appendLine("La durée choisie était écoulée : session " +
+                    "arrêtée proprement, pas de reprise fantôme.")
+            }
+            appendLine("Fenêtre des compteurs : $start → $end (${BatteryReportFormat.duration(elapsed)})")
             if (cpuDeltaMs >= 0L) {
                 val core = BatteryReportFormat.percent(
                     cpuDeltaMs.toDouble(), (elapsed * 1000L).toDouble())

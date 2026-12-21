@@ -601,13 +601,24 @@ private fun BatteryDiagnosticsCard() {
             }
         }
     }
+    // BUG-076 : relire l'état réel (reprise après redémarrage du
+    // processus, durée écoulée) au lieu d'un souvenir de composition.
+    LaunchedEffect(Unit) {
+        BatteryDiagnostics.restore(context)
+        BatteryDiagnostics.checkExpiry(context)
+    }
     var enabled by remember { mutableStateOf(BatteryDiagnostics.enabled) }
+    var durationMinutes by remember {
+        mutableIntStateOf(BatteryDiagnostics.plannedDurationMinutes)
+    }
     var snapshot by remember { mutableStateOf(BatteryDiagnostics.snapshot()) }
     var elapsed by remember { mutableStateOf(BatteryDiagnostics.elapsedSeconds()) }
     // Batterie : plus de rafraîchissement automatique toutes les 5 s
     // (il recomposait la carte en boucle pendant la mesure) ; les
     // compteurs se relisent au bouton « Actualiser » ci-dessous.
     LaunchedEffect(enabled) {
+        enabled = BatteryDiagnostics.enabled
+        durationMinutes = BatteryDiagnostics.plannedDurationMinutes
         snapshot = BatteryDiagnostics.snapshot()
         elapsed = BatteryDiagnostics.elapsedSeconds()
     }
@@ -633,20 +644,51 @@ private fun BatteryDiagnosticsCard() {
                         "(noms de paquets seulement, jamais titre, texte " +
                         "ni clé). Désactivé par défaut, aucun réseau, " +
                         "rien sur le disque tant que vous n'exportez pas. " +
-                        "Les mesures vivent en mémoire seulement : elles " +
-                        "sont perdues au redémarrage de l'application et " +
-                        "remises à zéro à chaque activation.",
+                        "L'état activé et la durée choisie survivent à un " +
+                        "redémarrage du processus : le diagnostic reprend " +
+                        "tout seul et le rapport signale les redémarrages. " +
+                        "Les compteurs, eux, repartent de zéro à chaque " +
+                        "redémarrage et à chaque activation.",
                     modifier = Modifier.weight(1f)
                 )
                 Switch(
                     checked = enabled,
                     onCheckedChange = { value ->
-                        BatteryDiagnostics.updateEnabled(value)
-                        enabled = value
+                        BatteryDiagnostics.updateEnabled(
+                            context, value, durationMinutes)
+                        enabled = BatteryDiagnostics.enabled
                     }
                 )
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to "Sans limite", 10 to "10 min",
+                    30 to "30 min", 60 to "60 min").forEach { (minutes, label) ->
+                    OutlinedButton(onClick = {
+                        durationMinutes = minutes
+                        if (enabled) BatteryDiagnostics.updateEnabled(
+                            context, true, minutes)
+                    }) {
+                        Text(if (durationMinutes == minutes) "✓ $label" else label)
+                    }
+                }
+            }
+            if (BatteryDiagnostics.lastSessionExpired && !enabled) {
+                Text(
+                    text = "La durée choisie de la dernière session " +
+                        "était écoulée : diagnostic arrêté proprement.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             if (enabled) {
+                if (BatteryDiagnostics.processRestarts > 0) {
+                    Text(
+                        text = "Repris après " +
+                            "${BatteryDiagnostics.processRestarts} " +
+                            "redémarrage(s) du processus ; compteurs " +
+                            "depuis le dernier redémarrage.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 Text(
                     text = "Durée mesurée : $elapsed s",
                     style = MaterialTheme.typography.bodyMedium
@@ -665,6 +707,9 @@ private fun BatteryDiagnosticsCard() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
+                            BatteryDiagnostics.restore(context)
+                            BatteryDiagnostics.checkExpiry(context)
+                            enabled = BatteryDiagnostics.enabled
                             snapshot = BatteryDiagnostics.snapshot()
                             elapsed = BatteryDiagnostics.elapsedSeconds()
                         }

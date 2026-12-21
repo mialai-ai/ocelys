@@ -1,0 +1,1 @@
+Battery diagnostic report: the enabled state and chosen duration (no limit, 10, 30 or 60 minutes) survive a process restart, the diagnostic resumes by itself and the report mentions restarts instead of silently turning off during the test. Island window: no more startup exception before the service connects. Installs over the previous version, settings kept.
