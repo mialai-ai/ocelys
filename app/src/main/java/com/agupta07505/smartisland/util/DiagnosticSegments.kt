@@ -359,7 +359,7 @@ class WindowInstanceTracker(
             if (screenOnSinceMs < 0L) return screenOnIntervals
             val end = if (live) nowMs else removedMs
             return if (end > screenOnSinceMs) {
-                screenOnIntervals + (screenOnSinceMs until end)
+                screenOnIntervals + listOf(screenOnSinceMs until end)
             } else screenOnIntervals
         }
     }
