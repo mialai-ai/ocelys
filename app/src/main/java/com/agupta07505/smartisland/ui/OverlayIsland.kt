@@ -202,13 +202,17 @@ fun OverlayIsland(
     var burnInStep by remember { mutableStateOf(0) }
     // BUG-020 : minuteur anti-marquage enregistré (intervalle en
     // minutes, aucun dessin entre deux pas) ; comportement inchangé.
+    // BUG-020 : minuteur gaté surface visible et pilule repliée ;
+    // pas différé au retour visible, rendu inchangé (saut instantané).
+    val burnInRuns = ocelysExtras.burnInEnabled && !expanded &&
+        !fullscreenHidden && !shadeOpen
     ReportAmbientAnimation(
         name = AmbientAnimationName.BurnIn,
         requestedActive = ocelysExtras.burnInEnabled,
-        running = ocelysExtras.burnInEnabled
+        running = burnInRuns
     )
-    LaunchedEffect(ocelysExtras.burnInEnabled, ocelysExtras.burnInIntervalMinutes) {
-        if (!ocelysExtras.burnInEnabled) return@LaunchedEffect
+    LaunchedEffect(burnInRuns, ocelysExtras.burnInIntervalMinutes) {
+        if (!burnInRuns) return@LaunchedEffect
         while (true) {
             delay(ocelysExtras.burnInIntervalMinutes.coerceIn(1, 60) * 60_000L)
             burnInStep++

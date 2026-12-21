@@ -262,7 +262,10 @@ internal fun rememberIdleWidgetFrame(
     val cycleMs = settings.idleWidgetCycleSeconds * 1000L
     // widget island's pause button holds the pill on its widget: no automatic switching (a swipe still steps it)
     val paused = ui?.idleCyclePaused == true || ui?.widgetIslandOpen == true
-    val rotates = active && visible.size > 1 && !paused
+    // BUG-020 : pas de rotation/switch en surface invisible
+    // (plein écran alpha 0, volet) ; cycle repart à la réapparition.
+    val rotates = active && visible.size > 1 && !paused &&
+        LocalAmbientAnimationsEnabled.current
     val rotation = rememberIdleRotation(active, settings.idleWidgetPinnedFirst.isNotEmpty())
     val appear = animateFloatAsState(
         targetValue = if (active && rotation.settled) 1f else 0f,

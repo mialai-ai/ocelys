@@ -38,6 +38,11 @@ internal class CollapsedPulseDriver(
     // timer cards already seen finished, so only the flip to finished pulses again
     private val finished = HashSet<String>()
 
+    // BUG-078 : grâce après retrait d'une carte de progression —
+    // F-Droid retire/reposte en cycle, chaque repost re-pulsait.
+    // Marque settled et contenu gardés 30 s après retrait.
+    private val removedAt = HashMap<String, Long>()
+
     /**
      * Cards changed. [visible] = on the island, [raw] = everything still posted (cards the island only
      * hides temporarily keep their settled mark). Fresh cards pulse if [canPulse], else get settled.
@@ -55,12 +60,15 @@ internal class CollapsedPulseDriver(
         val now = nowMs()
         val shown = visible.map { CollapsedPulse.entryOf(it, holdPercent()) to it }
         val rawIds = raw.mapTo(HashSet<String>()) { CollapsedPulse.entryOf(it).id }
-        contents.keys.retainAll(rawIds)
+        for (id in contents.keys - rawIds) removedAt.putIfAbsent(id, now)
+        removedAt.keys.retainAll(contents.keys)
+        val graceIds = removedAt.filterValues { now - it < PROGRESS_GRACE_MS }.keys
+        contents.keys.retainAll(rawIds + graceIds)
         finished.retainAll(rawIds)
         update(now) { s ->
             // settled marks stay for cards that are merely hidden, the rest go with their card
             var next = CollapsedPulse.cardsChanged(s, shown.mapTo(HashSet<String>()) { it.first.id } +
-                s.settled.filter { it in rawIds }, now)
+                s.settled.filter { it in rawIds || it in graceIds }, now)
             for ((entry, card) in shown) {
                 if (hold(card) && !CollapsedPulse.isRepost(next, entry.id)) continue
                 val content = card.contentToken()
@@ -203,6 +211,8 @@ internal class CollapsedPulseDriver(
             }
         }
     }
+
+    private companion object { const val PROGRESS_GRACE_MS = 30_000L }
 
     private fun IslandNotification.contentToken() = when (mode) {
         IslandMode.Music -> Pair(title, text).hashCode()

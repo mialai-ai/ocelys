@@ -1,0 +1,1 @@
+Battery: progress bar in clean steps without continuous animation, progress notification remove/return cycles without re-expanding, widgets and burn-in paused while the island is invisible.

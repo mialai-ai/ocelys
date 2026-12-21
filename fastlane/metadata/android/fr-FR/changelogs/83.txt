@@ -1,0 +1,1 @@
+Batterie : barre de progression par pas nets sans animation continue, cycles retrait/retour des notifications de progression sans re-développement, widgets et anti-marquage arrêtés quand l'île est invisible.

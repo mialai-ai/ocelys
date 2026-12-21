@@ -338,12 +338,15 @@ internal fun rememberPulseProgress(
                 }
                 shown.animateTo(value, spec)
             } else {
-                val spec = if (SystemAnimScale.animationsOff()) {
-                    snap<Float>()
-                } else {
-                    tween<Float>(animSpeed.durationMs(PROGRESS_FOLLOW_MS), easing = LinearEasing)
+                // BUG-020/078 : suivi par pas de 1 % en snap, pas de
+                // tween vsync relancé à chaque tick de progression
+                // (posts à <500 ms = images continues). Premier
+                // remplissage animé inchangé, ligne visible nette.
+                val stepped = (value * 100f).toInt() / 100f
+                if (kotlin.math.abs(stepped - shown.value) >= 0.01f ||
+                    value >= 1f || value <= 0f) {
+                    shown.snapTo(value.coerceIn(0f, 1f))
                 }
-                shown.animateTo(value, spec)
             }
         }
     }

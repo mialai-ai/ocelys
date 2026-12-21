@@ -158,10 +158,16 @@ private fun SideTickBox(
     // existante (doublon alpha 0, volet, plein écran : aucun réveil,
     // glyphe remis en place par l'effet) et enregistré.
     val beatRequested = IdleSlots.beatRuns(frame.beatPaused, frame.tickAnimates)
-    val beatRuns = beatRequested && LocalAmbientAnimationsEnabled.current
+    // BUG-020 : battement impossible (changement seul + clé nulle,
+    // NetSpeed, pas de tick latéral) = aucune boucle de réveil
+    // toutes les 2,5 s ni ligne « visible » trompeuse au registre.
+    val beatPossible = kind != IdleWidgetKind.NetSpeed &&
+        !(frame.beatOnlyOnChange && beatKey(kind, frame) == null)
+    val beatRuns = beatRequested && beatPossible &&
+        LocalAmbientAnimationsEnabled.current
     ReportAmbientAnimation(
         name = AmbientAnimationName.SideTickBeat,
-        requestedActive = frame.tickAnimates,
+        requestedActive = frame.tickAnimates && beatPossible,
         running = beatRuns
     )
     // Pausing (island open over the pill) or turning the beat off restarts this effect: the glyph is put back first,
