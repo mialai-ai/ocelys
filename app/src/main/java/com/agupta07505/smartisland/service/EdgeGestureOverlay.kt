@@ -27,9 +27,17 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.widget.FrameLayout
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.EdgeGestureSettings
@@ -618,8 +626,7 @@ private class GestureZoneView(
                 choice = choice,
                 trigger = candidate,
                 compoundOnly = compoundOnly,
-                display = settings.previewDisplay,
-                accentColor = accentColor
+                display = settings.previewDisplay
             )
         }
     }
@@ -1400,7 +1407,7 @@ object EdgeGestureFeedback {
  * Fermeture garantie : relâchement, annulation, détachement de la
  * zone, ou délai maximal ci-dessous.
  */
-object GestureFollowFeedback {
+internal object GestureFollowFeedback {
     private var currentView: FollowView? = null
 
     /** Vrai si la fenêtre de suivi existe (évite les dismiss à vide). */
@@ -1410,7 +1417,16 @@ object GestureFollowFeedback {
     private var dismissRunnable: Runnable? = null
     private const val MAX_SHOW_MS = 15_000L
 
-    private class FollowView(context: Context) : View(context) {
+    /**
+     * Fenêtre de suivi : retour d'animation dessiné au Canvas comme
+     * avant, plus, DEMANDE-022, la bulle d'aperçu en petit contenu
+     * Compose par-dessus (les icônes vectorielles du catalogue ne se
+     * rendent que par composition). Même fenêtre plein écran NON
+     * tactile, fermeture garantie par [dismiss] et le délai maximal.
+     * La composition ne vit que le temps du geste ; déplacer le
+     * doigt ne fait que déplacer la vue bulle, sans recomposition.
+     */
+    private class FollowView(context: Context) : FrameLayout(context) {
         var edge: GestureEdge = GestureEdge.BOTTOM
         var style: GestureAnimation = GestureAnimation.CLASSIC
         var color: Int = 0
@@ -1425,89 +1441,467 @@ object GestureFollowFeedback {
         /** DEMANDE-022 : bulle d'aperçu, null si aperçu désactivé. */
         var preview: GesturePreviewBubble? = null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val density = resources.displayMetrics.density
-            if (progress > 0f && style != GestureAnimation.NONE) {
-            paint.color = color
-            paint.alpha = if (progressLong) 255 else 210
-            when (style) {
-                GestureAnimation.CLASSIC -> {
-                    paint.style = Paint.Style.FILL
-                    val vertical = edge == GestureEdge.LEFT || edge == GestureEdge.RIGHT
-                    val thickness = if (vertical) zoneWidth else zoneHeight
-                    val maxReach = max(zoneWidth, zoneHeight)
-                    val reach = maxReach * progress
-                    // Centre borné à l'écran : les deux coins arrondis
-                    // restent entiers, même près d'un bord d'écran.
-                    val rect = if (vertical) {
-                        val cy = fingerY.coerceIn(reach / 2, max(reach / 2, height - reach / 2))
-                        RectF(zoneLeft, cy - reach / 2, zoneLeft + thickness, cy + reach / 2)
-                    } else {
-                        val cx = fingerX.coerceIn(reach / 2, max(reach / 2, width - reach / 2))
-                        RectF(cx - reach / 2, zoneTop, cx + reach / 2, zoneTop + thickness)
+        private val owners = OverlayViewTreeOwners()
+        private var bubbleState by
+            mutableStateOf<Pair<GesturePreviewBubble, Int>?>(null)
+        private val bubbleView = ComposeView(context)
+        private val canvasView = object : View(context) {
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val density = resources.displayMetrics.density
+                if (progress > 0f && style != GestureAnimation.NONE) {
+                paint.color = color
+                paint.alpha = if (progressLong) 255 else 210
+                when (style) {
+                    GestureAnimation.CLASSIC -> {
+                        paint.style = Paint.Style.FILL
+                        val vertical = edge == GestureEdge.LEFT || edge == GestureEdge.RIGHT
+                        val thickness = if (vertical) zoneWidth else zoneHeight
+                        val maxReach = max(zoneWidth, zoneHeight)
+                        val reach = maxReach * progress
+                        // Centre borné à l'écran : les deux coins arrondis
+                        // restent entiers, même près d'un bord d'écran.
+                        val rect = if (vertical) {
+                            val cy = fingerY.coerceIn(reach / 2, max(reach / 2, height - reach / 2))
+                            RectF(zoneLeft, cy - reach / 2, zoneLeft + thickness, cy + reach / 2)
+                        } else {
+                            val cx = fingerX.coerceIn(reach / 2, max(reach / 2, width - reach / 2))
+                            RectF(cx - reach / 2, zoneTop, cx + reach / 2, zoneTop + thickness)
+                        }
+                        val radius = min(rect.width(), rect.height()) / 2f
+                        canvas.drawRoundRect(rect, radius, radius, paint)
                     }
-                    val radius = min(rect.width(), rect.height()) / 2f
-                    canvas.drawRoundRect(rect, radius, radius, paint)
-                }
-                GestureAnimation.HALO -> {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = max(2f, 5f * density * (1f - progress * 0.5f))
-                    canvas.drawCircle(fingerX, fingerY, (8f + 22f * progress) * density, paint)
-                    paint.style = Paint.Style.FILL
-                    canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
-                }
-                GestureAnimation.BOUNCE -> {
-                    paint.style = Paint.Style.FILL
-                    val eased = progress + 0.45f *
-                        sin(progress * Math.PI).toFloat() * (1f - progress)
-                    canvas.drawCircle(
-                        fingerX, fingerY,
-                        7f * density * (1f + 0.35f * sin(progress * Math.PI).toFloat()),
-                        paint
-                    )
-                    for (i in 0 until 6) {
-                        val angle = i * Math.PI / 3
-                        val dist = (10f + 24f * eased) * density
-                        canvas.drawCircle(
-                            fingerX + (dist * kotlin.math.cos(angle)).toFloat(),
-                            fingerY + (dist * kotlin.math.sin(angle)).toFloat(),
-                            4f * density, paint
-                        )
+                    GestureAnimation.HALO -> {
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = max(2f, 5f * density * (1f - progress * 0.5f))
+                        canvas.drawCircle(fingerX, fingerY, (8f + 22f * progress) * density, paint)
+                        paint.style = Paint.Style.FILL
+                        canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
                     }
-                }
-                GestureAnimation.WAVE -> {
-                    paint.style = Paint.Style.STROKE
-                    for (ring in 0..2) {
-                        val local = (progress - ring * 0.22f)
-                            .coerceIn(0f, 1f)
-                        if (local <= 0f) continue
-                        paint.strokeWidth =
-                            max(2f, 4f * density * (1f - local * 0.5f))
-                        paint.alpha = (210f * (1f - local * 0.6f)).toInt()
-                            .coerceIn(0, 255)
+                    GestureAnimation.BOUNCE -> {
+                        paint.style = Paint.Style.FILL
+                        val eased = progress + 0.45f *
+                            sin(progress * Math.PI).toFloat() * (1f - progress)
                         canvas.drawCircle(
                             fingerX, fingerY,
-                            (6f + 30f * local) * density, paint
+                            7f * density * (1f + 0.35f * sin(progress * Math.PI).toFloat()),
+                            paint
                         )
+                        for (i in 0 until 6) {
+                            val angle = i * Math.PI / 3
+                            val dist = (10f + 24f * eased) * density
+                            canvas.drawCircle(
+                                fingerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                                fingerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                                4f * density, paint
+                            )
+                        }
                     }
-                    paint.style = Paint.Style.FILL
-                    paint.alpha = 230
-                    canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
+                    GestureAnimation.WAVE -> {
+                        paint.style = Paint.Style.STROKE
+                        for (ring in 0..2) {
+                            val local = (progress - ring * 0.22f)
+                                .coerceIn(0f, 1f)
+                            if (local <= 0f) continue
+                            paint.strokeWidth =
+                                max(2f, 4f * density * (1f - local * 0.5f))
+                            paint.alpha = (210f * (1f - local * 0.6f)).toInt()
+                                .coerceIn(0, 255)
+                            canvas.drawCircle(
+                                fingerX, fingerY,
+                                (6f + 30f * local) * density, paint
+                            )
+                        }
+                        paint.style = Paint.Style.FILL
+                        paint.alpha = 230
+                        canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
+                    }
+                    GestureAnimation.NONE -> Unit
                 }
-                GestureAnimation.NONE -> Unit
+                paint.style = Paint.Style.FILL
+                paint.alpha = 255
+                }
+                }
             }
-            paint.style = Paint.Style.FILL
-            paint.alpha = 255
-            }
-            // DEMANDE-022 : bulle d'aperçu par-dessus le retour de
-            // suivi, dans la même fenêtre non tactile.
-            preview?.let { bubble ->
-                GesturePreviewBubbleDrawer.draw(
-                    canvas, bubble, edge, fingerX, fingerY, color, density
+        }
+
+        init {
+            addView(
+                canvasView,
+                LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
                 )
+            )
+            bubbleView.setViewTreeLifecycleOwner(owners)
+            bubbleView.setViewTreeViewModelStoreOwner(owners)
+            bubbleView.setViewTreeSavedStateRegistryOwner(owners)
+            bubbleView.visibility = GONE
+            bubbleView.setContent {
+                bubbleState?.let { (bubble, accent) ->
+                    GesturePreviewBubbleContent(bubble, accent)
+                }
             }
+            addView(
+                bubbleView,
+                LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            owners.resume()
+        }
+
+        override fun onDetachedFromWindow() {
+            owners.pause()
+            owners.destroy()
+            super.onDetachedFromWindow()
+        }
+
+        fun invalidateCanvas(dirty: Rect) {
+            canvasView.invalidate(dirty)
+        }
+
+        /**
+         * Place la bulle décalée en diagonale vers l'intérieur,
+         * alignée avec le doigt, bornée à l'écran. [preview] null :
+         * bulle masquée, aperçu désactivé ou rien à montrer.
+         */
+        fun updateBubble(
+            preview: GesturePreviewBubble?,
+            accentColor: Int,
+            atFingerX: Float,
+            atFingerY: Float,
+            density: Float,
+            screenWidth: Int,
+            screenHeight: Int
+        ) {
+            this.preview = preview
+            if (preview == null) {
+                bubbleState = null
+                bubbleView.visibility = GONE
+                return
+            }
+            val rect = GesturePreviewBubbleDrawer.bounds(
+                preview, edge, atFingerX, atFingerY,
+                if (width > 0) width else screenWidth,
+                if (height > 0) height else screenHeight,
+                density
+            )
+            val params = bubbleView.layoutParams as LayoutParams
+            val newWidth = preview.widthPx.toInt()
+            val newHeight = preview.heightPx.toInt()
+            val newLeft = rect.left.toInt()
+            val newTop = rect.top.toInt()
+            if (params.width != newWidth || params.height != newHeight ||
+                params.leftMargin != newLeft || params.topMargin != newTop
+            ) {
+                params.width = newWidth
+                params.height = newHeight
+                params.leftMargin = newLeft
+                params.topMargin = newTop
+                bubbleView.layoutParams = params
+            }
+            bubbleState = preview to accentColor
+            bubbleView.visibility = VISIBLE
+        }
+    }
+
+    fun show(
+        context: Context,
+        edge: GestureEdge,
+        style: GestureAnimation,
+        color: Int,
+        progress: Float,
+        progressLong: Boolean,
+        fingerX: Float,
+        fingerY: Float,
+        zoneLeft: Float,
+        zoneTop: Float,
+        zoneWidth: Float,
+        zoneHeight: Float,
+        preview: GesturePreviewBubble? = null
+    ) {
+        val windowManager =
+            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        var view = currentView
+        if (view == null) {
+            view = FollowView(context)
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            if (!runCatching { windowManager.addView(view, params) }.isSuccess) return
+            currentView = view
+        }
+        // 1.8.0 : rectangle sale borné (union ancien/nouveau autour du
+        // doigt et de la zone) au lieu d'invalider tout l'écran à
+        // chaque déplacement du doigt.
+        val density = context.resources.displayMetrics.density
+        val r = (110f * density).toInt()
+        fun bounds(x: Float, y: Float) = Rect(
+            minOf((x - r).toInt(), zoneLeft.toInt()).coerceAtLeast(0),
+            minOf((y - r).toInt(), zoneTop.toInt()).coerceAtLeast(0),
+            maxOf((x + r).toInt(), (zoneLeft + zoneWidth).toInt()),
+            maxOf((y + r).toInt(), (zoneTop + zoneHeight).toInt())
+        )
+        val dirty = bounds(view.fingerX, view.fingerY)
+        dirty.union(bounds(fingerX, fingerY))
+        view.edge = edge
+        view.style = style
+        view.color = color
+        view.progress = progress
+        view.progressLong = progressLong
+        view.fingerX = fingerX
+        view.fingerY = fingerY
+        view.zoneLeft = zoneLeft
+        view.zoneTop = zoneTop
+        view.zoneWidth = zoneWidth
+        view.zoneHeight = zoneHeight
+        // DEMANDE-022 : bulle placée dans la même fenêtre non
+        // tactile ; null quand l'aperçu est désactivé.
+        val metrics = context.resources.displayMetrics
+        view.updateBubble(
+            preview, color, fingerX, fingerY, density,
+            metrics.widthPixels, metrics.heightPixels
+        )
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onFeedbackFrame()
+                if (dirty != null) view.invalidate(dirty) else view.invalidate()
+            }
+        }.start()
+        handler.postDelayed({ dismiss(windowManager) }, DURATION_MS + 60)
+    }
+
+    private fun dismiss(windowManager: WindowManager) {
+        currentView?.let { runCatching { windowManager.removeView(it) } }
+        currentView = null
+    }
+
+    /** Batterie : retrait immédiat (écran éteint/AOD, urgence, arrêt). */
+    fun dismissNow(context: Context) {
+        val windowManager =
+            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        dismiss(windowManager)
+    }
+
+    private const val DURATION_MS = 650L
+}
+
+/**
+ * BUG-013 : retour visuel pendant le geste, dans une fenêtre plein
+ * écran NON tactile (FLAG_NOT_TOUCHABLE) : la barre/anneau/points
+ * suivent le doigt en coordonnées écran sans jamais être rognés par
+ * la fenêtre étroite du segment, et sans bloquer le tactile.
+ * Fermeture garantie : relâchement, annulation, détachement de la
+ * zone, ou délai maximal ci-dessous.
+ */
+internal object GestureFollowFeedback {
+    private var currentView: FollowView? = null
+
+    /** Vrai si la fenêtre de suivi existe (évite les dismiss à vide). */
+    val isShowing: Boolean get() = currentView != null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var dismissRunnable: Runnable? = null
+    private const val MAX_SHOW_MS = 15_000L
+
+    /**
+     * Fenêtre de suivi : retour d'animation dessiné au Canvas comme
+     * avant, plus, DEMANDE-022, la bulle d'aperçu en petit contenu
+     * Compose par-dessus (les icônes vectorielles du catalogue ne se
+     * rendent que par composition). Même fenêtre plein écran NON
+     * tactile, fermeture garantie par [dismiss] et le délai maximal.
+     * La composition ne vit que le temps du geste ; déplacer le
+     * doigt ne fait que déplacer la vue bulle, sans recomposition.
+     */
+    private class FollowView(context: Context) : FrameLayout(context) {
+        var edge: GestureEdge = GestureEdge.BOTTOM
+        var style: GestureAnimation = GestureAnimation.CLASSIC
+        var color: Int = 0
+        var progress: Float = 0f
+        var progressLong: Boolean = false
+        var fingerX: Float = 0f
+        var fingerY: Float = 0f
+        var zoneLeft: Float = 0f
+        var zoneTop: Float = 0f
+        var zoneWidth: Float = 0f
+        var zoneHeight: Float = 0f
+        /** DEMANDE-022 : bulle d'aperçu, null si aperçu désactivé. */
+        var preview: GesturePreviewBubble? = null
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val owners = OverlayViewTreeOwners()
+        private var bubbleState by
+            mutableStateOf<Pair<GesturePreviewBubble, Int>?>(null)
+        private val bubbleView = ComposeView(context)
+        private val canvasView = object : View(context) {
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val density = resources.displayMetrics.density
+                if (progress > 0f && style != GestureAnimation.NONE) {
+                paint.color = color
+                paint.alpha = if (progressLong) 255 else 210
+                when (style) {
+                    GestureAnimation.CLASSIC -> {
+                        paint.style = Paint.Style.FILL
+                        val vertical = edge == GestureEdge.LEFT || edge == GestureEdge.RIGHT
+                        val thickness = if (vertical) zoneWidth else zoneHeight
+                        val maxReach = max(zoneWidth, zoneHeight)
+                        val reach = maxReach * progress
+                        // Centre borné à l'écran : les deux coins arrondis
+                        // restent entiers, même près d'un bord d'écran.
+                        val rect = if (vertical) {
+                            val cy = fingerY.coerceIn(reach / 2, max(reach / 2, height - reach / 2))
+                            RectF(zoneLeft, cy - reach / 2, zoneLeft + thickness, cy + reach / 2)
+                        } else {
+                            val cx = fingerX.coerceIn(reach / 2, max(reach / 2, width - reach / 2))
+                            RectF(cx - reach / 2, zoneTop, cx + reach / 2, zoneTop + thickness)
+                        }
+                        val radius = min(rect.width(), rect.height()) / 2f
+                        canvas.drawRoundRect(rect, radius, radius, paint)
+                    }
+                    GestureAnimation.HALO -> {
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = max(2f, 5f * density * (1f - progress * 0.5f))
+                        canvas.drawCircle(fingerX, fingerY, (8f + 22f * progress) * density, paint)
+                        paint.style = Paint.Style.FILL
+                        canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
+                    }
+                    GestureAnimation.BOUNCE -> {
+                        paint.style = Paint.Style.FILL
+                        val eased = progress + 0.45f *
+                            sin(progress * Math.PI).toFloat() * (1f - progress)
+                        canvas.drawCircle(
+                            fingerX, fingerY,
+                            7f * density * (1f + 0.35f * sin(progress * Math.PI).toFloat()),
+                            paint
+                        )
+                        for (i in 0 until 6) {
+                            val angle = i * Math.PI / 3
+                            val dist = (10f + 24f * eased) * density
+                            canvas.drawCircle(
+                                fingerX + (dist * kotlin.math.cos(angle)).toFloat(),
+                                fingerY + (dist * kotlin.math.sin(angle)).toFloat(),
+                                4f * density, paint
+                            )
+                        }
+                    }
+                    GestureAnimation.WAVE -> {
+                        paint.style = Paint.Style.STROKE
+                        for (ring in 0..2) {
+                            val local = (progress - ring * 0.22f)
+                                .coerceIn(0f, 1f)
+                            if (local <= 0f) continue
+                            paint.strokeWidth =
+                                max(2f, 4f * density * (1f - local * 0.5f))
+                            paint.alpha = (210f * (1f - local * 0.6f)).toInt()
+                                .coerceIn(0, 255)
+                            canvas.drawCircle(
+                                fingerX, fingerY,
+                                (6f + 30f * local) * density, paint
+                            )
+                        }
+                        paint.style = Paint.Style.FILL
+                        paint.alpha = 230
+                        canvas.drawCircle(fingerX, fingerY, 5f * density, paint)
+                    }
+                    GestureAnimation.NONE -> Unit
+                }
+                paint.style = Paint.Style.FILL
+                paint.alpha = 255
+                }
+                }
+            }
+        }
+
+        init {
+            addView(
+                canvasView,
+                LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
+                )
+            )
+            bubbleView.setViewTreeLifecycleOwner(owners)
+            bubbleView.setViewTreeViewModelStoreOwner(owners)
+            bubbleView.setViewTreeSavedStateRegistryOwner(owners)
+            bubbleView.visibility = GONE
+            bubbleView.setContent {
+                bubbleState?.let { (bubble, accent) ->
+                    GesturePreviewBubbleContent(bubble, accent)
+                }
+            }
+            addView(
+                bubbleView,
+                LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            owners.resume()
+        }
+
+        override fun onDetachedFromWindow() {
+            owners.pause()
+            owners.destroy()
+            super.onDetachedFromWindow()
+        }
+
+        fun invalidateCanvas(dirty: Rect) {
+            canvasView.invalidate(dirty)
+        }
+
+        /**
+         * Place la bulle décalée en diagonale vers l'intérieur,
+         * alignée avec le doigt, bornée à l'écran. [preview] null :
+         * bulle masquée, aperçu désactivé ou rien à montrer.
+         */
+        fun updateBubble(
+            preview: GesturePreviewBubble?,
+            accentColor: Int,
+            atFingerX: Float,
+            atFingerY: Float,
+            density: Float,
+            screenWidth: Int,
+            screenHeight: Int
+        ) {
+            this.preview = preview
+            if (preview == null) {
+                bubbleState = null
+                bubbleView.visibility = GONE
+                return
+            }
+            val rect = GesturePreviewBubbleDrawer.bounds(
+                preview, edge, atFingerX, atFingerY,
+                if (width > 0) width else screenWidth,
+                if (height > 0) height else screenHeight,
+                density
+            )
+            val params = bubbleView.layoutParams as LayoutParams
+            val newWidth = preview.widthPx.toInt()
+            val newHeight = preview.heightPx.toInt()
+            val newLeft = rect.left.toInt()
+            val newTop = rect.top.toInt()
+            if (params.width != newWidth || params.height != newHeight ||
+                params.leftMargin != newLeft || params.topMargin != newTop
+            ) {
+                params.width = newWidth
+                params.height = newHeight
+                params.leftMargin = newLeft
+                params.topMargin = newTop
+                bubbleView.layoutParams = params
+            }
+            bubbleState = preview to accentColor
+            bubbleView.visibility = VISIBLE
         }
     }
 
@@ -1592,7 +1986,7 @@ object GestureFollowFeedback {
         view.zoneWidth = zoneWidth
         view.zoneHeight = zoneHeight
         com.agupta07505.smartisland.util.BatteryDiagnostics.onFeedbackFrame()
-        view.invalidate(dirty)
+        view.invalidateCanvas(dirty)
         // Garde-fou BUG-005 : jamais de fenêtre durable, même visuelle.
         dismissRunnable?.let { handler.removeCallbacks(it) }
         val runnable = Runnable { dismiss(context) }

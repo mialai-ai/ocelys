@@ -18,21 +18,44 @@ package com.agupta07505.smartisland.service
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathFillType
-import androidx.compose.ui.graphics.vector.PathSegment
-import androidx.compose.ui.graphics.vector.PathSegmentType
-import androidx.compose.ui.graphics.vector.VectorGroup
-import androidx.compose.ui.graphics.vector.VectorNode
-import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.model.GestureAction
@@ -44,25 +67,24 @@ import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.ui.actions.gestureActionIcon
 import com.agupta07505.smartisland.ui.actions.gestureActionLabelRes
 import com.agupta07505.smartisland.util.IconPacks
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Contenu résolu de la bulle pour une action affichée. [armed] et
  * [progress] changent pendant le geste sans re-résoudre icône ni
  * nom : la vue copie la bulle avec le nouvel état.
  */
+internal sealed interface GesturePreviewIcon {
+    data class Vector(val imageVector: ImageVector) : GesturePreviewIcon
+    data class Raster(val bitmap: Bitmap) : GesturePreviewIcon
+}
+
 internal data class GesturePreviewBubble(
     val display: GesturePreviewDisplay,
     val title: String,
     val subtitle: String?,
-    val iconApproach: Bitmap?,
-    val iconArmed: Bitmap?,
+    val icon: GesturePreviewIcon,
     val none: Boolean,
     val armed: Boolean = false,
     val progress: Float? = null,
@@ -115,8 +137,7 @@ internal object GesturePreviewResolver {
         choice: GestureActionChoice?,
         trigger: GestureTrigger?,
         compoundOnly: Boolean,
-        display: GesturePreviewDisplay,
-        accentColor: Int
+        display: GesturePreviewDisplay
     ): GesturePreviewBubble {
         val density = context.resources.displayMetrics.density
         val scaledDensity = context.resources.displayMetrics.scaledDensity
@@ -129,9 +150,7 @@ internal object GesturePreviewResolver {
             else -> context.getString(gestureActionLabelRes(choice.action))
         }
         val subtitle = trigger?.let { triggerLabel(context, it) }
-        val (iconApproach, iconArmed) = resolveIcons(
-            context, tools, choice, compoundOnly, none, accentColor
-        )
+        val icon = resolveIcon(context, tools, choice, compoundOnly, none)
         val titleTextPx = 15f * scaledDensity
         val subtitleTextPx = 11.5f * scaledDensity
         val heightPx = (if (subtitle != null) 56f else 50f) * density
@@ -167,8 +186,7 @@ internal object GesturePreviewResolver {
             subtitle = subtitle?.let {
                 ellipsize(it, subtitleTextPx, bold = false, maxPx = 190f * density)
             },
-            iconApproach = iconApproach,
-            iconArmed = iconArmed,
+            icon = icon,
             none = none,
             widthPx = widthPx,
             heightPx = heightPx,
@@ -206,27 +224,18 @@ internal object GesturePreviewResolver {
             GestureTrigger.TAP, GestureTrigger.DOUBLE_TAP -> null
         }
 
-    private fun resolveIcons(
+    private fun resolveIcon(
         context: Context,
         tools: ToolsSettings,
         choice: GestureActionChoice?,
         compoundOnly: Boolean,
-        none: Boolean,
-        accentColor: Int
-    ): Pair<Bitmap?, Bitmap?> {
+        none: Boolean
+    ): GesturePreviewIcon {
         if (compoundOnly) {
-            return VectorIconRenderer.render(
-                Icons.Rounded.Gesture, accentColor, ICON_BITMAP_PX
-            ) to VectorIconRenderer.render(
-                Icons.Rounded.Gesture, Color.WHITE, ICON_BITMAP_PX
-            )
+            return GesturePreviewIcon.Vector(Icons.Rounded.Gesture)
         }
         if (none || choice == null) {
-            val grey = Color.rgb(0x9E, 0x9E, 0x9E)
-            val bitmap = VectorIconRenderer.render(
-                Icons.Rounded.Block, grey, ICON_BITMAP_PX
-            )
-            return bitmap to bitmap
+            return GesturePreviewIcon.Vector(Icons.Rounded.Block)
         }
         // Icône personnalisée de l'action (idée 45), si elle existe.
         cachedDrawableBitmap(
@@ -234,7 +243,7 @@ internal object GesturePreviewResolver {
                 tools.actionIconChoices[choice.action.name].orEmpty()
         ) {
             IconPacks.actionIcon(context, tools, choice.action.name)
-        }?.let { return it to it }
+        }?.let { return GesturePreviewIcon.Raster(it) }
         // Ouvrir une application : son icône (personnalisée si un
         // pack/choix s'applique, sinon celle du système).
         val appPackage = when (choice.action) {
@@ -254,11 +263,9 @@ internal object GesturePreviewResolver {
                     ?: runCatching {
                         context.packageManager.getApplicationIcon(appPackage)
                     }.getOrNull()
-            }?.let { return it to it }
+            }?.let { return GesturePreviewIcon.Raster(it) }
         }
-        val vector = gestureActionIcon(choice.action)
-        return VectorIconRenderer.render(vector, accentColor, ICON_BITMAP_PX) to
-            VectorIconRenderer.render(vector, Color.WHITE, ICON_BITMAP_PX)
+        return GesturePreviewIcon.Vector(gestureActionIcon(choice.action))
     }
 
     private fun ellipsize(
@@ -331,489 +338,184 @@ internal object GesturePreviewBubbleDrawer {
         return RectF(left, top, left + bubble.widthPx, top + bubble.heightPx)
     }
 
-    fun draw(
-        canvas: Canvas,
-        bubble: GesturePreviewBubble,
-        edge: GestureEdge,
-        fingerX: Float,
-        fingerY: Float,
-        accentColor: Int,
-        density: Float
-    ) {
-        val rect = bounds(
-            bubble, edge, fingerX, fingerY, canvas.width, canvas.height, density
-        )
-        val radius = min(rect.height() / 2f, 22f * density)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Fond
-        paint.style = Paint.Style.FILL
-        paint.color = when {
-            bubble.none -> Color.argb(230, 0x2A, 0x2A, 0x2A)
-            bubble.armed -> accentColor
-            else -> Color.argb(230, 0x20, 0x20, 0x26)
-        }
-        canvas.drawRoundRect(rect, radius, radius, paint)
-        // Bordure
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.5f * density
-        paint.color = when {
-            bubble.none -> Color.argb(160, 0x9E, 0x9E, 0x9E)
-            bubble.armed -> accentColor
-            else -> accentColor
-        }
-        canvas.drawRoundRect(rect, radius, radius, paint)
-        paint.style = Paint.Style.FILL
-
-        val contentColor = when {
-            bubble.none -> Color.rgb(0xB0, 0xB0, 0xB0)
-            else -> Color.WHITE
-        }
-        var textLeft = rect.left + 14f * density
-        if (bubble.display != GesturePreviewDisplay.TEXT) {
-            val icon = if (bubble.armed) bubble.iconArmed else bubble.iconApproach
-            val iconSide = if (bubble.display == GesturePreviewDisplay.ICON) {
-                30f * density
-            } else {
-                28f * density
-            }
-            val iconLeft = if (bubble.display == GesturePreviewDisplay.ICON) {
-                rect.centerX() - iconSide / 2f
-            } else {
-                rect.left + 14f * density
-            }
-            if (icon != null) {
-                canvas.drawBitmap(
-                    icon, null,
-                    RectF(
-                        iconLeft, rect.centerY() - iconSide / 2f,
-                        iconLeft + iconSide, rect.centerY() + iconSide / 2f
-                    ),
-                    paint
-                )
-            }
-            textLeft = iconLeft + iconSide + 10f * density
-            // Progression du maintien/appui long, mode icône seule :
-            // anneau autour de l'icône.
-            val progress = bubble.progress
-            if (bubble.display == GesturePreviewDisplay.ICON && progress != null) {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 3f * density
-                paint.strokeCap = Paint.Cap.ROUND
-                paint.color = if (bubble.armed) Color.WHITE else accentColor
-                val ring = iconSide / 2f + 6f * density
-                canvas.drawArc(
-                    RectF(
-                        rect.centerX() - ring, rect.centerY() - ring,
-                        rect.centerX() + ring, rect.centerY() + ring
-                    ),
-                    -90f, 360f * progress.coerceIn(0f, 1f), false, paint
-                )
-                paint.style = Paint.Style.FILL
-            }
-        }
-        if (bubble.display != GesturePreviewDisplay.ICON) {
-            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = bubble.titleTextPx
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                color = contentColor
-            }
-            val subtitle = bubble.subtitle
-            if (subtitle == null) {
-                val baseline = rect.centerY() -
-                    (titlePaint.descent() + titlePaint.ascent()) / 2f
-                canvas.drawText(bubble.title, textLeft, baseline, titlePaint)
-            } else {
-                val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textSize = bubble.subtitleTextPx
-                    color = if (bubble.none) {
-                        contentColor
-                    } else {
-                        Color.argb(200, 0xFF, 0xFF, 0xFF)
-                    }
-                }
-                val titleBaseline = rect.centerY() - 2f * density -
-                    titlePaint.descent()
-                canvas.drawText(bubble.title, textLeft, titleBaseline, titlePaint)
-                val subtitleBaseline = rect.centerY() + 3f * density -
-                    subtitlePaint.ascent()
-                canvas.drawText(subtitle, textLeft, subtitleBaseline, subtitlePaint)
-            }
-            // Progression du maintien/appui long : barre en bas de la
-            // bulle, lisible aussi en texte seul.
-            val progress = bubble.progress
-            if (progress != null) {
-                val barLeft = rect.left + 14f * density
-                val barRight = rect.right - 14f * density
-                val barTop = rect.bottom - 7f * density
-                val barHeight = 3.5f * density
-                paint.color = Color.argb(70, 0xFF, 0xFF, 0xFF)
-                canvas.drawRoundRect(
-                    RectF(barLeft, barTop, barRight, barTop + barHeight),
-                    barHeight / 2f, barHeight / 2f, paint
-                )
-                paint.color = if (bubble.armed) Color.WHITE else accentColor
-                canvas.drawRoundRect(
-                    RectF(
-                        barLeft, barTop,
-                        barLeft + (barRight - barLeft) *
-                            progress.coerceIn(0f, 1f),
-                        barTop + barHeight
-                    ),
-                    barHeight / 2f, barHeight / 2f, paint
-                )
-            }
-        }
-    }
 }
 
 /**
- * Rendu des icônes vectorielles du catalogue (ImageVector Material)
- * en Bitmap teinté, hors composition : la fenêtre de suivi dessine
- * au Canvas. Cache borné par icône + teinte ; une icône déjà rendue
- * ne coûte rien aux gestes suivants.
+ * Contenu Compose de la bulle, hébergé dans la fenêtre de suivi
+ * existante (plein écran NON tactile) : les icônes vectorielles du
+ * catalogue ne se rendent que par composition dans l'API Compose
+ * actuelle. Aucune animation propre, recomposition seulement quand
+ * le candidat, l'armement ou la progression changent ; le
+ * déplacement du doigt ne fait que déplacer la vue.
+ * État armé = fond plein couleur d'accent ; en approche = fond
+ * sombre bordé d'accent ; « Aucune » = grisé.
  */
-internal object VectorIconRenderer {
-
-    private const val MAX_CACHED = 64
-    private val cache = LinkedHashMap<String, Bitmap>()
-
-    fun render(vector: ImageVector, tint: Int, sizePx: Int): Bitmap? {
-        val key = "${vector.name}|$tint|$sizePx"
-        synchronized(cache) { cache[key]?.let { return it } }
-        val bitmap = runCatching { renderUncached(vector, tint, sizePx) }
-            .getOrNull() ?: return null
-        synchronized(cache) {
-            cache[key] = bitmap
-            while (cache.size > MAX_CACHED) {
-                cache.remove(cache.keys.first())
-            }
-        }
-        return bitmap
+@Composable
+internal fun GesturePreviewBubbleContent(
+    bubble: GesturePreviewBubble,
+    accentColor: Int
+) {
+    val accent = ComposeColor(accentColor)
+    val background = when {
+        bubble.none -> ComposeColor(0xE62A2A2A)
+        bubble.armed -> accent
+        else -> ComposeColor(0xE6202026)
     }
-
-    private fun renderUncached(
-        vector: ImageVector,
-        tint: Int,
-        sizePx: Int
-    ): Bitmap {
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val scaleX = sizePx / vector.viewportWidth
-        val scaleY = sizePx / vector.viewportHeight
-        canvas.scale(scaleX, scaleY)
-        drawGroup(canvas, vector.root, tint)
-        return bitmap
+    val borderColor = if (bubble.none) {
+        ComposeColor(0xA69E9E9E)
+    } else {
+        accent
     }
-
-    private fun drawGroup(canvas: Canvas, group: VectorGroup, tint: Int) {
-        canvas.save()
-        canvas.translate(group.translationX, group.translationY)
-        canvas.rotate(group.rotation, group.pivotX, group.pivotY)
-        canvas.scale(group.scaleX, group.scaleY, group.pivotX, group.pivotY)
-        group.children.forEach { node: VectorNode ->
-            when (node) {
-                is VectorGroup -> drawGroup(canvas, node, tint)
-                is VectorPath -> drawPath(canvas, node, tint)
-            }
-        }
-        canvas.restore()
+    val contentColor = if (bubble.none) {
+        ComposeColor(0xFFB0B0B0)
+    } else {
+        ComposeColor.White
     }
-
-    private fun drawPath(canvas: Canvas, vectorPath: VectorPath, tint: Int) {
-        val path = pathFromSegments(vectorPath.pathData)
-        path.fillType = if (vectorPath.pathFillType == PathFillType.EvenOdd) {
-            Path.FillType.EVEN_ODD
-        } else {
-            Path.FillType.WINDING
-        }
-        if (vectorPath.fill != null) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = tint
-                alpha = (vectorPath.fillAlpha * 255f).toInt().coerceIn(0, 255)
-            }
-            canvas.drawPath(path, paint)
-        }
-        if (vectorPath.stroke != null) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                color = tint
-                alpha = (vectorPath.strokeAlpha * 255f).toInt().coerceIn(0, 255)
-                strokeWidth = vectorPath.strokeLineWidth
-                strokeCap = when (vectorPath.strokeLineCap) {
-                    androidx.compose.ui.graphics.StrokeCap.Round -> Paint.Cap.ROUND
-                    androidx.compose.ui.graphics.StrokeCap.Square -> Paint.Cap.SQUARE
-                    else -> Paint.Cap.BUTT
-                }
-                strokeJoin = when (vectorPath.strokeLineJoin) {
-                    androidx.compose.ui.graphics.StrokeJoin.Round -> Paint.Join.ROUND
-                    androidx.compose.ui.graphics.StrokeJoin.Bevel -> Paint.Join.BEVEL
-                    else -> Paint.Join.MITER
-                }
-                strokeMiter = vectorPath.strokeLineMiter
-            }
-            canvas.drawPath(path, paint)
-        }
+    val iconTint = when {
+        bubble.none -> ComposeColor(0xFF9E9E9E)
+        bubble.armed -> ComposeColor.White
+        else -> accent
     }
-
-    /** Conversion des segments SVG/Compose en android.graphics.Path. */
-    private fun pathFromSegments(segments: List<PathSegment>): Path {
-        val path = Path()
-        var currentX = 0f
-        var currentY = 0f
-        var startX = 0f
-        var startY = 0f
-        var lastCurveControlX: Float? = null
-        var lastCurveControlY: Float? = null
-        var lastQuadControlX: Float? = null
-        var lastQuadControlY: Float? = null
-        segments.forEach { segment ->
-            val p = segment.points
-            when (segment.type) {
-                PathSegmentType.MoveTo -> {
-                    currentX = p[0]; currentY = p[1]
-                    startX = currentX; startY = currentY
-                    path.moveTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.RelativeMoveTo -> {
-                    currentX += p[0]; currentY += p[1]
-                    startX = currentX; startY = currentY
-                    path.moveTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.LineTo -> {
-                    currentX = p[0]; currentY = p[1]
-                    path.lineTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.RelativeLineTo -> {
-                    currentX += p[0]; currentY += p[1]
-                    path.lineTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.HorizontalTo -> {
-                    currentX = p[0]
-                    path.lineTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.RelativeHorizontalTo -> {
-                    currentX += p[0]
-                    path.lineTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.VerticalTo -> {
-                    currentY = p[0]
-                    path.lineTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.RelativeVerticalTo -> {
-                    currentY += p[0]
-                    path.lineTo(currentX, currentY)
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-                PathSegmentType.CurveTo -> {
-                    path.cubicTo(p[0], p[1], p[2], p[3], p[4], p[5])
-                    lastCurveControlX = p[2]; lastCurveControlY = p[3]
-                    lastQuadControlX = null
-                    currentX = p[4]; currentY = p[5]
-                }
-                PathSegmentType.RelativeCurveTo -> {
-                    path.cubicTo(
-                        currentX + p[0], currentY + p[1],
-                        currentX + p[2], currentY + p[3],
-                        currentX + p[4], currentY + p[5]
-                    )
-                    lastCurveControlX = currentX + p[2]
-                    lastCurveControlY = currentY + p[3]
-                    lastQuadControlX = null
-                    currentX += p[4]; currentY += p[5]
-                }
-                PathSegmentType.ReflectiveCurveTo -> {
-                    val reflectedX = if (lastCurveControlX != null) {
-                        2f * currentX - lastCurveControlX!!
-                    } else {
-                        currentX
-                    }
-                    val reflectedY = if (lastCurveControlY != null) {
-                        2f * currentY - lastCurveControlY!!
-                    } else {
-                        currentY
-                    }
-                    path.cubicTo(reflectedX, reflectedY, p[0], p[1], p[2], p[3])
-                    lastCurveControlX = p[0]; lastCurveControlY = p[1]
-                    lastQuadControlX = null
-                    currentX = p[2]; currentY = p[3]
-                }
-                PathSegmentType.RelativeReflectiveCurveTo -> {
-                    val reflectedX = if (lastCurveControlX != null) {
-                        2f * currentX - lastCurveControlX!!
-                    } else {
-                        currentX
-                    }
-                    val reflectedY = if (lastCurveControlY != null) {
-                        2f * currentY - lastCurveControlY!!
-                    } else {
-                        currentY
-                    }
-                    path.cubicTo(
-                        reflectedX, reflectedY,
-                        currentX + p[0], currentY + p[1],
-                        currentX + p[2], currentY + p[3]
-                    )
-                    lastCurveControlX = currentX + p[0]
-                    lastCurveControlY = currentY + p[1]
-                    lastQuadControlX = null
-                    currentX += p[2]; currentY += p[3]
-                }
-                PathSegmentType.QuadTo -> {
-                    path.quadTo(p[0], p[1], p[2], p[3])
-                    lastQuadControlX = p[0]; lastQuadControlY = p[1]
-                    lastCurveControlX = null
-                    currentX = p[2]; currentY = p[3]
-                }
-                PathSegmentType.RelativeQuadTo -> {
-                    path.quadTo(
-                        currentX + p[0], currentY + p[1],
-                        currentX + p[2], currentY + p[3]
-                    )
-                    lastQuadControlX = currentX + p[0]
-                    lastQuadControlY = currentY + p[1]
-                    lastCurveControlX = null
-                    currentX += p[2]; currentY += p[3]
-                }
-                PathSegmentType.ReflectiveQuadTo -> {
-                    val reflectedX = if (lastQuadControlX != null) {
-                        2f * currentX - lastQuadControlX!!
-                    } else {
-                        currentX
-                    }
-                    val reflectedY = if (lastQuadControlY != null) {
-                        2f * currentY - lastQuadControlY!!
-                    } else {
-                        currentY
-                    }
-                    path.quadTo(reflectedX, reflectedY, p[0], p[1])
-                    lastQuadControlX = reflectedX; lastQuadControlY = reflectedY
-                    lastCurveControlX = null
-                    currentX = p[0]; currentY = p[1]
-                }
-                PathSegmentType.RelativeReflectiveQuadTo -> {
-                    val reflectedX = if (lastQuadControlX != null) {
-                        2f * currentX - lastQuadControlX!!
-                    } else {
-                        currentX
-                    }
-                    val reflectedY = if (lastQuadControlY != null) {
-                        2f * currentY - lastQuadControlY!!
-                    } else {
-                        currentY
-                    }
-                    path.quadTo(
-                        reflectedX, reflectedY,
-                        currentX + p[0], currentY + p[1]
-                    )
-                    lastQuadControlX = reflectedX; lastQuadControlY = reflectedY
-                    lastCurveControlX = null
-                    currentX += p[0]; currentY += p[1]
-                }
-                PathSegmentType.ArcTo -> {
-                    arcTo(
-                        path, currentX, currentY,
-                        p[0], p[1], p[2], p[3] != 0f, p[4] != 0f, p[5], p[6]
-                    )
-                    lastCurveControlX = null; lastQuadControlX = null
-                    currentX = p[5]; currentY = p[6]
-                }
-                PathSegmentType.RelativeArcTo -> {
-                    arcTo(
-                        path, currentX, currentY,
-                        p[0], p[1], p[2], p[3] != 0f, p[4] != 0f,
-                        currentX + p[5], currentY + p[6]
-                    )
-                    lastCurveControlX = null; lastQuadControlX = null
-                    currentX += p[5]; currentY += p[6]
-                }
-                PathSegmentType.Close -> {
-                    path.close()
-                    currentX = startX; currentY = startY
-                    lastCurveControlX = null; lastQuadControlX = null
-                }
-            }
-        }
-        return path
-    }
-
-    /** Arc elliptique SVG (conversion extrémités vers centre, F.6.5),
-     *  échantillonné en segments : suffisant à taille d'icône. */
-    private fun arcTo(
-        path: Path,
-        x1: Float, y1: Float,
-        radiusXIn: Float, radiusYIn: Float,
-        rotationDegrees: Float,
-        largeArc: Boolean, sweep: Boolean,
-        x2: Float, y2: Float
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clearAndSetSemantics { }
+            .clip(shape)
+            .background(background)
+            .border(1.5.dp, borderColor, shape)
     ) {
-        var radiusX = abs(radiusXIn)
-        var radiusY = abs(radiusYIn)
-        if (radiusX == 0f || radiusY == 0f || (x1 == x2 && y1 == y2)) {
-            path.lineTo(x2, y2)
-            return
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (
+                bubble.display == GesturePreviewDisplay.ICON
+            ) {
+                Arrangement.Center
+            } else {
+                Arrangement.Start
+            }
+        ) {
+            if (bubble.display != GesturePreviewDisplay.TEXT) {
+                Box(contentAlignment = Alignment.Center) {
+                    val iconSize = if (
+                        bubble.display == GesturePreviewDisplay.ICON
+                    ) {
+                        30.dp
+                    } else {
+                        28.dp
+                    }
+                    when (val icon = bubble.icon) {
+                        is GesturePreviewIcon.Vector -> Icon(
+                            imageVector = icon.imageVector,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(iconSize)
+                        )
+                        is GesturePreviewIcon.Raster -> Image(
+                            bitmap = icon.bitmap.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.size(iconSize)
+                        )
+                    }
+                    // Progression maintien/appui long, icône seule :
+                    // anneau autour de l'icône.
+                    val progress = bubble.progress
+                    if (bubble.display == GesturePreviewDisplay.ICON &&
+                        progress != null
+                    ) {
+                        Canvas(modifier = Modifier.size(42.dp)) {
+                            val stroke = 3.dp.toPx()
+                            drawArc(
+                                color = if (bubble.armed) {
+                                    ComposeColor.White
+                                } else {
+                                    accent
+                                },
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                                useCenter = false,
+                                topLeft = Offset(stroke / 2f, stroke / 2f),
+                                size = Size(
+                                    size.width - stroke,
+                                    size.height - stroke
+                                ),
+                                style = Stroke(
+                                    width = stroke, cap = StrokeCap.Round
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            if (bubble.display != GesturePreviewDisplay.ICON) {
+                Column(
+                    modifier = Modifier.padding(
+                        start = if (
+                            bubble.display ==
+                            GesturePreviewDisplay.ICON_TEXT
+                        ) {
+                            10.dp
+                        } else {
+                            0.dp
+                        }
+                    )
+                ) {
+                    Text(
+                        text = bubble.title,
+                        color = contentColor,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    bubble.subtitle?.let { subtitle ->
+                        Text(
+                            text = subtitle,
+                            color = if (bubble.none) {
+                                contentColor
+                            } else {
+                                ComposeColor(0xC8FFFFFF)
+                            },
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
-        val phi = Math.toRadians(rotationDegrees.toDouble())
-        val cosPhi = cos(phi)
-        val sinPhi = sin(phi)
-        val dx = (x1 - x2) / 2.0
-        val dy = (y1 - y2) / 2.0
-        val x1Prime = cosPhi * dx + sinPhi * dy
-        val y1Prime = -sinPhi * dx + cosPhi * dy
-        val lambda = x1Prime * x1Prime / (radiusX * radiusX) +
-            y1Prime * y1Prime / (radiusY * radiusY)
-        if (lambda > 1.0) {
-            val factor = sqrt(lambda)
-            radiusX = (radiusX * factor).toFloat()
-            radiusY = (radiusY * factor).toFloat()
-        }
-        val numerator = radiusX.toDouble() * radiusX * radiusY * radiusY -
-            radiusX.toDouble() * radiusX * y1Prime * y1Prime -
-            radiusY.toDouble() * radiusY * x1Prime * x1Prime
-        val denominator = radiusX.toDouble() * radiusX * y1Prime * y1Prime +
-            radiusY.toDouble() * radiusY * x1Prime * x1Prime
-        var coefficient = if (denominator == 0.0) {
-            0.0
-        } else {
-            sqrt(max(0.0, numerator / denominator))
-        }
-        if (largeArc == sweep) coefficient = -coefficient
-        val cxPrime = coefficient * radiusX * y1Prime / radiusY
-        val cyPrime = -coefficient * radiusY * x1Prime / radiusX
-        val centerX = cosPhi * cxPrime - sinPhi * cyPrime + (x1 + x2) / 2.0
-        val centerY = sinPhi * cxPrime + cosPhi * cyPrime + (y1 + y2) / 2.0
-        fun angle(ux: Double, uy: Double, vx: Double, vy: Double): Double {
-            val dot = ux * vx + uy * vy
-            val length = sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy))
-            var result = Math.acos((dot / length).coerceIn(-1.0, 1.0))
-            if (ux * vy - uy * vx < 0) result = -result
-            return result
-        }
-        val startAngle = angle(
-            1.0, 0.0,
-            (x1Prime - cxPrime) / radiusX, (y1Prime - cyPrime) / radiusY
-        )
-        var sweepAngle = angle(
-            (x1Prime - cxPrime) / radiusX, (y1Prime - cyPrime) / radiusY,
-            (-x1Prime - cxPrime) / radiusX, (-y1Prime - cyPrime) / radiusY
-        )
-        if (!sweep && sweepAngle > 0) sweepAngle -= 2.0 * Math.PI
-        if (sweep && sweepAngle < 0) sweepAngle += 2.0 * Math.PI
-        val steps = max(4, ceil(abs(sweepAngle) / (Math.PI / 16.0)).toInt())
-        for (step in 1..steps) {
-            val theta = startAngle + sweepAngle * step / steps
-            val ellipseX = radiusX * cos(theta)
-            val ellipseY = radiusY * sin(theta)
-            val x = centerX + cosPhi * ellipseX - sinPhi * ellipseY
-            val y = centerY + sinPhi * ellipseX + cosPhi * ellipseY
-            path.lineTo(x.toFloat(), y.toFloat())
+        // Progression maintien/appui long : barre en bas de la
+        // bulle, lisible aussi en texte seul.
+        val progress = bubble.progress
+        if (bubble.display != GesturePreviewDisplay.ICON &&
+            progress != null
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+                    .height(3.5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(ComposeColor(0x46FFFFFF))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(3.5.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (bubble.armed) {
+                                ComposeColor.White
+                            } else {
+                                accent
+                            }
+                        )
+                )
+            }
         }
     }
 }
