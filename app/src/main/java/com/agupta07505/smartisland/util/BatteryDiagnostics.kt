@@ -813,7 +813,7 @@ object BatteryDiagnostics {
         "Réveils des moniteurs" to monitorWakeups.get(),
         "Scans d'automatisation visuelle" to automationScans.get(),
         "Nœuds d'automatisation visités" to automationNodes.get(),
-        "Images de retour visuel des gestes" to feedbackFrames.get(),
+        "Images d'animation du retour visuel (gestes, éléments, île ; ~39 par activation de 650 ms, plus le suivi du doigt)" to feedbackFrames.get(),
         "Applications de la disposition de fenêtre de l'île" to windowLayoutApplies.get()
     )
 

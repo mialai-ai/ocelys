@@ -46,10 +46,10 @@ private class MarqueeState {
  * BUG-020 : plus d'Animatable/tween, qui demandait une frame à
  * chaque vsync pendant tout le défilement (source vsync non
  * enregistrée dans la mesure du 2026-12-21). Un ticker `delay`
- * avance par pas discrets de 50 ms, soit 2 dp/pas à 40 dp/s :
+ * avance par pas discrets de 42 ms, soit ~1,7 dp/pas à 40 dp/s :
  * mêmes pauses (900/1 200 ms), même vitesse, même durée minimale,
- * seul le pas de redessin est quantifié (20 pas/s au lieu du
- * vsync) — le texte avance par petits sauts de 2 dp, visibles de
+ * seul le pas de redessin est quantifié (~24 pas/s au lieu du
+ * vsync) — le texte avance par petits sauts de ~1,7 dp, visibles de
  * près, au lieu d'un glissement continu. Boucle enregistrée au
  * registre ambient (ExpandedMarquee).
  */
@@ -76,7 +76,7 @@ internal fun Modifier.expandedTextMarquee(
         val overflowDp = overflowPx / density
         val scrollMs = (overflowDp / MARQUEE_DP_PER_SECOND * 1000f)
             .coerceAtLeast(MARQUEE_MIN_SCROLL_MS.toFloat())
-        // Pas de 2 dp (40 dp/s) ; débordement court : pas réduit
+        // Pas de ~1,7 dp (40 dp/s) ; débordement court : pas réduit
         // pour garder la durée minimale d'avant, pas plus vite.
         val stepPx = min(
             MARQUEE_STEP_DP * density,
@@ -117,8 +117,8 @@ internal fun Modifier.expandedTextMarquee(
 }
 
 private const val MARQUEE_DP_PER_SECOND = 40f
-private const val MARQUEE_STEP_MS = 50L
-private const val MARQUEE_STEP_DP = 2f
+private const val MARQUEE_STEP_MS = 42L
+private const val MARQUEE_STEP_DP = 1.68f
 private const val MARQUEE_MIN_SCROLL_MS = 600
 private const val MARQUEE_START_PAUSE_MS = 900L
 private const val MARQUEE_END_PAUSE_MS = 1_200L

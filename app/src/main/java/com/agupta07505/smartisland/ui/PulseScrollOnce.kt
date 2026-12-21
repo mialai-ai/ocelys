@@ -47,7 +47,7 @@ internal fun Modifier.pulseScrollOnce(text: String): Modifier {
     // libellé d'une même carte (progression qui ticke).
     val scroll = remember { ScrollOnce() }
     val overflowPx = scroll.overflowPx
-    // DEMANDE-019 / BUG-020 : pas de 50 ms (jamais vsync), surface
+    // DEMANDE-019 / BUG-020 : pas de 42 ms (~24 pas/s, jamais vsync), surface
     // visible et animations système activées seulement.
     val animationsOff = SystemAnimScale.animationsOff()
     val gateOpen = LocalAmbientAnimationsEnabled.current && !animationsOff
@@ -64,9 +64,9 @@ internal fun Modifier.pulseScrollOnce(text: String): Modifier {
         // The pulse could close mid-scroll. Request time for the rest of the scroll and the pause at the end.
         need(PulseScroll.remainingMs(overflowDp))
         val scrollMs = PulseScroll.scrollMs(overflowDp).coerceAtLeast(1L)
-        val stepPx = (overflowPx * 50f / scrollMs).coerceAtLeast(1f)
+        val stepPx = (overflowPx * 42f / scrollMs).coerceAtLeast(1f)
         while (scroll.offsetPx < overflowPx) {
-            delay(50L)
+            delay(42L)
             scroll.offsetPx = min(overflowPx.toFloat(), scroll.offsetPx + stepPx)
         }
     }

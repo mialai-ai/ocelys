@@ -1,0 +1,1 @@
+Battery: progress notifications (F-Droid…) no longer re-expand the island in a loop, updates are coalesced. Music visualizer back to its original smoothness, scrolling text smoother.

@@ -541,7 +541,7 @@ _peak=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/PulsePeakLayer.kt"
 if "modifier.pulseScrollOnce(shown)" not in _peak:
     errors.append("Texte pilule pulse sans défilement (DEMANDE-019)")
 _scroll=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/PulseScrollOnce.kt").read_text()
-for _token in ["LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()", "delay(50L)"]:
+for _token in ["LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()", "delay(42L)"]:
     if _token not in _scroll:
         errors.append(f"Défilement pilule non gaté : {_token} (DEMANDE-019)")
 _repo=(ROOT/"app/src/main/java/com/agupta07505/smartisland/data/SmartIslandNotificationRepository.kt").read_text()

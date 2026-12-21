@@ -1,0 +1,1 @@
+Batterie : les notifications de progression (F-Droid…) ne redéveloppent plus l'île en boucle, mises à jour regroupées. Visualiseur musique revenu à sa fluidité d'origine, texte défilant plus doux.
