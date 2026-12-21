@@ -377,6 +377,16 @@ _acc=(ROOT/"app/src/main/res/xml/accessibility_service_config.xml").read_text()
 if 'android:canPerformGestures="true"' not in _acc:
     errors.append("canPerformGestures absent pour le panneau de défilement (BUG-075)")
 
+# Chaînes Android : une apostrophe non échappée casse aapt
+# (CI 1.11.17 rouge, scroll_panel_desc). Garde permanente.
+import re as _re
+for _loc in ["values", "values-fr"]:
+    _xml = (ROOT / f"app/src/main/res/{_loc}/strings.xml").read_text()
+    for _m in _re.finditer(r"<string[^>]*>(.*?)</string>", _xml):
+        if _re.search(r"(?<!\\)'", _m.group(1)):
+            errors.append(f"Apostrophe non échappée dans {_loc}/strings.xml : {_m.group(1)[:60]}")
+            break
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

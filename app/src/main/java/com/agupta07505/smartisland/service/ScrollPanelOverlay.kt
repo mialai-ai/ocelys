@@ -330,28 +330,28 @@ class ScrollPanelOverlayController(
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     collection != null && collection.rowCount > 0 &&
                     target.actionList.any {
-                        it.id == AccessibilityNodeInfo.ACTION_SCROLL_TO_POSITION
+                        it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id
                     } -> {
                     val row = (to * (collection.rowCount - 1))
                         .roundToInt().coerceIn(0, collection.rowCount - 1)
                     target.performAction(
-                        AccessibilityNodeInfo.ACTION_SCROLL_TO_POSITION,
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id,
                         Bundle().apply {
                             putInt(
-                                AccessibilityNodeInfo.ARGUMENT_ROW_INT, row
+                                "android.view.accessibility.action.ARGUMENT_ROW_INT", row
                             )
                         }
                     )
                 }
                 range != null && range.max > range.min &&
                     target.actionList.any {
-                        it.id == AccessibilityNodeInfo.ACTION_SET_PROGRESS
+                        it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id
                     } -> {
                     target.performAction(
-                        AccessibilityNodeInfo.ACTION_SET_PROGRESS,
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
                         Bundle().apply {
                             putFloat(
-                                AccessibilityNodeInfo.ARGUMENT_PROGRESS_VALUE,
+                                "android.view.accessibility.action.ARGUMENT_PROGRESS_VALUE",
                                 range.min + to * (range.max - range.min)
                             )
                         }

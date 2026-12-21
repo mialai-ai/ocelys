@@ -2628,7 +2628,7 @@
     <string name="gesture_pause_countdown">Gestures disabled · %1$d s</string>
     <string name="scroll_panel_title">Scrolling</string>
     <string name="scroll_panel_enable">Enable the scroll panel</string>
-    <string name="scroll_panel_desc">Offset handle: drag like a scrollbar. The app's real scrollbar is tried first with an injected edge swipe; otherwise proportional accessibility scrolling. Approximate position, stated honestly.</string>
+    <string name="scroll_panel_desc">Offset handle: drag like a scrollbar. The app\'s real scrollbar is tried first with an injected edge swipe; otherwise proportional accessibility scrolling. Approximate position, stated honestly.</string>
     <string name="scroll_panel_disabled">Scroll panel disabled: enable it in Tools.</string>
     <string name="scroll_panel_blocked">Scroll panel unavailable right now.</string>
     <string name="scroll_panel_position_approx">≈ %1$d %%</string>
