@@ -598,6 +598,18 @@ _driver=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/CollapsedPulseDr
 if "Triple(timeMillis" in _driver:
     errors.append("Jeton pulse avec timeMillis revenu (BUG-020)")
 
+# BUG-082 : propriétaires de cycle de vie sur la racine de la
+# fenêtre de suivi des gestes, pas seulement sur la bulle Compose
+# enfant (le recomposeur de fenêtre les cherche sur la racine).
+_edge=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureOverlay.kt").read_text()
+for _token in ["BUG-082", "setViewTreeLifecycleOwner(owners)",
+               "setViewTreeViewModelStoreOwner(owners)",
+               "setViewTreeSavedStateRegistryOwner(owners)"]:
+    if _token not in _edge:
+        errors.append(f"Propriétaires racine fenêtre suivi absents : {_token} (BUG-082)")
+if "bubbleView.setViewTreeLifecycleOwner" in _edge:
+    errors.append("Propriétaire seulement sur la bulle enfant revenu (BUG-082)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

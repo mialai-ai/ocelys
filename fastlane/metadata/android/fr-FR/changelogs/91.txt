@@ -1,0 +1,1 @@
+Correctif urgent : crash au premier démarrage corrigé. La fenêtre de suivi des gestes de bord (retour visuel et bulle d'aperçu) ne fournissait pas son cycle de vie à la racine de la fenêtre, ce que Compose exige à l'attachement. Réglages conservés, installation par-dessus.

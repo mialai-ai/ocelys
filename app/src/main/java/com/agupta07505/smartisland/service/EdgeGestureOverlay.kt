@@ -1548,9 +1548,16 @@ internal object GestureFollowFeedback {
                     LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
                 )
             )
-            bubbleView.setViewTreeLifecycleOwner(owners)
-            bubbleView.setViewTreeViewModelStoreOwner(owners)
-            bubbleView.setViewTreeSavedStateRegistryOwner(owners)
+            // BUG-082 : le recomposeur de fenêtre Compose cherche le
+            // propriétaire de cycle de vie sur la racine de la fenêtre
+            // (cette FollowView), pas sur la bulle enfant : posé
+            // seulement sur la bulle, l'attachement plantait au premier
+            // geste (ViewTreeLifecycleOwner not found from FollowView,
+            // mapping R8 1.11.37). Propriétaires sur la racine, la
+            // bulle les hérite par l'arbre.
+            setViewTreeLifecycleOwner(owners)
+            setViewTreeViewModelStoreOwner(owners)
+            setViewTreeSavedStateRegistryOwner(owners)
             bubbleView.visibility = GONE
             bubbleView.setContent {
                 bubbleState?.let { (bubble, accent) ->
