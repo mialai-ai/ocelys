@@ -285,6 +285,25 @@ private class GestureZoneView(
         zone.choiceFor(trigger).action != GestureAction.NONE ||
             trigger in compoundTriggers
 
+    private fun hasAnyHold(): Boolean =
+        has(GestureTrigger.SWIPE_HOLD) ||
+            has(GestureTrigger.SWIPE_HOLD_LEFT) ||
+            has(GestureTrigger.SWIPE_HOLD_RIGHT) ||
+            has(GestureTrigger.SWIPE_HOLD_UP) ||
+            has(GestureTrigger.SWIPE_HOLD_DOWN)
+
+    private fun holdTriggerFor(dx: Float, dy: Float): GestureTrigger {
+        val directional = when {
+            abs(dx) >= abs(dy) && dx >= 0 ->
+                GestureTrigger.SWIPE_HOLD_RIGHT
+            abs(dx) >= abs(dy) -> GestureTrigger.SWIPE_HOLD_LEFT
+            dy >= 0 -> GestureTrigger.SWIPE_HOLD_DOWN
+            else -> GestureTrigger.SWIPE_HOLD_UP
+        }
+        return if (has(directional)) directional
+        else GestureTrigger.SWIPE_HOLD
+    }
+
     private val density = resources.displayMetrics.density
     private val thresholdPx = settings.thresholdDp * density
     private val longThresholdPx =
@@ -395,7 +414,7 @@ private class GestureZoneView(
                 triggered = true
                 holdArmed = false
                 handler.removeCallbacks(longPressRunnable)
-                fire(GestureTrigger.SWIPE_HOLD)
+                fire(holdTriggerFor(lastX - downX, lastY - downY))
             } else {
                 // Retour visuel adapté aux durées courtes (BUG-019) :
                 // environ huit pas de progression, 10 à 50 ms.
@@ -495,7 +514,7 @@ private class GestureZoneView(
                     handler.removeCallbacks(longPressRunnable)
                 }
                 updateProgress(dx, dy)
-                if (!triggered && has(GestureTrigger.SWIPE_HOLD) &&
+                if (!triggered && hasAnyHold() &&
                     hypot(dx, dy) >= thresholdPx
                 ) {
                     if (!holdArmed) {
@@ -621,7 +640,7 @@ private class GestureZoneView(
     private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
         val distance = hypot(dx, dy)
         if (distance < thresholdPx) return
-        if (!released && has(GestureTrigger.SWIPE_HOLD)) return
+        if (!released && hasAnyHold()) return
         val inward = inwardDistance(dx, dy)
         val along = alongDistance(dx, dy)
         val direction = directionOf(dx, dy)

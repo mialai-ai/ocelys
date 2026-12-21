@@ -115,6 +115,10 @@ data class FloatingElement(
     val swipeLong: GestureActionChoice = GestureActionChoice(),
     /** Glissé long (temps) : glisser puis maintenir environ 0,6 s. */
     val swipeHold: GestureActionChoice = GestureActionChoice(),
+    val swipeHoldLeft: GestureActionChoice = GestureActionChoice(),
+    val swipeHoldRight: GestureActionChoice = GestureActionChoice(),
+    val swipeHoldUp: GestureActionChoice = GestureActionChoice(),
+    val swipeHoldDown: GestureActionChoice = GestureActionChoice(),
     val menuTrigger: ElementMenuTrigger = ElementMenuTrigger.Auto,
     val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
     val menuEntries: List<ElementMenuEntry> = emptyList(),
@@ -161,6 +165,10 @@ data class FloatingElement(
         put("swipeRight", swipeRight.toJson())
         put("swipeLong", swipeLong.toJson())
         put("swipeHold", swipeHold.toJson())
+        put("swipeHoldLeft", swipeHoldLeft.toJson())
+        put("swipeHoldRight", swipeHoldRight.toJson())
+        put("swipeHoldUp", swipeHoldUp.toJson())
+        put("swipeHoldDown", swipeHoldDown.toJson())
         put("menuTrigger", menuTrigger.name)
         put("menuStyle", menuStyle.name)
         put("menuEntries", JSONArray().apply { menuEntries.forEach { put(it.toJson()) } })
@@ -247,6 +255,10 @@ data class FloatingElement(
                 swipeRight = choice("swipeRight"),
                 swipeLong = choice("swipeLong"),
                 swipeHold = choice("swipeHold"),
+                swipeHoldLeft = choice("swipeHoldLeft"),
+                swipeHoldRight = choice("swipeHoldRight"),
+                swipeHoldUp = choice("swipeHoldUp"),
+                swipeHoldDown = choice("swipeHoldDown"),
                 menuTrigger = ElementMenuTrigger.entries.firstOrNull {
                     it.name == json.optString("menuTrigger", "")
                 } ?: base.menuTrigger,

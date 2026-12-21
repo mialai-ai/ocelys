@@ -386,6 +386,8 @@ private class ElementView(
     private var swipeCandidate: GestureActionChoice? = null
     private var swipeCandidateTrigger: ElementMenuTrigger? = null
     private var swipeHoldArmed = false
+    private var swipeHoldTrigger =
+        com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD
     private var swipeHoldAnchorX = 0f
     private var swipeHoldAnchorY = 0f
 
@@ -412,13 +414,19 @@ private class ElementView(
             element.menuEntries.isNotEmpty()
         ) {
             openMenu(arcDrag = false)
-        } else if (element.swipeHold.action != GestureAction.NONE ||
-            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD)
-        ) {
-            fireAction(
-                element.swipeHold,
-                trigger = com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD
-            )
+        } else {
+            val directional = holdChoice(swipeHoldTrigger)
+            val useDirectional = directional.action != GestureAction.NONE ||
+                hasCompound(swipeHoldTrigger)
+            if (useDirectional || element.swipeHold.action != GestureAction.NONE ||
+                hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD)
+            ) {
+                fireAction(
+                    if (useDirectional) directional else element.swipeHold,
+                    trigger = if (useDirectional) swipeHoldTrigger
+                    else com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD
+                )
+            }
         }
     }
     private val pendingTapRunnable = Runnable {
@@ -669,11 +677,36 @@ private class ElementView(
         else -> com.agupta07505.smartisland.model.GestureTrigger.TAP
     }
 
+    private fun holdChoice(
+        trigger: com.agupta07505.smartisland.model.GestureTrigger
+    ): GestureActionChoice = when (trigger) {
+        com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_LEFT ->
+            element.swipeHoldLeft
+        com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_RIGHT ->
+            element.swipeHoldRight
+        com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_UP ->
+            element.swipeHoldUp
+        com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_DOWN ->
+            element.swipeHoldDown
+        else -> element.swipeHold
+    }
+
+    private fun hasAnyHold(): Boolean =
+        element.swipeHold.action != GestureAction.NONE ||
+            element.swipeHoldLeft.action != GestureAction.NONE ||
+            element.swipeHoldRight.action != GestureAction.NONE ||
+            element.swipeHoldUp.action != GestureAction.NONE ||
+            element.swipeHoldDown.action != GestureAction.NONE ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD) ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_LEFT) ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_RIGHT) ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_UP) ||
+            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD_DOWN)
+
     private fun hasLongSwipe(): Boolean =
         element.swipeLong.action != GestureAction.NONE ||
-            element.swipeHold.action != GestureAction.NONE ||
+            hasAnyHold() ||
             hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_LONG) ||
-            hasCompound(com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD) ||
             element.menuTrigger == ElementMenuTrigger.SwipeLong ||
             element.menuTrigger == ElementMenuTrigger.SwipeHold
 
@@ -873,13 +906,23 @@ private class ElementView(
                         return true
                     }
                     // Glissé long (temps) : glisser puis maintenir.
-                    if (element.swipeHold.action != GestureAction.NONE ||
-                        hasCompound(
-                            com.agupta07505.smartisland.model
-                                .GestureTrigger.SWIPE_HOLD
-                        ) ||
+                    if (hasAnyHold() ||
                         element.menuTrigger == ElementMenuTrigger.SwipeHold
                     ) {
+                        swipeHoldTrigger = when {
+                            abs(dx) >= abs(dy) && dx >= 0 ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_RIGHT
+                            abs(dx) >= abs(dy) ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_LEFT
+                            dy >= 0 ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_DOWN
+                            else ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_UP
+                        }
                         if (swipeCandidate != null && !swipeHoldArmed) {
                             armSwipeHold(event.rawX, event.rawY)
                         } else if (swipeHoldArmed &&

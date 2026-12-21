@@ -7,6 +7,8 @@
 package com.agupta07505.smartisland.util
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
@@ -77,6 +79,11 @@ class TimedCounter {
     }
 
     fun snapshot(): Snapshot = Snapshot(count.get(), totalNs.get(), maxNs.get())
+
+    fun restore(snapshot: Snapshot) {
+        count.set(snapshot.count); totalNs.set(snapshot.totalNs)
+        maxNs.set(snapshot.maxNs)
+    }
 }
 
 /** Surfaces principales suivies en dessins/fenêtres par le diagnostic. */
@@ -128,6 +135,152 @@ object BatteryDiagnostics {
     @Volatile var lastSessionExpired: Boolean = false
         private set
 
+    // DEMANDE-020 : compteurs sauvegardés toutes les 2 minutes
+    // (diagnostic activé seulement, une écriture SharedPreferences
+    // bornée, coût négligeable) et repris après redémarrage sans
+    // repartir de zéro. La fenêtre du rapport reste honnête :
+    // elle couvre depuis le début de session, avec le trou du
+    // processus mort dit dans le rapport.
+    @Volatile var countersSavedAtMs: Long = 0L
+        private set
+    @Volatile var countersRestored: Boolean = false
+        private set
+    private var saveHandler: Handler? = null
+    private var saveContext: Context? = null
+    private val saveRunnable = object : Runnable {
+        override fun run() {
+            val context = saveContext ?: return
+            if (!enabled) return
+            saveCounters(context)
+            saveHandler?.postDelayed(this, SAVE_INTERVAL_MS)
+        }
+    }
+
+    private fun startPeriodicSave(context: Context) {
+        saveContext = context.applicationContext
+        val handler = saveHandler ?: Handler(Looper.getMainLooper())
+            .also { saveHandler = it }
+        handler.removeCallbacks(saveRunnable)
+        handler.postDelayed(saveRunnable, SAVE_INTERVAL_MS)
+    }
+
+    private fun stopPeriodicSave() {
+        saveHandler?.removeCallbacks(saveRunnable)
+    }
+
+    private fun namedCounters(): List<Pair<String, AtomicLong>> = listOf(
+        "accessibilityEvents" to accessibilityEvents,
+        "a11yScreenOff" to a11yScreenOff,
+        "windowListReads" to windowListReads,
+        "rootReads" to rootReads,
+        "shadeReads" to shadeReads,
+        "rankingReads" to rankingReads,
+        "fullscreenReads" to fullscreenReads,
+        "transferSamples" to transferSamples,
+        "hotspotPolls" to hotspotPolls,
+        "gestureRefreshes" to gestureRefreshes,
+        "notificationPosts" to notificationPosts,
+        "notificationRemovals" to notificationRemovals,
+        "notificationReposts" to notificationReposts,
+        "notificationCoalesced" to notificationCoalesced,
+        "shadeCancels" to shadeCancels,
+        "shadeRetries" to shadeRetries,
+        "islandRecompositions" to islandRecompositions,
+        "islandDraws" to islandDraws,
+        "settingsRecompositions" to settingsRecompositions,
+        "panelBuilds" to panelBuilds,
+        "widgetBeats" to widgetBeats,
+        "widgetRotations" to widgetRotations,
+        "widgetDataSamples" to widgetDataSamples,
+        "statsTicks" to statsTicks,
+        "statsTextChanges" to statsTextChanges,
+        "gestureRebuilds" to gestureRebuilds,
+        "settingsEmissions" to settingsEmissions,
+        "settingsParses" to settingsParses,
+        "monitorWakeups" to monitorWakeups,
+        "automationScans" to automationScans,
+        "automationNodes" to automationNodes,
+        "feedbackFrames" to feedbackFrames,
+        "windowLayoutApplies" to windowLayoutApplies,
+        "procCaptures" to procCaptures,
+        "drawListenerCalls" to drawListenerCalls
+    )
+
+    private fun saveCounters(context: Context) {
+        if (!enabled) return
+        countersSavedAtMs = System.currentTimeMillis()
+        val editor = prefs(context).edit()
+            .putLong("countersSavedAtMs", countersSavedAtMs)
+            .putLong("countersStartedAtMs", startedAtMs)
+        namedCounters().forEach { (name, counter) ->
+            editor.putLong("counter_$name", counter.get())
+        }
+        a11yOwn.forEachIndexed { i, c -> editor.putLong("a11yOwn_$i", c.get()) }
+        a11yOther.forEachIndexed { i, c -> editor.putLong("a11yOther_$i", c.get()) }
+        timedCounters.forEachIndexed { i, (_, counter) ->
+            val snap = counter.snapshot()
+            editor.putLong("timed_${i}_count", snap.count)
+                .putLong("timed_${i}_totalNs", snap.totalNs)
+                .putLong("timed_${i}_maxNs", snap.maxNs)
+        }
+        surfaceStats.forEach { (surface, stats) ->
+            editor.putLong("surface_${surface.name}_draws", stats.draws.get())
+                .putLong("surface_${surface.name}_layouts",
+                    stats.updateLayouts.get())
+        }
+        synchronized(topPackages) {
+            editor.putString("topPackages",
+                topPackages.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+        }
+        editor.apply()
+    }
+
+    private fun loadCounters(context: Context): Boolean {
+        val prefs = prefs(context)
+        val savedAt = prefs.getLong("countersSavedAtMs", 0L)
+        if (savedAt <= 0L) return false
+        countersSavedAtMs = savedAt
+        namedCounters().forEach { (name, counter) ->
+            counter.set(prefs.getLong("counter_$name", 0L))
+        }
+        a11yOwn.forEachIndexed { i, c -> c.set(prefs.getLong("a11yOwn_$i", 0L)) }
+        a11yOther.forEachIndexed { i, c ->
+            c.set(prefs.getLong("a11yOther_$i", 0L))
+        }
+        timedCounters.forEachIndexed { i, (_, counter) ->
+            counter.restore(TimedCounter.Snapshot(
+                prefs.getLong("timed_${i}_count", 0L),
+                prefs.getLong("timed_${i}_totalNs", 0L),
+                prefs.getLong("timed_${i}_maxNs", 0L)
+            ))
+        }
+        surfaceStats.forEach { (surface, stats) ->
+            stats.draws.set(prefs.getLong("surface_${surface.name}_draws", 0L))
+            stats.updateLayouts.set(
+                prefs.getLong("surface_${surface.name}_layouts", 0L))
+        }
+        synchronized(topPackages) {
+            topPackages.clear()
+            prefs.getString("topPackages", "")?.lineSequence()
+                ?.forEach { line ->
+                    val parts = line.split("\t")
+                    if (parts.size == 2) {
+                        parts[1].toLongOrNull()?.let { topPackages[parts[0]] = it }
+                    }
+                }
+        }
+        val started = prefs.getLong("countersStartedAtMs", 0L)
+        if (started > 0L) {
+            startedAtMs = started
+            startedElapsedMs = SystemClock.elapsedRealtime() -
+                (System.currentTimeMillis() - started).coerceAtLeast(0L)
+        }
+        countersRestored = true
+        return true
+    }
+
+    private const val SAVE_INTERVAL_MS = 120_000L
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(
             "battery_diagnostics", Context.MODE_PRIVATE)
@@ -154,6 +307,8 @@ object BatteryDiagnostics {
         restoredAfterRestart = true
         enabled = true
         reset()
+        loadCounters(context)
+        startPeriodicSave(context)
     }
 
     /** Arrête proprement si la durée choisie est écoulée. */
@@ -258,9 +413,15 @@ object BatteryDiagnostics {
                 .putLong("sessionStartedAtMs", sessionStartedAtMs)
                 .putInt("processRestarts", 0)
                 .apply()
+            countersRestored = false
+            countersSavedAtMs = 0L
             reset()
+            saveCounters(context)
+            startPeriodicSave(context)
         } else if (!value && enabled) {
+            saveCounters(context)
             enabled = false
+            stopPeriodicSave()
             detachDrawListeners()
             prefs(context).edit().putBoolean("enabled", false).apply()
         } else if (value && enabled &&
@@ -689,14 +850,20 @@ object BatteryDiagnostics {
             if (processRestarts > 0) {
                 appendLine("Redémarrages du processus pendant la session : " +
                     "$processRestarts — le diagnostic a repris tout seul, " +
-                    "mais les compteurs ci-dessous ne couvrent que la " +
-                    "fenêtre depuis le dernier redémarrage.")
+                    "compteurs repris de la sauvegarde périodique " +
+                    "(toutes les 2 minutes), trou du processus mort " +
+                    "inclus dans la fenêtre.")
             }
             if (lastSessionExpired) {
                 appendLine("La durée choisie était écoulée : session " +
                     "arrêtée proprement, pas de reprise fantôme.")
             }
             appendLine("Fenêtre des compteurs : $start → $end (${BatteryReportFormat.duration(elapsed)})")
+            if (countersSavedAtMs > 0L) {
+                appendLine("Dernière sauvegarde des compteurs : " +
+                    fmt.format(Date(countersSavedAtMs)) +
+                    if (countersRestored) " (reprise après redémarrage)" else "")
+            }
             if (cpuDeltaMs >= 0L) {
                 val core = BatteryReportFormat.percent(
                     cpuDeltaMs.toDouble(), (elapsed * 1000L).toDouble())

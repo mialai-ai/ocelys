@@ -18,6 +18,7 @@ enum class GestureEdge { LEFT, RIGHT, BOTTOM, TOP }
 
 enum class GestureTrigger {
     SWIPE, SWIPE_LONG, SWIPE_HOLD,
+    SWIPE_HOLD_LEFT, SWIPE_HOLD_RIGHT, SWIPE_HOLD_UP, SWIPE_HOLD_DOWN,
     SWIPE_LEFT, SWIPE_RIGHT, SWIPE_UP, SWIPE_DOWN,
     TAP, LONG_PRESS, DOUBLE_TAP
 }
@@ -165,6 +166,11 @@ data class GestureZone(
     val swipe: GestureActionChoice = GestureActionChoice(),
     val swipeLong: GestureActionChoice = GestureActionChoice(),
     val swipeHold: GestureActionChoice = GestureActionChoice(),
+    // Glissé long temporisé par direction ; vide = repli swipeHold.
+    val swipeHoldLeft: GestureActionChoice = GestureActionChoice(),
+    val swipeHoldRight: GestureActionChoice = GestureActionChoice(),
+    val swipeHoldUp: GestureActionChoice = GestureActionChoice(),
+    val swipeHoldDown: GestureActionChoice = GestureActionChoice(),
     val swipeLeft: GestureActionChoice = GestureActionChoice(),
     val swipeRight: GestureActionChoice = GestureActionChoice(),
     val swipeUp: GestureActionChoice = GestureActionChoice(),
@@ -183,6 +189,10 @@ data class GestureZone(
         GestureTrigger.SWIPE -> swipe
         GestureTrigger.SWIPE_LONG -> swipeLong
         GestureTrigger.SWIPE_HOLD -> swipeHold
+        GestureTrigger.SWIPE_HOLD_LEFT -> swipeHoldLeft
+        GestureTrigger.SWIPE_HOLD_RIGHT -> swipeHoldRight
+        GestureTrigger.SWIPE_HOLD_UP -> swipeHoldUp
+        GestureTrigger.SWIPE_HOLD_DOWN -> swipeHoldDown
         GestureTrigger.SWIPE_LEFT -> swipeLeft
         GestureTrigger.SWIPE_RIGHT -> swipeRight
         GestureTrigger.SWIPE_UP -> swipeUp
@@ -197,6 +207,10 @@ data class GestureZone(
             GestureTrigger.SWIPE -> copy(swipe = choice)
             GestureTrigger.SWIPE_LONG -> copy(swipeLong = choice)
             GestureTrigger.SWIPE_HOLD -> copy(swipeHold = choice)
+            GestureTrigger.SWIPE_HOLD_LEFT -> copy(swipeHoldLeft = choice)
+            GestureTrigger.SWIPE_HOLD_RIGHT -> copy(swipeHoldRight = choice)
+            GestureTrigger.SWIPE_HOLD_UP -> copy(swipeHoldUp = choice)
+            GestureTrigger.SWIPE_HOLD_DOWN -> copy(swipeHoldDown = choice)
             GestureTrigger.SWIPE_LEFT -> copy(swipeLeft = choice)
             GestureTrigger.SWIPE_RIGHT -> copy(swipeRight = choice)
             GestureTrigger.SWIPE_UP -> copy(swipeUp = choice)
@@ -234,6 +248,10 @@ data class GestureZone(
         put("swipe", swipe.toJson())
         put("swipeLong", swipeLong.toJson())
         put("swipeHold", swipeHold.toJson())
+        put("swipeHoldLeft", swipeHoldLeft.toJson())
+        put("swipeHoldRight", swipeHoldRight.toJson())
+        put("swipeHoldUp", swipeHoldUp.toJson())
+        put("swipeHoldDown", swipeHoldDown.toJson())
         put("swipeLeft", swipeLeft.toJson())
         put("swipeRight", swipeRight.toJson())
         put("swipeUp", swipeUp.toJson())
@@ -374,6 +392,10 @@ data class EdgeGestureSettings(
                         swipe = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipe")),
                         swipeLong = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeLong")),
                         swipeHold = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeHold")),
+                        swipeHoldLeft = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeHoldLeft")),
+                        swipeHoldRight = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeHoldRight")),
+                        swipeHoldUp = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeHoldUp")),
+                        swipeHoldDown = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeHoldDown")),
                         swipeLeft = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeLeft")),
                         swipeRight = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeRight")),
                         swipeUp = GestureActionChoice.fromJson(zoneJson.optJSONObject("swipeUp")),

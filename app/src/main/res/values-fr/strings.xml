@@ -1117,6 +1117,10 @@
     <string name="gesture_trigger_swipe">Glisser</string>
     <string name="gesture_trigger_swipe_long">Glissement long (distance)</string>
     <string name="gesture_trigger_swipe_hold">Glissé long (temps)</string>
+    <string name="gesture_trigger_swipe_hold_left">Glissé long gauche (temps)</string>
+    <string name="gesture_trigger_swipe_hold_right">Glissé long droite (temps)</string>
+    <string name="gesture_trigger_swipe_hold_up">Glissé long haut (temps)</string>
+    <string name="gesture_trigger_swipe_hold_down">Glissé long bas (temps)</string>
     <string name="gesture_trigger_tap">Tap</string>
     <string name="gesture_trigger_long_press">Appui long</string>
     <string name="gestures_directional">Glissement directionnel</string>

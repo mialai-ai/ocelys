@@ -1,0 +1,1 @@
+Appel en cours dans l'île, glissé long temporisé dans les quatre directions (gestes de bord et éléments), compteurs du diagnostic batterie sauvegardés toutes les 2 minutes et repris après redémarrage.

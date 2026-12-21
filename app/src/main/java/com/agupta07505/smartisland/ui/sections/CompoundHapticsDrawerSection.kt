@@ -88,6 +88,10 @@ internal fun compoundTriggerLabel(trigger: GestureTrigger): String =
             GestureTrigger.SWIPE -> R.string.gesture_trigger_swipe
             GestureTrigger.SWIPE_LONG -> R.string.gesture_trigger_swipe_long
             GestureTrigger.SWIPE_HOLD -> R.string.gesture_trigger_swipe_hold
+            GestureTrigger.SWIPE_HOLD_LEFT -> R.string.gesture_trigger_swipe_hold_left
+            GestureTrigger.SWIPE_HOLD_RIGHT -> R.string.gesture_trigger_swipe_hold_right
+            GestureTrigger.SWIPE_HOLD_UP -> R.string.gesture_trigger_swipe_hold_up
+            GestureTrigger.SWIPE_HOLD_DOWN -> R.string.gesture_trigger_swipe_hold_down
             GestureTrigger.SWIPE_LEFT -> R.string.gesture_dir_left
             GestureTrigger.SWIPE_RIGHT -> R.string.gesture_dir_right
             GestureTrigger.SWIPE_UP -> R.string.gesture_dir_up
@@ -165,6 +169,10 @@ private fun compoundStepLabel(key: String): String {
         GestureTrigger.SWIPE_RIGHT -> element.swipeRight
         GestureTrigger.SWIPE_LONG -> element.swipeLong
         GestureTrigger.SWIPE_HOLD -> element.swipeHold
+        GestureTrigger.SWIPE_HOLD_LEFT -> element.swipeHoldLeft
+        GestureTrigger.SWIPE_HOLD_RIGHT -> element.swipeHoldRight
+        GestureTrigger.SWIPE_HOLD_UP -> element.swipeHoldUp
+        GestureTrigger.SWIPE_HOLD_DOWN -> element.swipeHoldDown
         GestureTrigger.SWIPE -> GestureActionChoice()
     }
     val directText = if (direct.action == GestureAction.NONE) {
@@ -607,7 +615,9 @@ private fun CompoundStepPickerDialog(
         GestureTrigger.LONG_PRESS, GestureTrigger.SWIPE_UP,
         GestureTrigger.SWIPE_DOWN, GestureTrigger.SWIPE_LEFT,
         GestureTrigger.SWIPE_RIGHT, GestureTrigger.SWIPE_LONG,
-        GestureTrigger.SWIPE_HOLD
+        GestureTrigger.SWIPE_HOLD, GestureTrigger.SWIPE_HOLD_LEFT,
+        GestureTrigger.SWIPE_HOLD_RIGHT, GestureTrigger.SWIPE_HOLD_UP,
+        GestureTrigger.SWIPE_HOLD_DOWN
     )
 
     AlertDialog(

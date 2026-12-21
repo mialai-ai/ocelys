@@ -560,3 +560,14 @@ if "VoipCallSignal.telecomCall" not in _coord:
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")
+
+# Glissé long directionnel + DEMANDE-020
+for _rel, _token in [
+    ("app/src/main/java/com/agupta07505/smartisland/model/EdgeGestures.kt", "SWIPE_HOLD_LEFT"),
+    ("app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureOverlay.kt", "holdTriggerFor"),
+    ("app/src/main/java/com/agupta07505/smartisland/service/ElementsOverlay.kt", "hasAnyHold"),
+    ("app/src/main/java/com/agupta07505/smartisland/util/BatteryDiagnostics.kt", "SAVE_INTERVAL_MS"),
+    ("app/src/main/java/com/agupta07505/smartisland/util/BatteryDiagnostics.kt", "loadCounters"),
+]:
+    if _token not in (ROOT / _rel).read_text(encoding="utf-8"):
+        errors.append(f"Glissé long directionnel / DEMANDE-020 absent : {_token}")

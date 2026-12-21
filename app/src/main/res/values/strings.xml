@@ -1117,6 +1117,10 @@
     <string name="gesture_trigger_swipe">Swipe</string>
     <string name="gesture_trigger_swipe_long">Long swipe (distance)</string>
     <string name="gesture_trigger_swipe_hold">Long swipe (time)</string>
+    <string name="gesture_trigger_swipe_hold_left">Long swipe left (time)</string>
+    <string name="gesture_trigger_swipe_hold_right">Long swipe right (time)</string>
+    <string name="gesture_trigger_swipe_hold_up">Long swipe up (time)</string>
+    <string name="gesture_trigger_swipe_hold_down">Long swipe down (time)</string>
     <string name="gesture_trigger_tap">Tap</string>
     <string name="gesture_trigger_long_press">Long press</string>
     <string name="gestures_directional">Directional swipe</string>

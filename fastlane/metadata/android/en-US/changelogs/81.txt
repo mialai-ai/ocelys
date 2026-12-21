@@ -1,0 +1,1 @@
+Ongoing call in the island, timed long swipe in all four directions (edge gestures and elements), battery diagnostic counters saved every 2 minutes and restored after restart.

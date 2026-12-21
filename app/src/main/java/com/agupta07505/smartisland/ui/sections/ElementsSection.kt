@@ -783,6 +783,22 @@ private fun ElementCard(
                     ) {
                         onUpdate(element.copy(swipeHold = it))
                     }
+                    TriggerRow(
+                        R.string.gesture_trigger_swipe_hold_left,
+                        element.swipeHoldLeft, onPickAction
+                    ) { onUpdate(element.copy(swipeHoldLeft = it)) }
+                    TriggerRow(
+                        R.string.gesture_trigger_swipe_hold_right,
+                        element.swipeHoldRight, onPickAction
+                    ) { onUpdate(element.copy(swipeHoldRight = it)) }
+                    TriggerRow(
+                        R.string.gesture_trigger_swipe_hold_up,
+                        element.swipeHoldUp, onPickAction
+                    ) { onUpdate(element.copy(swipeHoldUp = it)) }
+                    TriggerRow(
+                        R.string.gesture_trigger_swipe_hold_down,
+                        element.swipeHoldDown, onPickAction
+                    ) { onUpdate(element.copy(swipeHoldDown = it)) }
                     SettingsDescription(
                         stringResource(R.string.elements_long_swipe_desc)
                     )
