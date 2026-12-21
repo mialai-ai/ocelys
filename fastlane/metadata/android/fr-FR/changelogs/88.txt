@@ -1,0 +1,2 @@
+Batterie : les petites animations de l'île se synchronisent pour redessiner ensemble au lieu de se relayer, et les copies invisibles (bulle, mini-pilule, pastilles masquées) ne s'animent plus en coulisses. Le visualiseur musique garde sa cadence, les textes défilent toujours fluidement quand ils sont visibles.
+Diagnostic batterie : il distingue maintenant écran allumé, éteint et inconnu, ventile le CPU par état d'écran et réconcilie les dessins par fenêtre, pour des mesures comparables.

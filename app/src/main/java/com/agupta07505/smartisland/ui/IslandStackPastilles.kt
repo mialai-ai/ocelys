@@ -186,6 +186,9 @@ internal fun StackPastilles(
                     },
                 contentAlignment = Alignment.Center
             ) {
+                // BUG-020 : pastilles empilées gatées comme les autres
+                // copies — masquées, leurs boucles/finis s'arrêtent.
+                AmbientGate(enabled = shown) {
                 Box(
                     modifier = Modifier.graphicsLayer {
                         scaleX = glyphScale
@@ -194,6 +197,7 @@ internal fun StackPastilles(
                     contentAlignment = Alignment.Center
                 ) {
                     SecondaryBubbleContent(notification = card, settings = settings)
+                }
                 }
             }
         }

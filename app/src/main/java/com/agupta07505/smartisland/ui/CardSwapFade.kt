@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.agupta07505.smartisland.model.IslandNotification
+import com.agupta07505.smartisland.util.FiniteAnimationName
 
 internal const val CARD_SWAP_FADE_MS = 220
 
@@ -55,8 +56,11 @@ internal fun rememberCardSwap(
     }
     val anim = remember { Animatable(1f) }
     var startedKey by remember { mutableStateOf(key) }
-    LaunchedEffect(key) {
-        if (!fades[0]) {
+    // BUG-020 : fondu swap dans une copie alpha 0 = snap, une face.
+    val visible = finiteAnimationsVisible()
+    ReportFiniteAnimation(FiniteAnimationName.Swap, key, running = fades[0] && visible)
+    LaunchedEffect(key, visible) {
+        if (!fades[0] || !visible) {
             anim.snapTo(1f)
             startedKey = key
             return@LaunchedEffect

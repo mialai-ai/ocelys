@@ -73,7 +73,10 @@ internal fun Modifier.expandedTextMarquee(
         requestedActive = overflowPx > 0 && !animationsOff,
         running = gateOpen && overflowPx > 0
     )
-    LaunchedEffect(text, overflowPx, gateOpen) {
+    // BUG-020 : clé débordement quantifié (seau 8 px), comme le
+    // défilement pulse — un micro-écart ne relance pas le marquee.
+    val overflowBucket = if (overflowPx <= 0) 0 else (overflowPx + 7) / 8
+    LaunchedEffect(text, overflowBucket, gateOpen) {
         state.offset.snapTo(0f)
         if (!gateOpen || overflowPx <= 0) return@LaunchedEffect
         val overflowDp = overflowPx / density
@@ -103,7 +106,9 @@ internal fun Modifier.expandedTextMarquee(
             placeable.width
         }
         val overflow = (placeable.width - width).coerceAtLeast(0)
-        if (state.overflowPx != overflow) {
+        val bucketChanged = ((overflow + 7) / 8) != ((state.overflowPx + 7) / 8) ||
+            (overflow == 0) != (state.overflowPx == 0)
+        if (bucketChanged) {
             state.overflowPx = overflow
             onOverflowChange?.invoke(overflow > 0)
         }

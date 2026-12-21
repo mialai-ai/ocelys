@@ -67,7 +67,10 @@ internal fun CallTimer(postTimeMillis: Long, color: Color) {
     var elapsedSeconds by remember(postTimeMillis) {
         mutableLongStateOf(((System.currentTimeMillis() - postTimeMillis) / 1000).coerceAtLeast(0L))
     }
-    LaunchedEffect(postTimeMillis) {
+    // BUG-020 : ticker appel gaté visibilité réelle.
+    val tickerVisible = finiteAnimationsVisible()
+    LaunchedEffect(postTimeMillis, tickerVisible) {
+        if (!tickerVisible) return@LaunchedEffect
         while (true) {
             elapsedSeconds = ((System.currentTimeMillis() - postTimeMillis) / 1000).coerceAtLeast(0L)
             delay(1000)
@@ -330,7 +333,7 @@ internal fun DownloadUploadCollapsedRight(
     val doneColor = Color(0xFF4ADE80)
     val ringColor by animateColorAsState(
         targetValue = if (completed) doneColor else accentColor,
-        animationSpec = tween(200),
+        animationSpec = finiteSpec(tween(200)),
         label = "transferDoneColor"
     )
 

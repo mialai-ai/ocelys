@@ -130,7 +130,7 @@ internal fun rememberArtworkVisualizerColor(notification: IslandNotification?, f
             )
         }
     }
-    val color by animateColorAsState(target, tween(350), label = "visualizer_tint")
+    val color by animateColorAsState(target, finiteSpec(tween(350)), label = "visualizer_tint")
     return color
 }
 
@@ -198,10 +198,23 @@ internal fun AudioVisualizer(
         }
         val phase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         androidx.compose.runtime.LaunchedEffect(Unit) {
+            // BUG-020 : même grille commune de 5 ms que les tickers
+            // stepped (55 ms en est un multiple) — les écritures du
+            // visualiseur tombent sur les mêmes instants que les
+            // phases stepped dues, cadence moyenne ~18 img/s inchangée.
             var t = 0f
+            var dueMs = com.agupta07505.smartisland.util.CoalescedTickerMath
+                .firstDueMs(android.os.SystemClock.elapsedRealtime(), 55L)
             while (true) {
-                kotlinx.coroutines.delay(55L)
-                t += 0.110f
+                kotlinx.coroutines.delay(
+                    (dueMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                )
+                val steps = com.agupta07505.smartisland.util.CoalescedTickerMath.stepsDue(
+                    android.os.SystemClock.elapsedRealtime(), dueMs, 55L
+                ).coerceAtLeast(1L)
+                dueMs = com.agupta07505.smartisland.util.CoalescedTickerMath
+                    .advanceDueMs(dueMs, 55L, steps)
+                t += 0.110f * steps
                 phase.floatValue = t
             }
         }

@@ -55,13 +55,19 @@ internal fun Modifier.pulseScrollOnce(text: String): Modifier {
     // dégrader le visible, la cible batterie est l'invisible).
     // Surface visible et animations système activées seulement.
     val animationsOff = SystemAnimScale.animationsOff()
-    val gateOpen = LocalAmbientAnimationsEnabled.current && !animationsOff
+    val gateOpen = LocalAmbientAnimationsEnabled.current && LocalCardShown.current && !animationsOff
     ReportAmbientAnimation(
         name = AmbientAnimationName.PulseTextScroll,
         requestedActive = overflowPx > 0 && !animationsOff,
         running = gateOpen && overflowPx > 0 && !scroll.finished
     )
-    LaunchedEffect(overflowPx, gateOpen) {
+    // BUG-020 : clé stable — texte + débordement quantifié (pas de
+    // 8 px). Avant, overflowPx brut changeait d'1 px à chaque repost
+    // ou micro-relayout et relançait tout le défilement au vsync.
+    // Défilement visible fluide inchangé : même vitesse, même tween,
+    // cible = débordement réel au lancement.
+    val overflowBucket = if (overflowPx <= 0) 0 else (overflowPx + 7) / 8
+    LaunchedEffect(text, overflowBucket, gateOpen) {
         scroll.finished = false
         scroll.offset.snapTo(0f)
         if (!gateOpen || overflowPx <= 0) return@LaunchedEffect
@@ -83,7 +89,11 @@ internal fun Modifier.pulseScrollOnce(text: String): Modifier {
         val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
         val width = placeable.width.coerceIn(constraints.minWidth, constraints.maxWidth)
         val overflow = (placeable.width - width).coerceAtLeast(0)
-        if (scroll.overflowPx != overflow) scroll.overflowPx = overflow
+        // N'écrit l'état que si le seau quantifié change (ou passage
+        // à/zéro) : un micro-écart d'1 px ne recompose ni ne relance.
+        val bucketChanged = ((overflow + 7) / 8) != ((scroll.overflowPx + 7) / 8) ||
+            (overflow == 0) != (scroll.overflowPx == 0)
+        if (bucketChanged) scroll.overflowPx = overflow
         val rtl = layoutDirection == LayoutDirection.Rtl
         layout(width, placeable.height) {
             placeable.placeWithLayer(if (rtl) width - placeable.width else 0, 0) {

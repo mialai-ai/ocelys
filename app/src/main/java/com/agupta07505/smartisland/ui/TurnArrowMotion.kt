@@ -32,15 +32,17 @@ internal fun rememberTurnArrowMotion(direction: TurnDirection): TurnArrowMotion 
     val angleTarget = remember(direction) { TurnArrow.nextAngle(target[0], direction).also { target[0] = it } }
     val angle by animateFloatAsState(
         targetValue = angleTarget,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = finiteSpec(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
         label = "turnArrowAngle"
     )
     val pop = remember { Animatable(1f) }
     val shown = remember { arrayOfNulls<TurnDirection>(1) }
-    LaunchedEffect(direction) {
+    val visible = finiteAnimationsVisible()
+    LaunchedEffect(direction, visible) {
         val previous = shown[0]
         shown[0] = direction
-        if (previous != null && previous != direction) {
+        if (!visible) pop.snapTo(1f)
+        else if (previous != null && previous != direction) {
             pop.animateTo(TURN_ARROW_POP_SCALE, tween(TURN_ARROW_POP_MS))
             pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
         }

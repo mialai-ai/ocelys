@@ -63,6 +63,7 @@ import com.agupta07505.smartisland.ui.expanded.CardHeightCache
 import com.agupta07505.smartisland.ui.expanded.IslandExpandedContent
 import com.agupta07505.smartisland.ui.expanded.LocalPickerMotion
 import com.agupta07505.smartisland.util.AnimationSpeed
+import com.agupta07505.smartisland.util.FiniteAnimationName
 import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.MediaArt
 import com.agupta07505.smartisland.util.SwapTrace
@@ -447,6 +448,7 @@ internal fun ExpandedCardHost(
     val sideBarsFadePx = LocalDensity.current.density * SIDE_BARS_FADE_DP
     // Card heights outlive the card's composition (it is rebuilt after every close)
     val heightCache = remember(layout.expandedWidth) { CardHeightCache() }
+    val lastReportedHeight = remember(layout.expandedWidth) { arrayOfNulls<Dp>(1) }
     val hosted = rememberHostedCards(expanded, layout.expandedShown, cardLive, notifications, launcherOpen,
         selectedIndex)
     val hostNotifications = hosted.notifications
@@ -463,28 +465,51 @@ internal fun ExpandedCardHost(
     // BUG-020 : empreinte sans le texte volatile (progression,
     // minuteur) : il relançait un pré-chauffage à chaque repost.
     // Le titre et la structure suffisent pour la hauteur.
+    // BUG-020 : empreinte réduite — longueurs en seaux, plus le JSON
+    // des extras (volatile, relançait la mesure) ni le titre brut.
     val prewarmFingerprint = activeNotification?.let {
-        listOf(it.key, it.mode, it.title, it.bigText.length / 80, it.media.size,
-            it.actionIntents.size, it.suggestedReplies.size, settings.ocelysIslandExtrasJson)
+        listOf(it.key, it.mode, it.title.length / 24, it.text.length / 40,
+            it.bigText.length / 80, it.media.size,
+            it.actionIntents.size, it.suggestedReplies.size)
     }
+    // Ensemble borné des empreintes déjà mesurées : revenir à une
+    // carte déjà préchauffée (hauteur en cache) ne re-mesure pas.
     var prewarmDoneFor by remember { mutableStateOf<List<Any?>?>(null) }
+    val prewarmDoneSet = remember { LinkedHashSet<List<Any?>>() }
     var prewarmHeightReports by remember { mutableIntStateOf(0) }
+    val cachedHeight = activeNotification?.let { heightCache.heights.value[it.key] }
     val prewarmActive = prewarmWanted && prewarmFingerprint != null &&
-        prewarmDoneFor != prewarmFingerprint
+        prewarmDoneFor != prewarmFingerprint &&
+        !(prewarmFingerprint in prewarmDoneSet && cachedHeight != null)
+    ReportFiniteAnimation(
+        FiniteAnimationName.Prewarm, prewarmFingerprint, running = prewarmActive
+    )
     // La première hauteur rapportée peut être l'estimation : on laisse
     // la vraie mesure arriver, puis on dispose 400 ms après le
     // dernier rapport, île toujours repliée.
     LaunchedEffect(prewarmActive, prewarmFingerprint, prewarmHeightReports) {
         if (!prewarmActive || prewarmHeightReports == 0) return@LaunchedEffect
         kotlinx.coroutines.delay(400L)
-        if (!cardLiveNow) prewarmDoneFor = prewarmFingerprint
+        if (!cardLiveNow) {
+            prewarmDoneFor = prewarmFingerprint
+            prewarmFingerprint?.let {
+                prewarmDoneSet.add(it)
+                while (prewarmDoneSet.size > 8) prewarmDoneSet.remove(prewarmDoneSet.first())
+            }
+        }
     }
     // BUG-020 : plafond dur ~1,5 s par empreinte, même si aucune
     // hauteur n'est jamais rapportée (carte qui boucle en coulisses).
     LaunchedEffect(prewarmActive, prewarmFingerprint) {
         if (!prewarmActive) return@LaunchedEffect
         kotlinx.coroutines.delay(1500L)
-        if (!cardLiveNow) prewarmDoneFor = prewarmFingerprint
+        if (!cardLiveNow) {
+            prewarmDoneFor = prewarmFingerprint
+            prewarmFingerprint?.let {
+                prewarmDoneSet.add(it)
+                while (prewarmDoneSet.size > 8) prewarmDoneSet.remove(prewarmDoneSet.first())
+            }
+        }
     }
     WarmMediaArt(activeNotification, settings)
     // A tap swap brings in a neighbouring event: its artwork is decoded before the tap, not after it
@@ -532,7 +557,13 @@ internal fun ExpandedCardHost(
                 // Each mode owns its natural height. Mesure reçue île
                 // repliée = préchauffage terminé, on dispose la carte.
                 onHeightMeasured = { height ->
-                    onHeightMeasured(height)
+                    // BUG-020 : hauteur quantifiée — un écart < 1 dp
+                    // ne relance ni ressort de coquille ni mesure.
+                    val last = lastReportedHeight[0]
+                    if (last == null || kotlin.math.abs(height.value - last.value) >= 1f) {
+                        lastReportedHeight[0] = height
+                        onHeightMeasured(height)
+                    }
                     if (!cardLiveNow) prewarmHeightReports++
                 },
                 settings = settings,

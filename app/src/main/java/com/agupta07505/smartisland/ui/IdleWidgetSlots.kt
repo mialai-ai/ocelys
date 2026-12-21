@@ -150,6 +150,7 @@ private fun SideTickBox(
 ) {
     val x = remember { Animatable(0f) }
     val pull = remember { Animatable(0f) }
+    val beatToken = remember { Any() }
     val frameNow by rememberUpdatedState(frame)
     val ownNow by rememberUpdatedState(ownTickRunning)
     // what the widget showed at the last beat that counted (for "beat only when a value changes")
@@ -178,7 +179,12 @@ private fun SideTickBox(
         if (!beatRuns) return@LaunchedEffect
         if (right) delay(IdleSlots.STAGGER_MS.toLong())
         while (true) {
-            delay(frameNow.tickPeriodMs)
+            // BUG-020 : battement aligné sur la grille commune de
+            // 5 ms (période et stagger en sont des multiples), période
+            // moyenne inchangée ; les deux slots gardent leur stagger.
+            val dueMs = com.agupta07505.smartisland.util.CoalescedTickerMath
+                .firstDueMs(SystemClock.elapsedRealtime(), frameNow.tickPeriodMs)
+            delay((dueMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             val f = frameNow
             val lead = IdleSlots.speedLead(f.data.downBytesPerSecond, f.data.upBytesPerSecond)
             // net speed shows 1 steady arrow and 1 number, nothing ticks sideways
@@ -197,6 +203,9 @@ private fun SideTickBox(
             if (!IdleSlots.beatDue(f.beatOnlyOnChange, key != seen[0])) continue
             seen[0] = key
             com.agupta07505.smartisland.util.BatteryDiagnostics.onWidgetBeat()
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onFiniteAnimationStart(
+                beatToken, com.agupta07505.smartisland.util.FiniteAnimationName.Beat
+            )
             // the heavy tick: hang back a little, slowly, then snap out
             pull.animateTo(1f, tween(SIDE_WINDUP_MS, easing = FastOutSlowInEasing))
             x.animateTo(1f, tween(SIDE_TICK_MS, easing = FastOutLinearInEasing))

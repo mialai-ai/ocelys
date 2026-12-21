@@ -46,7 +46,8 @@ internal fun IslandNotification.canMorph(): Boolean =
 /** The animation of 1 morph step, a snap when the system animations are off. */
 @Composable
 internal fun <T> pulseMorphSpec(): FiniteAnimationSpec<T> =
-    if (SystemAnimScale.animationsOff()) snap() else tween(PULSE_MORPH_MS)
+    // BUG-020 : copie alpha 0 = snap (gate fini), visible inchangé.
+    finiteSpec(if (SystemAnimScale.animationsOff()) snap() else tween(PULSE_MORPH_MS))
 
 /** [target] eased to over the morph, the first value is shown as it is. */
 @Composable
@@ -97,7 +98,8 @@ internal fun <T> MorphSwap(
     modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit
 ) {
-    if (!enabled) {
+    if (!enabled || !finiteAnimationsVisible()) {
+        // BUG-020 : invisible = une seule face, aucun fondu au vsync.
         content(target)
         return
     }

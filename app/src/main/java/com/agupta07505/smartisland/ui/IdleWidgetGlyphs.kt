@@ -157,7 +157,16 @@ internal fun MorphingWeatherGlyph(look: WeatherLook, isDay: Boolean, windKmh: Fl
     val progress = remember { Animatable(1f) }
     // 0..1 after the morph: the new glyph lands, swells a little and settles (1 = at rest)
     val landing = remember { Animatable(1f) }
-    LaunchedEffect(target, animationsOff) {
+    val glyphVisible = finiteAnimationsVisible()
+    LaunchedEffect(target, animationsOff, glyphVisible) {
+        if (!glyphVisible) {
+            // BUG-020 : copie alpha 0, glyphe cible en snap, pas de morph.
+            shown = target
+            outgoing = null
+            progress.snapTo(1f)
+            landing.snapTo(1f)
+            return@LaunchedEffect
+        }
         if (target == shown) return@LaunchedEffect
         val from = shown
         landing.snapTo(1f)

@@ -61,6 +61,7 @@ import com.agupta07505.smartisland.model.SlotSide
 import com.agupta07505.smartisland.model.cutoutCardCount
 import com.agupta07505.smartisland.model.hasSecondaryCutout
 import com.agupta07505.smartisland.util.AnimationSpeed
+import com.agupta07505.smartisland.util.FiniteAnimationName
 
 private fun desiredCollapsedLeft(
     side: CameraSide,
@@ -324,8 +325,9 @@ internal fun rememberIslandLayout(
  * classic fades
  */
 @Composable
-private fun rememberHidingAlpha(isHiding: Boolean, animSpeed: AnimationSpeed, alphaMs: Int, sinks: Boolean): State<Float> =
-    animateFloatAsState(
+private fun rememberHidingAlpha(isHiding: Boolean, animSpeed: AnimationSpeed, alphaMs: Int, sinks: Boolean): State<Float> {
+    ReportFiniteAnimation(FiniteAnimationName.SinkPeek, isHiding)
+    return animateFloatAsState(
         targetValue = if (isHiding) 0f else 1f,
         animationSpec = if (sinks) {
             spring(dampingRatio = PILL_SPRING_DAMPING, stiffness = animSpeed.stiffness(PILL_SPRING_STIFFNESS))
@@ -337,6 +339,7 @@ private fun rememberHidingAlpha(isHiding: Boolean, animSpeed: AnimationSpeed, al
         },
         label = "hidingAlpha"
     )
+}
 
 /** Single island's surface and shadow alpha, both 0 while 2 separate islands draw their own. */
 internal class SingleSurfaceAlpha(val surface: State<Float>, val shadow: State<Float>)

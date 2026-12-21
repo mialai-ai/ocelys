@@ -13,7 +13,6 @@ import android.media.session.PlaybackState
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -754,10 +753,10 @@ private fun MusicTitleRow(
 // keeps its space even with no cover, otherwise the title jumps when the art loads late
 @Composable
 private fun MusicCover(cover: ImageBitmap?, palette: IslandPalette) {
-    Crossfade(
+    Box(modifier = Modifier.size(MUSIC_COVER_SIZE).clip(MUSIC_COVER_SHAPE)) {
+    com.agupta07505.smartisland.ui.GatedCrossfade(
         targetState = cover,
         animationSpec = tween(MUSIC_COVER_FADE_MS),
-        modifier = Modifier.size(MUSIC_COVER_SIZE).clip(MUSIC_COVER_SHAPE),
         label = "musicCover"
     ) { image ->
         if (image != null) {
@@ -781,6 +780,7 @@ private fun MusicCover(cover: ImageBitmap?, palette: IslandPalette) {
                 )
             }
         }
+    }
     }
 }
 

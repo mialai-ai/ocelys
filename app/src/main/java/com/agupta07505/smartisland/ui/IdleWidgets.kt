@@ -269,7 +269,7 @@ internal fun rememberIdleWidgetFrame(
     val rotation = rememberIdleRotation(active, settings.idleWidgetPinnedFirst.isNotEmpty())
     val appear = animateFloatAsState(
         targetValue = if (active && rotation.settled) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = finiteSpec(tween(durationMillis = 220)),
         label = "idleWidgetAppear"
     )
     if (ui != null) BindIdleSwipe(ui, active, visible, data, rotation)

@@ -214,9 +214,13 @@ internal class CollapsedPulseDriver(
 
     private companion object { const val PROGRESS_GRACE_MS = 30_000L }
 
+    // BUG-020 : jeton sans timeMillis — un repost à titre/texte
+    // identiques (horodatage seul changé) ne relance plus le pulse.
+    // Volume garde progression/catégorie (le niveau fait le contenu),
+    // progression des autres cartes déjà exclue par progressOngoing.
     private fun IslandNotification.contentToken() = when (mode) {
         IslandMode.Music -> Pair(title, text).hashCode()
-        IslandMode.Volume -> listOf(timeMillis, title, text, progress, progressMax, category).hashCode()
-        else -> Triple(timeMillis, title, text).hashCode()
+        IslandMode.Volume -> listOf(title, text, progress, progressMax, category).hashCode()
+        else -> Pair(title, text).hashCode()
     }
 }

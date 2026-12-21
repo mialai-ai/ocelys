@@ -572,6 +572,32 @@ _priority=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/IslandPrior
 if "IslandMode.Music -> false // BUG-081" not in _priority:
     errors.append("Musique pause rangée en idle (BUG-081)")
 
+# BUG-020 (1.11.35) : coalescence stepped/visualiseur sur grille
+# commune, gate fini alpha 0, diagnostic écran/réconciliation.
+_stepped35=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/SteppedPulse.kt").read_text()
+for _token in ["CoalescedTickerMath.firstDueMs", "finiteSpec", "GatedCrossfade",
+               "rememberDelayedBoolean", "ReportFiniteAnimation"]:
+    if _token not in _stepped35:
+        errors.append(f"Coalescence/gate fini absent : {_token} (BUG-020)")
+_seg=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/DiagnosticSegments.kt").read_text()
+for _token in ["object CoalescedTickerMath", "class ScreenSegmentAccumulator",
+               "data class DrawReconciliation", "enum class FiniteAnimationName"]:
+    if _token not in _seg:
+        errors.append(f"Segments diagnostic absents : {_token} (BUG-020)")
+for _token in ["restoredDraws", "retiredOverflow", "appendScreenSection",
+               "appendFiniteSection", "ScreenPowerWatcher", "drawsScreenOff"]:
+    if _token not in _diag:
+        errors.append(f"Diagnostic écran/réconciliation absent : {_token} (BUG-020)")
+_secondary=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/IslandSecondary.kt").read_text()
+if "delayMillis" in _secondary:
+    errors.append("Tween différé revenu dans IslandSecondary (BUG-020)")
+_pastilles=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/IslandStackPastilles.kt").read_text()
+if "AmbientGate(enabled = shown)" not in _pastilles:
+    errors.append("Pastilles empilées sans AmbientGate (BUG-020)")
+_driver=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/CollapsedPulseDriver.kt").read_text()
+if "Triple(timeMillis" in _driver:
+    errors.append("Jeton pulse avec timeMillis revenu (BUG-020)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

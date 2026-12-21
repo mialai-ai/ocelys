@@ -37,6 +37,7 @@ import com.agupta07505.smartisland.model.PulsePeak
 import com.agupta07505.smartisland.model.PulseWidth
 import com.agupta07505.smartisland.model.SLOT_PAIR_GAP_DP
 import com.agupta07505.smartisland.util.AnimationSpeed
+import com.agupta07505.smartisland.util.FiniteAnimationName
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -148,6 +149,7 @@ internal fun rememberPeakPulse(peak: PulseWidth.Fit?, baseWidthDp: Float, animSp
     val width = remember { Animatable(baseWidthDp) }
     val shift = remember { Animatable(0f) }
     val on = peak != null
+    ReportFiniteAnimation(FiniteAnimationName.Pulse, peak?.widthDp, running = on)
     LaunchedEffect(on) {
         val spec = spring<Float>(
             dampingRatio = PULSE_PEAK_DAMPING, stiffness = animSpeed.stiffness(PULSE_PEAK_STIFFNESS)

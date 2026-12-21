@@ -65,6 +65,7 @@ import com.agupta07505.smartisland.model.pillSpringSettleMs
 import com.agupta07505.smartisland.model.secondaryCardIndex
 import com.agupta07505.smartisland.model.tertiaryCardIndex
 import com.agupta07505.smartisland.util.AnimationSpeed
+import com.agupta07505.smartisland.util.FiniteAnimationName
 import com.agupta07505.smartisland.util.MediaArt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -304,27 +305,45 @@ private fun rememberSecondaryAnimations(
     val bubbleFlies = flight.bubbleFlies
     val pickerRun = flight.pickerRun
     val flightMs = flight.flightMs
+    // BUG-020 : transferts différés en états différés (aucun vsync
+    // pendant l'attente du vol), animations courtes inchangées.
+    val cornerShown = rememberDelayedBoolean(
+        cornerPillVisible, delayed = bubbleFlies, delayMs = flightMs.toLong()
+    )
+    val secondaryShown = rememberDelayedBoolean(
+        isSplitMode && !isHiding && !cornerPillVisible,
+        delayed = bubbleFlies, delayMs = flightMs.toLong()
+    )
+    ReportFiniteAnimation(FiniteAnimationName.Corner, cornerShown)
+    ReportFiniteAnimation(
+        FiniteAnimationName.Secondary,
+        listOf(secondaryShown, secondaryIsPill, isSplitMode, isHiding)
+    )
+    ReportFiniteAnimation(
+        FiniteAnimationName.Tertiary,
+        listOf(showTertiaryPill, isHiding)
+    )
     val cornerPillAlphaState = animateFloatAsState(
-        targetValue = if (cornerPillVisible) 1f else 0f,
+        targetValue = if (cornerShown) 1f else 0f,
         animationSpec = if (cornerHandsBack || fromBubble) {
             snap()
         } else if (bubbleFlies) {
             // bubble flies all the way to the cutout's spot first, the cutout takes over there not on the way
-            tween<Float>(durationMillis = 1, delayMillis = flightMs)
+            tween<Float>(durationMillis = 1)
         } else {
             tween<Float>(durationMillis = animSpeed.durationMs(300), easing = FastOutSlowInEasing)
         },
         label = "landscapeCornerPillAlpha"
     )
     val secondaryAlphaState = animateFloatAsState(
-        targetValue = if (isSplitMode && !isHiding && !cornerPillVisible) 1f else 0f,
+        targetValue = if (secondaryShown) 1f else 0f,
         // A tap swap changes the selected event under the bubbles (the bubble turns into the picker button or back,
         // the pill's spot fills or empties): they change at once, a fade or a pop-in there reads as gliding in and out
         animationSpec = if (cornerHandsBack || fromBubble || tapSwapRunning) {
             snap()
         } else if (bubbleFlies) {
             // Stays fully drawn until it has landed, then hands over in the same frame as the cutout appears
-            tween<Float>(durationMillis = 1, delayMillis = flightMs)
+            tween<Float>(durationMillis = 1)
         } else {
             tween<Float>(durationMillis = animSpeed.durationMs(260), easing = FastOutSlowInEasing)
         },
@@ -364,14 +383,17 @@ private fun rememberSecondaryAnimations(
         animationSpec = shapeSpec,
         label = "secondaryBubbleCorner"
     )
+    val tertiaryShown = rememberDelayedBoolean(
+        showTertiaryPill && !isHiding, delayed = pickerRun,
+        delayMs = (flightMs - PICKER_SWAP_MS).coerceAtLeast(0).toLong()
+    )
     val tertiaryAlphaState = animateFloatAsState(
-        targetValue = if (showTertiaryPill && !isHiding) 1f else 0f,
+        targetValue = if (tertiaryShown) 1f else 0f,
         animationSpec = if (tapSwapRunning) {
             snap<Float>()
         } else if (pickerRun) {
             // the flying copy is the pill until it lands; the real pill takes over then
-            tween<Float>(durationMillis = PICKER_SWAP_MS, delayMillis = (flightMs - PICKER_SWAP_MS).coerceAtLeast(0),
-                easing = LinearEasing)
+            tween<Float>(durationMillis = PICKER_SWAP_MS, easing = LinearEasing)
         } else {
             tween<Float>(durationMillis = animSpeed.durationMs(260), easing = FastOutSlowInEasing)
         },

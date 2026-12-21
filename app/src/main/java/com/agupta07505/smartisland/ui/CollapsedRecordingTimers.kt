@@ -9,7 +9,6 @@ package com.agupta07505.smartisland.ui
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -287,8 +286,11 @@ internal fun TimerCountdown(notification: IslandNotification?, color: Color) {
         }
     }
 
-    LaunchedEffect(notification?.key, targetTime, isPaused, notification?.timerRemainingSeconds) {
-        if (isMiuiRom) {
+    val tickerVisible = finiteAnimationsVisible()
+    LaunchedEffect(notification?.key, targetTime, isPaused, notification?.timerRemainingSeconds, tickerVisible) {
+        if (!tickerVisible && !isPaused) {
+            // BUG-020 : copie invisible, aucun ticker minuteur.
+        } else if (isMiuiRom) {
             if (isPaused) {
                 notification?.timerRemainingSeconds?.let {
                     remainingSec = it
@@ -376,16 +378,18 @@ internal fun StopwatchTimer(notification: IslandNotification?, color: Color) {
             )
         }
 
+        val tickerVisible = finiteAnimationsVisible()
         LaunchedEffect(
             notification?.key,
             startTime,
             isPaused,
             frozenElapsedSeconds,
-            chronometerBase
+            chronometerBase,
+            tickerVisible
         ) {
             if (frozenElapsedSeconds != null) {
                 elapsedSeconds = frozenElapsedSeconds
-            } else if (!isPaused) {
+            } else if (!isPaused && tickerVisible) {
                 while (true) {
                     val clockElapsed = chronometerBase?.let { base ->
                         (
@@ -429,10 +433,11 @@ private fun rememberStopwatchSeconds(notification: IslandNotification?): Long {
     fun runningSeconds(): Long = base?.let { ((SystemClock.elapsedRealtime() - it) / 1000L).coerceAtLeast(0L) }
         ?: ((System.currentTimeMillis() - start) / 1000L).coerceAtLeast(0L)
     var elapsed by remember(notification?.key, frozen, base) { mutableLongStateOf(frozen ?: runningSeconds()) }
-    LaunchedEffect(notification?.key, frozen, base, start) {
+    val tickerVisible = finiteAnimationsVisible()
+    LaunchedEffect(notification?.key, frozen, base, start, tickerVisible) {
         if (frozen != null) {
             elapsed = frozen
-        } else {
+        } else if (tickerVisible) {
             while (true) {
                 elapsed = runningSeconds()
                 delay(500L)
@@ -445,8 +450,10 @@ private fun rememberStopwatchSeconds(notification: IslandNotification?): Long {
 @Composable
 private fun rememberTimerFraction(notification: IslandNotification?, paused: Boolean): Float? {
     var fraction by remember(notification?.key) { mutableStateOf(notification?.let { TimerRings.fraction(it, paused) }) }
+    val tickerVisible = finiteAnimationsVisible()
     LaunchedEffect(notification?.key, notification?.timeMillis, paused, notification?.recordingFrozenMs,
-        notification?.timerRemainingSeconds) {
+        notification?.timerRemainingSeconds, tickerVisible) {
+        if (!tickerVisible && !paused) return@LaunchedEffect
         while (true) {
             notification?.let { card -> TimerRings.fraction(card, paused)?.let { fraction = it } }
             if (paused) break
@@ -483,10 +490,10 @@ internal fun FitSlotText(text: String, color: Color, fontWeight: FontWeight, com
         }
         val sizeSp by animateFloatAsState(
             targetValue = fit.sizeSp,
-            animationSpec = tween(120),
+            animationSpec = finiteSpec(tween(120)),
             label = "slotFitSize"
         )
-        Crossfade(
+        GatedCrossfade(
             targetState = fit.compact,
             animationSpec = tween(140),
             label = "slotFitSwap"
@@ -513,6 +520,12 @@ private data class FitResult(val sizeSp: Float, val compact: Boolean)
 @Composable
 private fun RollingText(text: String, color: Color, sizeSp: Float, fontWeight: FontWeight) {
     val style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+    if (!finiteAnimationsVisible()) {
+        // BUG-020 : copie alpha 0, chiffres statiques sans AnimatedContent.
+        Text(text = text, color = color, fontSize = sizeSp.sp,
+            fontWeight = fontWeight, maxLines = 1, softWrap = false, style = style)
+        return
+    }
     Row {
         text.forEachIndexed { index, ch ->
             key(text.length - index) {

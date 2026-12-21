@@ -7,8 +7,12 @@
 
 package com.agupta07505.smartisland.ui
 
+import android.os.SystemClock
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -16,10 +20,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.AmbientRunState
 import com.agupta07505.smartisland.util.BatteryDiagnostics
+import com.agupta07505.smartisland.util.CoalescedTickerMath
+import com.agupta07505.smartisland.util.FiniteAnimationName
 import com.agupta07505.smartisland.util.SteppedPhaseMath
 import kotlinx.coroutines.delay
 
@@ -52,6 +61,92 @@ internal fun AmbientGate(enabled: Boolean, content: @Composable () -> Unit) {
         LocalAmbientAnimationsEnabled provides (parent && enabled),
         content = content
     )
+}
+
+/**
+ * BUG-020 (consommation batterie élevée) : gate fini symétrique du
+ * gate ambient. Une copie alpha 0 (face secondaire/tertiaire/coin
+ * invisible, pilule sous l'île-widget, pastille masquée, page voisine)
+ * ne doit pas continuer ses animations finies au vsync sur changement
+ * de cible : gate fermé, la cible est atteinte en snap, sans frame.
+ * Gate ouvert, le spec d'origine est inchangé : aucun impact visible,
+ * géométrie et tactile préservés. À appliquer aux animations finies
+ * internes des contenus copiés (couleurs, fractions, tailles), jamais
+ * aux ressorts de coquille qui portent la transition visible elle-même
+ * (ils vivent hors du gate de la copie).
+ */
+@Composable
+internal fun <T> finiteSpec(spec: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
+    if (LocalAmbientAnimationsEnabled.current && LocalCardShown.current) spec else snap()
+
+/** Vrai si le contenu est réellement visible (gate ambient + carte). */
+@Composable
+internal fun finiteAnimationsVisible(): Boolean =
+    LocalAmbientAnimationsEnabled.current && LocalCardShown.current
+
+/**
+ * Crossfade gaté : copie invisible = cible dessinée directement, une
+ * seule face composée, aucune frame de fondu. Visible : Crossfade
+ * d'origine inchangé.
+ */
+@Composable
+internal fun <T> GatedCrossfade(
+    targetState: T,
+    animationSpec: FiniteAnimationSpec<Float>,
+    label: String,
+    content: @Composable (T) -> Unit
+) {
+    if (!finiteAnimationsVisible()) {
+        content(targetState)
+        return
+    }
+    Crossfade(
+        targetState = targetState,
+        animationSpec = animationSpec,
+        label = label
+    ) { shown -> content(shown) }
+}
+
+/**
+ * Signale un démarrage d'animation finie nommée au diagnostic
+ * (BUG-020) : transitions seulement, coût nul diagnostic coupé.
+ * [key] change = relance de la même instance, comptée comme telle.
+ */
+@Composable
+internal fun ReportFiniteAnimation(
+    name: FiniteAnimationName,
+    key: Any?,
+    running: Boolean = true
+) {
+    val token = remember { Any() }
+    LaunchedEffect(name, key, running) {
+        if (running) BatteryDiagnostics.onFiniteAnimationStart(token, name)
+    }
+}
+
+/**
+ * BUG-020 : état différé remplaçant les tweens à delayMillis des
+ * transferts secondaire/tertiaire/coin. Un tween différé demande des
+ * frames au vsync pendant toute l'attente ; ici un simple delay de
+ * coroutine bascule la cible à l'échéance, puis l'animation courte
+ * d'origine joue. [delayed] faux = bascule immédiate.
+ */
+@Composable
+internal fun rememberDelayedBoolean(
+    value: Boolean,
+    delayed: Boolean,
+    delayMs: Long
+): Boolean {
+    var shown by remember { mutableStateOf(value) }
+    LaunchedEffect(value, delayed, delayMs) {
+        if (!delayed || shown == value) {
+            shown = value
+        } else {
+            delay(delayMs.coerceAtLeast(0L))
+            shown = value
+        }
+    }
+    return if (delayed) shown else value
 }
 
 /**
@@ -126,10 +221,22 @@ internal fun rememberSteppedPhase(
     }
     LaunchedEffect(running, name, periodMs, reverse, from, to, stepMs) {
         if (!running) return@LaunchedEffect
+        // BUG-020 : horloge commune — première échéance alignée sur la
+        // grille d'époque de 5 ms (tous les pas en sont des multiples),
+        // échéances suivantes par pas exacts. Les tickers dus au même
+        // instant écrivent ensemble et fusionnent leurs invalidations ;
+        // période moyenne inchangée. Un réveil en retard avance tous
+        // les pas manqués en une seule écriture.
+        val step = stepMs.coerceAtLeast(1L)
+        var dueMs = CoalescedTickerMath.firstDueMs(SystemClock.elapsedRealtime(), step)
         while (true) {
-            delay(stepMs.coerceAtLeast(1L))
+            delay((dueMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            val steps = CoalescedTickerMath.stepsDue(
+                SystemClock.elapsedRealtime(), dueMs, step
+            ).coerceAtLeast(1L)
+            dueMs = CoalescedTickerMath.advanceDueMs(dueMs, step, steps)
             cycle.floatValue = SteppedPhaseMath.advance(
-                cycle.floatValue, stepMs, periodMs, reverse
+                cycle.floatValue, step * steps, periodMs, reverse
             )
             val phase = easing.transform(SteppedPhaseMath.phase(cycle.floatValue, reverse))
             value.floatValue = from + (to - from) * phase

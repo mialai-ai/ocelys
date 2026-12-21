@@ -58,7 +58,7 @@ fun WavyMusicSeekBar(
     // Wave settles into a straight line when playback is paused, like the shade's bar
     val waveAmount by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 350),
+        animationSpec = finiteSpec(tween(durationMillis = 350)),
         label = "waveAmount"
     )
 

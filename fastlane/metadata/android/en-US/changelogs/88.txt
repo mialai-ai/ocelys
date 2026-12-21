@@ -1,0 +1,2 @@
+Battery: the island's small animations now sync up to redraw together instead of taking turns, and invisible copies (bubble, mini-pill, hidden dots) no longer animate behind the scenes. The music visualizer keeps its pace, and texts still scroll smoothly while visible.
+Battery diagnostic: it now separates screen on, off and unknown, splits CPU by screen state and reconciles draws per window, for comparable measurements.

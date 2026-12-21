@@ -23,8 +23,11 @@ internal fun rememberRecordingSeconds(notification: IslandNotification?): Long {
     val frozen = notification?.recordingFrozenMs
     val start = notification?.timeMillis ?: System.currentTimeMillis()
     var now by remember(notification?.key) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(notification?.key, frozen) {
-        if (frozen == null) {
+    // BUG-020 : ticker gaté visibilité réelle (copie alpha 0, carte
+    // préchauffée, surface masquée = aucun réveil ; reprise exacte).
+    val tickerVisible = finiteAnimationsVisible()
+    LaunchedEffect(notification?.key, frozen, tickerVisible) {
+        if (frozen == null && tickerVisible) {
             while (true) {
                 now = System.currentTimeMillis()
                 // Wake just after the shown second changes, at most 250 ms out
