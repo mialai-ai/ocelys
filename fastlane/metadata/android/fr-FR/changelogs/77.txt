@@ -1,0 +1,1 @@
+Barre de statistiques : le mode déplacement n'ajoute plus le libellé « Déplacer » ni de marge dans la bande, qui garde sa taille normale et peut être collée tout au bord (aimantation à 0). Une petite poignée temporaire apparaît à côté de la bande pendant le déplacement seulement, sans prendre de place dedans. Installation par-dessus, réglages conservés.

@@ -1,0 +1,1 @@
+Stats strip: move mode no longer adds a “Move” label or extra padding inside the strip, which keeps its normal size and can be stuck right against the edge (snaps to 0). A small temporary handle appears beside the strip during the move only, taking no room inside it. Installs over the previous version, settings kept.

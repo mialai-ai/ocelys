@@ -450,6 +450,15 @@ _music=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/expanded/MusicExp
 if _music.count("expandedTextMarquee(") < 2:
     errors.append("Titre/artiste musique sans défilement (DEMANDE-019)")
 
+# BUG-077 : barre stats collable au bord, aucun libellé/marge de
+# déplacement dans la bande, poignée temporaire hors barre.
+_stats=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/StatsStripOverlay.kt").read_text()
+if "stats_strip_move_label" in _stats:
+    errors.append("Libellé Déplacer revenu dans la bande stats (BUG-077)")
+for _token in ["fun showHandle()", "fun snapToEdge(", "FLAG_NOT_TOUCHABLE"]:
+    if _token not in _stats:
+        errors.append(f"Poignée/aimantation stats absente : {_token} (BUG-077)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

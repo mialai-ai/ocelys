@@ -83,6 +83,10 @@ class StatsStripOverlayController(private val context: Context) {
 
     private var view: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    // BUG-077 : poignée temporaire hors barre, sans largeur dans
+    // la bande : elle ne change ni sa taille ni son clamp.
+    private var handleView: TextView? = null
+    private var handleParams: WindowManager.LayoutParams? = null
     private var tools: ToolsSettings = ToolsSettings.Default
     private var lastKey: List<Any?>? = null
     // Mode déplacement explicite (DEMANDE-011, précision du
@@ -268,6 +272,7 @@ class StatsStripOverlayController(private val context: Context) {
         }
         view = null
         params = null
+        removeHandle()
     }
 
     /**
@@ -283,7 +288,9 @@ class StatsStripOverlayController(private val context: Context) {
         if (band.parent == null || !tools.statsStrip.enabled) return false
         if (moveMode) return true
         moveMode = true
-        band.setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+        // BUG-077 : ni libellé « Déplacer » ni marge en plus, la
+        // bande garde exactement sa taille normale et peut donc
+        // être collée à 0 du bord. La poignée est hors barre.
         applyStyle(band, tools)
         refreshText()
         layout.flags = layout.flags and
@@ -296,6 +303,7 @@ class StatsStripOverlayController(private val context: Context) {
                 moveMode = false
                 return false
             }
+        showHandle()
         handler.removeCallbacks(endMoveMode)
         handler.postDelayed(endMoveMode, MOVE_MODE_TIMEOUT_MS)
         if (showHint) {
@@ -309,28 +317,21 @@ class StatsStripOverlayController(private val context: Context) {
         handler.removeCallbacks(endMoveMode)
         if (!moveMode) return
         moveMode = false
+        removeHandle()
         val band = view
         val layout = params
         if (save && band != null && layout != null && band.parent != null) {
             val metrics = context.resources.displayMetrics
-            // Centre visuel conservé quand la marge de glisser
-            // disparaît : pourcentage recalculé pour la taille
-            // normale de la bande.
-            val centerX = layout.x + band.width / 2f
-            val centerY = layout.y + band.height / 2f
-            band.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
-            refreshText()
-            val (normalWidth, normalHeight) = measuredSize(band)
-            val travelX = (metrics.widthPixels - normalWidth).coerceAtLeast(1)
-            val travelY = (metrics.heightPixels - normalHeight).coerceAtLeast(1)
+            // BUG-077 : taille inchangée en déplacement, position
+            // directe : x = 0 donne 0 %, collé au bord.
+            val travelX = (metrics.widthPixels - band.width).coerceAtLeast(1)
+            val travelY = (metrics.heightPixels - band.height).coerceAtLeast(1)
             val current = ToolsStore.load(context)
             val saved = current.copy(
                 statsStrip = current.statsStrip.withMovedPosition(
                     foregroundPackage,
-                    ((centerX - normalWidth / 2f) * 100f / travelX)
-                        .coerceIn(0f, 100f),
-                    ((centerY - normalHeight / 2f) * 100f / travelY)
-                        .coerceIn(0f, 100f)
+                    (layout.x * 100f / travelX).coerceIn(0f, 100f),
+                    (layout.y * 100f / travelY).coerceIn(0f, 100f)
                 )
             )
             tools = saved
@@ -340,7 +341,7 @@ class StatsStripOverlayController(private val context: Context) {
         if (band != null && layout != null && band.parent != null) {
             // Retour immédiat à l'état normal : traversante, ou
             // tactile bornée si le double clic est activé.
-            band.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+            removeHandle()
             layout.flags = if (tools.statsStrip.doubleTapMove) {
                 layout.flags and
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
@@ -420,26 +421,111 @@ class StatsStripOverlayController(private val context: Context) {
         }
             }
             MotionEvent.ACTION_MOVE -> {
-                layout.x = (dragStartX + (event.rawX - dragStartRawX).toInt())
-                    .coerceIn(
-                        0,
-                        (metrics.widthPixels - band.width).coerceAtLeast(0)
-                    )
-                layout.y = (dragStartY + (event.rawY - dragStartRawY).toInt())
-                    .coerceIn(
-                        0,
-                        (metrics.heightPixels - band.height).coerceAtLeast(0)
-                    )
+                val maxX = (metrics.widthPixels - band.width).coerceAtLeast(0)
+                val maxY = (metrics.heightPixels - band.height).coerceAtLeast(0)
+                // BUG-077 : aimantation franche à 0 (et au bord
+                // opposé) dans les derniers dp, collable tout au bord.
+                layout.x = snapToEdge(
+                    (dragStartX + (event.rawX - dragStartRawX).toInt())
+                        .coerceIn(0, maxX), maxX
+                )
+                layout.y = snapToEdge(
+                    (dragStartY + (event.rawY - dragStartRawY).toInt())
+                        .coerceIn(0, maxY), maxY
+                )
                 runCatching {
             windowManager.updateViewLayout(band, layout)
             BatteryDiagnostics.onWindowUpdateLayout(band, BatterySurface.StatsStrip, layout)
         }
+                updateHandlePosition()
             }
             MotionEvent.ACTION_UP -> finishMoveMode(save = true)
             MotionEvent.ACTION_CANCEL -> finishMoveMode(save = false)
             else -> return false
         }
         return true
+    }
+
+    private fun snapToEdge(value: Int, max: Int): Int = when {
+        value <= dp(12f) -> 0
+        value >= max - dp(12f) -> max
+        else -> value
+    }
+
+    /** Poignée temporaire hors barre, non tactile, bornée. */
+    private fun showHandle() {
+        val band = view ?: return
+        if (band.parent == null || handleView?.parent != null) {
+            updateHandlePosition()
+            return
+        }
+        val handle = TextView(context).apply {
+            text = "⠿"
+            isClickable = false
+            isFocusable = false
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999f).toFloat()
+                setColor(Color.argb(230, 16, 19, 24))
+                setStroke(dp(2f), Color.argb(255, 0, 200, 255))
+            }
+        }
+        val layout = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        handleView = handle
+        handleParams = layout
+        if (!runCatching { windowManager.addView(handle, layout) }.isSuccess) {
+            handleView = null
+            handleParams = null
+            return
+        }
+        updateHandlePosition()
+    }
+
+    private fun updateHandlePosition() {
+        val band = view ?: return
+        val handle = handleView ?: return
+        val layout = handleParams ?: return
+        if (handle.parent == null) return
+        val metrics = context.resources.displayMetrics
+        val loc = IntArray(2)
+        band.getLocationOnScreen(loc)
+        handle.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val hw = handle.measuredWidth
+        val hh = handle.measuredHeight
+        // Côté intérieur : à droite si la bande est à gauche,
+        // sinon à gauche ; jamais hors écran, jamais sur la bande.
+        val rightX = loc[0] + band.width + dp(6f)
+        layout.x = if (rightX + hw <= metrics.widthPixels) {
+            rightX
+        } else {
+            (loc[0] - hw - dp(6f)).coerceAtLeast(0)
+        }
+        layout.y = (loc[1] + (band.height - hh) / 2)
+            .coerceIn(0, (metrics.heightPixels - hh).coerceAtLeast(0))
+        runCatching { windowManager.updateViewLayout(handle, layout) }
+    }
+
+    private fun removeHandle() {
+        handleView?.let { handle ->
+            if (handle.parent != null) {
+                runCatching { windowManager.removeView(handle) }
+            }
+        }
+        handleView = null
+        handleParams = null
     }
 
     private fun measuredSize(band: TextView): Pair<Int, Int> {
@@ -459,12 +545,9 @@ class StatsStripOverlayController(private val context: Context) {
         val band = view ?: return false
         val column =
             tools.statsStrip.orientation == StatsStripOrientation.Column
-        val base = reader.text(tools.statsStrip.effectiveItems, column)
-        val text = if (moveMode) {
-            context.getString(R.string.stats_strip_move_label, base)
-        } else {
-            base
-        }
+        // BUG-077 : aucun libellé « Déplacer » dans la bande, il
+        // l'élargissait et empêchait de la coller au bord.
+        val text = reader.text(tools.statsStrip.effectiveItems, column)
         if (band.text?.toString() != text) {
             band.text = text
             return true
@@ -496,7 +579,7 @@ class StatsStripOverlayController(private val context: Context) {
         val column =
             settings.statsStrip.orientation == StatsStripOrientation.Column
         band.maxLines = if (column) {
-            settings.statsStrip.effectiveItems.size + 1
+            settings.statsStrip.effectiveItems.size
         } else {
             1
         }
