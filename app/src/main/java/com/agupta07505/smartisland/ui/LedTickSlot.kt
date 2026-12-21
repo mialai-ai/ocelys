@@ -139,9 +139,17 @@ internal fun LedSlot(kind: IdleWidgetKind, frame: IdleWidgetFrame, right: Boolea
     val period = frame.tickPeriodMs
 
     var alternate by remember { mutableStateOf(false) }
-    LaunchedEffect(alternates, period) {
+    // BUG-020 : alternance alarme LED gatée surface visible et
+    // enregistrée, comme la face lisse (IdleWidgetSlots).
+    val alternateRunning = alternates && LocalAmbientAnimationsEnabled.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.AlarmAlternate,
+        requestedActive = alternates,
+        running = alternateRunning
+    )
+    LaunchedEffect(alternates, period, alternateRunning) {
         alternate = false
-        if (!alternates) return@LaunchedEffect
+        if (!alternateRunning) return@LaunchedEffect
         while (true) {
             delay(period)
             alternate = true
@@ -388,6 +396,13 @@ internal fun LedTickFace(
         name = AmbientAnimationName.LedAmbient,
         requestedActive = motion.isRunning,
         running = motion.isRunning && ambientGateOpen
+    )
+    // BUG-020 : le battement LED (boucle ci-dessous, déjà gatée par
+    // ambientGateOpen) était hors registre.
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.LedBeat,
+        requestedActive = repeatBeat,
+        running = repeatBeat && ambientGateOpen
     )
 
     // Ambient motion: between bursts the board steps through the frames of the icon it rests on

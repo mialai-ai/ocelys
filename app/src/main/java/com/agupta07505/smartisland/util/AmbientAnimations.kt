@@ -35,10 +35,36 @@ enum class AmbientAnimationName(val label: String, val stepMs: Long) {
     BatteryPulse("Pulsation batterie développée", 125L),
     RecorderPulse("Pulsation enregistreur développé", 60L),
     MusicWave("Onde musique développée", 50L),
-    AudioVisualizer("Visualiseur audio replié", 55L),
+    // 110 ms ≈ 9 pas/s : le commentaire « ~9 fps » du visualiseur
+    // replié devient vrai (55 ms valait ~18 pas/s).
+    AudioVisualizer("Visualiseur audio replié", 110L),
+    // vsync justifié : motif torche SOS/stroboscope, la précision
+    // d'image fait le motif ; carte développée montrée seulement,
+    // gate fermé = aucune frame (voir FlashlightExpanded).
     FlashlightPattern("Motif torche développé (SOS/stroboscope)", 16L),
+    // vsync justifié : barre indéterminée Material, carte développée
+    // montrée seulement, gate fermé = barre statique (voir
+    // DownloadExpanded) ; pas de version en escalier équivalente.
     DownloadIndeterminate("Barre de transfert indéterminée développée", 16L),
-    LedAmbient("Mouvement ambient LED", 50L)
+    LedAmbient("Mouvement ambient LED", 50L),
+    // Boucles hors escalier, enregistrées pour que le diagnostic
+    // nomme tout ce qui peut redessiner : stepMs = période réelle
+    // du ticker quand elle est fixe, sinon période minimale /
+    // nominale (dite dans le libellé quand elle varie).
+    ExpandedMarquee("Texte développé défilant (pas de 50 ms)", 50L),
+    WifiArcs("Arcs Wi-Fi (cycle 600 ms)", 600L),
+    BluetoothAlternate("Alternance Bluetooth image/batterie (3 s)", 3_000L),
+    AnimatedMedia("Image animée de notification (GIF, cadence du fichier)", 50L),
+    MusicPosition("Position musique développée (100 ms)", 100L),
+    WidgetRotation("Rotation widgets au repos (cycle réglé, min. 3 s)", 3_000L),
+    SideTickBeat("Battement latéral widgets au repos (période réglée)", 2_500L),
+    LedBeat("Battement LED widgets au repos (période réglée)", 2_500L),
+    AlarmAlternate("Alternance alarme heure/icône (1 s)", 1_000L),
+    // Session Face ID courte et événementielle : anneau en vsync
+    // (seul infiniteRepeatable toléré, voir la garde), stepMs
+    // nominal, pas la cadence réelle d'image.
+    FaceIdScan("Scan Face ID (session courte, vsync)", 50L),
+    BurnIn("Anti-marquage OLED (intervalle réglé, min. 1 min)", 60_000L)
 }
 
 /** État de visibilité au moment où une animation tourne ou est arrêtée. */

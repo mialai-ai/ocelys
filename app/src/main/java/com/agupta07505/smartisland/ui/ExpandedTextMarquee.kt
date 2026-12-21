@@ -7,12 +7,10 @@
 
 package com.agupta07505.smartisland.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,12 +20,14 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlinx.coroutines.delay
+import kotlin.math.min
 
 private class MarqueeState {
     var overflowPx by mutableIntStateOf(0)
-    val offsetPx = Animatable(0f)
+    var offsetPx by mutableFloatStateOf(0f)
 }
 
 /**
@@ -42,32 +42,55 @@ private class MarqueeState {
  * l'île est disposée et l'effet meurt avec elle. Texte qui tient :
  * aucune boucle. Sinon pause au début, défilement lent, pause à la
  * fin, retour au début.
+ *
+ * BUG-020 : plus d'Animatable/tween, qui demandait une frame à
+ * chaque vsync pendant tout le défilement (source vsync non
+ * enregistrée dans la mesure du 2026-12-21). Un ticker `delay`
+ * avance par pas discrets de 50 ms, soit 2 dp/pas à 40 dp/s :
+ * mêmes pauses (900/1 200 ms), même vitesse, même durée minimale,
+ * seul le pas de redessin est quantifié (20 pas/s au lieu du
+ * vsync) — le texte avance par petits sauts de 2 dp, visibles de
+ * près, au lieu d'un glissement continu. Boucle enregistrée au
+ * registre ambient (ExpandedMarquee).
  */
 @Composable
 internal fun Modifier.expandedTextMarquee(
     text: String,
     onOverflowChange: ((Boolean) -> Unit)? = null
 ): Modifier {
+    val animationsOff = SystemAnimScale.animationsOff()
     val gateOpen = LocalCardShown.current &&
         LocalAmbientAnimationsEnabled.current &&
-        !SystemAnimScale.animationsOff()
+        !animationsOff
     val density = LocalDensity.current.density
     val state = remember(text) { MarqueeState() }
     val overflowPx = state.overflowPx
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.ExpandedMarquee,
+        requestedActive = overflowPx > 0 && !animationsOff,
+        running = gateOpen && overflowPx > 0
+    )
     LaunchedEffect(text, overflowPx, gateOpen) {
-        state.offsetPx.snapTo(0f)
+        state.offsetPx = 0f
         if (!gateOpen || overflowPx <= 0) return@LaunchedEffect
         val overflowDp = overflowPx / density
-        val scrollMs = (overflowDp / MARQUEE_DP_PER_SECOND * 1000f).toInt()
-            .coerceAtLeast(MARQUEE_MIN_SCROLL_MS)
+        val scrollMs = (overflowDp / MARQUEE_DP_PER_SECOND * 1000f)
+            .coerceAtLeast(MARQUEE_MIN_SCROLL_MS.toFloat())
+        // Pas de 2 dp (40 dp/s) ; débordement court : pas réduit
+        // pour garder la durée minimale d'avant, pas plus vite.
+        val stepPx = min(
+            MARQUEE_STEP_DP * density,
+            overflowPx * MARQUEE_STEP_MS / scrollMs
+        ).coerceAtLeast(1f)
         while (true) {
             delay(MARQUEE_START_PAUSE_MS)
-            state.offsetPx.animateTo(
-                overflowPx.toFloat(),
-                tween(scrollMs, easing = LinearEasing)
-            )
+            while (state.offsetPx < overflowPx) {
+                delay(MARQUEE_STEP_MS)
+                state.offsetPx = min(overflowPx.toFloat(), state.offsetPx + stepPx)
+            }
             delay(MARQUEE_END_PAUSE_MS)
-            state.offsetPx.snapTo(0f)
+            // Retour au début d'un coup, comme le snapTo d'avant.
+            state.offsetPx = 0f
         }
     }
     return clipToBounds().layout { measurable, constraints ->
@@ -87,13 +110,15 @@ internal fun Modifier.expandedTextMarquee(
         val rtl = layoutDirection == LayoutDirection.Rtl
         layout(width, placeable.height) {
             placeable.placeWithLayer(if (rtl) width - placeable.width else 0, 0) {
-                translationX = if (rtl) state.offsetPx.value else -state.offsetPx.value
+                translationX = if (rtl) state.offsetPx else -state.offsetPx
             }
         }
     }
 }
 
 private const val MARQUEE_DP_PER_SECOND = 40f
+private const val MARQUEE_STEP_MS = 50L
+private const val MARQUEE_STEP_DP = 2f
 private const val MARQUEE_MIN_SCROLL_MS = 600
 private const val MARQUEE_START_PAUSE_MS = 900L
 private const val MARQUEE_END_PAUSE_MS = 1_200L

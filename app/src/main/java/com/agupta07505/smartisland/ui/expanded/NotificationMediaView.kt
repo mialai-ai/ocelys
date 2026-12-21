@@ -35,6 +35,10 @@ import com.agupta07505.smartisland.model.CardSteps
 import com.agupta07505.smartisland.model.NotificationMedia
 import com.agupta07505.smartisland.model.PictureSize
 import com.agupta07505.smartisland.model.ReplyDrafts
+import com.agupta07505.smartisland.ui.LocalAmbientAnimationsEnabled
+import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.ReportAmbientAnimation
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.ReaderScrollTracker
 import com.agupta07505.smartisland.util.quietly
 import kotlinx.coroutines.Dispatchers
@@ -162,12 +166,25 @@ private fun AnimatedMediaView(
         Image(bitmap = still, contentDescription = null, contentScale = contentScale, modifier = modifier)
         return
     }
-    DisposableEffect(current) {
-        (current as? AnimatedImageDrawable)?.let {
+    // BUG-020 : un GIF en REPEAT_INFINITE redessine à sa cadence
+    // de fichier sans passer par Compose — hors registre, il était
+    // invisible au diagnostic. Carte non montrée (préchauffée,
+    // page voisine) ou surface masquée : pause/stop, image figée
+    // sur la frame courante ; reprise à la réapparition.
+    val animated = current as? AnimatedImageDrawable
+    val mediaRunning = animated != null && LocalCardShown.current &&
+        LocalAmbientAnimationsEnabled.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.AnimatedMedia,
+        requestedActive = animated != null,
+        running = mediaRunning
+    )
+    DisposableEffect(current, mediaRunning) {
+        animated?.let {
             it.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-            it.start()
+            if (mediaRunning) it.start() else it.stop()
         }
-        onDispose { (current as? AnimatedImageDrawable)?.stop() }
+        onDispose { animated?.stop() }
     }
     AndroidView(
         modifier = modifier,

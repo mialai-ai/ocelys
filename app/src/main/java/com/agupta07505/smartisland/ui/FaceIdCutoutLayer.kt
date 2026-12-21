@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IslandEvent
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.AnimationSpeed
 import com.agupta07505.smartisland.util.FaceIdController
 import com.agupta07505.smartisland.util.SystemAnimScale
@@ -398,6 +399,15 @@ internal fun FaceIdCutoutCard(
         CutoutArcs(track, faceScale, faceX, tickScale, tickX, tickY)
     }
 
+    // BUG-020 : session Face ID enregistrée ; anneau en vsync
+    // (infiniteRepeatable) borné par la session, seul cas toléré
+    // par la garde, animations système coupées = pas de rotation.
+    val scanRunning = !SystemAnimScale.animationsOff()
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.FaceIdScan,
+        requestedActive = scanRunning,
+        running = scanRunning
+    )
     LaunchedEffect(session) { anims.playQuit(session, speed) }
     LaunchedEffect(session) { anims.playSpin(speed) }
     LaunchedEffect(session) { anims.playScan(session, speed) }

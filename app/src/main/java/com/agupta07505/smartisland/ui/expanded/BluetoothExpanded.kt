@@ -75,7 +75,11 @@ import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.DeviceStates
 import com.agupta07505.smartisland.model.IslandEvent
 import com.agupta07505.smartisland.model.IslandNotification
+import com.agupta07505.smartisland.ui.LocalAmbientAnimationsEnabled
+import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.ReportAmbientAnimation
 import com.agupta07505.smartisland.ui.modeFallbackIcon
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import kotlinx.coroutines.delay
 import com.agupta07505.smartisland.ui.IslandText as Text
 
@@ -310,9 +314,17 @@ private fun BluetoothTrailing(
 ) {
     if (settings.showBluetoothBattery && batteryLevel != null) {
         var showBatterySide by remember { mutableStateOf(false) }
-        val cardShown = com.agupta07505.smartisland.ui.LocalCardShown.current
-        LaunchedEffect(cardShown) {
-            if (!cardShown) return@LaunchedEffect
+        // BUG-020 : alternance 3 s déjà gatée carte montrée, gate
+        // surface visible ajouté, boucle enregistrée.
+        val alternateRunning = LocalCardShown.current &&
+            LocalAmbientAnimationsEnabled.current
+        ReportAmbientAnimation(
+            name = AmbientAnimationName.BluetoothAlternate,
+            requestedActive = true,
+            running = alternateRunning
+        )
+        LaunchedEffect(alternateRunning) {
+            if (!alternateRunning) return@LaunchedEffect
             while (true) {
                 delay(3000L)
                 showBatterySide = !showBatterySide

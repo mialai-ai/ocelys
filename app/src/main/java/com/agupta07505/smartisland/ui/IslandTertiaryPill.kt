@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +113,15 @@ internal fun TertiaryPill(
                 },
             contentAlignment = Alignment.Center
         ) {
+            // BUG-020 : même gate doublon que la pilule de coin —
+            // alpha effectif nul, boucles ambiantes fermées.
+            val tertiaryVisible by remember(secondary.anims.tertiaryAlpha, ui) {
+                derivedStateOf {
+                    secondary.anims.tertiaryAlpha.value *
+                        ui.cutoutSwapAlpha(TapSwap.CUTOUT_PILL_SPOT) > 0.01f
+                }
+            }
+            AmbientGate(enabled = tertiaryVisible) {
             IslandCollapsedContent(
                 mode = secondary.cards.tertiaryNotification.mode,
                 notification = secondary.cards.tertiaryNotification,
@@ -122,6 +133,7 @@ internal fun TertiaryPill(
                 cameraSide = layout.cameraSide,
                 sidePlan = if (sideCamera) layout.sideZone?.plan else null
             )
+            }
         }
     }
 }

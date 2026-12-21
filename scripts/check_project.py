@@ -414,15 +414,91 @@ _main=(ROOT/"app/src/main/java/com/agupta07505/smartisland/MainActivity.kt").rea
 if "ReminderNotifications.postAll(this)" not in _main:
     errors.append("Restauration pense-bêtes à l'ouverture absente (DEMANDE-018)")
 
-# BUG-020 (consommation batterie élevée) : aucune transition
-# infinie Compose dans l'île (elle demande une frame à chaque
-# vsync, même phase lue en dessin) hors le scan Face ID événementiel
-# borné par session ; animations ambiantes en escalier gatées par
-# la visibilité, registre diagnostic par nom.
-for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
-    _t=_f.read_text(errors="ignore")
-    if "rememberInfiniteTransition" in _t and _f.name != "SteppedPulse.kt":
-        errors.append(f"Transition infinie revenue : {_f.relative_to(ROOT)} (BUG-020)")
+# BUG-020 (consommation batterie élevée) : aucune boucle vsync
+# non enregistrée. Mesure 1.11.22 : 2 661 dessins/min d'île, source
+# vsync dominante hors registre — la garde couvre donc toutes les
+# formes connues, commentaires retirés avant scan (une mention en
+# commentaire n'est pas du code, plus d'exemption de fichier).
+def _code_only(_src):
+    """Retire commentaires Kotlin (bloc imbriqués, ligne) et chaînes."""
+    _out = []
+    _i, _n = 0, len(_src)
+    while _i < _n:
+        _c = _src[_i]
+        _two = _src[_i:_i + 2]
+        if _two == "//":
+            _j = _src.find("\n", _i)
+            _i = _n if _j < 0 else _j
+        elif _two == "/*":
+            _depth, _i = 1, _i + 2
+            while _i < _n and _depth:
+                if _src[_i:_i + 2] == "/*":
+                    _depth, _i = _depth + 1, _i + 2
+                elif _src[_i:_i + 2] == "*/":
+                    _depth, _i = _depth - 1, _i + 2
+                else:
+                    _i += 1
+            _out.append(" ")
+        elif _src[_i:_i + 3] == '\"\"\"':
+            _j = _src.find('\"\"\"', _i + 3)
+            _i = _n if _j < 0 else _j + 3
+            _out.append('""')
+        elif _c in "\"'":
+            _quote, _i = _c, _i + 1
+            while _i < _n:
+                if _src[_i] == "\\":
+                    _i += 2
+                elif _src[_i] == _quote or _src[_i] == "\n":
+                    _i += 1
+                    break
+                else:
+                    _i += 1
+            _out.append('""')
+        else:
+            _out.append(_c)
+            _i += 1
+    return "".join(_out)
+
+_kt_files = sorted((ROOT/"app/src/main/java").rglob("*.kt"))
+_code = {_f: _code_only(_f.read_text(errors="ignore")) for _f in _kt_files}
+for _f, _t in _code.items():
+    _rel = _f.relative_to(ROOT)
+    if "rememberInfiniteTransition" in _t:
+        errors.append(f"Transition infinie interdite partout : {_rel} (BUG-020)")
+    if "basicMarquee" in _t:
+        errors.append(f"basicMarquee interdit (vsync non enregistré) : {_rel} (BUG-020)")
+    if "infiniteRepeatable" in _t and _f.name != "FaceIdCutoutLayer.kt":
+        errors.append(f"infiniteRepeatable hors FaceIdCutoutLayer : {_rel} (BUG-020)")
+    if "REPEAT_INFINITE" in _t and not (
+            "LocalCardShown" in _t and "LocalAmbientAnimationsEnabled" in _t):
+        errors.append(f"REPEAT_INFINITE sans gates carte+surface : {_rel} (BUG-020)")
+# Registre exhaustif : chaque nom d'enum référencé hors du fichier
+# d'enum (sinon boucle non enregistrée ou nom mort), cadence
+# stepMs >= 50 ms sauf exceptions vsync justifiées en commentaire.
+_ambient_path = ROOT/"app/src/main/java/com/agupta07505/smartisland/util/AmbientAnimations.kt"
+_ambient_lines = _ambient_path.read_text().splitlines()
+_in_enum = False
+for _idx, _line in enumerate(_ambient_lines):
+    if _line.startswith("enum class AmbientAnimationName"):
+        _in_enum = True
+        continue
+    if _in_enum and _line == "}":
+        break
+    if not _in_enum:
+        continue
+    _m = re.match(r'\s+(\w+)\(".*",\s*([\d_]+)L\)', _line)
+    if not _m:
+        continue
+    _name, _step = _m.group(1), int(_m.group(2).replace("_", ""))
+    if not any(f"AmbientAnimationName.{_name}" in _t
+               for _f, _t in _code.items() if _f != _ambient_path):
+        errors.append(f"Animation ambiante non référencée hors enum : {_name} (BUG-020)")
+    if _step < 50:
+        _before = "\n".join(_ambient_lines[max(0, _idx - 4):_idx + 1]).lower()
+        if _name not in ("FlashlightPattern", "DownloadIndeterminate") or \
+                "vsync" not in _before or "justifi" not in _before:
+            errors.append(
+                f"stepMs {_step} < 50 sans justification vsync : {_name} (BUG-020)")
 _ambient=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/AmbientAnimations.kt").read_text()
 for _token in ["enum class AmbientAnimationName", "class AmbientAnimationRegistry",
                "object SteppedPhaseMath"]:

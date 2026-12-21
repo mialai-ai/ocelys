@@ -1883,7 +1883,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             }
             if (added == true) {
                 islandView?.let {
-                    BatteryDiagnostics.registerWindow(it, BatterySurface.Island, islandParams)
+                    BatteryDiagnostics.registerWindow(it, BatterySurface.Island, islandParams, "principale")
                 }
             } else {
                 islandView = null
@@ -2130,7 +2130,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         lastParams = params
         runCatchingLogged(TAG, "Failed to update view layout") {
             windowManager.updateViewLayout(view, params)
-            BatteryDiagnostics.onWindowUpdateLayout(view, BatterySurface.Island, params)
+            BatteryDiagnostics.onWindowUpdateLayout(view, BatterySurface.Island, params, "principale")
         }
     }
 
@@ -2223,14 +2223,14 @@ class SmartIslandOverlayService : AccessibilityService() {
                 true
             }
             if (relayAdded == true) {
-                BatteryDiagnostics.registerWindow(relay, BatterySurface.Island, params)
+                BatteryDiagnostics.registerWindow(relay, BatterySurface.Island, params, "relais tactile")
             } else {
                 touchRelayView = null; lastRelayRect = null
             }
         } else {
             runCatchingLogged(TAG, "touch relay updateViewLayout failed") {
                 windowManager.updateViewLayout(existing, params)
-                BatteryDiagnostics.onWindowUpdateLayout(existing, BatterySurface.Island, params)
+                BatteryDiagnostics.onWindowUpdateLayout(existing, BatterySurface.Island, params, "relais tactile")
             }
         }
     }

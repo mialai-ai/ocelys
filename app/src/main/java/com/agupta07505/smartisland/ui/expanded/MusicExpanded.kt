@@ -97,11 +97,14 @@ import com.agupta07505.smartisland.model.LyricsSync
 import com.agupta07505.smartisland.model.MusicLyricsMatcher
 import com.agupta07505.smartisland.model.NotchCollapseFade
 import com.agupta07505.smartisland.model.TrackLyricsQuery
+import com.agupta07505.smartisland.ui.LocalAmbientAnimationsEnabled
 import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.ReportAmbientAnimation
 import com.agupta07505.smartisland.ui.expandedTextMarquee
 import com.agupta07505.smartisland.ui.LocalExpandedAlpha
 import com.agupta07505.smartisland.ui.WavyMusicSeekBar
 import com.agupta07505.smartisland.ui.bounceClick
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.MediaArt
 import com.agupta07505.smartisland.util.MediaOutput
 import com.agupta07505.smartisland.util.MediaOutputRules
@@ -167,16 +170,26 @@ fun MusicExpanded(
 
     val livePosition = remember(positionMs, controller) { mutableLongStateOf(getEstimatedPosition(positionMs)) }
 
-    // a pre-composed card that waits collapsed (LocalCardShown = false) ticks slowly
-    val cardShown by rememberUpdatedState(LocalCardShown.current)
-    if (localIsPlaying) {
+    // BUG-020 : position à 10 fps carte affichée seulement. Carte
+    // préchauffée/non montrée ou surface masquée : plus aucun
+    // ticker (avant, 1 réveil/s en attente pour une position que
+    // personne ne voit) ; à l'affichage, l'effet redémarre et sa
+    // première itération recalcule la position exacte avant tout
+    // délai. Boucle enregistrée (MusicPosition).
+    val positionRunning = localIsPlaying && LocalCardShown.current &&
+        LocalAmbientAnimationsEnabled.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.MusicPosition,
+        requestedActive = localIsPlaying,
+        running = positionRunning
+    )
+    if (positionRunning) {
         LaunchedEffect(controller, positionMs) {
             while (true) {
                 if (System.currentTimeMillis() - lastSeekTimeMs[0] > 1500L) {
                     livePosition.longValue = getEstimatedPosition(positionMs)
                 }
-                // Batterie : position à 10 fps carte affichée, lent en attente.
-                delay(if (cardShown) 100 else WAITING_CARD_TICK_MS)
+                delay(100)
             }
         }
     }
@@ -590,6 +603,13 @@ private fun MusicLyricsRow(
 
 @Composable
 private fun BoxScope.MusicArtworkBackdrop(artworkImage: ImageBitmap, notchFadeAlpha: (() -> Float)?) {
+    // BUG-020 : la pochette et son voile étaient dessinés deux fois
+    // (copie « bleed » plus haute, puis copie exacte par-dessus qui
+    // la recouvrait sur toute la carte). Une seule copie gardée,
+    // celle avec bleed : elle couvre la carte et le dépassement du
+    // ressort de coquille. Rendu quasi équivalent — le recadrage
+    // Crop et le dégradé sont calculés sur la hauteur +16 dp au
+    // lieu de la hauteur exacte, écart invisible sous le voile.
     // shell overshoots on its spring, so the backdrop is a bit taller than the card
     Box(modifier = Modifier.matchParentSize().artworkBleed(MEDIA_BACKDROP_BLEED)) {
         Image(
@@ -613,25 +633,6 @@ private fun BoxScope.MusicArtworkBackdrop(artworkImage: ImageBitmap, notchFadeAl
                 )
         )
     }
-    Image(
-        bitmap = artworkImage,
-        contentDescription = "Album artwork background",
-        contentScale = ContentScale.Crop,
-            filterQuality = FilterQuality.High,
-        modifier = Modifier.matchParentSize()
-    )
-    Box(
-        modifier = Modifier
-            .matchParentSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.Black.copy(alpha = MEDIA_SHADE_SCRIM_TOP),
-                        Color.Black.copy(alpha = MEDIA_SHADE_SCRIM_BOTTOM)
-                    )
-                )
-            )
-    )
     if (notchFadeAlpha != null) {
         Box(
             modifier = Modifier
@@ -922,10 +923,6 @@ private fun MusicPositionText(position: LongState) {
 }
 
 private val MEDIA_ART_RETRY_MS = longArrayOf(400L, 1_200L, 3_000L)
-
-// 1.8.0 : carte en attente repliée, 1 s suffit (la position exacte
-// est recalculée à l'ouverture) ; 250 ms = 240 réveils/min pour rien.
-private const val WAITING_CARD_TICK_MS = 1_000L
 
 private val MEDIA_BACKDROP_BLEED = 16.dp
 

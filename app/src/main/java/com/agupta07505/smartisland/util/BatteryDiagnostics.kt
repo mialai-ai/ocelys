@@ -291,7 +291,9 @@ object BatteryDiagnostics {
         // Sans perdre les animations en cours : compteurs à zéro,
         // instances courantes toujours comptées, durées reparties.
         ambientRegistry.reset(SystemClock.elapsedRealtime())
-        synchronized(windows) { windows.values.forEach { it.lastDrawNs = 0L } }
+        synchronized(windows) {
+            windows.values.forEach { it.lastDrawNs = 0L; it.draws.set(0) }
+        }
         synchronized(topPackages) { topPackages.clear() }
         startedAtMs = System.currentTimeMillis()
         startedElapsedMs = SystemClock.elapsedRealtime()
@@ -416,10 +418,19 @@ object BatteryDiagnostics {
 
     private class WindowEntry(
         var surface: BatterySurface,
-        var params: WeakReference<WindowManager.LayoutParams>?
+        var params: WeakReference<WindowManager.LayoutParams>?,
+        /** Rôle lisible dans le rapport (« principale », « relais »…). */
+        var windowName: String? = null
     ) {
         var listener: ViewTreeObserver.OnDrawListener? = null
         @Volatile var lastDrawNs: Long = 0L
+
+        // BUG-020 : dessins de cette fenêtre seule (l'agrégat par
+        // surface mélangeait fenêtre île principale et relais
+        // tactile, impossible de localiser la source vsync).
+        // Incrémenté dans l'écouteur de dessin, donc diagnostic
+        // activé seulement : coût nul diagnostic coupé.
+        val draws = AtomicLong(0)
     }
 
     private val windows: MutableMap<View, WindowEntry> =
@@ -474,18 +485,20 @@ object BatteryDiagnostics {
     fun registerWindow(
         view: View,
         surface: BatterySurface,
-        params: WindowManager.LayoutParams? = null
+        params: WindowManager.LayoutParams? = null,
+        windowName: String? = null
     ) {
         val entry = synchronized(windows) {
             val existing = windows[view]
             if (existing != null) {
                 existing.surface = surface
+                if (windowName != null) existing.windowName = windowName
                 if (params != null && existing.params?.get() !== params) {
                     existing.params = WeakReference(params)
                 }
                 existing
             } else {
-                WindowEntry(surface, params?.let { WeakReference(it) })
+                WindowEntry(surface, params?.let { WeakReference(it) }, windowName)
                     .also { windows[view] = it }
             }
         }
@@ -505,10 +518,11 @@ object BatteryDiagnostics {
     fun onWindowUpdateLayout(
         view: View,
         surface: BatterySurface,
-        params: WindowManager.LayoutParams? = null
+        params: WindowManager.LayoutParams? = null,
+        windowName: String? = null
     ) {
         if (enabled) surfaceStats.getValue(surface).updateLayouts.incrementAndGet()
-        registerWindow(view, surface, params)
+        registerWindow(view, surface, params, windowName)
     }
 
     private fun attachDrawListeners() {
@@ -533,6 +547,7 @@ object BatteryDiagnostics {
             val nowNs = System.nanoTime()
             val last = entry.lastDrawNs
             entry.lastDrawNs = nowNs
+            entry.draws.incrementAndGet()
             surfaceStats.getValue(entry.surface).recordDraw(nowNs, last)
         }
         entry.listener = listener
@@ -643,6 +658,8 @@ object BatteryDiagnostics {
             appendLine()
             appendSurfaceSection(elapsed)
             appendLine()
+            appendIslandWindowDrawSection(elapsed)
+            appendLine()
             appendAmbientSection()
             appendLine()
             appendDurationSection()
@@ -750,6 +767,53 @@ object BatteryDiagnostics {
                 "<16 ms : ${stats.histLt16.get()}, 16-33 ms : ${stats.hist16To33.get()}, " +
                 "33-100 ms : ${stats.hist33To100.get()}, ≥100 ms : ${stats.histGe100.get()}")
         }
+    }
+
+    /**
+     * BUG-020 : dessins par fenêtre île séparés (taille px et
+     * dessins/min par fenêtre), pour localiser principale vs
+     * relais/secondaire au lieu de l'agrégat « Île ». Fenêtre
+     * retirée pendant la fenêtre : ses dessins restent dans
+     * l'agrégat par surface mais plus ici, le rapport le dit.
+     */
+    private fun StringBuilder.appendIslandWindowDrawSection(elapsed: Long) {
+        appendLine("Dessins par fenêtre île (séparés, diagnostic activé seulement) :")
+        val islandWindows = synchronized(windows) {
+            windows.entries
+                .filter { it.value.surface == BatterySurface.Island }
+                .map { (view, entry) ->
+                    val params = entry.params?.get()
+                    val width = when {
+                        view.width > 0 -> view.width
+                        params != null && params.width > 0 -> params.width
+                        else -> 0
+                    }
+                    val height = when {
+                        view.height > 0 -> view.height
+                        params != null && params.height > 0 -> params.height
+                        else -> 0
+                    }
+                    Triple(
+                        entry.windowName ?: "sans rôle",
+                        width to height,
+                        entry.draws.get() to view.isAttachedToWindow
+                    )
+                }
+                .sortedByDescending { it.third.first }
+        }
+        if (islandWindows.isEmpty()) {
+            appendLine("- aucune fenêtre île enregistrée")
+            return
+        }
+        islandWindows.forEach { (name, size, drawsAndAttached) ->
+            val (draws, attached) = drawsAndAttached
+            appendLine("- île $name : ${size.first}×${size.second} px, " +
+                "$draws dessins (${BatteryReportFormat.perMinute(draws, elapsed)})" +
+                if (attached) "" else " (non attachée)")
+        }
+        appendLine("- une fenêtre retirée pendant la fenêtre de mesure " +
+            "n'apparaît plus ici ; ses dessins restent dans l'agrégat " +
+            "« Île » ci-dessus.")
     }
 
     private fun StringBuilder.appendAmbientSection() {

@@ -78,6 +78,7 @@ import com.agupta07505.smartisland.ui.expanded.StepDragState
 import com.agupta07505.smartisland.ui.expanded.TextSelectionAccess
 import com.agupta07505.smartisland.ui.expanded.pictureArrowSide
 import com.agupta07505.smartisland.ui.expanded.rememberIslandPalette
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.AnimationSpeed
 import com.agupta07505.smartisland.util.FaceIdController
 import com.agupta07505.smartisland.util.HapticKind
@@ -199,6 +200,13 @@ fun OverlayIsland(
     // Idée 10 : anti-marquage OLED, micro-décalage lent de la pilule
     // repliée seulement, jamais pendant une carte développée.
     var burnInStep by remember { mutableStateOf(0) }
+    // BUG-020 : minuteur anti-marquage enregistré (intervalle en
+    // minutes, aucun dessin entre deux pas) ; comportement inchangé.
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.BurnIn,
+        requestedActive = ocelysExtras.burnInEnabled,
+        running = ocelysExtras.burnInEnabled
+    )
     LaunchedEffect(ocelysExtras.burnInEnabled, ocelysExtras.burnInIntervalMinutes) {
         if (!ocelysExtras.burnInEnabled) return@LaunchedEffect
         while (true) {

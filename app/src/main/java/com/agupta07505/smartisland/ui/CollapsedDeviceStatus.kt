@@ -67,6 +67,7 @@ import com.agupta07505.smartisland.ui.expanded.connectivityAccent
 import com.agupta07505.smartisland.ui.expanded.connectivityLeadingIcon
 import com.agupta07505.smartisland.ui.expanded.isConnectionLost
 import com.agupta07505.smartisland.ui.expanded.isWiredCategory
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import kotlinx.coroutines.delay
 import com.agupta07505.smartisland.ui.IslandText as Text
 
@@ -256,7 +257,17 @@ fun BluetoothCollapsedRight(
         )
     } else {
         var showBattery by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
+        // BUG-020 : alternance 3 s gatée par la surface visible
+        // (doublon alpha 0 / surface masquée : face figée, aucun
+        // réveil) et enregistrée au registre ambient.
+        val alternateRunning = LocalAmbientAnimationsEnabled.current
+        ReportAmbientAnimation(
+            name = AmbientAnimationName.BluetoothAlternate,
+            requestedActive = true,
+            running = alternateRunning
+        )
+        LaunchedEffect(alternateRunning) {
+            if (!alternateRunning) return@LaunchedEffect
             while (true) {
                 delay(3000L)
                 showBattery = !showBattery

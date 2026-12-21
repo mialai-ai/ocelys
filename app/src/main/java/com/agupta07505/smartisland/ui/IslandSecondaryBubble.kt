@@ -434,13 +434,24 @@ internal fun PickerGlideBubble(
                 .background(layout.pillBackgroundColor.copy(alpha = settings.opacity)),
             contentAlignment = Alignment.Center
         ) {
+            // BUG-020 : les deux faces du vol sont des doublons —
+            // chacune ne boucle que si son alpha est non nul
+            // (booléens dérivés ; pendant le vol, les deux vivent).
+            val bubbleFaceVisible by remember(widen) {
+                derivedStateOf { widen.value < 0.999f }
+            }
+            val pillFaceVisible by remember(widen) {
+                derivedStateOf { widen.value > 0.001f }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = 1f - widen.value },
                 contentAlignment = Alignment.Center
             ) {
-                SecondaryBubbleContent(notification = card, settings = settings)
+                AmbientGate(enabled = bubbleFaceVisible) {
+                    SecondaryBubbleContent(notification = card, settings = settings)
+                }
             }
             Box(
                 modifier = Modifier
@@ -449,6 +460,7 @@ internal fun PickerGlideBubble(
                     .graphicsLayer { alpha = widen.value },
                 contentAlignment = Alignment.Center
             ) {
+                AmbientGate(enabled = pillFaceVisible) {
                 IslandCollapsedContent(
                     mode = card.mode,
                     notification = card,
@@ -460,6 +472,7 @@ internal fun PickerGlideBubble(
                     cameraSide = layout.cameraSide,
                     sidePlan = if (sideCamera) layout.sideZone?.plan else null
                 )
+                }
             }
         }
     }

@@ -30,6 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.agupta07505.smartisland.ui.LocalAmbientAnimationsEnabled
+import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.ReportAmbientAnimation
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlinx.coroutines.delay
 
@@ -53,8 +57,17 @@ internal fun WifiSignalBox(accent: Color, modifier: Modifier = Modifier, lost: B
 @Composable
 internal fun WifiArcs(accent: Color, modifier: Modifier = Modifier, lost: Boolean = false) {
     var level by remember { mutableIntStateOf(if (lost) 3 else 1) }
-    val animate = !lost && !SystemAnimScale.animationsOff() &&
-        com.agupta07505.smartisland.ui.LocalCardShown.current
+    // BUG-020 : cycle d'arcs gaté carte montrée + surface visible
+    // (avant, seul LocalCardShown fermait la boucle : un doublon
+    // alpha 0 ou une surface masquée cyclait encore) et enregistré.
+    val requested = !lost && !SystemAnimScale.animationsOff()
+    val animate = requested && LocalCardShown.current &&
+        LocalAmbientAnimationsEnabled.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.WifiArcs,
+        requestedActive = requested,
+        running = animate
+    )
     if (animate) {
         // 1 tiny state change every step; only this glyph is redrawn
         LaunchedEffect(Unit) {

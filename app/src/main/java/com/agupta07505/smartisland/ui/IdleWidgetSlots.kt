@@ -61,6 +61,7 @@ import com.agupta07505.smartisland.model.NotificationCounts
 import com.agupta07505.smartisland.model.WeatherDisplay
 import com.agupta07505.smartisland.model.WeatherSlotFace
 import com.agupta07505.smartisland.model.WidgetIslandContent
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.IdleWidgetData
 import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlinx.coroutines.delay
@@ -153,7 +154,16 @@ private fun SideTickBox(
     val ownNow by rememberUpdatedState(ownTickRunning)
     // what the widget showed at the last beat that counted (for "beat only when a value changes")
     val seen = remember(kind) { arrayOf<Any?>(beatKey(kind, frame)) }
-    val beatRuns = IdleSlots.beatRuns(frame.beatPaused, frame.tickAnimates)
+    // BUG-020 : battement gaté surface visible en plus de la pause
+    // existante (doublon alpha 0, volet, plein écran : aucun réveil,
+    // glyphe remis en place par l'effet) et enregistré.
+    val beatRequested = IdleSlots.beatRuns(frame.beatPaused, frame.tickAnimates)
+    val beatRuns = beatRequested && LocalAmbientAnimationsEnabled.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.SideTickBeat,
+        requestedActive = frame.tickAnimates,
+        running = beatRuns
+    )
     // Pausing (island open over the pill) or turning the beat off restarts this effect: the glyph is put back first,
     // and when the beat is allowed again both slots start together so the right one stays the stagger behind
     LaunchedEffect(kind, right, beatRuns) {
@@ -317,9 +327,17 @@ private fun AlarmLeftSlot(frame: IdleWidgetFrame) {
     val is24 = DateFormat.is24HourFormat(context)
     var tick by remember { mutableIntStateOf(0) }
     // BUG-020 : alternance heure/icône chaque seconde seulement
-    // si les animations tournent ; sinon face statique, zéro réveil.
-    LaunchedEffect(frame.tickAnimates) {
-        if (!frame.tickAnimates) return@LaunchedEffect
+    // si les animations tournent et surface visible ; sinon face
+    // statique, zéro réveil. Boucle enregistrée.
+    val alternateRunning = frame.tickAnimates &&
+        LocalAmbientAnimationsEnabled.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.AlarmAlternate,
+        requestedActive = frame.tickAnimates,
+        running = alternateRunning
+    )
+    LaunchedEffect(alternateRunning) {
+        if (!alternateRunning) return@LaunchedEffect
         while (true) {
             delay(1000L)
             tick++

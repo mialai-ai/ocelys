@@ -164,8 +164,11 @@ internal fun AudioVisualizer(
             }
             return@Row
         }
-        // Batterie (1.11.5) : visualiseur plafonné ~9 fps, phase lue
-        // seulement en phase de dessin (Canvas). BUG-020 : gaté par la
+        // Batterie : visualiseur plafonné ~9 fps (pas de 110 ms,
+        // incrément de phase doublé pour garder la vitesse des
+        // barres ; 55 ms valait ~18 fps malgré l'ancien commentaire),
+        // phase lue seulement en phase de dessin (Canvas). BUG-020 :
+        // gaté par la
         // visibilité — surface masquée ou carte fermée, barres
         // statiques et aucune boucle, reprise à la réapparition.
         val visualizerRequested = isPlaying &&
@@ -196,8 +199,8 @@ internal fun AudioVisualizer(
         androidx.compose.runtime.LaunchedEffect(Unit) {
             var t = 0f
             while (true) {
-                kotlinx.coroutines.delay(55L)
-                t += 0.110f
+                kotlinx.coroutines.delay(110L)
+                t += 0.220f
                 phase.floatValue = t
             }
         }

@@ -63,6 +63,7 @@ import com.agupta07505.smartisland.model.WeatherReadouts
 import com.agupta07505.smartisland.model.WeatherRules
 import com.agupta07505.smartisland.model.WidgetIslandContent
 import com.agupta07505.smartisland.model.nextStepWithContent
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.IdleWidgetData
 import com.agupta07505.smartisland.util.SystemAnimScale
 import com.agupta07505.smartisland.util.rememberIdleWidgetData
@@ -450,6 +451,13 @@ private fun idleSwipeHook(
 @Composable
 @NonRestartableComposable
 private fun IdleRotationTimer(rotates: Boolean, cycleMs: Long, rotation: IdleRotation) {
+    // BUG-020 : minuteur de rotation enregistré (cycle réglé) ;
+    // comportement inchangé, il ne tourne que widgets actifs.
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.WidgetRotation,
+        requestedActive = rotates,
+        running = rotates
+    )
     LaunchedEffect(rotates, cycleMs, rotation.manualTicks) {
         if (!rotates) return@LaunchedEffect
         rotation.cycleStartAt = SystemClock.elapsedRealtime()

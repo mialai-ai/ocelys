@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -95,12 +96,24 @@ internal fun CornerPill(
                 }
         ) {
             secondary.cards.secondaryNotification?.let { other ->
-                IslandCollapsedContent(
-                    mode = other.mode,
-                    notification = other,
-                    collapsedAlpha = 1f,
-                    settings = settings
-                )
+                // BUG-020 : doublon replié — alpha effectif nul
+                // (fondu ou swap/pulse sur le poinçon), ses boucles
+                // ambiantes sont fermées ; booléen dérivé, il ne
+                // bascule qu'aux extrémités, transition intacte.
+                val cornerVisible by remember(secondary.anims.cornerPillAlpha, ui) {
+                    derivedStateOf {
+                        secondary.anims.cornerPillAlpha.value *
+                            ui.cutoutSwapAlpha(TapSwap.CUTOUT_PILL_SPOT) > 0.01f
+                    }
+                }
+                AmbientGate(enabled = cornerVisible) {
+                    IslandCollapsedContent(
+                        mode = other.mode,
+                        notification = other,
+                        collapsedAlpha = 1f,
+                        settings = settings
+                    )
+                }
             }
         }
     }

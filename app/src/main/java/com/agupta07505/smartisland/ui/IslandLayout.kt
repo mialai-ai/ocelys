@@ -427,7 +427,14 @@ private fun CollapsedSettledSwap(
     cameraCentreInPillDp: Float?
 ) {
     if (outgoing != null && CollapsedPulse.drawsSettled(outgoing, layout.pulses)) {
+        // BUG-020 : face sortante du fondu — alpha nul en fin de
+        // croisement, ses boucles ambiantes sont fermées (booléen
+        // dérivé, transition intacte).
+        val outgoingVisible by remember(swap) {
+            derivedStateOf { swapOutgoingAlpha(swap.progress()) > 0.001f }
+        }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = swapOutgoingAlpha(swap.progress()) }) {
+            AmbientGate(enabled = outgoingVisible) {
             IslandCollapsedContent(
                 mode = outgoing.mode,
                 notification = outgoing,
@@ -441,6 +448,7 @@ private fun CollapsedSettledSwap(
                 sidePlan = layout.sideZone?.plan,
                 pulse = { layout.pillPulse }
             )
+            }
         }
     }
     if (!CollapsedPulse.drawsSettled(fade.notification, layout.pulses)) return
