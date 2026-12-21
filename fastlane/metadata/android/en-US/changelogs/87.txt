@@ -1,0 +1,1 @@
+Long texts scroll smoothly again in the island and cards, while they are visible.

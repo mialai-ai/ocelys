@@ -7,10 +7,13 @@
 
 package com.agupta07505.smartisland.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,7 +27,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.agupta07505.smartisland.model.PulseScroll
 import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.SystemAnimScale
-import kotlin.math.min
 import kotlinx.coroutines.delay
 
 /** The pulse's text reports here how long it needs to scroll through once (ms from now), see [PulseScroll]. */
@@ -32,7 +34,8 @@ internal val LocalPulseScrollNeed = staticCompositionLocalOf<(Long) -> Unit> { {
 
 private class ScrollOnce {
     var overflowPx by mutableIntStateOf(0)
-    var offsetPx by mutableFloatStateOf(0f)
+    val offset = Animatable(0f)
+    var finished by mutableStateOf(false)
 }
 
 /**
@@ -47,28 +50,34 @@ internal fun Modifier.pulseScrollOnce(text: String): Modifier {
     // libellé d'une même carte (progression qui ticke).
     val scroll = remember { ScrollOnce() }
     val overflowPx = scroll.overflowPx
-    // DEMANDE-019 / BUG-020 : pas de 42 ms (~24 pas/s, jamais vsync), surface
-    // visible et animations système activées seulement.
+    // DEMANDE-019 : défilement fluide continu au vsync quand la
+    // pilule est visible (retour de Miai le 2026-12-21 : ne pas
+    // dégrader le visible, la cible batterie est l'invisible).
+    // Surface visible et animations système activées seulement.
     val animationsOff = SystemAnimScale.animationsOff()
     val gateOpen = LocalAmbientAnimationsEnabled.current && !animationsOff
     ReportAmbientAnimation(
         name = AmbientAnimationName.PulseTextScroll,
         requestedActive = overflowPx > 0 && !animationsOff,
-        running = gateOpen && overflowPx > 0 && scroll.offsetPx < overflowPx
+        running = gateOpen && overflowPx > 0 && !scroll.finished
     )
     LaunchedEffect(overflowPx, gateOpen) {
-        scroll.offsetPx = 0f
+        scroll.finished = false
+        scroll.offset.snapTo(0f)
         if (!gateOpen || overflowPx <= 0) return@LaunchedEffect
         val overflowDp = overflowPx / density
         delay(PulseScroll.START_DELAY_MS)
         // The pulse could close mid-scroll. Request time for the rest of the scroll and the pause at the end.
         need(PulseScroll.remainingMs(overflowDp))
         val scrollMs = PulseScroll.scrollMs(overflowDp).coerceAtLeast(1L)
-        val stepPx = (overflowPx * 42f / scrollMs).coerceAtLeast(1f)
-        while (scroll.offsetPx < overflowPx) {
-            delay(42L)
-            scroll.offsetPx = min(overflowPx.toFloat(), scroll.offsetPx + stepPx)
-        }
+        scroll.offset.animateTo(
+            targetValue = overflowPx.toFloat(),
+            animationSpec = tween(
+                durationMillis = scrollMs.toInt(),
+                easing = LinearEasing
+            )
+        )
+        scroll.finished = true
     }
     return clipToBounds().layout { measurable, constraints ->
         val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
@@ -78,7 +87,7 @@ internal fun Modifier.pulseScrollOnce(text: String): Modifier {
         val rtl = layoutDirection == LayoutDirection.Rtl
         layout(width, placeable.height) {
             placeable.placeWithLayer(if (rtl) width - placeable.width else 0, 0) {
-                translationX = if (rtl) scroll.offsetPx else -scroll.offsetPx
+                translationX = if (rtl) scroll.offset.value else -scroll.offset.value
             }
         }
     }

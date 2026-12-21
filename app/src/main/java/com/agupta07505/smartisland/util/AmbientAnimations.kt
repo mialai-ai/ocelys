@@ -35,9 +35,9 @@ enum class AmbientAnimationName(val label: String, val stepMs: Long) {
     BatteryPulse("Pulsation batterie développée", 125L),
     RecorderPulse("Pulsation enregistreur développé", 60L),
     MusicWave("Onde musique développée", 50L),
-    // 110 ms ≈ 9 pas/s : le commentaire « ~9 fps » du visualiseur
-    // replié devient vrai (55 ms valait ~18 pas/s).
-    AudioVisualizer("Visualiseur audio replié", 110L),
+    // 55 ms ≈ 18 img/s, cadence d'origine restaurée à la demande
+    // de Miai (jolie, pas besoin de 24) ; visible seulement.
+    AudioVisualizer("Visualiseur audio replié (~18 img/s)", 55L),
     // vsync justifié : motif torche SOS/stroboscope, la précision
     // d'image fait le motif ; carte développée montrée seulement,
     // gate fermé = aucune frame (voir FlashlightExpanded).
@@ -51,8 +51,13 @@ enum class AmbientAnimationName(val label: String, val stepMs: Long) {
     // nomme tout ce qui peut redessiner : stepMs = période réelle
     // du ticker quand elle est fixe, sinon période minimale /
     // nominale (dite dans le libellé quand elle varie).
-    ExpandedMarquee("Texte développé défilant (pas de 50 ms)", 50L),
-    PulseTextScroll("Texte pilule pulse défilant (pas de 50 ms)", 50L),
+    // vsync justifié : défilement de texte fluide, visible
+    // seulement (carte montrée + surface active), aucun
+    // défilement invisible ; retour de Miai le 2026-12-21.
+    ExpandedMarquee("Texte développé défilant (fluide, visible seulement)", 16L),
+    // vsync justifié : défilement pilule pulse fluide, visible
+    // seulement (surface active), aucun défilement invisible.
+    PulseTextScroll("Texte pilule pulse défilant (fluide, visible seulement)", 16L),
     WifiArcs("Arcs Wi-Fi (cycle 600 ms)", 600L),
     BluetoothAlternate("Alternance Bluetooth image/batterie (3 s)", 3_000L),
     AnimatedMedia("Image animée de notification (GIF, cadence du fichier)", 50L),

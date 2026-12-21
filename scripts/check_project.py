@@ -495,7 +495,8 @@ for _idx, _line in enumerate(_ambient_lines):
         errors.append(f"Animation ambiante non référencée hors enum : {_name} (BUG-020)")
     if _step < 50:
         _before = "\n".join(_ambient_lines[max(0, _idx - 4):_idx + 1]).lower()
-        if _name not in ("FlashlightPattern", "DownloadIndeterminate") or \
+        if _name not in ("FlashlightPattern", "DownloadIndeterminate",
+                    "ExpandedMarquee", "PulseTextScroll") or \
                 "vsync" not in _before or "justifi" not in _before:
             errors.append(
                 f"stepMs {_step} < 50 sans justification vsync : {_name} (BUG-020)")
@@ -519,7 +520,7 @@ if "appendAmbientSection" not in _diag:
 # gaté carte montrée + surface visible + animations système.
 _marquee=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/ExpandedTextMarquee.kt").read_text()
 for _token in ["fun Modifier.expandedTextMarquee", "LocalCardShown.current",
-               "LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()"]:
+               "LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()", "Animatable"]:
     if _token not in _marquee:
         errors.append(f"Marquee texte développé non gaté : {_token} (DEMANDE-019)")
 _music=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/expanded/MusicExpanded.kt").read_text()
@@ -541,7 +542,7 @@ _peak=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/PulsePeakLayer.kt"
 if "modifier.pulseScrollOnce(shown)" not in _peak:
     errors.append("Texte pilule pulse sans défilement (DEMANDE-019)")
 _scroll=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/PulseScrollOnce.kt").read_text()
-for _token in ["LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()", "delay(42L)"]:
+for _token in ["LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()", "Animatable"]:
     if _token not in _scroll:
         errors.append(f"Défilement pilule non gaté : {_token} (DEMANDE-019)")
 _repo=(ROOT/"app/src/main/java/com/agupta07505/smartisland/data/SmartIslandNotificationRepository.kt").read_text()
