@@ -1,0 +1,1 @@
+Urgent fix: first-start crash fixed. The edge-gesture follow window (visual feedback and preview bubble) did not provide its lifecycle at the window root, which Compose requires on attach. Settings kept, installs over the previous version.
