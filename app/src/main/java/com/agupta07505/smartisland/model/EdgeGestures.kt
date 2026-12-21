@@ -28,6 +28,22 @@ enum class GestureTrigger {
 enum class GestureAnimation { NONE, CLASSIC, HALO, BOUNCE, WAVE }
 
 /**
+ * DEMANDE-022 (aperçu et exploration des gestes) : ce que la bulle
+ * d'aperçu affiche pendant le geste. Choix de Miai : icône seule,
+ * icône + texte, ou texte seul. Noms persistés, ne pas renommer ;
+ * une valeur inconnue (sauvegarde plus récente, import) retombe sur
+ * icône + texte, le défaut.
+ */
+enum class GesturePreviewDisplay {
+    ICON, ICON_TEXT, TEXT;
+
+    companion object {
+        fun fromName(name: String?): GesturePreviewDisplay =
+            entries.firstOrNull { it.name == name } ?: ICON_TEXT
+    }
+}
+
+/**
  * BUG-038 (animation spéciale double tap) : retour distinct quand un
  * double tap se déclenche, pour le distinguer d'un tap simple ou
  * d'un glissement. [Same] garde l'animation d'activation habituelle
@@ -301,6 +317,17 @@ data class EdgeGestureSettings(
     val doubleTapDelayMs: Float = 320f,
     /** BUG-038 : animation spéciale du double tap, globale. */
     val doubleTapAnimation: DoubleTapAnimation = DoubleTapAnimation.DoubleRing,
+    /**
+     * DEMANDE-022 : aperçu et exploration des gestes de bord.
+     * Désactivé par défaut (optionnel toujours) : désactivé, le
+     * comportement est strictement celui d'avant, déclenchement dès
+     * la détection. Activé, une bulle montre l'action du geste en
+     * cours et les glissés ne partent qu'au relâchement du doigt,
+     * avec annulation si le doigt est relâché sur la zone du geste.
+     */
+    val previewEnabled: Boolean = false,
+    /** DEMANDE-022 : contenu de la bulle d'aperçu. */
+    val previewDisplay: GesturePreviewDisplay = GesturePreviewDisplay.ICON_TEXT,
     val zones: List<GestureZone> = defaultZones()
 ) {
     fun zone(edge: GestureEdge, segment: Int): GestureZone =
@@ -338,6 +365,8 @@ data class EdgeGestureSettings(
         put("disableLowerSideZonesWithKeyboard", disableLowerSideZonesWithKeyboard)
         put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
         put("doubleTapAnimation", doubleTapAnimation.name)
+        put("previewEnabled", previewEnabled)
+        put("previewDisplay", previewDisplay.name)
         put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
     }
 
@@ -452,6 +481,14 @@ data class EdgeGestureSettings(
                 doubleTapAnimation = DoubleTapAnimation.entries.firstOrNull {
                     it.name == json.optString("doubleTapAnimation", "")
                 } ?: defaults.doubleTapAnimation,
+                // DEMANDE-022 : absents des anciennes sauvegardes,
+                // les défauts (désactivé, icône + texte) s'appliquent.
+                previewEnabled = json.boolOr(
+                    "previewEnabled", defaults.previewEnabled
+                ),
+                previewDisplay = GesturePreviewDisplay.fromName(
+                    json.optString("previewDisplay", "")
+                ),
                 zones = defaults.zones.map { zonesByKey[it.key] ?: it }
             )
         }

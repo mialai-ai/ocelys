@@ -22,6 +22,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -38,11 +39,12 @@ import com.agupta07505.smartisland.model.GestureEdge
 import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.GestureZone
 import com.agupta07505.smartisland.model.DoubleTapAnimation
+import com.agupta07505.smartisland.model.EdgeGestureDecision
 import com.agupta07505.smartisland.model.FeedbackFamily
+import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.util.BatteryDiagnostics
 import com.agupta07505.smartisland.util.BatterySurface
 import com.agupta07505.smartisland.util.SystemAnimScale
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -282,27 +284,13 @@ private class GestureZoneView(
 
     /** Vrai si ce déclencheur doit être reconnu : action directe ou étape composée. */
     private fun has(trigger: GestureTrigger): Boolean =
-        zone.choiceFor(trigger).action != GestureAction.NONE ||
-            trigger in compoundTriggers
+        EdgeGestureDecision.has(zone, compoundTriggers, trigger)
 
     private fun hasAnyHold(): Boolean =
-        has(GestureTrigger.SWIPE_HOLD) ||
-            has(GestureTrigger.SWIPE_HOLD_LEFT) ||
-            has(GestureTrigger.SWIPE_HOLD_RIGHT) ||
-            has(GestureTrigger.SWIPE_HOLD_UP) ||
-            has(GestureTrigger.SWIPE_HOLD_DOWN)
+        EdgeGestureDecision.hasAnyHold(zone, compoundTriggers)
 
-    private fun holdTriggerFor(dx: Float, dy: Float): GestureTrigger {
-        val directional = when {
-            abs(dx) >= abs(dy) && dx >= 0 ->
-                GestureTrigger.SWIPE_HOLD_RIGHT
-            abs(dx) >= abs(dy) -> GestureTrigger.SWIPE_HOLD_LEFT
-            dy >= 0 -> GestureTrigger.SWIPE_HOLD_DOWN
-            else -> GestureTrigger.SWIPE_HOLD_UP
-        }
-        return if (has(directional)) directional
-        else GestureTrigger.SWIPE_HOLD
-    }
+    private fun holdTriggerFor(dx: Float, dy: Float): GestureTrigger =
+        EdgeGestureDecision.holdTrigger(zone, compoundTriggers, dx, dy)
 
     private val density = resources.displayMetrics.density
     private val thresholdPx = settings.thresholdDp * density
@@ -327,6 +315,31 @@ private class GestureZoneView(
     private var holdAnchorY = 0f
     private var holdStartTime = 0L
     private var holdArmed = false
+    /** Plus grande excursion du geste en cours (annulation sur zone). */
+    private var maxDistancePx = 0f
+    // DEMANDE-022 (aperçu et exploration, désactivé par défaut) :
+    // contenu résolu de la bulle, re-résolu seulement quand l'action
+    // affichée change ; armement et progression sont appliqués à
+    // l'affichage sans re-résolution.
+    private var previewContent: GesturePreviewBubble? = null
+    private var previewKey: String? = null
+    private var previewCandidateShown: GestureTrigger? = null
+    private var previewChoiceShown:
+        com.agupta07505.smartisland.model.GestureActionChoice? = null
+    private var previewCompoundShown = false
+    private var previewArmed = false
+    private var previewProgress: Float? = null
+    private var previewTools: ToolsSettings? = null
+    /** Maintien arrivé à échéance en mode aperçu : armé, part au
+     *  relâchement, annulable en revenant sur la zone. Bouger
+     *  franchement après l'armement le désarme pour ce geste et
+     *  réévalue le glissé affiché (la bulle dit toujours ce que le
+     *  relâchement déclenchera). */
+    private var holdReadyTrigger: GestureTrigger? = null
+    private var holdConsumed = false
+    /** Le compte à rebours du maintien est affiché dans la bulle. */
+    private var holdCountingShown = false
+    private var longPressPreviewActive = false
     /**
      * Batterie : style du retour de suivi résolu une fois par geste
      * (à l'appui), au lieu d'être relu et résolu à chaque
@@ -349,8 +362,17 @@ private class GestureZoneView(
         actions = { twoFingerActions },
         onEngage = {
             handler.removeCallbacks(longPressRunnable)
+            handler.removeCallbacks(longPressPreviewRunnable)
             handler.removeCallbacks(pendingTapRunnable)
             pendingTapAtMs = 0L
+            longPressPreviewActive = false
+            holdReadyTrigger = null
+            holdCountingShown = false
+            previewContent = null
+            previewKey = null
+            previewCandidateShown = null
+            previewChoiceShown = null
+            previewCompoundShown = false
             disarmHold()
             progress = 0f
             progressLong = false
@@ -397,6 +419,7 @@ private class GestureZoneView(
     override fun onDetachedFromWindow() {
         GestureFollowFeedback.dismiss(context)
         handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(longPressPreviewRunnable)
         handler.removeCallbacks(holdRunnable)
         handler.removeCallbacks(pendingTapRunnable)
         super.onDetachedFromWindow()
@@ -409,6 +432,30 @@ private class GestureZoneView(
             val duration = settings.swipeHoldMs.toLong().coerceIn(80L, 2000L)
             progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
             progressLong = true
+            if (settings.previewEnabled) {
+                // DEMANDE-022 : progression dans la bulle pendant le
+                // compte à rebours ; à l'échéance, le maintien est
+                // armé et part au relâchement, annulable en revenant
+                // sur la zone. Aucun minuteur nouveau : celui-ci.
+                holdCountingShown = true
+                if (elapsed >= duration) {
+                    holdReadyTrigger =
+                        holdTriggerFor(lastX - downX, lastY - downY)
+                    holdArmed = false
+                    holdCountingShown = false
+                    handler.removeCallbacks(longPressRunnable)
+                    handler.removeCallbacks(longPressPreviewRunnable)
+                    longPressPreviewActive = false
+                }
+                updatePreview(lastX - downX, lastY - downY)
+                showFollowFeedback()
+                if (holdArmed) {
+                    handler.postDelayed(
+                        this, (duration / 8L).coerceIn(10L, 50L)
+                    )
+                }
+                return
+            }
             showFollowFeedback()
             if (elapsed >= duration) {
                 triggered = true
@@ -441,7 +488,140 @@ private class GestureZoneView(
 
     private fun disarmHold() {
         holdArmed = false
+        holdCountingShown = false
         handler.removeCallbacks(holdRunnable)
+    }
+
+    /**
+     * DEMANDE-022 : aperçu de l'appui long avant l'échéance. Posté à
+     * l'appui seulement si l'aperçu est actif et qu'une action
+     * d'appui long existe ; premiers pas après un court délai
+     * d'immobilité (pas de flash sur un tap), puis progression bornée
+     * à la durée de l'appui long, pendant le geste seulement.
+     * Relâcher ou glisser avant l'échéance annule, comme avant ; le
+     * déclenchement à l'échéance est inchangé (il se fait sur la
+     * zone, l'annulation par retour sur zone ne s'y applique pas).
+     */
+    private val longPressPreviewRunnable = object : Runnable {
+        override fun run() {
+            if (triggered || !settings.previewEnabled ||
+                !has(GestureTrigger.LONG_PRESS) ||
+                maxDistancePx > TOUCH_SLOP_DP * density
+            ) {
+                longPressPreviewActive = false
+                return
+            }
+            longPressPreviewActive = true
+            updatePreview(lastX - downX, lastY - downY)
+            showFollowFeedback()
+            val duration = settings.longPressMs.toLong().coerceIn(150L, 1500L)
+            val elapsed = SystemClock.uptimeMillis() - downTime
+            if (elapsed < duration) {
+                handler.postDelayed(this, 50L)
+            }
+        }
+    }
+
+    private fun cancelLongPressPreview() {
+        handler.removeCallbacks(longPressPreviewRunnable)
+        longPressPreviewActive = false
+    }
+
+    /**
+     * DEMANDE-022 : candidat affiché par la bulle, calculé par la
+     * même décision que le déclenchement réel
+     * ([EdgeGestureDecision]). Icône et nom ne sont re-résolus que
+     * si l'action affichée change.
+     */
+    private fun updatePreview(dx: Float, dy: Float) {
+        if (!settings.previewEnabled || triggered) {
+            previewContent = null
+            previewKey = null
+            previewCandidateShown = null
+            previewChoiceShown = null
+            previewCompoundShown = false
+            previewArmed = false
+            previewProgress = null
+            return
+        }
+        val candidate: GestureTrigger?
+        when {
+            holdReadyTrigger != null -> {
+                candidate = holdReadyTrigger
+                previewArmed = true
+                previewProgress = null
+            }
+            longPressPreviewActive -> {
+                candidate = GestureTrigger.LONG_PRESS
+                previewArmed = false
+                val duration =
+                    settings.longPressMs.toLong().coerceIn(150L, 1500L)
+                val elapsed = System.currentTimeMillis() - downTime
+                previewProgress =
+                    (elapsed.toFloat() / duration).coerceIn(0f, 1f)
+            }
+            holdCountingShown && holdArmed -> {
+                candidate = holdTriggerFor(dx, dy)
+                previewArmed = false
+                val duration =
+                    settings.swipeHoldMs.toLong().coerceIn(80L, 2000L)
+                val elapsed = System.currentTimeMillis() - holdStartTime
+                previewProgress =
+                    (elapsed.toFloat() / duration).coerceIn(0f, 1f)
+            }
+            hypot(dx, dy) <= TOUCH_SLOP_DP * density -> {
+                previewContent = null
+                previewKey = null
+                previewArmed = false
+                previewProgress = null
+                return
+            }
+            else -> {
+                candidate = EdgeGestureDecision.previewCandidate(
+                    zone, compoundTriggers, dx, dy,
+                    thresholdPx, longThresholdPx
+                )
+                previewArmed = EdgeGestureDecision.isArmed(
+                    zone, compoundTriggers, candidate, dx, dy,
+                    thresholdPx, longThresholdPx
+                )
+                previewProgress = null
+            }
+        }
+        val choice = candidate?.let { zone.choiceFor(it) }
+            ?.takeIf { it.action != GestureAction.NONE }
+        val compoundOnly = candidate != null && choice == null &&
+            candidate in compoundTriggers
+        // Batterie : même candidat qu'au déplacement précédent, rien
+        // à re-résoudre ni même à comparer en chaîne.
+        if (candidate == previewCandidateShown &&
+            choice === previewChoiceShown &&
+            compoundOnly == previewCompoundShown &&
+            previewContent != null
+        ) {
+            return
+        }
+        previewCandidateShown = candidate
+        previewChoiceShown = choice
+        previewCompoundShown = compoundOnly
+        val key = listOf(
+            candidate?.name, choice?.action?.name, choice?.target,
+            choice?.label, compoundOnly, settings.previewDisplay.name
+        ).joinToString("|")
+        if (key != previewKey) {
+            previewKey = key
+            val tools = previewTools ?: ToolsStore.load(context)
+                .also { previewTools = it }
+            previewContent = GesturePreviewResolver.resolve(
+                context = context,
+                tools = tools,
+                choice = choice,
+                trigger = candidate,
+                compoundOnly = compoundOnly,
+                display = settings.previewDisplay,
+                accentColor = accentColor
+            )
+        }
     }
 
     private val longPressRunnable = Runnable {
@@ -491,7 +671,18 @@ private class GestureZoneView(
                 triggered = false
                 progress = 0f
                 progressLong = false
-                followStyle = ToolsStore.load(context).visualFeedback.resolve(
+                maxDistancePx = 0f
+                holdReadyTrigger = null
+                holdConsumed = false
+                holdCountingShown = false
+                longPressPreviewActive = false
+                previewContent = null
+                previewKey = null
+                previewArmed = false
+                previewProgress = null
+                val tools = ToolsStore.load(context)
+                previewTools = tools
+                followStyle = tools.visualFeedback.resolve(
                     FeedbackFamily.Edge,
                     legacy = settings.animation,
                     specific = zone.animationOverride
@@ -501,6 +692,14 @@ private class GestureZoneView(
                     longPressRunnable,
                     settings.longPressMs.toLong().coerceIn(150L, 1500L)
                 )
+                if (settings.previewEnabled && has(GestureTrigger.LONG_PRESS)) {
+                    val longPressMs =
+                        settings.longPressMs.toLong().coerceIn(150L, 1500L)
+                    handler.postDelayed(
+                        longPressPreviewRunnable,
+                        min(180L, max(80L, longPressMs * 2L / 5L))
+                    )
+                }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -510,32 +709,116 @@ private class GestureZoneView(
                 lastRawY = event.rawY
                 val dx = event.x - downX
                 val dy = event.y - downY
+                maxDistancePx = max(maxDistancePx, hypot(dx, dy))
                 if (hypot(dx, dy) > TOUCH_SLOP_DP * density) {
                     handler.removeCallbacks(longPressRunnable)
+                    cancelLongPressPreview()
                 }
                 updateProgress(dx, dy)
                 if (!triggered && hasAnyHold() &&
                     hypot(dx, dy) >= thresholdPx
                 ) {
-                    if (!holdArmed) {
-                        armHold(event.x, event.y)
-                    } else if (
+                    when {
+                        // DEMANDE-022 : maintien armé, bouger
+                        // franchement le désarme pour ce geste et
+                        // réévalue le glissé affiché.
+                        settings.previewEnabled && holdReadyTrigger != null -> {
+                            if (hypot(
+                                    event.x - holdAnchorX,
+                                    event.y - holdAnchorY
+                                ) > HOLD_STILL_DP * density
+                            ) {
+                                holdReadyTrigger = null
+                                holdConsumed = true
+                                disarmHold()
+                            }
+                        }
+                        settings.previewEnabled && holdConsumed -> Unit
+                        !holdArmed -> armHold(event.x, event.y)
                         hypot(event.x - holdAnchorX, event.y - holdAnchorY) >
-                        HOLD_STILL_DP * density
-                    ) {
-                        armHold(event.x, event.y)
+                            HOLD_STILL_DP * density -> {
+                            holdCountingShown = false
+                            armHold(event.x, event.y)
+                        }
                     }
                 }
-                if (!triggered) evaluateSwipe(dx, dy, released = false)
+                if (settings.previewEnabled) {
+                    // DEMANDE-022 : rien ne part pendant le
+                    // déplacement, la bulle montre le candidat et
+                    // son armement ; le relâchement décide.
+                    if (!triggered) {
+                        updatePreview(dx, dy)
+                        showFollowFeedback()
+                    }
+                } else if (!triggered) {
+                    showFollowFeedback()
+                    evaluateSwipe(dx, dy, released = false)
+                }
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressRunnable)
+                cancelLongPressPreview()
                 disarmHold()
+                lastX = event.x
+                lastY = event.y
+                lastRawX = event.rawX
+                lastRawY = event.rawY
                 val dx = event.x - downX
                 val dy = event.y - downY
+                maxDistancePx = max(maxDistancePx, hypot(dx, dy))
                 val duration = event.eventTime - downTime
-                if (!triggered) evaluateSwipe(dx, dy, released = true)
+                if (!triggered && settings.previewEnabled) {
+                    // DEMANDE-022 : l'action armée part au
+                    // relâchement, à la position de relâchement ;
+                    // relâcher exactement sur la zone après un vrai
+                    // glissé annule tout, tap en attente compris.
+                    val insideZone = EdgeGestureDecision.releaseInsideZone(
+                        event.x, event.y, width, height
+                    )
+                    val cancelled = EdgeGestureDecision
+                        .cancelOnReleaseInsideZone(
+                            insideZone, maxDistancePx,
+                            TOUCH_SLOP_DP * density
+                        )
+                    when {
+                        cancelled -> {
+                            handler.removeCallbacks(pendingTapRunnable)
+                            pendingTapAtMs = 0L
+                            triggered = true
+                        }
+                        holdReadyTrigger != null && !insideZone -> {
+                            val ready = holdReadyTrigger
+                            holdReadyTrigger = null
+                            triggered = true
+                            if (ready != null) fire(ready)
+                        }
+                        !insideZone -> {
+                            val candidate = EdgeGestureDecision.swipeTrigger(
+                                zone, compoundTriggers, dx, dy,
+                                thresholdPx, longThresholdPx,
+                                released = true
+                            )
+                            if (candidate != null) {
+                                triggered = true
+                                fire(candidate)
+                            } else if (maxDistancePx >
+                                TOUCH_SLOP_DP * density
+                            ) {
+                                // Vrai glissé sans action au
+                                // relâchement : le tap en attente
+                                // d'un geste précédent ne doit pas
+                                // partir après coup.
+                                handler.removeCallbacks(pendingTapRunnable)
+                                pendingTapAtMs = 0L
+                                triggered = true
+                            }
+                        }
+                    }
+                    holdReadyTrigger = null
+                } else if (!triggered) {
+                    evaluateSwipe(dx, dy, released = true)
+                }
                 if (!triggered &&
                     duration < TAP_MAX_MS &&
                     hypot(dx, dy) < TOUCH_SLOP_DP * density &&
@@ -568,7 +851,11 @@ private class GestureZoneView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressRunnable)
+                cancelLongPressPreview()
                 disarmHold()
+                holdReadyTrigger = null
+                previewContent = null
+                previewKey = null
                 progress = 0f
                 progressLong = false
                 GestureFollowFeedback.dismiss(context)
@@ -588,7 +875,6 @@ private class GestureZoneView(
             (distance / thresholdPx).coerceIn(0f, 1f)
         }
         progressLong = hasLong && distance >= longThresholdPx
-        showFollowFeedback()
     }
 
     /**
@@ -610,7 +896,22 @@ private class GestureZoneView(
                 legacy = settings.animation,
                 specific = zone.animationOverride
             ).also { followStyle = it }
-        if (style == GestureAnimation.NONE || progress <= 0f) {
+        // DEMANDE-022 : la bulle d'aperçu vit dans cette même
+        // fenêtre non tactile, même si l'animation de suivi est
+        // « Aucun » ou si la progression est encore nulle (appui
+        // long). Aperçu désactivé : preview vaut null, rien ne
+        // change.
+        val preview = if (settings.previewEnabled) {
+            previewContent?.copy(
+                armed = previewArmed,
+                progress = previewProgress
+            )
+        } else {
+            null
+        }
+        if ((style == GestureAnimation.NONE || progress <= 0f) &&
+            preview == null
+        ) {
             // Batterie : pas de dismiss à chaque déplacement quand
             // aucune fenêtre de suivi n'existe (style aucun, ou
             // progression encore nulle en début de geste).
@@ -633,80 +934,41 @@ private class GestureZoneView(
             zoneLeft = origin[0].toFloat(),
             zoneTop = origin[1].toFloat(),
             zoneWidth = width.toFloat(),
-            zoneHeight = height.toFloat()
+            zoneHeight = height.toFloat(),
+            preview = preview
         )
     }
 
+    /**
+     * Déclenchement dès la détection (aperçu désactivé, comportement
+     * historique) : la décision est celle, partagée, de
+     * [EdgeGestureDecision.swipeTrigger] — la même qui alimente la
+     * bulle d'aperçu et le relâchement en mode exploration.
+     */
     private fun evaluateSwipe(dx: Float, dy: Float, released: Boolean) {
-        val distance = hypot(dx, dy)
-        if (distance < thresholdPx) return
-        if (!released && hasAnyHold()) return
-        val inward = inwardDistance(dx, dy)
-        val along = alongDistance(dx, dy)
-        val direction = directionOf(dx, dy)
-        val inwardDirection = inwardTrigger()
-        val directional = zone.choiceFor(direction)
-        val hasLong = has(GestureTrigger.SWIPE_LONG)
-        val mostlyInward = inward >= thresholdPx && inward > abs(along) * 0.6f
-
-        when {
-            hasLong && mostlyInward && inward >= longThresholdPx -> {
-                triggered = true
-                handler.removeCallbacks(longPressRunnable)
-                fire(GestureTrigger.SWIPE_LONG)
-            }
-            direction != inwardDirection && has(direction) -> {
-                triggered = true
-                handler.removeCallbacks(longPressRunnable)
-                fire(direction)
-            }
-            mostlyInward && (!hasLong || released) -> {
-                val trigger = when {
-                    has(direction) -> direction
-                    has(GestureTrigger.SWIPE) -> GestureTrigger.SWIPE
-                    else -> null
-                }
-                if (trigger != null) {
-                    triggered = true
-                    handler.removeCallbacks(longPressRunnable)
-                    fire(trigger)
-                }
-            }
-            released && hasLong && distance >= longThresholdPx &&
-                !has(direction) -> {
-                triggered = true
-                fire(GestureTrigger.SWIPE_LONG)
-            }
-        }
-    }
-
-    private fun directionOf(dx: Float, dy: Float): GestureTrigger =
-        if (abs(dx) >= abs(dy)) {
-            if (dx >= 0) GestureTrigger.SWIPE_RIGHT else GestureTrigger.SWIPE_LEFT
-        } else {
-            if (dy >= 0) GestureTrigger.SWIPE_DOWN else GestureTrigger.SWIPE_UP
-        }
-
-    private fun inwardTrigger(): GestureTrigger = when (zone.edge) {
-        GestureEdge.LEFT -> GestureTrigger.SWIPE_RIGHT
-        GestureEdge.RIGHT -> GestureTrigger.SWIPE_LEFT
-        GestureEdge.BOTTOM -> GestureTrigger.SWIPE_UP
-        GestureEdge.TOP -> GestureTrigger.SWIPE_DOWN
-    }
-
-    private fun inwardDistance(dx: Float, dy: Float): Float = when (zone.edge) {
-        GestureEdge.LEFT -> dx
-        GestureEdge.RIGHT -> -dx
-        GestureEdge.BOTTOM -> -dy
-        GestureEdge.TOP -> dy
-    }
-
-    private fun alongDistance(dx: Float, dy: Float): Float = when (zone.edge) {
-        GestureEdge.LEFT, GestureEdge.RIGHT -> dy
-        GestureEdge.BOTTOM, GestureEdge.TOP -> dx
+        val trigger = EdgeGestureDecision.swipeTrigger(
+            zone, compoundTriggers, dx, dy,
+            thresholdPx, longThresholdPx, released
+        ) ?: return
+        triggered = true
+        handler.removeCallbacks(longPressRunnable)
+        fire(trigger)
     }
 
     private fun fire(trigger: GestureTrigger) {
+        if (settings.previewEnabled) {
+            cancelLongPressPreview()
+            previewContent = null
+            previewKey = null
+            previewCandidateShown = null
+            previewChoiceShown = null
+            previewCompoundShown = false
+            if (trigger == GestureTrigger.LONG_PRESS) {
+                // L'appui long part doigt encore posé : la bulle ne
+                // doit pas rester affichée après le déclenchement.
+                GestureFollowFeedback.dismiss(context)
+            }
+        }
         if (trigger != GestureTrigger.TAP && trigger != GestureTrigger.DOUBLE_TAP) {
             handler.removeCallbacks(pendingTapRunnable)
             pendingTapAtMs = 0L
@@ -1160,12 +1422,14 @@ object GestureFollowFeedback {
         var zoneTop: Float = 0f
         var zoneWidth: Float = 0f
         var zoneHeight: Float = 0f
+        /** DEMANDE-022 : bulle d'aperçu, null si aperçu désactivé. */
+        var preview: GesturePreviewBubble? = null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            if (progress <= 0f || style == GestureAnimation.NONE) return
             val density = resources.displayMetrics.density
+            if (progress > 0f && style != GestureAnimation.NONE) {
             paint.color = color
             paint.alpha = if (progressLong) 255 else 210
             when (style) {
@@ -1236,6 +1500,14 @@ object GestureFollowFeedback {
             }
             paint.style = Paint.Style.FILL
             paint.alpha = 255
+            }
+            // DEMANDE-022 : bulle d'aperçu par-dessus le retour de
+            // suivi, dans la même fenêtre non tactile.
+            preview?.let { bubble ->
+                GesturePreviewBubbleDrawer.draw(
+                    canvas, bubble, edge, fingerX, fingerY, color, density
+                )
+            }
         }
     }
 
@@ -1251,7 +1523,8 @@ object GestureFollowFeedback {
         zoneLeft: Float,
         zoneTop: Float,
         zoneWidth: Float,
-        zoneHeight: Float
+        zoneHeight: Float,
+        preview: GesturePreviewBubble? = null
     ) {
         val windowManager =
             context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -1284,6 +1557,29 @@ object GestureFollowFeedback {
         )
         val dirty = bounds(view.fingerX, view.fingerY)
         dirty.union(bounds(fingerX, fingerY))
+        // DEMANDE-022 : le rectangle sale couvre aussi la bulle
+        // d'aperçu, à son ancienne et à sa nouvelle position.
+        val metrics = context.resources.displayMetrics
+        fun bubbleBounds(
+            bubble: GesturePreviewBubble?,
+            atX: Float,
+            atY: Float
+        ): Rect? {
+            if (bubble == null) return null
+            val rect = GesturePreviewBubbleDrawer.bounds(
+                bubble, edge, atX, atY,
+                metrics.widthPixels, metrics.heightPixels, density
+            )
+            val pad = (12f * density).toInt()
+            return Rect(
+                rect.left.toInt() - pad, rect.top.toInt() - pad,
+                rect.right.toInt() + pad, rect.bottom.toInt() + pad
+            )
+        }
+        bubbleBounds(view.preview, view.fingerX, view.fingerY)
+            ?.let { dirty.union(it) }
+        bubbleBounds(preview, fingerX, fingerY)?.let { dirty.union(it) }
+        view.preview = preview
         view.edge = edge
         view.style = style
         view.color = color

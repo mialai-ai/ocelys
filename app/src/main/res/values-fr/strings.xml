@@ -1152,6 +1152,17 @@
     <string name="gestures_animation_preview">Aperçu de l\'animation</string>
     <string name="gestures_show_zones">Afficher les zones</string>
     <string name="gestures_show_zones_desc">Surbrillance pour les positionner</string>
+    <string name="gestures_preview">Aperçu et exploration des gestes</string>
+    <string name="gestures_preview_desc">Optionnel, désactivé par défaut : pendant un geste de bord, une bulle montre l\'action qui va se déclencher. Les glissés ne partent plus dès la détection mais au relâchement du doigt ; relâcher le doigt exactement sur la zone du geste annule tout. Le tap, le double tap et l\'appui long restent inchangés.</string>
+    <string name="gestures_preview_display">Affichage de la bulle</string>
+    <string name="gestures_preview_display_icon">Icône seule</string>
+    <string name="gestures_preview_display_icon_text">Icône + texte</string>
+    <string name="gestures_preview_display_text">Texte seul</string>
+    <string name="gesture_preview_compound_step">Étape d\'un geste composé</string>
+    <string name="gesture_preview_dir_left">Glissement vers la gauche</string>
+    <string name="gesture_preview_dir_right">Glissement vers la droite</string>
+    <string name="gesture_preview_dir_up">Glissement vers le haut</string>
+    <string name="gesture_preview_dir_down">Glissement vers le bas</string>
     <string name="gestures_active_in_app">Activer aussi dans Ocelys</string>
     <string name="gestures_active_in_app_desc">Pour tester et régler les zones sans sortir de l\'app</string>
     <string name="gestures_reset_sliders">Réinitialiser les curseurs des gestes</string>

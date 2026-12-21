@@ -90,6 +90,7 @@ import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.model.GestureAnimation
 import com.agupta07505.smartisland.model.DoubleTapAnimation
 import com.agupta07505.smartisland.model.GestureEdge
+import com.agupta07505.smartisland.model.GesturePreviewDisplay
 import com.agupta07505.smartisland.model.GestureTrigger
 import com.agupta07505.smartisland.model.GestureZone
 import com.agupta07505.smartisland.service.EdgeGestureFeedback
@@ -570,6 +571,55 @@ fun EdgeGesturesSection() {
                     selected = settings.doubleTapAnimation,
                     onSelect = { update(settings.copy(doubleTapAnimation = it)) }
                 )
+                // DEMANDE-022 : aperçu et exploration des gestes,
+                // désactivé par défaut. Activé, la bulle montre
+                // l'action du geste en cours et les glissés partent
+                // au relâchement ; relâcher sur la zone annule.
+                AppSwitchRow(
+                    title = stringResource(R.string.gestures_preview),
+                    subtitle = stringResource(R.string.gestures_preview_desc),
+                    checked = settings.previewEnabled,
+                    onCheckedChange = {
+                        update(settings.copy(previewEnabled = it))
+                    },
+                    searchKey = "edge.preview"
+                )
+                if (settings.previewEnabled) {
+                    Text(
+                        text = stringResource(
+                            R.string.gestures_preview_display
+                        ),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        GesturePreviewDisplay.entries.forEach { display ->
+                            ChoiceChip(
+                                label = stringResource(
+                                    when (display) {
+                                        GesturePreviewDisplay.ICON ->
+                                            R.string.gestures_preview_display_icon
+                                        GesturePreviewDisplay.ICON_TEXT ->
+                                            R.string.gestures_preview_display_icon_text
+                                        GesturePreviewDisplay.TEXT ->
+                                            R.string.gestures_preview_display_text
+                                    }
+                                ),
+                                selected = settings.previewDisplay == display,
+                                configured = false,
+                                configuredLabel = null,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    update(
+                                        settings.copy(previewDisplay = display)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
                 AppSwitchRow(
                     title = stringResource(R.string.gestures_show_zones),
                     subtitle = stringResource(R.string.gestures_show_zones_desc),

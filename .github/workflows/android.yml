@@ -143,7 +143,7 @@ jobs:
         run: |
           export ORBIT_DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
           for attempt in 1 2 3; do
-            if ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease; then
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then

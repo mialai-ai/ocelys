@@ -972,6 +972,15 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         Icons.Rounded.Gesture, str(R.string.gestures_feedback_title),
         listOf("animation", "activation", "halo", "rebond", "bounce")
     )
+    add(
+        "edge.preview", str(R.string.gestures_preview), edge, gesturesScreen,
+        Icons.Rounded.Gesture, str(R.string.gestures_feedback_title),
+        listOf(
+            "apercu", "preview", "exploration", "icone", "texte",
+            "relachement", "annulation", "bulle", "memo", "ubiquitouch"
+        ),
+        "edge.preview"
+    )
 
     // Actions du catalogue mutualisé, retrouvables par leur nom
     val actionLabels = listOf(

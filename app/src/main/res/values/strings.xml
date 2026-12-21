@@ -1152,6 +1152,17 @@
     <string name="gestures_animation_preview">Preview animation</string>
     <string name="gestures_show_zones">Show zones</string>
     <string name="gestures_show_zones_desc">Highlight zones to position them</string>
+    <string name="gestures_preview">Gesture preview and exploration</string>
+    <string name="gestures_preview_desc">Optional, off by default: during an edge gesture, a bubble shows the action that will trigger. Swipes no longer fire as soon as they are detected but when the finger is released; releasing the finger exactly on the gesture zone cancels everything. Tap, double tap and long press stay unchanged.</string>
+    <string name="gestures_preview_display">Bubble display</string>
+    <string name="gestures_preview_display_icon">Icon only</string>
+    <string name="gestures_preview_display_icon_text">Icon + text</string>
+    <string name="gestures_preview_display_text">Text only</string>
+    <string name="gesture_preview_compound_step">Compound gesture step</string>
+    <string name="gesture_preview_dir_left">Swipe left</string>
+    <string name="gesture_preview_dir_right">Swipe right</string>
+    <string name="gesture_preview_dir_up">Swipe up</string>
+    <string name="gesture_preview_dir_down">Swipe down</string>
     <string name="gestures_active_in_app">Also active in Ocelys</string>
     <string name="gestures_active_in_app_desc">To test and adjust zones without leaving the app</string>
     <string name="gestures_reset_sliders">Reset gesture sliders</string>
