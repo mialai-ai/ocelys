@@ -1,0 +1,1 @@
+Music progress bar: dragging it seeks playback instead of swiping to the next notification.

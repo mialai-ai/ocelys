@@ -557,6 +557,12 @@ _coord=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/VoipCardCoor
 if "VoipCallSignal.telecomCall" not in _coord:
     errors.append("Carte appel télécom absente (BUG-079)")
 
+# BUG-080 : barre musique revendique le toucher dès l'appui.
+_seek=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/WavyMusicSeekBar.kt").read_text()
+for _token in ["awaitFirstDown(requireUnconsumed = false)", "down.consume()"]:
+    if _token not in _seek:
+        errors.append(f"Barre musique sans revendication tactile : {_token} (BUG-080)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

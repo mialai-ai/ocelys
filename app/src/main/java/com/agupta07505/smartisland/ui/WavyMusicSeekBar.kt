@@ -10,8 +10,8 @@ package com.agupta07505.smartisland.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -85,32 +85,36 @@ fun WavyMusicSeekBar(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(24.dp)
+            .height(32.dp)
+            // BUG-080 : la barre revendique le toucher dès l'appui, avant
+            // le seuil de glissement du pager parent. Sans cela, le swipe
+            // horizontal partait vers la notification suivante et la
+            // lecture ne bougeait jamais. Hors de cette zone bornée, le
+            // swipe de carte reste inchangé.
             .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val newProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                    dragProgress = newProgress
-                    onSeek(newProgress)
-                }
-            }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        dragProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        dragProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                    },
-                    onDragEnd = {
-                        isDragging = false
-                        onSeek(dragProgress)
-                    },
-                    onDragCancel = {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    isDragging = true
+                    dragProgress = (down.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                    var released = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            dragProgress =
+                                (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            if (!change.pressed) {
+                                released = true
+                                break
+                            }
+                        }
+                    } finally {
                         isDragging = false
                     }
-                )
+                    if (released) onSeek(dragProgress)
+                }
             }
     ) {
         val phase = phaseState.value
