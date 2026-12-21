@@ -381,6 +381,11 @@ private fun CollapsedCardSwap(
         remember(peakCard) { PulsePeak.hidesGlyphRing(peakCard, System.currentTimeMillis()) }, animSpeed
     )
     // the settled content crossfades with the wide pulse
+    // BUG-020 : settled sous le pulse à alpha 0 = gate fermé complet
+    // (tickers et animations finies snap), transition intacte.
+    val settledVisible by remember(peak) {
+        derivedStateOf { (peak?.settledAlphaNow ?: 1f) > 0.001f }
+    }
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             alpha = peak?.settledAlphaNow ?: 1f
@@ -388,9 +393,11 @@ private fun CollapsedCardSwap(
             translationY = -layout.lineExtraDp * this.density / 2f
         }
     ) {
+        AmbientGate(enabled = settledVisible) {
         CompositionLocalProvider(LocalGlyphRingAlpha provides ringAlpha) {
             CollapsedSettledSwap(layout, fade, shownMode, idleFrame, settings, swap, outgoing, cameraGapDp,
                 cameraCentreInPillDp)
+        }
         }
     }
     if (peak != null && peakCard != null && peak.drawsPeak) {

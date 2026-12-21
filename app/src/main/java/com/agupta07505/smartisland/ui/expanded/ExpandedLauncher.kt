@@ -9,7 +9,8 @@
 
 package com.agupta07505.smartisland.ui.expanded
 
-import androidx.compose.animation.AnimatedContent
+import com.agupta07505.smartisland.ui.GatedAnimatedContent
+
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -273,7 +274,7 @@ private fun LauncherPager(
             .clipToBounds()
             .launcherSwipes(thresholdPx) { onSwipe(it) }
     ) {
-        AnimatedContent(
+        GatedAnimatedContent(
             targetState = shownPage,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {

@@ -7,7 +7,9 @@
 
 package com.agupta07505.smartisland.ui.expanded
 
-import androidx.compose.animation.AnimatedContent
+import com.agupta07505.smartisland.ui.GatedAnimatedContent
+import com.agupta07505.smartisland.ui.delayAlignedPeriod
+
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -325,8 +327,9 @@ private fun BluetoothTrailing(
         )
         LaunchedEffect(alternateRunning) {
             if (!alternateRunning) return@LaunchedEffect
+            var dueMs = 0L
             while (true) {
-                delay(3000L)
+                dueMs = delayAlignedPeriod(3000L, dueMs)
                 showBatterySide = !showBatterySide
             }
         }
@@ -351,7 +354,7 @@ private fun BatterySwitchGlyph(
     batteryIcon: ImageVector,
     settings: SmartIslandSettings
 ) {
-    AnimatedContent(
+    GatedAnimatedContent(
         targetState = showBatterySide,
         transitionSpec = {
             (fadeIn(animationSpec = spring(stiffness = 520f, dampingRatio = 0.72f)) +

@@ -8,7 +8,6 @@
 package com.agupta07505.smartisland.ui
 
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -143,7 +142,7 @@ internal fun IdleWidgetIslandContent(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // A swipe on the pill changes the widget: body cross-fades, pause button stays
-        AnimatedContent(
+        GatedAnimatedContent(
             modifier = Modifier.weight(1f),
             targetState = frame.kind,
             transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },

@@ -90,6 +90,7 @@ jobs:
           test -n "$version_code"
           test -n "$expected"
           changelog="$(gh api "repos/mialai-ai/ocelys/contents/fastlane/metadata/android/fr-FR/changelogs/${version_code}.txt?ref=$sha" --jq .content 2>/dev/null | base64 -d 2>/dev/null || true)"
+          changelog_en="$(gh api "repos/mialai-ai/ocelys/contents/fastlane/metadata/android/en-US/changelogs/${version_code}.txt?ref=$sha" --jq .content 2>/dev/null | base64 -d 2>/dev/null || true)"
           {
             echo "run_id=$run_id"
             echo "sha=$sha"
@@ -99,6 +100,9 @@ jobs:
             echo "changelog<<CHANGELOG_EOF"
             printf '%s\n' "$changelog"
             echo "CHANGELOG_EOF"
+            echo "changelog_en<<CHANGELOG_EN_EOF"
+            printf '%s\n' "$changelog_en"
+            echo "CHANGELOG_EN_EOF"
           } >> "$GITHUB_OUTPUT"
           echo "Run $run_id, commit $sha, version $version ($version_code), empreinte épinglée présente."
 
@@ -157,6 +161,7 @@ jobs:
           SHA: ${{ steps.meta.outputs.sha }}
           RUN_ID: ${{ steps.meta.outputs.run_id }}
           CHANGELOG: ${{ steps.meta.outputs.changelog }}
+          CHANGELOG_EN: ${{ steps.meta.outputs.changelog_en }}
           APK_NAME: ${{ steps.apk.outputs.name }}
           APK_SIZE: ${{ steps.apk.outputs.size }}
           APK_SHA256: ${{ steps.apk.outputs.sha256 }}
@@ -171,6 +176,8 @@ jobs:
           « Inclure les pre-releases » dans Obtainium).
 
           ${CHANGELOG}
+
+          ${CHANGELOG_EN}
 
           - APK release signé par la **clé épinglée du projet**,
             certificat revérifié avant publication : installation

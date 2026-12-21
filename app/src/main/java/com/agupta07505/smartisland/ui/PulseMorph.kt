@@ -7,7 +7,6 @@
 
 package com.agupta07505.smartisland.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -114,7 +113,7 @@ internal fun <T> MorphSwap(
     }
     val fade = pulseMorphSpec<Float>()
     val slide = pulseMorphSpec<IntOffset>()
-    AnimatedContent(
+    GatedAnimatedContent(
         targetState = target,
         modifier = modifier,
         transitionSpec = { directionalTransition(direction, fade, slide) },

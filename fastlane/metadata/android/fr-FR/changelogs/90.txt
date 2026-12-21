@@ -1,0 +1,3 @@
+Batterie : les petites animations de l'île (glyphes, pulsations, alternances) redessinent maintenant toutes sur la même grille de 55 ms, au lieu de se décaler les unes des autres. Le visualiseur audio garde ses ~18 images par seconde et le texte défilant reste fluide quand il est visible.
+Les copies invisibles de l'île (contenu sous le pulse, bulle secondaire masquée, faces en fondu) ne demandent plus d'images. Une seule fenêtre d'île par processus est garantie, même après une reconnexion du service.
+Diagnostic batterie : taux de dessins par fenêtre corrigé (le temps écran allumé par fenêtre était faux après une extinction), instances de fenêtres suivies une par une avec chevauchements éventuels, transitions comptées.

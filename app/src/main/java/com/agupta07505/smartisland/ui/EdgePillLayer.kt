@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -267,6 +268,11 @@ internal fun EdgePillLayer(
                 remember(pulseCard) { PulsePeak.hidesGlyphRing(pulseCard, System.currentTimeMillis()) }, animSpeed
             )
             if (shownNotification != null && CollapsedPulse.drawsSettled(shownNotification, pulses)) {
+                // BUG-020 : settled alpha 0 sous le pulse de bord = gate fermé.
+                val settledVisible by remember(peakFade) {
+                    derivedStateOf { peakFade.settledAlphaNow > 0.001f }
+                }
+                AmbientGate(enabled = settledVisible) {
                 CompositionLocalProvider(LocalGlyphRingAlpha provides ringAlpha) {
                     EdgePillGlyphs(
                         shown = shownNotification,
@@ -287,6 +293,7 @@ internal fun EdgePillLayer(
                         leftShiftDp = settledLayout.pill.left - drawLayout.pill.left,
                         settledAlpha = { peakFade.settledAlphaNow }
                     )
+                }
                 }
             }
             val peakDrawCard = peakFade.card

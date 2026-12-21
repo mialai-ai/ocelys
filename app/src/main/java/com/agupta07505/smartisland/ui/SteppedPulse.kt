@@ -8,12 +8,17 @@
 package com.agupta07505.smartisland.ui
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,6 +101,7 @@ internal fun <T> GatedCrossfade(
     label: String,
     content: @Composable (T) -> Unit
 ) {
+    ReportFiniteAnimation(FiniteAnimationName.Crossfade, targetState)
     if (!finiteAnimationsVisible()) {
         content(targetState)
         return
@@ -103,6 +109,39 @@ internal fun <T> GatedCrossfade(
     Crossfade(
         targetState = targetState,
         animationSpec = animationSpec,
+        label = label
+    ) { shown -> content(shown) }
+}
+
+/**
+ * AnimatedContent gaté (BUG-020) : copie invisible (alpha 0, carte
+ * non montrée, surface masquée) = cible dessinée directement en
+ * snap, une seule face composée, aucune frame de transition.
+ * Visible : AnimatedContent d'origine inchangé. Démarrages comptés
+ * au registre fini (transitions seulement, diagnostic seulement).
+ */
+@Composable
+internal fun <T> GatedAnimatedContent(
+    targetState: T,
+    modifier: Modifier = Modifier,
+    transitionSpec: AnimatedContentTransitionScope<T>.() -> ContentTransform,
+    contentAlignment: Alignment = Alignment.TopStart,
+    label: String = "GatedAnimatedContent",
+    content: @Composable (T) -> Unit
+) {
+    ReportFiniteAnimation(FiniteAnimationName.AnimatedContent, targetState)
+    if (!finiteAnimationsVisible()) {
+        androidx.compose.foundation.layout.Box(
+            modifier = modifier,
+            contentAlignment = contentAlignment
+        ) { content(targetState) }
+        return
+    }
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier,
+        transitionSpec = transitionSpec,
+        contentAlignment = contentAlignment,
         label = label
     ) { shown -> content(shown) }
 }
@@ -221,13 +260,14 @@ internal fun rememberSteppedPhase(
     }
     LaunchedEffect(running, name, periodMs, reverse, from, to, stepMs) {
         if (!running) return@LaunchedEffect
-        // BUG-020 : horloge commune — première échéance alignée sur la
-        // grille d'époque de 5 ms (tous les pas en sont des multiples),
-        // échéances suivantes par pas exacts. Les tickers dus au même
-        // instant écrivent ensemble et fusionnent leurs invalidations ;
-        // période moyenne inchangée. Un réveil en retard avance tous
-        // les pas manqués en une seule écriture.
-        val step = stepMs.coerceAtLeast(1L)
+        // BUG-020 : vraie coalescence — pas quantifié en multiple de
+        // 55 ms (50→55, 60→55, 80→110, 100→110, 125→110, 200→220),
+        // première échéance sur un multiple d'époque de 55 ms, comme
+        // le visualiseur (~18 img/s inchangé). Toutes les échéances
+        // tombent ensemble et fusionnent leurs invalidations ; la
+        // phase avance du pas effectif, période visuelle inchangée.
+        // Un réveil en retard avance les pas manqués en une écriture.
+        val step = CoalescedTickerMath.effectiveStepMs(stepMs)
         var dueMs = CoalescedTickerMath.firstDueMs(SystemClock.elapsedRealtime(), step)
         while (true) {
             delay((dueMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
@@ -243,6 +283,25 @@ internal fun rememberSteppedPhase(
         }
     }
     return value
+}
+
+/**
+ * Attend la prochaine échéance d'une période longue (alternance,
+ * position musique) sur la grille commune de 55 ms : la période est
+ * quantifiée en multiple de 55 (1 000→990, 3 000→3 025, 100→110),
+ * les réveils tombent avec les tickers stepped/visualiseur au lieu
+ * de déphaser. [dueMs] = échéance précédente (0 au départ), rend la
+ * suivante. Un retard avance d'un coup, sans rafale de rattrapage.
+ */
+internal suspend fun delayAlignedPeriod(periodMs: Long, dueMs: Long): Long {
+    var due = dueMs
+    val now = SystemClock.elapsedRealtime()
+    if (due <= now) due = CoalescedTickerMath.firstDueMs(now, periodMs)
+    delay((due - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+    val steps = CoalescedTickerMath.stepsDue(
+        SystemClock.elapsedRealtime(), due, periodMs
+    ).coerceAtLeast(1L)
+    return CoalescedTickerMath.advanceDueMs(due, periodMs, steps)
 }
 
 /**

@@ -7,7 +7,6 @@
 
 package com.agupta07505.smartisland.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -260,7 +259,8 @@ fun BluetoothCollapsedRight(
         // BUG-020 : alternance 3 s gatée par la surface visible
         // (doublon alpha 0 / surface masquée : face figée, aucun
         // réveil) et enregistrée au registre ambient.
-        val alternateRunning = LocalAmbientAnimationsEnabled.current
+        val alternateRunning = LocalAmbientAnimationsEnabled.current &&
+            LocalCardShown.current
         ReportAmbientAnimation(
             name = AmbientAnimationName.BluetoothAlternate,
             requestedActive = true,
@@ -268,13 +268,14 @@ fun BluetoothCollapsedRight(
         )
         LaunchedEffect(alternateRunning) {
             if (!alternateRunning) return@LaunchedEffect
+            var dueMs = 0L
             while (true) {
-                delay(3000L)
+                dueMs = delayAlignedPeriod(3000L, dueMs)
                 showBattery = !showBattery
             }
         }
 
-        AnimatedContent(
+        GatedAnimatedContent(
             targetState = showBattery,
             transitionSpec = {
                 (fadeIn(animationSpec = spring(stiffness = 520f, dampingRatio = 0.72f)) +

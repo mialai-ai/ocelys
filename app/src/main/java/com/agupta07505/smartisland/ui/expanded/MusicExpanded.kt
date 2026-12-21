@@ -7,11 +7,13 @@
 
 package com.agupta07505.smartisland.ui.expanded
 
+import com.agupta07505.smartisland.ui.GatedAnimatedContent
+import com.agupta07505.smartisland.ui.delayAlignedPeriod
+
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -184,11 +186,14 @@ fun MusicExpanded(
     )
     if (positionRunning) {
         LaunchedEffect(controller, positionMs) {
+            // BUG-020 : 100→110 ms sur la grille commune (2 pas de
+            // visualiseur), position recalculée exacte à chaque pas.
+            var dueMs = 0L
             while (true) {
                 if (System.currentTimeMillis() - lastSeekTimeMs[0] > 1500L) {
                     livePosition.longValue = getEstimatedPosition(positionMs)
                 }
-                delay(100)
+                dueMs = delayAlignedPeriod(100L, dueMs)
             }
         }
     }
@@ -551,7 +556,7 @@ private fun MusicLyricsRow(
                     scaleY = s
                 }
         )
-        AnimatedContent(
+        GatedAnimatedContent(
             targetState = LyricStep(activeIndex, activeText),
             transitionSpec = {
                 val forward = targetState.index >= initialState.index

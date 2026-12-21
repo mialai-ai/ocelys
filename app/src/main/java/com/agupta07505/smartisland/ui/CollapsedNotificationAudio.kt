@@ -198,10 +198,10 @@ internal fun AudioVisualizer(
         }
         val phase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         androidx.compose.runtime.LaunchedEffect(Unit) {
-            // BUG-020 : même grille commune de 5 ms que les tickers
-            // stepped (55 ms en est un multiple) — les écritures du
-            // visualiseur tombent sur les mêmes instants que les
-            // phases stepped dues, cadence moyenne ~18 img/s inchangée.
+            // BUG-020 : grille commune de 55 ms — les tickers stepped
+            // sont quantifiés en multiples de 55, leurs écritures
+            // tombent sur les mêmes instants que le visualiseur,
+            // cadence ~18 img/s inchangée.
             var t = 0f
             var dueMs = com.agupta07505.smartisland.util.CoalescedTickerMath
                 .firstDueMs(android.os.SystemClock.elapsedRealtime(), 55L)

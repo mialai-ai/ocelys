@@ -249,6 +249,8 @@ object BatteryDiagnostics {
             .putLong("seg_cpuOnMs", seg.cpuOnMs)
             .putLong("seg_cpuOffMs", seg.cpuOffMs)
             .putLong("seg_cpuUnknownMs", seg.cpuUnknownMs)
+        editor.putString("windowInstances",
+            windowTracker.checkpoint(SystemClock.elapsedRealtime()))
         finiteRegistry.counts().forEach { (name, pair) ->
             editor.putLong("finite_${name.name}_starts", pair.first)
                 .putLong("finite_${name.name}_restarts", pair.second)
@@ -326,6 +328,19 @@ object BatteryDiagnostics {
                     prefs.getLong("finite_${name.name}_restarts", 0L)
             }
         )
+        windowTracker.restore(
+            prefs.getString("windowInstances", "") ?: "",
+            SystemClock.elapsedRealtime()
+        )
+        // Les fenêtres vivantes du nouveau processus sont de nouvelles
+        // instances : celles du checkpoint sont fermées à la reprise.
+        synchronized(windows) {
+            windows.values.forEach { entry ->
+                entry.instanceId = windowTracker.born(
+                    entry.roleLabel(), SystemClock.elapsedRealtime()
+                )
+            }
+        }
         synchronized(topPackages) {
             topPackages.clear()
             prefs.getString("topPackages", "")?.lineSequence()
@@ -549,6 +564,18 @@ object BatteryDiagnostics {
             retiredWindows.clear()
             retiredOverflow.clear()
         }
+        windowTracker.reset(SystemClock.elapsedRealtime(), watcherOn)
+        if (enabled) {
+            synchronized(windows) {
+                windows.values.forEach { entry ->
+                    if (entry.instanceId < 0L) {
+                        entry.instanceId = windowTracker.born(
+                            entry.roleLabel(), SystemClock.elapsedRealtime()
+                        )
+                    }
+                }
+            }
+        }
         synchronized(topPackages) { topPackages.clear() }
         startedAtMs = System.currentTimeMillis()
         startedElapsedMs = SystemClock.elapsedRealtime()
@@ -678,6 +705,10 @@ object BatteryDiagnostics {
     // coupé) ; AOD/DOZE = éteint via ScreenPowerState. CPU
     // échantillonné aux bascules et au checkpoint de sauvegarde.
     private val screenSegments = ScreenSegmentAccumulator()
+
+    // BUG-020 : instances de fenêtres par id/rôle (union, chevauchement,
+    // max simultanées, anomalies) — prouve ou innocente les doublons.
+    private val windowTracker = WindowInstanceTracker()
     private var screenWatcher: ScreenPowerWatcher? = null
     @Volatile var screenPartialOldSave: Boolean = false
         private set
@@ -691,6 +722,13 @@ object BatteryDiagnostics {
             // avant la bascule, pour leurs durées ∩ écran allumé.
             accumulateWindowScreenOn(now)
             screenSegments.transition(now, Process.getElapsedCpuTime(), interactive)
+            // BUG-020 (dénominateur 1.11.35) : marquer les fenêtres du
+            // NOUVEL état. Avant, éteint→allumé ne rouvrait jamais le
+            // segment allumé (since restait -1) et allumé→éteint le
+            // laissait ouvert (since reposé à now) : taux fictif
+            // 145,2/s au lieu de ~47,8/s.
+            markWindowsScreenOnSince(now, interactive)
+            windowTracker.onScreenTransition(now, interactive)
         }
         screenWatcher = watcher
         watcher.start()
@@ -699,12 +737,19 @@ object BatteryDiagnostics {
             watcher.interactive
         )
         markWindowsScreenOnSince(SystemClock.elapsedRealtime(), watcher.interactive)
+        windowTracker.setScreenState(
+            SystemClock.elapsedRealtime(), watcher.interactive
+        )
     }
 
     private fun stopScreenTracking() {
-        screenSegments.checkpoint(
-            SystemClock.elapsedRealtime(), Process.getElapsedCpuTime()
-        )
+        val now = SystemClock.elapsedRealtime()
+        // Arrêt figé : fermer les segments allumés ouverts, sinon le
+        // rapport lu après arrêt gonflait les durées indéfiniment.
+        accumulateWindowScreenOn(now)
+        markWindowsScreenOnSince(now, false)
+        windowTracker.freeze(now)
+        screenSegments.checkpoint(now, Process.getElapsedCpuTime())
         screenWatcher?.stop()
         screenWatcher = null
     }
@@ -774,6 +819,11 @@ object BatteryDiagnostics {
         @Volatile var screenOnSinceElapsedMs: Long = -1L
         @Volatile var lastWidthPx: Int = 0
         @Volatile var lastHeightPx: Int = 0
+        /** Id d'instance diagnostic, -1 hors mesure. */
+        @Volatile var instanceId: Long = -1L
+
+        fun roleLabel(): String =
+            "${surface.label} ${windowName ?: "sans rôle"}
 
         fun attachmentMs(nowElapsedMs: Long): Long =
             (nowElapsedMs - bornElapsedMs).coerceAtLeast(0L)
@@ -897,6 +947,11 @@ object BatteryDiagnostics {
         ) {
             entry.screenOnSinceElapsedMs = SystemClock.elapsedRealtime()
         }
+        if (enabled && entry.instanceId < 0L) {
+            entry.instanceId = windowTracker.born(
+                entry.roleLabel(), SystemClock.elapsedRealtime()
+            )
+        }
         if (enabled) attachDrawListener(view, entry)
     }
 
@@ -934,6 +989,10 @@ object BatteryDiagnostics {
             }
             removed
         } ?: return
+        if (entry.instanceId >= 0L) {
+            windowTracker.retire(entry.instanceId, SystemClock.elapsedRealtime())
+            entry.instanceId = -1L
+        }
         detachDrawListener(view, entry)
     }
 
@@ -974,6 +1033,11 @@ object BatteryDiagnostics {
             val last = entry.lastDrawNs
             entry.lastDrawNs = nowNs
             entry.draws.incrementAndGet()
+            if (entry.instanceId >= 0L) {
+                windowTracker.recordDraw(
+                    entry.instanceId, screenSegments.currentOn == false
+                )
+            }
             val stats = surfaceStats.getValue(entry.surface)
             if (screenSegments.currentOn == false) {
                 entry.drawsScreenOff.incrementAndGet()
@@ -1105,6 +1169,8 @@ object BatteryDiagnostics {
             appendSurfaceSection(elapsed)
             appendLine()
             appendIslandWindowDrawSection(elapsed)
+            appendLine()
+            appendWindowInstanceSection()
             appendLine()
             appendAmbientSection()
             appendLine()
@@ -1414,6 +1480,55 @@ object BatteryDiagnostics {
                     "dont écran allumé " +
                     BatteryReportFormat.duration(rows.sumOf { it.third } / 1000L))
             }
+        }
+    }
+
+
+    /**
+     * BUG-020 : instances de fenêtres par rôle — union murale/allumée,
+     * chevauchement (somme − union : > 0 = doublons simultanés prouvés),
+     * max simultanées, taux sur l'union allumée (dénominateur honnête,
+     * correctif du taux fictif 145,2/s de la mesure 1.11.35).
+     */
+    private fun StringBuilder.appendWindowInstanceSection() {
+        val now = SystemClock.elapsedRealtime()
+        val snap = windowTracker.snapshot(now)
+        appendLine("Instances de fenêtres par rôle (id, naissance/retrait, " +
+            "union et chevauchement) :")
+        if (snap.roles.isEmpty()) {
+            appendLine("- aucune instance suivie pendant la fenêtre")
+        }
+        snap.roles.forEach { role ->
+            val rate = role.drawsPerSecondScreenOnUnion?.let {
+                String.format(Locale.FRANCE, "%.1f dessins/s sur l'union allumée", it)
+            } ?: "taux allumé inconnu"
+            appendLine("- ${role.role} : ${role.instances} instance(s) " +
+                "(${role.liveInstances} vivante(s), max ${role.maxSimultaneous} " +
+                "simultanée(s)), ${role.draws} dessins dont " +
+                "${role.drawsScreenOff} écran éteint, $rate, " +
+                "mural somme ${BatteryReportFormat.duration(role.wallSumMs / 1000L)} / " +
+                "union ${BatteryReportFormat.duration(role.wallUnionMs / 1000L)} / " +
+                "chevauchement ${BatteryReportFormat.duration(role.wallOverlapMs / 1000L)}, " +
+                "allumé somme ${BatteryReportFormat.duration(role.screenOnSumMs / 1000L)} / " +
+                "union ${BatteryReportFormat.duration(role.screenOnUnionMs / 1000L)} / " +
+                "chevauchement ${BatteryReportFormat.duration(role.screenOnOverlapMs / 1000L)}")
+        }
+        snap.instances.sortedByDescending { it.draws }.take(12).forEach { instance ->
+            appendLine("  - #${instance.id} ${instance.role} : " +
+                (if (instance.live) "vivante" else "retirée") +
+                ", ${instance.draws} dessins, mural " +
+                "${BatteryReportFormat.duration(instance.wallMs(now) / 1000L)} dont allumé " +
+                BatteryReportFormat.duration(instance.screenOnMs(now) / 1000L))
+        }
+        if (snap.retiredDropped > 0L) {
+            appendLine("- instances retirées hors anneau borné : " +
+                "${snap.retiredDropped} (plus anciennes écartées)")
+        }
+        if (snap.anomalyCount > 0L) {
+            appendLine("- anomalies d'invariants : ${snap.anomalyCount} " +
+                "(dernières : ${snap.anomalies.joinToString(" ; ")})")
+        } else {
+            appendLine("- anomalies d'invariants : aucune")
         }
     }
 

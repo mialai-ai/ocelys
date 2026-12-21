@@ -244,16 +244,22 @@ class SmartIslandOverlayService : AccessibilityService() {
         shade.shadeOpen = false
         viewModel.setShadeOpen(false)
         setLocked(true)
-        faceUnlock.onScreenOff()
-        fullscreenHide?.refresh()
-        edgeGestures?.onScreenOff()
+        runCatchingLogged(TAG, "screen off face unlock failed") { faceUnlock.onScreenOff() }
+        runCatchingLogged(TAG, "screen off hide refresh failed") { fullscreenHide?.refresh() }
+        runCatchingLogged(TAG, "screen off gestures failed") { edgeGestures?.onScreenOff() }
         // 1.8.0 : ACTION_BATTERY_CHANGED (sticky, fréquent) ne réveille
         // plus le processus écran éteint ; ré-enregistré à l'allumage,
         // le sticky redonne l'état courant immédiatement.
-        unregisterSystemEventReceiver()
-        eventMonitors?.stop()
+        runCatchingLogged(TAG, "screen off receiver failed") {
+            unregisterSystemEventReceiver()
+        }
+        runCatchingLogged(TAG, "screen off monitors failed") { eventMonitors?.stop() }
         eventMonitors = null
-        removeCollapsedWindow()
+        // Écran éteint propre : retrait confirmé, orphelines réessayées.
+        runCatchingLogged(TAG, "screen off island teardown failed") {
+            removeCollapsedWindow()
+            IslandProcessRegistry.retryOrphans()
+        }
         overlayOwners.pause()
         foreground.stopSafely()
         updateAccessibilityEventTypes(force = true)
@@ -1532,7 +1538,13 @@ class SmartIslandOverlayService : AccessibilityService() {
     override fun onServiceConnected() {
         SystemNight.update(resources.configuration.uiMode)
         super.onServiceConnected()
-        isSystemConnected = true
+        markConnected(this)
+        // BUG-020 : réclamer la génération du processus retire les
+        // fenêtres d'une ancienne instance du service (reliaison
+        // même processus) avant toute création : une principale max.
+        runCatchingLogged(TAG, "island generation claim failed") {
+            IslandProcessRegistry.claim(this)
+        }
         // BUG-005 : après une mise à jour qui change la config XML, Android
         // peut garder l'ancienne info tant que le service n'est pas
         // réactivé. On force le filtrage des touches à l'exécution.
@@ -1595,13 +1607,22 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        isSystemConnected = false
+        markDisconnected(this)
+        // BUG-020 : teardown fenêtre d'abord, chaque étape gardée —
+        // avant, onUnbind ne retirait aucune fenêtre et un déliage/
+        // reliaison même processus pouvait doubler la principale.
+        runCatchingLogged(TAG, "unbind island teardown failed") {
+            removeCollapsedWindow()
+        }
+        runCatchingLogged(TAG, "unbind orphan retry failed") {
+            IslandProcessRegistry.retryOrphans()
+        }
         EmergencyStop.updateDiagnostic {
             it.copy(serviceConnected = false, volumeUpPressed = false, volumeDownPressed = false)
         }
-        fullscreenProbe?.stop()
-        fullscreenHide?.stop()
-        edgeGestures?.onServiceUnbound()
+        runCatchingLogged(TAG, "unbind probe stop failed") { fullscreenProbe?.stop() }
+        runCatchingLogged(TAG, "unbind hide stop failed") { fullscreenHide?.stop() }
+        runCatchingLogged(TAG, "unbind gestures failed") { edgeGestures?.onServiceUnbound() }
         SystemServiceRecovery.resetAccessibilityRefreshAttempt()
         UtilityBridge.clear()
         IslandControlBridge.clear()
@@ -1690,13 +1711,21 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (destroyed) return
         AppLogRecorder.w("OverlayLifecycle", "overlay service destroyed (pid=${Process.myPid()})")
         destroyed = true
-        isSystemConnected = false
+        markDisconnected(this)
+        // BUG-020 : fenêtre retirée en premier, avant tout arrêt qui
+        // pourrait lever et laisser une surface tactile orpheline.
+        runCatchingLogged(TAG, "destroy island teardown failed") {
+            removeCollapsedWindow()
+        }
+        runCatchingLogged(TAG, "destroy orphan retry failed") {
+            IslandProcessRegistry.retryOrphans()
+        }
         UtilityBridge.clear()
         IslandControlBridge.clear()
         SystemAnimScale.stop(this)
         fullscreenProbe?.stop()
         fullscreenHide?.stop()
-        rotation.unregisterRotationListener()
+        runCatchingLogged(TAG, "rotation unregister failed") { rotation.unregisterRotationListener() }
         statusBarReapplier.stopWatcher()
         StatusBarReapplier.clearShared()
         TorchController.stopPattern()
@@ -1716,7 +1745,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             }
             systemEventReceiverRegistered = false
         }
-        screenPowerWatcher.stop()
+        runCatchingLogged(TAG, "screen watcher stop failed") { screenPowerWatcher.stop() }
         if (screenStateReceiverRegistered) {
             runCatchingLogged(TAG, "unregisterReceiver screenStateReceiver failed") {
                 unregisterReceiver(screenStateReceiver)
@@ -1726,13 +1755,13 @@ class SmartIslandOverlayService : AccessibilityService() {
         emergencyHandler.removeCallbacks(emergencyHoldRunnable)
         reactivateReceiver?.let { runCatching { unregisterReceiver(it) } }
         reactivateReceiver = null
-        torch.stop()
-        edgeGestures?.stop()
+        runCatchingLogged(TAG, "torch stop failed") { torch.stop() }
+        runCatchingLogged(TAG, "gestures stop failed") { edgeGestures?.stop() }
         edgeGestures = null
 
-        eventMonitors?.stop()
+        runCatchingLogged(TAG, "monitors stop failed") { eventMonitors?.stop() }
         eventMonitors = null
-        faceUnlock.stop()
+        runCatchingLogged(TAG, "face unlock stop failed") { faceUnlock.stop() }
 
         removeCollapsedWindow()
         foreground.stopSafely()
@@ -1792,10 +1821,32 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (!screenOn) return
         if (EmergencyStop.isStopped(this)) return
         if (destroyed ||
-            islandView != null ||
             !::windowManager.isInitialized ||
             !viewModelHolder.ready
         ) return
+        // BUG-020 : une principale max par processus. Référence
+        // périmée non attachée = teardown reprenable puis recréation ;
+        // référence perdue mais fenêtre vivante au registre = retrait
+        // confirmé avant création, jamais de doublon silencieux.
+        runCatchingLogged(TAG, "island generation claim failed") {
+            IslandProcessRegistry.claim(this)
+            IslandProcessRegistry.retryOrphans()
+        }
+        if (islandView != null && islandView?.isAttachedToWindow != true) {
+            removeCollapsedWindow()
+        }
+        if (islandView == null) {
+            IslandProcessRegistry.liveMain()?.let { orphan ->
+                AppLogRecorder.w(TAG, "live island window without owner reference, removing")
+                IslandProcessRegistry.removeConfirmed(orphan)
+            }
+            IslandProcessRegistry.liveRelay()?.let { orphan ->
+                if (touchRelayView !== orphan) {
+                    IslandProcessRegistry.removeConfirmed(orphan)
+                }
+            }
+        }
+        if (islandView != null) return
         try {
             islandView = OverlayComposeView(this) {
                 // Back while the window has focus (the back gesture), see onKeyEvent for the key of a 3-button bar
@@ -1883,15 +1934,26 @@ class SmartIslandOverlayService : AccessibilityService() {
             }
             if (added == true) {
                 islandView?.let {
+                    IslandProcessRegistry.registerMain(this, it)
                     BatteryDiagnostics.registerWindow(it, BatterySurface.Island, islandParams, "principale")
                 }
             } else {
-                islandView = null
+                // Échec d'ajout : nettoyage confirmé avant oubli.
+                val failed = islandView
+                if (failed == null ||
+                    IslandProcessRegistry.removeConfirmed(failed)
+                ) {
+                    islandView = null
+                }
             }
         } catch (e: Exception) {
-            // TODO(errors): addView below is already wrapped in runCatchingLogged, so only the view setup above lands here
             AppLogRecorder.e(TAG, "ensureCollapsedWindow failed", e)
-            islandView = null
+            val failed = islandView
+            if (failed == null ||
+                IslandProcessRegistry.removeConfirmed(failed)
+            ) {
+                islandView = null
+            }
         }
     }
 
@@ -2186,6 +2248,11 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         relayScreenX = rect.left
         relayScreenY = rect.top
+        if (touchRelayView != null &&
+            touchRelayView?.isAttachedToWindow != true
+        ) {
+            removeTouchRelay()
+        }
         val existing = touchRelayView
         if (existing != null && lastRelayRect == rect) return
         lastRelayRect = Rect(rect)
@@ -2223,8 +2290,9 @@ class SmartIslandOverlayService : AccessibilityService() {
                 true
             }
             if (relayAdded == true) {
+                IslandProcessRegistry.registerRelay(this, relay)
                 BatteryDiagnostics.registerWindow(relay, BatterySurface.Island, params, "relais tactile")
-            } else {
+            } else if (IslandProcessRegistry.removeConfirmed(relay)) {
                 touchRelayView = null; lastRelayRect = null
             }
         } else {
@@ -2235,35 +2303,37 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
     }
 
-    private fun removeTouchRelay() {
-        val relay = touchRelayView ?: return
-        touchRelayView = null
-        lastRelayRect = null
-        BatteryDiagnostics.unregisterWindow(relay)
-        if (!::windowManager.isInitialized) return
-        runCatchingLogged(TAG, "touch relay removeView failed") {
-            if (relay.isAttachedToWindow) windowManager.removeViewImmediate(relay)
+    private fun removeTouchRelay(): Boolean {
+        val relay = touchRelayView ?: return true
+        // Retrait confirmé avant oubli : échec = référence gardée et
+        // orpheline réessayée, jamais un relais tactile perdu.
+        val removed = IslandProcessRegistry.removeConfirmed(relay)
+        if (removed) {
+            touchRelayView = null
+            lastRelayRect = null
+        } else {
+            AppLogRecorder.w(TAG, "touch relay removal not confirmed, will retry")
         }
+        return removed
     }
 
-    private fun removeCollapsedWindow() {
-        removeTouchRelay()
-        val view = islandView ?: return
-        // Clear the reference before removal so repeated teardown calls are harmless,
-        // even when an OEM WindowManager throws while detaching an already-removed view.
-        islandView = null
-        lastParams = null
-        lastLayoutSignature = null
-        isWindowExpanded = false
+    private fun removeCollapsedWindow(): Boolean {
+        // Relais tactile d'abord (sécurité tactile), puis principale ;
+        // chaque retrait confirmé avant oubli de la référence.
+        val relayRemoved = removeTouchRelay()
+        val view = islandView ?: return relayRemoved
         collapseJob?.cancel()
         collapseJob = null
-        BatteryDiagnostics.unregisterWindow(view)
-        if (!::windowManager.isInitialized) return
-        runCatchingLogged(TAG, "Failed to remove view") {
-            if (view.isAttachedToWindow) {
-                windowManager.removeViewImmediate(view)
-            }
+        val removed = IslandProcessRegistry.removeConfirmed(view)
+        if (removed) {
+            islandView = null
+            lastParams = null
+            lastLayoutSignature = null
+            isWindowExpanded = false
+        } else {
+            AppLogRecorder.w(TAG, "island removal not confirmed, will retry")
         }
+        return removed && relayRemoved
     }
 
     private fun collapsedParams(settings: SmartIslandSettings): WindowManager.LayoutParams {
@@ -2322,11 +2392,28 @@ class SmartIslandOverlayService : AccessibilityService() {
         val connectedFlow =
             kotlinx.coroutines.flow.MutableStateFlow(false)
 
+        // BUG-020 : connexion liée à l'instance propriétaire — un
+        // ancien service délié dans le même processus ne doit pas
+        // marquer déconnecté le nouveau, ni l'inverse.
+        private val connectedOwner =
+            java.util.concurrent.atomic.AtomicReference<Any?>(null)
+
         var isSystemConnected: Boolean
             get() = connectedFlow.value
             private set(value) {
                 connectedFlow.value = value
             }
+
+        fun markConnected(owner: Any) {
+            connectedOwner.set(owner)
+            isSystemConnected = true
+        }
+
+        fun markDisconnected(owner: Any) {
+            if (connectedOwner.compareAndSet(owner, null)) {
+                isSystemConnected = false
+            }
+        }
 
         private const val TAG = "SmartIslandOverlayService"
         private const val SILENT_BACK_DELAY_MS = 300L

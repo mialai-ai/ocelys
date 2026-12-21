@@ -77,7 +77,7 @@ import com.agupta07505.smartisland.ui.IslandText as Text
 @Composable
 internal fun IdleWidgetSlot(frame: IdleWidgetFrame?, right: Boolean) {
     if (frame == null || frame.compact) return
-    AnimatedContent(
+    GatedAnimatedContent(
         modifier = Modifier.graphicsLayer { alpha = frame.appear.value }.clipToBounds(),
         targetState = frame.kind,
         transitionSpec = {
@@ -180,8 +180,8 @@ private fun SideTickBox(
         if (right) delay(IdleSlots.STAGGER_MS.toLong())
         while (true) {
             // BUG-020 : battement aligné sur la grille commune de
-            // 5 ms (période et stagger en sont des multiples), période
-            // moyenne inchangée ; les deux slots gardent leur stagger.
+            // 55 ms (période quantifiée en multiple), les deux slots
+            // gardent leur stagger.
             val dueMs = com.agupta07505.smartisland.util.CoalescedTickerMath
                 .firstDueMs(SystemClock.elapsedRealtime(), frameNow.tickPeriodMs)
             delay((dueMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
@@ -345,7 +345,7 @@ private fun AlarmLeftSlot(frame: IdleWidgetFrame) {
     // si les animations tournent et surface visible ; sinon face
     // statique, zéro réveil. Boucle enregistrée.
     val alternateRunning = frame.tickAnimates &&
-        LocalAmbientAnimationsEnabled.current
+        LocalAmbientAnimationsEnabled.current && LocalCardShown.current
     ReportAmbientAnimation(
         name = AmbientAnimationName.AlarmAlternate,
         requestedActive = frame.tickAnimates,
@@ -353,8 +353,9 @@ private fun AlarmLeftSlot(frame: IdleWidgetFrame) {
     )
     LaunchedEffect(alternateRunning) {
         if (!alternateRunning) return@LaunchedEffect
+        var dueMs = 0L
         while (true) {
-            delay(1000L)
+            dueMs = delayAlignedPeriod(1000L, dueMs)
             tick++
         }
     }
@@ -397,6 +398,16 @@ private fun SlotText(text: String, frame: IdleWidgetFrame) {
 private fun <T> VerticalTick(target: T, towardsDown: Boolean, lagMs: Int = 0, animate: Boolean = true,
         content: @Composable (T) -> Unit) {
     val dir = if (towardsDown) 1 else -1
+    // BUG-020 : copie invisible = snap sans AnimatedContent (le
+    // contenu visible utilise le scope de transition, d'où ce
+    // branchement explicite plutôt que le wrapper gaté).
+    ReportFiniteAnimation(
+        com.agupta07505.smartisland.util.FiniteAnimationName.AnimatedContent, target
+    )
+    if (!finiteAnimationsVisible()) {
+        Box(modifier = Modifier.clipToBounds()) { content(target) }
+        return
+    }
     AnimatedContent(
         targetState = target,
         modifier = Modifier.clipToBounds(),

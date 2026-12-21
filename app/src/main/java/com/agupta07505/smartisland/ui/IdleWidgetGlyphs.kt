@@ -8,7 +8,6 @@
 package com.agupta07505.smartisland.ui
 
 import android.text.format.DateFormat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -85,7 +84,7 @@ import com.agupta07505.smartisland.ui.IslandText as Text
 @Composable
 internal fun IdleWidgetCompact(frame: IdleWidgetFrame?) {
     if (frame == null || !frame.compact) return
-    AnimatedContent(
+    GatedAnimatedContent(
         modifier = Modifier.graphicsLayer { alpha = frame.appear.value },
         targetState = frame.kind,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },

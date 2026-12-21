@@ -8,7 +8,6 @@
 package com.agupta07505.smartisland.ui
 
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -530,7 +529,7 @@ private fun RollingText(text: String, color: Color, sizeSp: Float, fontWeight: F
         text.forEachIndexed { index, ch ->
             key(text.length - index) {
                 if (ch.isDigit()) {
-                    AnimatedContent(
+                    GatedAnimatedContent(
                         targetState = ch,
                         transitionSpec = {
                             (slideInVertically(tween(220)) { it } + fadeIn(tween(160)))

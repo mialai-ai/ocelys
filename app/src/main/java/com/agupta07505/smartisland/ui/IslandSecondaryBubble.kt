@@ -305,6 +305,17 @@ internal fun SecondaryBubble(
                 )
             } else 1f
         }
+        // BUG-020 : alpha global de la secondaire — à 0 (fusion,
+        // masquage, sortie paysage, swap), le contenu ne boucle plus.
+        val secondaryGlobalVisible by remember(secondary, layout, ui, pillExit) {
+            derivedStateOf {
+                val merge = if (wiring.view.expanded) 0f else secondary.merge.anim.value
+                secondary.anims.secondaryAlpha.value * mergeBubbleAlpha(merge) *
+                    pillExit.pillAlpha() * layout.hidingFade *
+                    ui.cutoutSwapAlpha(secondary.cutoutId) *
+                    secondary.pickerArrival() > 0.001f
+            }
+        }
         Box(
             modifier = Modifier
                 .zIndex(if (secondaryBehindPill(bubbleMerge, wiring.view.expanded, settings.enableNotchMode)) -1f else 0f)
@@ -359,6 +370,7 @@ internal fun SecondaryBubble(
                 },
             contentAlignment = Alignment.Center
         ) {
+            AmbientGate(enabled = secondaryGlobalVisible) {
             if (secondary.cards.sameAppCompanion) {
                 SiblingPickerLines(open = wiring.view.siblingPickerOpen)
             } else if (secondary.cards.secondaryNotification != null) {
@@ -366,6 +378,7 @@ internal fun SecondaryBubble(
                     secondary.cards.secondaryNotification, settings, layout, secondary, ui, sideCamera, landscape,
                         bubbleIconAlpha
                 )
+            }
             }
         }
     }

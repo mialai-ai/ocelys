@@ -141,7 +141,8 @@ internal fun LedSlot(kind: IdleWidgetKind, frame: IdleWidgetFrame, right: Boolea
     var alternate by remember { mutableStateOf(false) }
     // BUG-020 : alternance alarme LED gatée surface visible et
     // enregistrée, comme la face lisse (IdleWidgetSlots).
-    val alternateRunning = alternates && LocalAmbientAnimationsEnabled.current
+    val alternateRunning = alternates && LocalAmbientAnimationsEnabled.current &&
+        LocalCardShown.current
     ReportAmbientAnimation(
         name = AmbientAnimationName.AlarmAlternate,
         requestedActive = alternates,
@@ -150,10 +151,11 @@ internal fun LedSlot(kind: IdleWidgetKind, frame: IdleWidgetFrame, right: Boolea
     LaunchedEffect(alternates, period, alternateRunning) {
         alternate = false
         if (!alternateRunning) return@LaunchedEffect
+        var dueMs = 0L
         while (true) {
-            delay(period)
+            dueMs = delayAlignedPeriod(period, dueMs)
             alternate = true
-            delay(period.coerceIn(800L, 1500L))
+            dueMs = delayAlignedPeriod(period.coerceIn(800L, 1500L), dueMs)
             alternate = false
         }
     }
@@ -427,7 +429,10 @@ internal fun LedTickFace(
                 board.showFrame(frames[index])
                 shown = index
             }
-            delay((m.stepMs - now % m.stepMs).coerceAtLeast(16L))
+            // Pas LED quantifié sur la grille 55 ms, aligné époque.
+            val ledStep = com.agupta07505.smartisland.util.CoalescedTickerMath
+                .effectiveStepMs(m.stepMs.toLong())
+            delay((ledStep - now % ledStep).coerceAtLeast(16L))
         }
     }
 

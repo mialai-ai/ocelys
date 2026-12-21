@@ -59,13 +59,13 @@ enum class AmbientAnimationName(val label: String, val stepMs: Long) {
     // seulement (surface active), aucun défilement invisible.
     PulseTextScroll("Texte pilule pulse défilant (fluide, visible seulement)", 16L),
     WifiArcs("Arcs Wi-Fi (cycle 600 ms)", 600L),
-    BluetoothAlternate("Alternance Bluetooth image/batterie (3 s)", 3_000L),
+    BluetoothAlternate("Alternance Bluetooth image/batterie (~3 s, grille 55)", 3_025L),
     AnimatedMedia("Image animée de notification (GIF, cadence du fichier)", 50L),
-    MusicPosition("Position musique développée (100 ms)", 100L),
+    MusicPosition("Position musique développée (110 ms, grille 55)", 110L),
     WidgetRotation("Rotation widgets au repos (cycle réglé, min. 3 s)", 3_000L),
     SideTickBeat("Battement latéral widgets au repos (période réglée)", 2_500L),
     LedBeat("Battement LED widgets au repos (période réglée)", 2_500L),
-    AlarmAlternate("Alternance alarme heure/icône (1 s)", 1_000L),
+    AlarmAlternate("Alternance alarme heure/icône (~1 s, grille 55)", 990L),
     // Session Face ID courte et événementielle : anneau en vsync
     // (seul infiniteRepeatable toléré, voir la garde), stepMs
     // nominal, pas la cadence réelle d'image.

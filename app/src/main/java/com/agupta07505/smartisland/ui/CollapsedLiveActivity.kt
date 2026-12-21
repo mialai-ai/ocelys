@@ -7,7 +7,6 @@
 
 package com.agupta07505.smartisland.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -366,7 +365,7 @@ internal fun DownloadUploadCollapsedRight(
                 .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            AnimatedContent(
+            GatedAnimatedContent(
                 targetState = completed,
                 transitionSpec = {
                     (scaleIn(initialScale = 0.4f, animationSpec =

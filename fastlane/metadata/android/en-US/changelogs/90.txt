@@ -1,0 +1,3 @@
+Battery: the island's small animations (glyphs, pulses, alternations) now all redraw on the same 55 ms grid instead of drifting apart. The audio visualizer keeps its ~18 frames per second and scrolling text stays smooth while visible.
+Invisible copies of the island (content under the pulse, hidden secondary bubble, fading faces) no longer request frames. A single island window per process is guaranteed, even after a service reconnect.
+Battery diagnostic: per-window draw rate fixed (per-window screen-on time was wrong after a screen-off), window instances tracked one by one with any overlaps, transitions counted.
