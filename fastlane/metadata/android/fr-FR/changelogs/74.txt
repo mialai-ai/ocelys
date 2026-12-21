@@ -1,0 +1,1 @@
+Pense-bêtes Ocelys : restaurés automatiquement après un redémarrage (au boot, à la reconnexion du service et à l'ouverture de l'app), présents dans l'île à leur juste importance, sans doublon, retrait seulement par « Terminer ». Installation par-dessus, réglages conservés.

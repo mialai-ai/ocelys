@@ -1,0 +1,1 @@
+Ocelys sticky notes: restored automatically after a reboot (at boot, when the service reconnects and when the app opens), present in the island at their proper importance, no duplicates, removed only via Done. Installs over the previous version, settings kept.

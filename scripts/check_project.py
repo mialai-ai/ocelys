@@ -402,6 +402,19 @@ if "if (!isSystemConnected) return" not in _overlay_svc:
 if "BatteryDiagnostics.restore(this)" not in _overlay_svc:
     errors.append("Reprise diagnostic au service absente (BUG-076)")
 
+
+# DEMANDE-018 : pense-bêtes restaurés après redémarrage (boot,
+# connexion du service, ouverture), idempotent même tag/id.
+_rem=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ReminderNotifications.kt").read_text()
+if "manager.notify(reminder.id, NOTIFICATION_ID" not in _rem:
+    errors.append("Pense-bête sans tag stable anti-doublon (DEMANDE-018)")
+if "ReminderNotifications.postAll(this)" not in _overlay_svc:
+    errors.append("Restauration pense-bêtes à la connexion absente (DEMANDE-018)")
+_main=(ROOT/"app/src/main/java/com/agupta07505/smartisland/MainActivity.kt").read_text()
+if "ReminderNotifications.postAll(this)" not in _main:
+    errors.append("Restauration pense-bêtes à l'ouverture absente (DEMANDE-018)")
+
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

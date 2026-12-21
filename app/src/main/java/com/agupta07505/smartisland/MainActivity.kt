@@ -40,6 +40,10 @@ class MainActivity : ComponentActivity() {
         SystemServiceRecovery.requestRecovery(this)
         // BUG-076 : reprendre le diagnostic batterie persisté.
         com.agupta07505.smartisland.util.BatteryDiagnostics.restore(this)
+        // DEMANDE-018 : pense-bêtes ré-épinglés à l'ouverture aussi,
+        // si le boot a été manqué (autostart refusé par le système).
+        // Même tag + même id par pense-bête : aucune duplication.
+        com.agupta07505.smartisland.service.ReminderNotifications.postAll(this)
 
         setContent {
             // Diagnostic batterie : inerte si désactivé.
@@ -84,5 +88,9 @@ class MainActivity : ComponentActivity() {
         SystemServiceRecovery.requestRecovery(this)
         // BUG-076 : reprendre le diagnostic batterie persisté.
         com.agupta07505.smartisland.util.BatteryDiagnostics.restore(this)
+        // DEMANDE-018 : pense-bêtes ré-épinglés à l'ouverture aussi,
+        // si le boot a été manqué (autostart refusé par le système).
+        // Même tag + même id par pense-bête : aucune duplication.
+        com.agupta07505.smartisland.service.ReminderNotifications.postAll(this)
     }
 }

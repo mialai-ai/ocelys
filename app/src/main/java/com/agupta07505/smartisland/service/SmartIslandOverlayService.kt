@@ -1570,6 +1570,10 @@ class SmartIslandOverlayService : AccessibilityService() {
         InAppTimer.restore(this)
         // BUG-076 : reprendre le diagnostic batterie persisté.
         BatteryDiagnostics.restore(this)
+        // DEMANDE-018 : restauration des pense-bêtes à la connexion
+        // du service (après redémarrage, le service se relie tout
+        // seul) ; idempotent, juste importance, retrait explicite.
+        ReminderNotifications.postAll(this)
         AppLogRecorder.i("OverlayLifecycle", "overlay service bound (pid=${Process.myPid()})")
         // BUG-046/BUG-065 : reconnexion du service = état cohérent
         // complet, île et gestes ensemble, jamais l'un sans l'autre.

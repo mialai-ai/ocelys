@@ -122,7 +122,18 @@ object ReminderNotifications {
             ?.cancel(reminderId, NOTIFICATION_ID)
     }
 
-    /** Ré-épingle tous les pense-bêtes (activation, redémarrage). */
+    /**
+     * Ré-épingle tous les pense-bêtes (activation, redémarrage,
+     * connexion du service, ouverture de l'app). DEMANDE-018 :
+     * idempotent — même tag (identifiant du pense-bête) et même id,
+     * Android remplace la notification existante au lieu d'en créer
+     * une deuxième, donc aucun doublon quel que soit le nombre de
+     * restaurations. Importance basse, silencieux, présent dans
+     * l'île à sa juste importance ; seul « Terminer » retire.
+     * Limite honnête : seuls les pense-bêtes créés dans Ocelys sont
+     * restaurés ; ceux d'une autre application (Notinotes) doivent
+     * être repostés par cette application après un redémarrage.
+     */
     fun postAll(context: Context) {
         val tools = ToolsStore.load(context)
         if (!tools.reminderEnabled) return
