@@ -37,6 +37,15 @@ internal class OverlayTouchableRegion(
 
     @SuppressLint("PrivateApi", "SoonBlockedPrivateApi")
     internal fun setupTouchableRegion(view: AbstractComposeView) {
+        // Logs nuit 2026-12-21 : sur cet appareil la réflexion est
+        // refusée à chaque allumage, avec pile d'exception complète
+        // dans le journal (7 fois dans la nuit). Une fois l'échec
+        // connu pour le processus, ne plus réessayer : repli bornes
+        // physiques inchangé, zéro bruit, zéro coût répété.
+        if (knownUnsupported) {
+            isTouchableRegionSupported.value = false
+            return
+        }
         runCatchingLogged(TAG, "Failed to setup touchable region") {
             val listenerClass = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
             val insetsClass = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
@@ -199,6 +208,7 @@ internal class OverlayTouchableRegion(
                 })
             }
         } ?: run {
+            knownUnsupported = true
             isTouchableRegionSupported.value = false
             AppLogRecorder.w(TAG, "touchable region unsupported, using physical bounds")
         }
@@ -206,5 +216,8 @@ internal class OverlayTouchableRegion(
 
     private companion object {
         const val TAG = "SmartIslandOverlayService"
+
+        @Volatile
+        var knownUnsupported: Boolean = false
     }
 }

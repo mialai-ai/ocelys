@@ -15,11 +15,10 @@
  * réglage, exception « panneaux interdits » de l'app au premier plan,
  * arrêt d'urgence Haut-Bas-Haut-Bas et arrêt du service.
  *
- * Limite franche, dite dans l'app : le service d'accessibilité
- * existant n'a pas la capacité « effectuer des gestes »
- * (canPerformGestures absent de sa configuration, et on n'ajoute
- * aucune capacité ni autorisation nouvelle pour ce prototype).
- * dispatchGesture est donc impossible. Variante sûre retenue : le
+ * Limite franche, dite dans l'app : ce mode n'utilise pas
+ * dispatchGesture (la capacité canPerformGestures, déclarée depuis
+ * BUG-075, est réservée au panneau de défilement opt-in).
+ * Variante sûre retenue ici : le
  * clic vise le nœud d'accessibilité déjà exposé sous le curseur
  * (ACTION_CLICK / ACTION_LONG_CLICK, canRetrieveWindowContent déjà
  * accordé pour l'île). Les zones dessinées sans nœud (certains jeux,

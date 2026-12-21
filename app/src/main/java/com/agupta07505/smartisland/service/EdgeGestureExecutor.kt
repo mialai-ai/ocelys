@@ -47,7 +47,9 @@ class EdgeGestureExecutor(
     private val notificationRepository: INotificationRepository? = null,
     private val foregroundPackageProvider: () -> String? = { null },
     private val oneHandToggle: () -> Unit = {},
-    private val gravityTrigger: () -> Unit = {}
+    private val gravityTrigger: () -> Unit = {},
+    private val scrollPanelToggle: () -> Unit = {},
+    private val pauseGesturesToggle: () -> Unit = {}
 ) {
     private val macroScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var macroJob: Job? = null
@@ -212,6 +214,8 @@ class EdgeGestureExecutor(
             GestureAction.UTILITY_TOOLS_PANEL ->
                 panels.toggle(PanelKind.UtilityTools)
             GestureAction.OCR_SCREEN -> runOcrScreen()
+            GestureAction.SCROLL_PANEL -> scrollPanelToggle()
+            GestureAction.PAUSE_GESTURES_10S -> pauseGesturesToggle()
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }

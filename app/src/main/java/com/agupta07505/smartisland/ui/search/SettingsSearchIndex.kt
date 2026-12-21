@@ -920,6 +920,10 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         Triple("edge.edge_inset", R.string.gesture_slider_edge_inset, "distance au bord inset"),
         Triple("edge.offset_x", R.string.gesture_slider_offset_x, "decalage horizontal offset x"),
         Triple("edge.offset_y", R.string.gesture_slider_offset_y, "decalage vertical offset y"),
+        Triple(
+            "edge.top_corner_exclusion", R.string.gesture_slider_top_corner_exclusion,
+            "coin haut exclusion trois points menu corner"
+        ),
         Triple("edge.threshold", R.string.gesture_slider_threshold, "distance declenchement threshold"),
         Triple(
             "edge.long_threshold", R.string.gesture_slider_long_threshold,

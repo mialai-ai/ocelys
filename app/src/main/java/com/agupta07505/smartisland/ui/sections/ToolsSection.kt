@@ -176,6 +176,7 @@ fun ToolsSection() {
         CustomIconsCard(tools, ::update)
         ClipboardCard(tools, ::update)
         OneHandCard(tools, ::update)
+        ScrollPanelCard(tools, ::update)
         ProfilesCard(tools, ::update)
         PanelsCard(tools, ::update)
         StatsStripCard(tools, ::update)
@@ -794,6 +795,43 @@ private fun OneHandCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
             }
             if (result.isNotBlank()) {
                 SettingsDescription(result)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ScrollPanelCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    val context = LocalContext.current
+    CollapsibleCard(
+        title = stringResource(R.string.scroll_panel_title),
+        stateKey = "tools.scrollPanel",
+        searchKeyPrefix = "tools.scrollPanel",
+        initiallyExpanded = false
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppSwitchRow(
+                title = stringResource(R.string.scroll_panel_enable),
+                subtitle = stringResource(R.string.scroll_panel_desc),
+                checked = tools.scrollPanelEnabled,
+                onCheckedChange = { update(tools.copy(scrollPanelEnabled = it)) },
+                searchKey = "tools.scrollPanel"
+            )
+            Button(
+                onClick = {
+                    sendDemoAction(
+                        context,
+                        GestureActionChoice(GestureAction.SCROLL_PANEL)
+                    )
+                },
+                enabled = tools.scrollPanelEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.scroll_panel_try))
             }
         }
     }

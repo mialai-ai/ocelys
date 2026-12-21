@@ -414,7 +414,11 @@ object VisualAutomationPolicy {
         GestureAction.REMINDER_PANEL,
         GestureAction.ISLAND_CONTROL_PANEL,
         GestureAction.RECORD_SEQUENCE,
-        GestureAction.RUN_SEQUENCE
+        GestureAction.RUN_SEQUENCE,
+        // BUG-075 : défilement et pause des gestes sont des gestes
+        // manuels ; jamais par une règle automatique.
+        GestureAction.SCROLL_PANEL,
+        GestureAction.PAUSE_GESTURES_10S
     )
 
     /**

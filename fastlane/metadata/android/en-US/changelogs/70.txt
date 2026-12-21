@@ -1,0 +1,1 @@
+Edge buttons: adjustable top-corner exclusion for the three-dot button, scroll panel with offset handle (app's real scrollbar tried first, proportional fallback, approximate position stated), "Disable gestures for 10 s" action with visible countdown and automatic re-enable. Install over the previous version, settings preserved.

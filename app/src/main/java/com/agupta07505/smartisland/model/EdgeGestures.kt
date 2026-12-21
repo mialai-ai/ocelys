@@ -119,7 +119,14 @@ enum class GestureAction(val supported: Boolean = true) {
     // Idée 84 : panneau boussole, niveau, règle, lampe.
     UTILITY_TOOLS_PANEL,
     // OCR local Tesseract, modèles via Ocelys Downloader.
-    OCR_SCREEN;
+    OCR_SCREEN,
+    // BUG-075 : panneau de défilement à poignée déportée (barre de
+    // l'app essayée d'abord par glissement injecté au bord, repli
+    // proportionnel par nœuds d'accessibilité).
+    SCROLL_PANEL,
+    // BUG-075 : désactiver les zones de gestes 10 s, réactivation
+    // automatique, compte à rebours visible non tactile.
+    PAUSE_GESTURES_10S;
 
     companion object {
         fun fromName(name: String?): GestureAction =
@@ -257,6 +264,14 @@ data class EdgeGestureSettings(
     val edgeInsetDp: Float = 0f,
     val offsetXDp: Float = 0f,
     val offsetYDp: Float = 0f,
+    /**
+     * BUG-075 : coin haut exclu des zones de gestes, réglable.
+     * 0 = comportement actuel strictement préservé (défaut) ;
+     * ~96 dp libère le bouton trois points en haut à droite (et
+     * son symétrique à gauche) : les zones hautes démarrent sous
+     * la barre d'outils. Tactile seulement réduit, jamais étendu.
+     */
+    val topCornerExclusionDp: Float = 0f,
     val activeInApp: Boolean = false,
     /**
      * BUG-040 : optionnel, désactivé par défaut (comportement
@@ -300,6 +315,7 @@ data class EdgeGestureSettings(
         put("edgeInsetDp", edgeInsetDp.toDouble())
         put("offsetXDp", offsetXDp.toDouble())
         put("offsetYDp", offsetYDp.toDouble())
+        put("topCornerExclusionDp", topCornerExclusionDp.toDouble())
         put("activeInApp", activeInApp)
         put("disableLowerSideZonesWithKeyboard", disableLowerSideZonesWithKeyboard)
         put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
@@ -402,6 +418,9 @@ data class EdgeGestureSettings(
                 edgeInsetDp = json.floatOr("edgeInsetDp", defaults.edgeInsetDp, -24f, 48f),
                 offsetXDp = json.floatOr("offsetXDp", defaults.offsetXDp, -60f, 60f),
                 offsetYDp = json.floatOr("offsetYDp", defaults.offsetYDp, -60f, 60f),
+                topCornerExclusionDp = json.floatOr(
+                    "topCornerExclusionDp", defaults.topCornerExclusionDp, 0f, 160f
+                ),
                 activeInApp = json.boolOr("activeInApp", defaults.activeInApp),
                 disableLowerSideZonesWithKeyboard = json.boolOr(
                     "disableLowerSideZonesWithKeyboard",

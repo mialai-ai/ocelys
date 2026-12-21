@@ -348,6 +348,35 @@ _device_states=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Device
 if '"Airplane mode"' in _device_states or '"Mode avion"' not in _device_states:
     errors.append("Libellé mode avion non français (BUG-074)")
 
+# BUG-075 : coin haut exclu réglable (défaut 0), panneau de
+# défilement opt-in (vraie barre essayée d'abord par glissement
+# injecté au bord, repli proportionnel, position approximative),
+# pause des gestes 10 s transitoire avec compte à rebours non tactile.
+_edge_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/EdgeGestures.kt").read_text()
+if "val topCornerExclusionDp: Float = 0f" not in _edge_model or _edge_model.count("topCornerExclusionDp") < 3:
+    errors.append("Coin haut exclu absent ou non désactivé par défaut (BUG-075)")
+_edge_overlay=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureOverlay.kt").read_text()
+if "topCornerExclusionPx" not in _edge_overlay:
+    errors.append("Rognage du coin haut absent des zones (BUG-075)")
+_scroll=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ScrollPanelOverlay.kt").read_text()
+for _token in ["dispatchGesture", "fallbackProportional", "estimatePosition", "SCROLL_PANEL" ]:
+    if _token == "SCROLL_PANEL":
+        if _token not in _edge_model:
+            errors.append("Action panneau de défilement absente (BUG-075)")
+    elif _token not in _scroll:
+        errors.append(f"Panneau de défilement incomplet : {_token} (BUG-075)")
+if "val scrollPanelEnabled: Boolean = false" not in tools_model:
+    errors.append("Panneau de défilement non désactivé par défaut (BUG-075)")
+_pause=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/GesturePauseFeedback.kt").read_text()
+if "FLAG_NOT_TOUCHABLE" not in _pause:
+    errors.append("Compte à rebours pause des gestes tactile (BUG-075)")
+_host_pause=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureHost.kt").read_text()
+if "gesturesPaused" not in _host_pause or "PAUSE_GESTURES_10S" not in _edge_model:
+    errors.append("Pause des gestes 10 s absente (BUG-075)")
+_acc=(ROOT/"app/src/main/res/xml/accessibility_service_config.xml").read_text()
+if 'android:canPerformGestures="true"' not in _acc:
+    errors.append("canPerformGestures absent pour le panneau de défilement (BUG-075)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

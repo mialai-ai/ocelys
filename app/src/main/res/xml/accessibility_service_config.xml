@@ -9,6 +9,11 @@
   cas), mais la capture reste dormante : désactivée par défaut,
   consentement explicite dans l'app, déclenchement manuel seulement,
   image locale, aucun réseau. Voir model/Pins.kt.
+  BUG-075 : canPerformGestures est déclaré pour le panneau de
+  défilement (opt-in désactivé par défaut) : un glissement n'est
+  injecté au bord que pendant un glissement explicite de la poignée
+  déportée, pour essayer la vraie barre de défilement de
+  l'application. Aucun geste injecté hors de ce panneau.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
@@ -18,6 +23,7 @@
     android:canRequestFilterKeyEvents="true"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
+    android:canPerformGestures="true"
     android:description="@string/accessibility_service_description"
     android:showOnLockScreen="true"
     android:settingsActivity="com.agupta07505.smartisland.MainActivity" />

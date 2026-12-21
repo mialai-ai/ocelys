@@ -76,6 +76,8 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -192,6 +194,8 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.INTERNAL_SHORTCUTS_PANEL -> R.string.gesture_action_internal_shortcuts
     GestureAction.UTILITY_TOOLS_PANEL -> R.string.gesture_action_utility_tools
     GestureAction.OCR_SCREEN -> R.string.gesture_action_ocr_screen
+    GestureAction.SCROLL_PANEL -> R.string.gesture_action_scroll_panel
+    GestureAction.PAUSE_GESTURES_10S -> R.string.gesture_action_pause_gestures_10s
     else -> R.string.gesture_action_unavailable
 }
 
@@ -250,6 +254,8 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.INTERNAL_SHORTCUTS_PANEL -> Icons.Rounded.Apps
     GestureAction.UTILITY_TOOLS_PANEL -> Icons.Rounded.Explore
     GestureAction.OCR_SCREEN -> Icons.Rounded.TextFields
+    GestureAction.SCROLL_PANEL -> Icons.Rounded.SwapVert
+    GestureAction.PAUSE_GESTURES_10S -> Icons.Rounded.Timer
     else -> Icons.Rounded.Block
 }
 

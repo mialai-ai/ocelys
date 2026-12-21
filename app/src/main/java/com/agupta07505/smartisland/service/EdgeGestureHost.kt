@@ -61,6 +61,10 @@ class EdgeGestureHost(
     // Mode une main (1.3.0) : pavé + curseur, même service, coupé
     // par l'urgence et par les exceptions « panneaux interdits ».
     private val oneHand = OneHandOverlayController(service)
+    // BUG-075 : panneau de défilement à poignée déportée, mêmes
+    // coupures que le mode une main (urgence, écran éteint, arrêt,
+    // exception « panneaux interdits »).
+    private val scrollPanel = ScrollPanelOverlayController(service)
     private var oneHandAllowed: Boolean = true
     // Bande de statistiques (DEMANDE-011) : fenêtre non tactile,
     // minuteur seulement bande visible et écran allumé, coupée par
@@ -73,7 +77,9 @@ class EdgeGestureHost(
             if (inApp) service.packageName else foregroundPackage
         },
         oneHandToggle = { oneHand.toggle() },
-        gravityTrigger = { triggerGravity() }
+        gravityTrigger = { triggerGravity() },
+        scrollPanelToggle = { scrollPanel.toggle() },
+        pauseGesturesToggle = { toggleGesturePause() }
     )
     // Gestes composés (idée 33) : moteur d'enchaînement, aucun coût
     // au repos, annulé par l'urgence, l'écran éteint et l'arrêt.
@@ -488,6 +494,8 @@ class EdgeGestureHost(
         profileTimerJob = null
         visualAutomation.stop()
         oneHand.removeAll()
+        scrollPanel.removeAll()
+        clearGesturePause()
         statsStrip.removeAll()
         executor.shutdown()
         jobs.forEach { it.cancel() }
@@ -503,6 +511,7 @@ class EdgeGestureHost(
         elements.invalidate()
         pins.invalidate()
         oneHand.invalidate()
+        scrollPanel.invalidate()
         statsStrip.invalidate()
         refresh()
     }
@@ -593,9 +602,65 @@ class EdgeGestureHost(
         pins.removeAll()
         // Urgence Haut-Bas-Haut-Bas : le mode une main est coupé aussi.
         oneHand.removeAll()
+        scrollPanel.removeAll()
+        clearGesturePause()
         // Urgence Haut-Bas-Haut-Bas : la bande de statistiques aussi,
         // minuteur compris.
         statsStrip.removeAll()
+    }
+
+    // BUG-075 : pause transitoire des zones de gestes (10 s),
+    // jamais persistée : crash, écran éteint ou urgence ne peuvent
+    // pas laisser les gestes coupés. Compte à rebours visible non
+    // tactile, réactivation automatique par refresh() qui réapplique
+    // profil, exception par app, contexte et clavier du moment.
+    private var gesturesPaused: Boolean = false
+    private var pauseDeadlineMs: Long = 0L
+    private val pauseHandler =
+        android.os.Handler(android.os.Looper.getMainLooper())
+    private val pauseTick = object : Runnable {
+        override fun run() {
+            val remainingMs = pauseDeadlineMs -
+                android.os.SystemClock.elapsedRealtime()
+            if (remainingMs <= 0L) {
+                endGesturePause(refreshAfter = true)
+                return
+            }
+            val seconds = ((remainingMs + 999L) / 1000L).toInt()
+            GesturePauseFeedback.show(service, seconds)
+            pauseHandler.postDelayed(this, minOf(1000L, remainingMs))
+        }
+    }
+
+    fun toggleGesturePause() {
+        if (EmergencyStop.isStopped(service) || !screenOn) return
+        if (gesturesPaused) {
+            endGesturePause(refreshAfter = true)
+            return
+        }
+        gesturesPaused = true
+        pauseDeadlineMs = android.os.SystemClock.elapsedRealtime() + 10_000L
+        cancelCompound()
+        invalidateRefreshSignature()
+        refresh()
+        GesturePauseFeedback.show(service, 10)
+        pauseHandler.removeCallbacks(pauseTick)
+        pauseHandler.postDelayed(pauseTick, 1000L)
+    }
+
+    private fun endGesturePause(refreshAfter: Boolean) {
+        pauseHandler.removeCallbacks(pauseTick)
+        gesturesPaused = false
+        GesturePauseFeedback.dismiss(service)
+        if (refreshAfter) {
+            invalidateRefreshSignature()
+            refresh()
+        }
+    }
+
+    private fun clearGesturePause() {
+        if (gesturesPaused) endGesturePause(refreshAfter = false)
+        else GesturePauseFeedback.dismiss(service)
     }
 
     /**
@@ -701,11 +766,14 @@ class EdgeGestureHost(
         elements.removeAll()
         pins.removeAll()
         oneHand.removeAll()
+        scrollPanel.removeAll()
+        clearGesturePause()
         statsStrip.removeAll()
         overlay.invalidate()
         elements.invalidate()
         pins.invalidate()
         oneHand.invalidate()
+        scrollPanel.invalidate()
         statsStrip.invalidate()
     }
 
@@ -718,6 +786,7 @@ class EdgeGestureHost(
      */
     fun needsWindowRecovery(): Boolean =
         screenOn &&
+            !gesturesPaused &&
             !EmergencyStop.isStopped(service) &&
             settings.enabled &&
             (settings.activeInApp || !inApp) &&
@@ -739,6 +808,7 @@ class EdgeGestureHost(
         elements.invalidate()
         pins.invalidate()
         oneHand.invalidate()
+        scrollPanel.invalidate()
         statsStrip.invalidate()
         visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
         restartProfileTimer()
@@ -777,6 +847,8 @@ class EdgeGestureHost(
         elements.removeAll()
         pins.removeAll()
         oneHand.removeAll()
+        scrollPanel.removeAll()
+        clearGesturePause()
         // Quiescence : bande retirée et minuteur arrêté écran
         // éteint, aucune lecture de statistiques en veille.
         statsStrip.removeAll()
@@ -846,6 +918,8 @@ class EdgeGestureHost(
             elements.removeAll()
             pins.removeAll()
             oneHand.removeAll()
+        scrollPanel.removeAll()
+        clearGesturePause()
             statsStrip.removeAll()
             return
         }
@@ -881,6 +955,7 @@ class EdgeGestureHost(
             inApp,
             keyboardOpen,
             contextHidden,
+            gesturesPaused,
             configuration.orientation,
             configuration.screenWidthDp,
             configuration.screenHeightDp,
@@ -916,6 +991,7 @@ class EdgeGestureHost(
         val effectiveElements = elementsEnabled
             ?.let { elementsSettings.copy(enabled = it) } ?: elementsSettings
         val visible = (settings.activeInApp || !inApp) &&
+            !gesturesPaused &&
             com.agupta07505.smartisland.model.ContextHideSurface.Gestures !in contextHidden
         // BUG-040 : clavier ouvert + option active = zones latérales
         // basses retirées (segment 2 = tiers du bas, gauche/droite).
@@ -964,6 +1040,7 @@ class EdgeGestureHost(
         oneHandAllowed = appOverride?.panels != false &&
             com.agupta07505.smartisland.model.ContextHideSurface.Panels !in contextHidden
         oneHand.onSettingsChanged(toolsSettings, oneHandAllowed)
+        scrollPanel.onSettingsChanged(toolsSettings, oneHandAllowed)
         // Bande de statistiques : visible aussi dans Ocelys, comme
         // aperçu direct pendant le réglage ; coupée par
         // l'exception « panneaux interdits » de l'app au premier

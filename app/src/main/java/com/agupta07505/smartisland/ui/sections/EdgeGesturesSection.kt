@@ -447,6 +447,15 @@ fun EdgeGesturesSection() {
                     range = -60f..60f, suffix = "dp", anchorKey = "edge.offset_y"
                 ) { update(settings.copy(offsetYDp = it)) }
                 GestureSlider(
+                    label = stringResource(
+                        R.string.gesture_slider_top_corner_exclusion
+                    ),
+                    value = settings.topCornerExclusionDp,
+                    default = defaults.topCornerExclusionDp,
+                    range = 0f..160f, suffix = "dp", step = 4f,
+                    anchorKey = "edge.top_corner_exclusion"
+                ) { update(settings.copy(topCornerExclusionDp = it)) }
+                GestureSlider(
                     label = stringResource(R.string.gesture_slider_threshold),
                     value = settings.thresholdDp, default = defaults.thresholdDp,
                     range = 24f..120f, suffix = "dp", anchorKey = "edge.threshold"
@@ -641,7 +650,8 @@ fun EdgeGesturesSection() {
                             doubleTapDelayMs = d.doubleTapDelayMs,
                             edgeInsetDp = d.edgeInsetDp,
                             offsetXDp = d.offsetXDp,
-                            offsetYDp = d.offsetYDp
+                            offsetYDp = d.offsetYDp,
+                            topCornerExclusionDp = d.topCornerExclusionDp
                         )
                     )
                 }) { Text(stringResource(R.string.gestures_reset_sliders)) }

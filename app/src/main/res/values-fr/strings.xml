@@ -1136,6 +1136,7 @@
     <string name="gesture_slider_edge_inset">Distance au bord</string>
     <string name="gesture_slider_offset_x">Décalage horizontal (X)</string>
     <string name="gesture_slider_offset_y">Décalage vertical (Y)</string>
+    <string name="gesture_slider_top_corner_exclusion">Coin haut exclu (bouton trois points)</string>
     <string name="gestures_vibration">Vibration</string>
     <string name="gestures_vibration_desc">Retour haptique au déclenchement</string>
     <string name="gestures_animation_title">Animation d\'activation</string>
@@ -2622,6 +2623,19 @@
     <string name="tools_ocr_title">OCR de l\'écran (Tesseract)</string>
     <string name="tools_ocr_desc">Reconnaissance de texte locale sur action explicite. Modèles anglais/français récupérés via Ocelys Downloader, jamais envoyés : Ocelys garde zéro réseau.</string>
     <string name="gesture_action_ocr_screen">OCR de l\'écran</string>
+    <string name="gesture_action_scroll_panel">Panneau de défilement</string>
+    <string name="gesture_action_pause_gestures_10s">Désactiver les gestes 10 s</string>
+    <string name="gesture_pause_countdown">Gestes désactivés · %1$d s</string>
+    <string name="scroll_panel_title">Défilement</string>
+    <string name="scroll_panel_enable">Activer le panneau de défilement</string>
+    <string name="scroll_panel_desc">Poignée déportée du bord : glisse comme une barre de défilement. La vraie barre de l\'application est essayée d\'abord par un glissement injecté au bord ; sinon, défilement proportionnel par accessibilité. Position approximative, dite honnêtement.</string>
+    <string name="scroll_panel_disabled">Panneau de défilement désactivé : active-le dans Outils.</string>
+    <string name="scroll_panel_blocked">Panneau de défilement indisponible maintenant.</string>
+    <string name="scroll_panel_position_approx">≈ %1$d %%</string>
+    <string name="scroll_panel_position_unknown">Position inconnue</string>
+    <string name="scroll_panel_mode_edge">Barre de l\'app : essai au bord</string>
+    <string name="scroll_panel_mode_fallback">Repli proportionnel</string>
+    <string name="scroll_panel_try">Essayer le panneau de défilement</string>
     <string name="tools_ocr_disabled_toast">Active d\'abord l\'OCR dans Panneaux et actions.</string>
     <string name="tools_ocr_no_model_toast">Aucun modèle OCR installé : récupère-en un via Ocelys Downloader dans les réglages.</string>
     <string name="tools_ocr_failed_toast">Capture impossible (écran protégé ?) : OCR annulé.</string>

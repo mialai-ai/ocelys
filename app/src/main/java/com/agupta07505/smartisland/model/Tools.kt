@@ -347,6 +347,8 @@ data class ToolsSettings(
     val noVibrationInDndMode: Boolean = false,
     /** Mode une main (1.3.0) : prototype opt-in, désactivé par défaut. */
     val oneHandEnabled: Boolean = false,
+    /** BUG-075 : panneau de défilement opt-in, désactivé par défaut. */
+    val scrollPanelEnabled: Boolean = false,
     val oneHandSide: OneHandSide = OneHandSide.Right,
     /** Sensibilité du pavé : déplacement du curseur par rapport au pouce. */
     val oneHandSensitivity: Float = 1.6f,
@@ -592,6 +594,7 @@ data class ToolsSettings(
         put("noVibrationInSilentMode", noVibrationInSilentMode)
         put("noVibrationInDndMode", noVibrationInDndMode)
         put("oneHandEnabled", oneHandEnabled)
+        put("scrollPanelEnabled", scrollPanelEnabled)
         put("oneHandSide", oneHandSide.name)
         put("oneHandSensitivity", oneHandSensitivity.toDouble())
         put("oneHandSizeDp", oneHandSizeDp.toDouble())
@@ -780,6 +783,7 @@ data class ToolsSettings(
                 noVibrationInDndMode =
                     json.boolOr("noVibrationInDndMode", false),
                 oneHandEnabled = json.boolOr("oneHandEnabled", false),
+                scrollPanelEnabled = json.boolOr("scrollPanelEnabled", false),
                 oneHandSide = OneHandSide.entries.firstOrNull {
                     it.name == json.optString("oneHandSide", "")
                 } ?: OneHandSide.Right,

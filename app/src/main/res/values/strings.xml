@@ -1136,6 +1136,7 @@
     <string name="gesture_slider_edge_inset">Distance from edge</string>
     <string name="gesture_slider_offset_x">Horizontal offset (X)</string>
     <string name="gesture_slider_offset_y">Vertical offset (Y)</string>
+    <string name="gesture_slider_top_corner_exclusion">Top corner excluded (three-dot button)</string>
     <string name="gestures_vibration">Vibration</string>
     <string name="gestures_vibration_desc">Haptic feedback when a gesture triggers</string>
     <string name="gestures_animation_title">Activation animation</string>
@@ -2622,6 +2623,19 @@
     <string name="tools_ocr_title">Screen OCR (Tesseract)</string>
     <string name="tools_ocr_desc">Local text recognition on explicit action. English/French models fetched via Ocelys Downloader, never sent anywhere: Ocelys keeps zero network.</string>
     <string name="gesture_action_ocr_screen">Screen OCR</string>
+    <string name="gesture_action_scroll_panel">Scroll panel</string>
+    <string name="gesture_action_pause_gestures_10s">Disable gestures for 10 s</string>
+    <string name="gesture_pause_countdown">Gestures disabled · %1$d s</string>
+    <string name="scroll_panel_title">Scrolling</string>
+    <string name="scroll_panel_enable">Enable the scroll panel</string>
+    <string name="scroll_panel_desc">Offset handle: drag like a scrollbar. The app's real scrollbar is tried first with an injected edge swipe; otherwise proportional accessibility scrolling. Approximate position, stated honestly.</string>
+    <string name="scroll_panel_disabled">Scroll panel disabled: enable it in Tools.</string>
+    <string name="scroll_panel_blocked">Scroll panel unavailable right now.</string>
+    <string name="scroll_panel_position_approx">≈ %1$d %%</string>
+    <string name="scroll_panel_position_unknown">Position unknown</string>
+    <string name="scroll_panel_mode_edge">App scrollbar: edge try</string>
+    <string name="scroll_panel_mode_fallback">Proportional fallback</string>
+    <string name="scroll_panel_try">Try the scroll panel</string>
     <string name="tools_ocr_disabled_toast">Enable OCR first in Panels and actions.</string>
     <string name="tools_ocr_no_model_toast">No OCR model installed: fetch one via Ocelys Downloader in settings.</string>
     <string name="tools_ocr_failed_toast">Capture failed (protected screen?): OCR cancelled.</string>

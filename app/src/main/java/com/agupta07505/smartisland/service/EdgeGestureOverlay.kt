@@ -123,10 +123,6 @@ class EdgeGestureOverlayController(
             ) {
                 return@forEach
             }
-            val view = GestureZoneView(
-                context, zone, settings, accentColor, onGesture, compoundTriggers,
-                zoneTwoFingerActions, onTwoFingerAction
-            )
             val params = layoutParams(
                 zone = zone,
                 screenWidth = screenWidth,
@@ -135,7 +131,13 @@ class EdgeGestureOverlayController(
                 segmentLengthPercent = settings.segmentLengthPercent,
                 insetPx = (settings.edgeInsetDp * density).toInt(),
                 offsetXPx = (settings.offsetXDp * density).toInt(),
-                offsetYPx = (settings.offsetYDp * density).toInt()
+                offsetYPx = (settings.offsetYDp * density).toInt(),
+                topCornerExclusionPx =
+                    (settings.topCornerExclusionDp * density).toInt()
+            ) ?: return@forEach
+            val view = GestureZoneView(
+                context, zone, settings, accentColor, onGesture, compoundTriggers,
+                zoneTwoFingerActions, onTwoFingerAction
             )
             runCatching { windowManager.addView(view, params) }
                 .onSuccess {
@@ -183,8 +185,9 @@ class EdgeGestureOverlayController(
         segmentLengthPercent: Float,
         insetPx: Int,
         offsetXPx: Int,
-        offsetYPx: Int
-    ): WindowManager.LayoutParams {
+        offsetYPx: Int,
+        topCornerExclusionPx: Int = 0
+    ): WindowManager.LayoutParams? {
         val vertical = zone.edge == GestureEdge.LEFT || zone.edge == GestureEdge.RIGHT
         val edgeLength = if (vertical) screenHeight else screenWidth
         val third = edgeLength / 3f
@@ -192,18 +195,43 @@ class EdgeGestureOverlayController(
             .coerceAtLeast(thicknessPx)
         val segmentStart = (third * zone.segment + (third - segmentLength) / 2f).toInt()
 
-        val width = if (vertical) thicknessPx else segmentLength
-        val height = if (vertical) segmentLength else thicknessPx
-        val x = when (zone.edge) {
+        var width = if (vertical) thicknessPx else segmentLength
+        var height = if (vertical) segmentLength else thicknessPx
+        var x = when (zone.edge) {
             GestureEdge.LEFT -> insetPx
             GestureEdge.RIGHT -> screenWidth - thicknessPx - insetPx
             else -> segmentStart
         } + offsetXPx
-        val y = when (zone.edge) {
+        var y = when (zone.edge) {
             GestureEdge.TOP -> insetPx
             GestureEdge.BOTTOM -> screenHeight - thicknessPx - insetPx
             else -> segmentStart
         } + offsetYPx
+
+        // BUG-075 : coin haut exclu, en coordonnées écran absolues
+        // (garantie même avec offsets négatifs). Les deux coins
+        // hauts : zones latérales hautes rognées par le haut, zones
+        // du haut rognées côté coin. Bas et milieu intacts. Une zone
+        // entièrement dans le coin disparaît (null), jamais
+        // ressuscitée par un minimum de taille.
+        if (topCornerExclusionPx > 0) {
+            when {
+                vertical && zone.segment == 0 -> {
+                    val newY = max(y, topCornerExclusionPx)
+                    height -= newY - y
+                    y = newY
+                }
+                zone.edge == GestureEdge.TOP && zone.segment == 0 -> {
+                    val newX = max(x, topCornerExclusionPx)
+                    width -= newX - x
+                    x = newX
+                }
+                zone.edge == GestureEdge.TOP && zone.segment == 2 -> {
+                    width = min(width, screenWidth - topCornerExclusionPx - x)
+                }
+            }
+            if (width <= 0 || height <= 0) return null
+        }
 
         return WindowManager.LayoutParams(
             width,

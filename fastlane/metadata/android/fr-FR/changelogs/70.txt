@@ -1,0 +1,1 @@
+Boutons au bord : coin haut exclu réglable pour le bouton trois points, panneau de défilement à poignée déportée (vraie barre de l'application essayée d'abord, repli proportionnel, position approximative dite), action « Désactiver les gestes 10 s » avec compte à rebours visible et réactivation automatique. Installation par-dessus, réglages conservés.

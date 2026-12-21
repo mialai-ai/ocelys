@@ -202,6 +202,9 @@ private fun demoEnableUpdate(
             if (tools.caffeineEnabled) null else tools.copy(caffeineEnabled = true)
         GestureAction.ONE_HAND_TOGGLE ->
             if (tools.oneHandEnabled) null else tools.copy(oneHandEnabled = true)
+        GestureAction.SCROLL_PANEL ->
+            if (tools.scrollPanelEnabled) null
+            else tools.copy(scrollPanelEnabled = true)
         else -> null
     }
     return updated
@@ -422,7 +425,10 @@ private fun ToolsDemoCard() {
             R.string.tools_panel_internal_shortcuts,
         GestureAction.UTILITY_TOOLS_PANEL to
             R.string.tools_panel_utility_tools,
-        GestureAction.OCR_SCREEN to R.string.tools_ocr_title
+        GestureAction.OCR_SCREEN to R.string.tools_ocr_title,
+        GestureAction.SCROLL_PANEL to R.string.scroll_panel_title,
+        GestureAction.PAUSE_GESTURES_10S to
+            R.string.gesture_action_pause_gestures_10s
     )
 
     fun execute(choice: GestureActionChoice, afterEnable: Boolean = false) {

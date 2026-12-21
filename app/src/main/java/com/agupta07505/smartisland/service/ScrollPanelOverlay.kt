@@ -1,0 +1,524 @@
+/*
+ * Ocelys — projet indépendant, développé par Miai avec l'aide d'une IA.
+ * Attention : Code généré par IA
+ * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
+ *
+ * BUG-075 : panneau de défilement à poignée déportée du bord (la
+ * barre de défilement de l'application, collée au bord droit, était
+ * interceptée par les zones de gestes). Ordre essayé, à la demande
+ * de Miai :
+ * 1. vraie barre de l'application : glissement injecté au bord par
+ *    dispatchGesture (capacité canPerformGestures déclarée, utilisée
+ *    seulement pendant un glissement explicite dans ce panneau,
+ *    opt-in désactivé par défaut) ;
+ * 2. si l'injection est refusée/annulée ou ne déplace rien de
+ *    mesurable : repli proportionnel par nœuds d'accessibilité
+ *    (scroll-to-position, set-progress, sinon pas de défilement).
+ * La position affichée est estimée depuis les informations de
+ * défilement exposées (collection/range), sinon « Position
+ * inconnue » : jamais un pourcentage inventé.
+ *
+ * Garde-fous tactiles : une seule fenêtre bornée, déportée du bord,
+ * non focalisable, fermeture croix/extérieur/re-déclenchement/auto
+ * 30 s, urgence et écran éteint coupent tout. Aucun sondage : l'arbre
+ * n'est parcouru qu'à l'ouverture et pendant le glissement actif.
+ */
+
+package com.agupta07505.smartisland.service
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.EmergencyStop
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.model.ToolsSettings
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+class ScrollPanelOverlayController(
+    private val service: AccessibilityService
+) {
+    private val windowManager =
+        service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var settings: ToolsSettings = ToolsSettings.Default
+    private var allowed: Boolean = true
+    private var panelView: View? = null
+    private var trackView: TrackView? = null
+    private var positionLabel: TextView? = null
+    private var modeLabel: TextView? = null
+
+    private var fraction: Float = 0.5f
+    private var positionKnown: Boolean = false
+    private var lastInjectedFraction: Float = 0.5f
+    private var lastInjectMs: Long = 0L
+    private var dragging: Boolean = false
+
+    val isOpen: Boolean get() = panelView != null
+
+    private val autoClose = Runnable { close() }
+
+    fun toggle() {
+        if (isOpen) {
+            close()
+            return
+        }
+        settings = ToolsStore.load(service)
+        when {
+            !settings.scrollPanelEnabled ->
+                toast(service.getString(R.string.scroll_panel_disabled))
+            EmergencyStop.isStopped(service) || !allowed ->
+                toast(service.getString(R.string.scroll_panel_blocked))
+            else -> open()
+        }
+    }
+
+    fun onSettingsChanged(updated: ToolsSettings, allowedNow: Boolean) {
+        settings = updated
+        allowed = allowedNow
+        if (isOpen && (!updated.scrollPanelEnabled || !allowedNow ||
+                EmergencyStop.isStopped(service))
+        ) {
+            close()
+        }
+    }
+
+    fun invalidate() = close()
+
+    fun removeAll() = close()
+
+    fun close() {
+        handler.removeCallbacks(autoClose)
+        val view = panelView ?: return
+        panelView = null
+        trackView = null
+        positionLabel = null
+        modeLabel = null
+        runCatching { windowManager.removeView(view) }
+    }
+
+    private fun open() {
+        // Position estimée lue avant l'ouverture, fenêtre de l'app
+        // encore active (même patron que copier le texte).
+        val estimate = estimatePosition()
+        positionKnown = estimate != null
+        fraction = (estimate ?: 0.5f).coerceIn(0f, 1f)
+        lastInjectedFraction = fraction
+
+        val density = service.resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val metrics = service.resources.displayMetrics
+        val screenWidth = metrics.widthPixels
+        val screenHeight = metrics.heightPixels
+        val width = dp(84)
+        val height = (screenHeight * 0.55f).toInt().coerceAtLeast(dp(240))
+
+        val title = TextView(service).apply {
+            text = service.getString(R.string.scroll_panel_title)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+        }
+        val position = TextView(service).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+        }
+        val mode = TextView(service).apply {
+            setTextColor(Color.argb(200, 255, 255, 255))
+            textSize = 10f
+            gravity = Gravity.CENTER
+            text = service.getString(R.string.scroll_panel_mode_edge)
+        }
+        val track = TrackView(service) { newFraction, released ->
+            onDrag(newFraction, released)
+        }
+        val closeButton = TextView(service).apply {
+            text = "✕"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener { close() }
+        }
+        val root = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.argb(238, 18, 18, 22))
+            }
+            setPadding(dp(8), dp(10), dp(8), dp(6))
+            addView(title)
+            addView(position)
+            addView(mode)
+            addView(
+                track,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                )
+            )
+            addView(closeButton)
+        }
+        val params = WindowManager.LayoutParams(
+            width,
+            height,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            // Poignée déportée : marge franche depuis le bord droit,
+            // hors des zones de gestes qui volaient la vraie barre.
+            x = (screenWidth - width - dp(56)).coerceAtLeast(0)
+            y = (screenHeight * 0.22f).toInt()
+        }
+        root.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                close()
+                true
+            } else {
+                false
+            }
+        }
+        runCatching { windowManager.addView(root, params) }
+            .onSuccess {
+                panelView = root
+                trackView = track
+                positionLabel = position
+                modeLabel = mode
+                track.fraction = fraction
+                updatePositionLabel()
+                resetAutoClose()
+            }
+            .onFailure {
+                toast(service.getString(R.string.scroll_panel_blocked))
+            }
+    }
+
+    private fun resetAutoClose() {
+        handler.removeCallbacks(autoClose)
+        handler.postDelayed(autoClose, AUTO_CLOSE_MS)
+    }
+
+    private fun updatePositionLabel() {
+        positionLabel?.text = if (positionKnown) {
+            service.getString(
+                R.string.scroll_panel_position_approx,
+                (fraction * 100f).roundToInt()
+            )
+        } else {
+            service.getString(R.string.scroll_panel_position_unknown)
+        }
+    }
+
+    private fun onDrag(newFraction: Float, released: Boolean) {
+        dragging = !released
+        fraction = newFraction.coerceIn(0f, 1f)
+        trackView?.fraction = fraction
+        if (positionKnown) updatePositionLabel()
+        resetAutoClose()
+        val now = System.currentTimeMillis()
+        if (!released && now - lastInjectMs < INJECT_THROTTLE_MS) return
+        val delta = fraction - lastInjectedFraction
+        if (abs(delta) < MIN_DELTA) return
+        lastInjectMs = now
+        val from = lastInjectedFraction
+        lastInjectedFraction = fraction
+        injectEdgeDrag(from, fraction, delta)
+    }
+
+    /**
+     * Essai n°1 : glissement injecté sur le bord droit, là où vit la
+     * vraie barre de défilement de l'application (éditeur test.txt de
+     * la capture BUG-075). Départ à la hauteur estimée du curseur,
+     * arrivée à la hauteur visée par la poignée déportée.
+     */
+    private fun injectEdgeDrag(from: Float, to: Float, delta: Float) {
+        val metrics = service.resources.displayMetrics
+        val density = metrics.density
+        val x = metrics.widthPixels - 6f * density
+        fun yFor(f: Float): Float =
+            metrics.heightPixels * (0.08f + 0.84f * f.coerceIn(0f, 1f))
+        val before = estimatePosition()
+        val path = Path().apply {
+            moveTo(x, yFor(from))
+            lineTo(x, yFor(to))
+        }
+        val duration = (90f + abs(delta) * 400f).toLong().coerceIn(90L, 300L)
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, duration))
+            .build()
+        val dispatched = runCatching {
+            service.dispatchGesture(
+                gesture,
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (!isOpen) return
+                        val after = estimatePosition()
+                        if (before != null && after != null &&
+                            abs(after - before) < 0.005f && abs(delta) > 0.03f
+                        ) {
+                            // La vraie barre n'a pas bougé : repli.
+                            fallbackProportional(to, delta)
+                        } else {
+                            if (after != null) {
+                                positionKnown = true
+                                if (!dragging) {
+                                    fraction = after
+                                    lastInjectedFraction = after
+                                    trackView?.fraction = after
+                                }
+                                updatePositionLabel()
+                            }
+                            modeLabel?.text = service.getString(
+                                R.string.scroll_panel_mode_edge
+                            )
+                        }
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (isOpen) fallbackProportional(to, delta)
+                    }
+                },
+                handler
+            )
+        }.getOrDefault(false)
+        if (!dispatched) fallbackProportional(to, delta)
+    }
+
+    /**
+     * Repli proportionnel par nœuds : position de collection, sinon
+     * progression, sinon pas de défilement bornés. Dit dans le
+     * panneau (« Repli proportionnel »), jamais silencieux.
+     */
+    private fun fallbackProportional(to: Float, delta: Float) {
+        modeLabel?.text =
+            service.getString(R.string.scroll_panel_mode_fallback)
+        val target = resolveScrollableTarget() ?: return
+        val done = runCatching {
+            val collection = target.collectionInfo
+            val range = target.rangeInfo
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    collection != null && collection.rowCount > 0 &&
+                    target.actionList.any {
+                        it.id == AccessibilityNodeInfo.ACTION_SCROLL_TO_POSITION
+                    } -> {
+                    val row = (to * (collection.rowCount - 1))
+                        .roundToInt().coerceIn(0, collection.rowCount - 1)
+                    target.performAction(
+                        AccessibilityNodeInfo.ACTION_SCROLL_TO_POSITION,
+                        Bundle().apply {
+                            putInt(
+                                AccessibilityNodeInfo.ARGUMENT_ROW_INT, row
+                            )
+                        }
+                    )
+                }
+                range != null && range.max > range.min &&
+                    target.actionList.any {
+                        it.id == AccessibilityNodeInfo.ACTION_SET_PROGRESS
+                    } -> {
+                    target.performAction(
+                        AccessibilityNodeInfo.ACTION_SET_PROGRESS,
+                        Bundle().apply {
+                            putFloat(
+                                AccessibilityNodeInfo.ARGUMENT_PROGRESS_VALUE,
+                                range.min + to * (range.max - range.min)
+                            )
+                        }
+                    )
+                }
+                else -> {
+                    val steps = (delta * 12f).roundToInt()
+                        .coerceIn(-6, 6)
+                    val action = if (steps >= 0) {
+                        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    } else {
+                        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                    }
+                    var ok = false
+                    repeat(abs(steps).coerceAtLeast(1)) {
+                        ok = target.performAction(action) || ok
+                    }
+                    ok
+                }
+            }
+        }.getOrDefault(false)
+        if (done) {
+            handler.postDelayed({
+                if (!isOpen || dragging) return@postDelayed
+                estimatePosition()?.let { after ->
+                    positionKnown = true
+                    fraction = after
+                    lastInjectedFraction = after
+                    trackView?.fraction = after
+                    updatePositionLabel()
+                }
+            }, 250L)
+        }
+    }
+
+    /** Position estimée 0..1, ou null si l'app ne la dit pas. */
+    private fun estimatePosition(): Float? {
+        val target = resolveScrollableTarget() ?: return null
+        return runCatching {
+            val range = target.rangeInfo
+            if (range != null && range.max > range.min) {
+                return@runCatching ((range.current - range.min) /
+                    (range.max - range.min)).coerceIn(0f, 1f)
+            }
+            val collection = target.collectionInfo
+            if (collection != null && collection.rowCount > 0) {
+                var firstRow: Int? = null
+                for (i in 0 until target.childCount) {
+                    val child = target.getChild(i) ?: continue
+                    val row = child.collectionItemInfo?.rowIndex
+                    if (row != null && row >= 0) {
+                        firstRow = row
+                        break
+                    }
+                }
+                if (firstRow != null) {
+                    return@runCatching (firstRow.toFloat() /
+                        collection.rowCount).coerceIn(0f, 1f)
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
+    /**
+     * Plus grande zone défilable visible de l'application au premier
+     * plan, parcours borné, mots de passe exclus, jamais nos fenêtres.
+     */
+    private fun resolveScrollableTarget(): AccessibilityNodeInfo? {
+        val root = runCatching {
+            service.windows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    it.root?.packageName?.toString() != service.packageName
+            }?.root
+        }.getOrNull() ?: runCatching { service.rootInActiveWindow }.getOrNull()
+            ?: return null
+        if (root.packageName?.toString() == service.packageName) return null
+        var best: AccessibilityNodeInfo? = null
+        var bestArea = 0L
+        var visited = 0
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        stack.add(root to 0)
+        val bounds = Rect()
+        while (stack.isNotEmpty() && visited < MAX_NODES) {
+            val (node, depth) = stack.removeLast()
+            visited++
+            if (node.isScrollable && node.isVisibleToUser && !node.isPassword) {
+                node.getBoundsInScreen(bounds)
+                val area = bounds.width().toLong() * bounds.height().toLong()
+                if (area > bestArea) {
+                    bestArea = area
+                    best = node
+                }
+            }
+            if (depth < MAX_DEPTH) {
+                for (i in node.childCount - 1 downTo 0) {
+                    node.getChild(i)?.let { stack.add(it to depth + 1) }
+                }
+            }
+        }
+        return best
+    }
+
+    private fun toast(text: String) {
+        Toast.makeText(service, text, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Piste verticale + curseur estimé, saisissable au doigt. */
+    private class TrackView(
+        context: Context,
+        private val onDrag: (Float, Boolean) -> Unit
+    ) : View(context) {
+        var fraction: Float = 0.5f
+            set(value) {
+                field = value.coerceIn(0f, 1f)
+                invalidate()
+            }
+
+        private val density = resources.displayMetrics.density
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(90, 255, 255, 255)
+            strokeWidth = 4f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val top = 18f * density
+            val bottom = height - 18f * density
+            if (bottom <= top) return
+            canvas.drawLine(cx, top, cx, bottom, trackPaint)
+            val cy = top + fraction * (bottom - top)
+            canvas.drawCircle(cx, cy, 14f * density, thumbPaint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    onDrag(fractionFor(event.y), false)
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    onDrag(fractionFor(event.y), true)
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+
+        private fun fractionFor(y: Float): Float {
+            val top = 18f * density
+            val bottom = height - 18f * density
+            if (bottom <= top) return fraction
+            return ((y - top) / (bottom - top)).coerceIn(0f, 1f)
+        }
+    }
+
+    companion object {
+        private const val AUTO_CLOSE_MS = 30_000L
+        private const val INJECT_THROTTLE_MS = 110L
+        private const val MIN_DELTA = 0.01f
+        private const val MAX_NODES = 800
+        private const val MAX_DEPTH = 40
+    }
+}
