@@ -687,7 +687,12 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         val signature = importantPostSignature(sbn.notification)
         val nowMs = SystemClock.elapsedRealtime()
         val lastMs = lastPostProcessedMs[sbn.key]
-        val coalesce = lastMs != null && nowMs - lastMs < POST_COALESCE_MS &&
+        // BUG-078 : progression = coalescence 1,5 s, texte volatile
+        // hors signature (voir importantPostSignature).
+        val coalesceMs = if (isProgressPost(sbn.notification)) {
+            PROGRESS_COALESCE_MS
+        } else POST_COALESCE_MS
+        val coalesce = lastMs != null && nowMs - lastMs < coalesceMs &&
             lastPostSignature[sbn.key] == signature &&
             !isFinishedPost(sbn.notification) &&
             sbn.packageName != packageName && screenInteractive &&
@@ -695,7 +700,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         if (coalesce) {
             BatteryDiagnostics.onNotificationPost(sbn.packageName, repost = true)
             BatteryDiagnostics.onNotificationCoalesced()
-            val waitMs = (POST_COALESCE_MS - (nowMs - (lastMs ?: nowMs))).coerceAtLeast(1L)
+            val waitMs = (coalesceMs - (nowMs - (lastMs ?: nowMs))).coerceAtLeast(1L)
             postCoalesceJobs.put(sbn.key, serviceScope.launch {
                 delay(waitMs)
                 postCoalesceJobs.remove(sbn.key)
@@ -716,14 +721,24 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         processNotificationPosted(sbn, rankingMap)
     }
 
+    private fun isProgressPost(notification: Notification): Boolean =
+        notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+            notification.category == Notification.CATEGORY_PROGRESS
+
     /** Ce qui, s'il change, mérite un passage immédiat. */
     private fun importantPostSignature(notification: Notification): String {
         val extras = notification.extras
         val actions = notification.actions?.joinToString(",") { it.title?.toString().orEmpty() }.orEmpty()
+        // BUG-078 : le texte d'une progression change à chaque tick,
+        // il ne doit pas défaire la coalescence ; titre, catégorie,
+        // actions et fin (isFinishedPost) restent immédiats.
+        val progress = isProgressPost(notification)
         return listOf(
             extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
-            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
+            if (progress) "" else
+                extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            if (progress) "" else
+                extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
             notification.category.orEmpty(),
             actions
         ).joinToString("|")
@@ -1670,5 +1685,6 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         private const val AUTO_EXPAND_DEBOUNCE_MS = 1500L
         private const val AUTO_EXPAND_BURST_MS = 250L
         private const val POST_COALESCE_MS = 500L
+        private const val PROGRESS_COALESCE_MS = 1_500L
     }
 }

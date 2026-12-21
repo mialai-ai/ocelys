@@ -103,7 +103,11 @@ internal fun PulsePeakLayer(
     lineExtra: () -> Float = { 0f },
     modifier: Modifier = Modifier
 ) {
-    val peak = remember(card) { PulsePeak.of(card, System.currentTimeMillis()) }
+    // BUG-078 : clé sur les champs affichés, pas l'objet carte
+    // entier (nouvel objet à chaque tick de progression).
+    val peak = remember(card.key, card.title, card.text, card.progress, card.progressMax) {
+        PulsePeak.of(card, System.currentTimeMillis())
+    }
     val title = peak.title.takeIf { !redacted && it.isNotBlank() }
     val message = peak.message.takeIf { !redacted && it.isNotBlank() }
     val artist = peak.artist.takeIf { !redacted && it.isNotBlank() }

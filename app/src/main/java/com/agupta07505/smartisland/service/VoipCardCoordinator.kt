@@ -157,7 +157,7 @@ internal class VoipCardCoordinator(
                         "VoipReconcile",
                         "${candidates.size} candidates, best=${bestKey ?: "none"} -> " + when {
                             best != null -> "promoting the app's own call notification to a call card"
-                            VoipCallSignal.voiceCapture -> "no qualifying notification, showing the button-less 'Call in progress' card"
+                            (VoipCallSignal.voiceCapture || VoipCallSignal.telecomCall) -> "no qualifying notification, showing the button-less call card"
                             else -> "no qualifying notification and no voice capture: no card"
                         }
                     )
@@ -171,13 +171,13 @@ internal class VoipCardCoordinator(
                 if (best != null) {
                     notificationRepository.removeNotification(VOIP_CARD_KEY)
                     host.handlePost(best, settings)
-                } else if (VoipCallSignal.voiceCapture) {
+                } else if (VoipCallSignal.voiceCapture || VoipCallSignal.telecomCall) {
                     notificationRepository.postNotification(
                         IslandNotification(
                             key = VOIP_CARD_KEY,
                             packageName = ownPackage,
-                            appName = "Voice call",
-                            title = "Call in progress",
+                            appName = "Appel",
+                            title = "Appel en cours",
                             text = "",
                             timeMillis = VoipCallSignal.sinceMillis
                                 .takeIf { it > 0 } ?: System.currentTimeMillis(),

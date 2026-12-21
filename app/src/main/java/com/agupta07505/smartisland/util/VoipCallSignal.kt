@@ -22,12 +22,15 @@ object VoipCallSignal {
         private set
     /** True while some app records with the VOICE_COMMUNICATION source (confirms a real call). */
     @Volatile var voiceCapture: Boolean = false
+    /** BUG-079 : appel télécom classique (MODE_IN_CALL), pas VoIP. */
+    @Volatile var telecomCall: Boolean = false
 
     fun setActive(value: Boolean, nowMillis: Long = System.currentTimeMillis()) {
         if (value && !active) sinceMillis = nowMillis
         if (!value) {
             sinceMillis = 0L
             voiceCapture = false
+            telecomCall = false
         }
         active = value
     }

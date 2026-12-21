@@ -293,6 +293,7 @@ object BatteryDiagnostics {
         ambientRegistry.reset(SystemClock.elapsedRealtime())
         synchronized(windows) {
             windows.values.forEach { it.lastDrawNs = 0L; it.draws.set(0) }
+            retiredWindows.clear()
         }
         synchronized(topPackages) { topPackages.clear() }
         startedAtMs = System.currentTimeMillis()
@@ -431,10 +432,34 @@ object BatteryDiagnostics {
         // Incrémenté dans l'écouteur de dessin, donc diagnostic
         // activé seulement : coût nul diagnostic coupé.
         val draws = AtomicLong(0)
+        val bornElapsedMs: Long = SystemClock.elapsedRealtime()
+        @Volatile var lastWidthPx: Int = 0
+        @Volatile var lastHeightPx: Int = 0
     }
 
     private val windows: MutableMap<View, WindowEntry> =
         Collections.synchronizedMap(WeakHashMap<View, WindowEntry>())
+
+    /**
+     * BUG-020 : agrégat borné des fenêtres retirées pendant la
+     * mesure. Sans lui, une fenêtre principale recréée (session,
+     * écran, urgence) emportait ses dessins hors du rapport par
+     * fenêtre : mesure 1.11.25, 28 655 dessins île sans fenêtre.
+     * Clé rôle+taille, aucune référence à la vue, plafond dur.
+     */
+    private data class RetiredWindowKey(
+        val surface: BatterySurface, val name: String,
+        val widthPx: Int, val heightPx: Int
+    )
+
+    private class RetiredWindowStats {
+        var count: Long = 0L
+        var draws: Long = 0L
+        var lifetimeMs: Long = 0L
+        var maxDrawsOneWindow: Long = 0L
+    }
+
+    private val retiredWindows = mutableMapOf<RetiredWindowKey, RetiredWindowStats>()
 
     private class SurfaceStats {
         val draws = AtomicLong(0)
@@ -502,12 +527,39 @@ object BatteryDiagnostics {
                     .also { windows[view] = it }
             }
         }
+        if (view.width > 0) entry.lastWidthPx = view.width
+        else if (params != null && params.width > 0) entry.lastWidthPx = params.width
+        if (view.height > 0) entry.lastHeightPx = view.height
+        else if (params != null && params.height > 0) entry.lastHeightPx = params.height
         if (enabled) attachDrawListener(view, entry)
     }
 
     /** À appeler avant le removeView d'une surface principale. */
     fun unregisterWindow(view: View) {
-        val entry = synchronized(windows) { windows.remove(view) } ?: return
+        val entry = synchronized(windows) {
+            val removed = windows.remove(view)
+            if (removed != null && enabled) {
+                val width = if (view.width > 0) view.width else removed.lastWidthPx
+                val height = if (view.height > 0) view.height else removed.lastHeightPx
+                val key = RetiredWindowKey(
+                    removed.surface, removed.windowName ?: "sans rôle", width, height
+                )
+                val stats = retiredWindows[key] ?: RetiredWindowStats().also {
+                    if (retiredWindows.size < 32) retiredWindows[key] = it
+                }
+                if (retiredWindows[key] === stats) {
+                    stats.count++
+                    stats.draws += removed.draws.get()
+                    stats.lifetimeMs +=
+                        (SystemClock.elapsedRealtime() - removed.bornElapsedMs)
+                            .coerceAtLeast(0L)
+                    if (removed.draws.get() > stats.maxDrawsOneWindow) {
+                        stats.maxDrawsOneWindow = removed.draws.get()
+                    }
+                }
+            }
+            removed
+        } ?: return
         detachDrawListener(view, entry)
     }
 
@@ -811,9 +863,26 @@ object BatteryDiagnostics {
                 "$draws dessins (${BatteryReportFormat.perMinute(draws, elapsed)})" +
                 if (attached) "" else " (non attachée)")
         }
-        appendLine("- une fenêtre retirée pendant la fenêtre de mesure " +
-            "n'apparaît plus ici ; ses dessins restent dans l'agrégat " +
-            "« Île » ci-dessus.")
+        val retired = synchronized(windows) {
+            retiredWindows.entries
+                .filter { it.key.surface == BatterySurface.Island }
+                .map { it.key to it.value }
+                .sortedByDescending { it.second.draws }
+        }
+        retired.forEach { (key, stats) ->
+            val rate = if (stats.lifetimeMs > 0L) {
+                "%.1f/min d'attachement".format(
+                    stats.draws * 60_000.0 / stats.lifetimeMs)
+            } else "durée inconnue"
+            appendLine("- île ${key.name} retirée : ${key.widthPx}×${key.heightPx} px, " +
+                "${stats.count} instance(s), ${stats.draws} dessins " +
+                "(${BatteryReportFormat.perMinute(stats.draws, elapsed)}, $rate, " +
+                "max ${stats.maxDrawsOneWindow} sur une fenêtre, " +
+                "durée cumulée ${BatteryReportFormat.duration(stats.lifetimeMs / 1000L)})")
+        }
+        if (retired.isEmpty()) {
+            appendLine("- aucune fenêtre île retirée pendant la mesure")
+        }
     }
 
     private fun StringBuilder.appendAmbientSection() {

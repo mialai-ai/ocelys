@@ -27,7 +27,13 @@ data class VoipNotificationFacts(
 object VoipCallDetector {
     private const val THRESHOLD = 4
 
-    fun isVoipAudioMode(mode: Int): Boolean = mode == AudioManager.MODE_IN_COMMUNICATION
+    // BUG-079 : un appel télécom classique (démarré par l'assistant
+    // vocal par exemple) met l'audio en MODE_IN_CALL, pas en
+    // MODE_IN_COMMUNICATION (VoIP) : les deux sont un appel en cours.
+    fun isVoipAudioMode(mode: Int): Boolean =
+        mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_IN_CALL
+
+    fun isTelecomAudioMode(mode: Int): Boolean = mode == AudioManager.MODE_IN_CALL
 
     private val UNMUTE_WORDS = listOf(
         "unmute", "stummschaltung aufheben", "reactivar micr", "activar micr", "réactiver le micro",

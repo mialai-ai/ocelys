@@ -70,7 +70,14 @@ internal class CollapsedPulseDriver(
                 val quiet = before == null && card.quietArrival && !card.timerFinished
                 // Changed content pulses again for notifications and music (new track). Airplane / DND / mode
                 // cards count too: when they flip, it's the opposite event under the same id.
-                val refreshes = changed && (entry.kind == CollapsedPulse.Kind.Notification ||
+                // BUG-078/020 : un tick de progression en cours ne
+                // réarme ni ne prolonge le pulse (F-Droid change de
+                // texte à chaque tick) ; la fin de progression, elle,
+                // reste un changement et pulse une fois.
+                val progressOngoing = card.progressMax > 0 ||
+                    card.category == "progress"
+                val refreshes = changed && !progressOngoing &&
+                    (entry.kind == CollapsedPulse.Kind.Notification ||
                     card.mode == IslandMode.Music || CollapsedPulse.flipsInPlace(card))
                 if (refreshes) next = CollapsedPulse.rearm(next, entry.id)
                 // a timer running out pulses again regardless of the app's own switch

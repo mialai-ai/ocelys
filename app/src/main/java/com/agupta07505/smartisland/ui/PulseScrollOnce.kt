@@ -43,7 +43,9 @@ private class ScrollOnce {
 internal fun Modifier.pulseScrollOnce(text: String): Modifier {
     val need = LocalPulseScrollNeed.current
     val density = LocalDensity.current.density
-    val scroll = remember(text) { ScrollOnce() }
+    // BUG-078 : pas de relance du défilement à chaque nouveau
+    // libellé d'une même carte (progression qui ticke).
+    val scroll = remember { ScrollOnce() }
     val overflowPx = scroll.overflowPx
     // DEMANDE-019 / BUG-020 : pas de 50 ms (jamais vsync), surface
     // visible et animations système activées seulement.
@@ -54,7 +56,7 @@ internal fun Modifier.pulseScrollOnce(text: String): Modifier {
         requestedActive = overflowPx > 0 && !animationsOff,
         running = gateOpen && overflowPx > 0 && scroll.offsetPx < overflowPx
     )
-    LaunchedEffect(text, overflowPx, gateOpen) {
+    LaunchedEffect(overflowPx, gateOpen) {
         scroll.offsetPx = 0f
         if (!gateOpen || overflowPx <= 0) return@LaunchedEffect
         val overflowDp = overflowPx / density

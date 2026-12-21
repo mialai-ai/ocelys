@@ -111,6 +111,7 @@ class VoipCallMonitor(
             )
         }
         if (inCall) {
+            VoipCallSignal.telecomCall = VoipCallDetector.isTelecomAudioMode(mode)
             endJob?.cancel()
             endJob = null
             if (!VoipCallSignal.active) {

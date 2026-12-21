@@ -55,6 +55,9 @@ class SmartIslandNotificationRepository(
     /** BUG-078 : dernier développement automatique par clé, pour temporiser les réouvertures. */
     private val lastAutoExpandAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** BUG-078 : idem par paquet pour les progressions (clés qui tournent, retrait/repost). */
+    private val lastProgressExpandAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Idée 20 : cartes reportées, clé vers échéance murale. */
     private val snoozedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -168,14 +171,25 @@ class SmartIslandNotificationRepository(
         // qui republie en rafale ne rouvre pas l'île en boucle.
         val nowExpand = nowMs()
         val lastExpand = lastAutoExpandAt[notification.key] ?: 0L
-        val throttled = !isNewNotification && !timerBecameFinished &&
+        val progressOngoing = notification.progressMax > 0 ||
+            notification.category == "progress"
+        val lastProgressExpand = lastProgressExpandAt[notification.packageName] ?: 0L
+        // BUG-078 : une progression ne rouvre qu'une fois par rafale
+        // et par paquet, même si la clé est nouvelle ou repostée
+        // après retrait (F-Droid : 254 posts, 175 retraits).
+        val throttled = (!isNewNotification && !timerBecameFinished &&
             notification.category != "msg" && notification.category != "call" &&
-            nowExpand - lastExpand < AUTO_EXPAND_SAME_KEY_MIN_MS
+            nowExpand - lastExpand < AUTO_EXPAND_SAME_KEY_MIN_MS) ||
+            (progressOngoing && !timerBecameFinished &&
+                nowExpand - lastProgressExpand < AUTO_EXPAND_PROGRESS_MIN_MS)
         if (autoExpand && (isNewNotification || timerBecameFinished || newMessage) && !throttled) {
             if (lastAutoExpandAt.size > 128) {
                 lastAutoExpandAt.entries.removeIf { nowExpand - it.value > AUTO_EXPAND_SAME_KEY_MIN_MS }
             }
             lastAutoExpandAt[notification.key] = nowExpand
+            if (progressOngoing) {
+                lastProgressExpandAt[notification.packageName] = nowExpand
+            }
             _autoExpandEvent.tryEmit(notification.key)
         } else if (autoExpand) {
             // nothing new about it, the island does not open for it
@@ -262,6 +276,7 @@ class SmartIslandNotificationRepository(
         /** How long a card posted with auto-expand keeps its pulse back while the island decides to open on it. */
         const val EXPECT_EXPAND_MS = 400L
         const val AUTO_EXPAND_SAME_KEY_MIN_MS = 20_000L
+        const val AUTO_EXPAND_PROGRESS_MIN_MS = 60_000L
     }
 }
 

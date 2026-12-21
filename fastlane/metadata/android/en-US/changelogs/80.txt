@@ -1,0 +1,1 @@
+Ongoing call shown in the island for the whole call, including calls started by the voice assistant.

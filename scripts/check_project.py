@@ -549,6 +549,14 @@ for _token in ["progressOngoing", "AUTO_EXPAND_SAME_KEY_MIN_MS"]:
     if _token not in _repo:
         errors.append(f"Progression/temporisation absente : {_token} (BUG-078)")
 
+# BUG-079 : appel télécom classique présent pendant tout l'appel.
+_detector=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/VoipCallDetector.kt").read_text()
+if "AudioManager.MODE_IN_CALL" not in _detector:
+    errors.append("Mode audio télécom non écouté (BUG-079)")
+_coord=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/VoipCardCoordinator.kt").read_text()
+if "VoipCallSignal.telecomCall" not in _coord:
+    errors.append("Carte appel télécom absente (BUG-079)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")
