@@ -468,12 +468,14 @@ private fun PeakText(
     direction: Int = 0
 ) {
     MorphSwap(text, enabled = morphs, direction = direction) { shown ->
-        // BUG-012 : tronqué proprement avec une ellipse dans la place
-        // allouée (plafonnée, voir PulseWidth.MAX_*_DP), jamais forcé
-        // en entier au détriment des coins arrondis de la pilule.
+        // DEMANDE-019 rouverte : la pilule pulse tronquait encore
+        // (« 7 applications en cours d... ») car pulseScrollOnce
+        // existait sans être branché. Le texte défile une fois dans
+        // sa place allouée, jamais forcé en entier au détriment des
+        // coins arrondis (BUG-012).
         Text(
             text = shown,
-            modifier = modifier,
+            modifier = modifier.pulseScrollOnce(shown),
             color = Color.White,
             fontSize = PEAK_TEXT_SP.sp,
             fontWeight = weight,

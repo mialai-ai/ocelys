@@ -535,6 +535,20 @@ for _token in ["fun showHandle()", "fun snapToEdge(", "FLAG_NOT_TOUCHABLE"]:
     if _token not in _stats:
         errors.append(f"Poignée/aimantation stats absente : {_token} (BUG-077)")
 
+# DEMANDE-019 rouverte / BUG-078 : texte pilule pulse défilant
+# branché et gaté, progression sans redéveloppement en boucle.
+_peak=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/PulsePeakLayer.kt").read_text()
+if "modifier.pulseScrollOnce(shown)" not in _peak:
+    errors.append("Texte pilule pulse sans défilement (DEMANDE-019)")
+_scroll=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/PulseScrollOnce.kt").read_text()
+for _token in ["LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()", "delay(50L)"]:
+    if _token not in _scroll:
+        errors.append(f"Défilement pilule non gaté : {_token} (DEMANDE-019)")
+_repo=(ROOT/"app/src/main/java/com/agupta07505/smartisland/data/SmartIslandNotificationRepository.kt").read_text()
+for _token in ["progressOngoing", "AUTO_EXPAND_SAME_KEY_MIN_MS"]:
+    if _token not in _repo:
+        errors.append(f"Progression/temporisation absente : {_token} (BUG-078)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

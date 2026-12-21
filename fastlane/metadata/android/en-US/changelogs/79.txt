@@ -1,0 +1,1 @@
+Long pill text scrolls; progress updates no longer re-expand the island in a loop.

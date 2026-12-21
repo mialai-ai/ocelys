@@ -52,6 +52,9 @@ class SmartIslandNotificationRepository(
     /** Keys posted with auto-expand and until when the island is expected to open on them. */
     private val expectExpandUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** BUG-078 : dernier développement automatique par clé, pour temporiser les réouvertures. */
+    private val lastAutoExpandAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Idée 20 : cartes reportées, clé vers échéance murale. */
     private val snoozedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -138,8 +141,16 @@ class SmartIslandNotificationRepository(
                 val existing = updated[index]
                 timerBecameFinished = notification.timerFinished && !existing.timerFinished
                 // a chat posts every message under 1 key: a new message is an arrival too
+                // BUG-078 : une progression en cours (F-Droid « 7 applications
+                // en cours de mise à jour ») change de texte à chaque tick,
+                // ce n'est pas un nouveau message : jamais de redéveloppement
+                // en boucle. La fin de progression (barre disparue) reste
+                // une vraie nouvelle et peut rouvrir.
+                val progressOngoing = notification.progressMax > 0 ||
+                    notification.category == "progress"
                 newMessage = notification.mode == IslandMode.Notification &&
                     existing.mode == IslandMode.Notification &&
+                    !progressOngoing &&
                     (notification.timeMillis != existing.timeMillis || notification.title != existing.title ||
                         notification.text != existing.text)
                 updated[index] = notification.copy(
@@ -152,7 +163,19 @@ class SmartIslandNotificationRepository(
             updated.takeLast(MAX_STORED_NOTIFICATIONS)
         }
         // a timer that runs out is announced again although its key is the same
-        if (autoExpand && (isNewNotification || timerBecameFinished || newMessage)) {
+        // BUG-078 : temporisation des réouvertures même clé (hors
+        // messages et appels, vraies nouvelles immédiates) : une app
+        // qui republie en rafale ne rouvre pas l'île en boucle.
+        val nowExpand = nowMs()
+        val lastExpand = lastAutoExpandAt[notification.key] ?: 0L
+        val throttled = !isNewNotification && !timerBecameFinished &&
+            notification.category != "msg" && notification.category != "call" &&
+            nowExpand - lastExpand < AUTO_EXPAND_SAME_KEY_MIN_MS
+        if (autoExpand && (isNewNotification || timerBecameFinished || newMessage) && !throttled) {
+            if (lastAutoExpandAt.size > 128) {
+                lastAutoExpandAt.entries.removeIf { nowExpand - it.value > AUTO_EXPAND_SAME_KEY_MIN_MS }
+            }
+            lastAutoExpandAt[notification.key] = nowExpand
             _autoExpandEvent.tryEmit(notification.key)
         } else if (autoExpand) {
             // nothing new about it, the island does not open for it
@@ -238,6 +261,7 @@ class SmartIslandNotificationRepository(
         const val MAX_STORED_NOTIFICATIONS = 50
         /** How long a card posted with auto-expand keeps its pulse back while the island decides to open on it. */
         const val EXPECT_EXPAND_MS = 400L
+        const val AUTO_EXPAND_SAME_KEY_MIN_MS = 20_000L
     }
 }
 

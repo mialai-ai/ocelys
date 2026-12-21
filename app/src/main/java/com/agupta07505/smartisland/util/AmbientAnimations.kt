@@ -52,6 +52,7 @@ enum class AmbientAnimationName(val label: String, val stepMs: Long) {
     // du ticker quand elle est fixe, sinon période minimale /
     // nominale (dite dans le libellé quand elle varie).
     ExpandedMarquee("Texte développé défilant (pas de 50 ms)", 50L),
+    PulseTextScroll("Texte pilule pulse défilant (pas de 50 ms)", 50L),
     WifiArcs("Arcs Wi-Fi (cycle 600 ms)", 600L),
     BluetoothAlternate("Alternance Bluetooth image/batterie (3 s)", 3_000L),
     AnimatedMedia("Image animée de notification (GIF, cadence du fichier)", 50L),
