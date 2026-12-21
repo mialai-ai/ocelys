@@ -73,7 +73,7 @@ object IslandPriority {
 
     fun canIdleOut(n: IslandNotification): Boolean = when (n.mode) {
         IslandMode.Notification -> !n.isStickyNote
-        IslandMode.Music -> !n.mediaIsPlaying
+        IslandMode.Music -> false // BUG-081 pause présente
         IslandMode.Stopwatch,
         IslandMode.Timer,
         IslandMode.ScreenRecording,

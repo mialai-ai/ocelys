@@ -90,7 +90,8 @@ object MediaSessionFallbackRules {
         disabledPackages: Set<String>
     ): Boolean {
         if (!serviceEnabled || musicDisabledEverywhere) return false
-        if (!snapshot.isPlaying || snapshot.title.isNullOrBlank()) return false
+        // BUG-081 : pause présente, reprise possible ; seul ignorer explicite (dismissedTitle) ou fin de session la retire.
+        if (snapshot.isSessionInactive || snapshot.title.isNullOrBlank()) return false
         if (snapshot.packageName == ownPackage || snapshot.packageName in disabledPackages) return false
         if (existingNotifications.any { it.mode == IslandMode.Music && it.packageName == snapshot.packageName }) {
             return false
@@ -158,9 +159,7 @@ class MediaSessionWatcher(
     fun emitActive() {
         if (!started) return
         watched.values.forEach { w ->
-            if (isPlayingLike(w.state?.state)) {
-                scheduleReport(w)
-            }
+            if (w.metadata != null) scheduleReport(w)
         }
     }
 
@@ -203,9 +202,7 @@ class MediaSessionWatcher(
                 AppLogRecorder.e(TAG, "Media session callback could not be registered", e)
             }
             watched[token] = w
-            if (isPlayingLike(w.state?.state)) {
-                scheduleReport(w)
-            }
+            if (w.metadata != null) scheduleReport(w)
         }
     }
 

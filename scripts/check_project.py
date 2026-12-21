@@ -563,6 +563,14 @@ for _token in ["awaitFirstDown(requireUnconsumed = false)", "down.consume()"]:
     if _token not in _seek:
         errors.append(f"Barre musique sans revendication tactile : {_token} (BUG-080)")
 
+# BUG-081 : musique en pause présente sauf ignorer explicite.
+_watcher=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/MediaSessionWatcher.kt").read_text()
+if "snapshot.isSessionInactive || snapshot.title.isNullOrBlank()" not in _watcher:
+    errors.append("Carte musique pause non créée (BUG-081)")
+_priority=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/IslandPriority.kt").read_text()
+if "IslandMode.Music -> false // BUG-081" not in _priority:
+    errors.append("Musique pause rangée en idle (BUG-081)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

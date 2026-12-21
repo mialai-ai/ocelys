@@ -78,7 +78,7 @@ internal fun keepsPillVisible(notifications: List<IslandNotification>): Boolean 
         IslandMode.DownloadUpload -> n.transferState == TransferState.ACTIVE
         IslandMode.IncomingCall -> true
         // Playing media stays, a refresh or the next track must not restart the auto-hide
-        IslandMode.Music -> n.mediaIsPlaying
+        IslandMode.Music -> true // BUG-081 pause présente
         else -> false
     }
 }

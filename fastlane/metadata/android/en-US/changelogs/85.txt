@@ -1,0 +1,1 @@
+Paused music stays in the island so you can resume, unless you dismiss it. Music progress bar is draggable.
