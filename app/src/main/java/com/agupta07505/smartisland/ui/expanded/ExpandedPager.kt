@@ -288,6 +288,10 @@ internal fun CardPager(
             SwipeAction.fromId(settings.swipeRightAction) != SwipeAction.None)
     HorizontalPager(
         state = pagerState,
+        // BUG-074 : sans alignement haut, une page courte (mode
+        // avion, 76 dp) était centrée dans la hauteur de sa voisine
+        // composée, décalée vers le bas et coupée par la coquille.
+        verticalAlignment = Alignment.Top,
         // 1.8.0 : île repliée (préchauffage bref), aucune page voisine
         // composée ; ouverte, 1 voisine de chaque côté pour le glissé.
         beyondViewportPageCount = if (LocalCardShown.current) 1 else 0,

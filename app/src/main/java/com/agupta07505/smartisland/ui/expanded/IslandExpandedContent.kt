@@ -143,7 +143,13 @@ fun IslandExpandedContent(
         )
         val currentPage = pageHeight.page
         val currentNotification = pageHeight.notification
-        val targetHeight = pageHeight.targetHeight
+        // BUG-074 : réserve du compteur de file, ajoutée après la
+        // mesure et hors cache : empreinte du compteur (30 dp)
+        // moins le padding bas déjà mesuré (16 dp), plus respiration.
+        // Sans elle, le compteur en surimpression recouvrait le bas
+        // des cartes courtes (capture « Airplane mode » 3/3).
+        val counterReserve = if (notifications.size > 1) 20.dp else 0.dp
+        val targetHeight = pageHeight.targetHeight + counterReserve
         // The gesture supplies the dragged step's height (the shell reads it directly)
         val stepDrag = LocalStepDrag.current
 
@@ -211,8 +217,8 @@ fun IslandExpandedContent(
             // flèches carte par carte. Sans lui, rien ne disait
             // combien de notifications attendaient derrière la
             // carte ouverte et la bulle secondaire. Pilule bornée
-            // en bas de la carte, elle ne change ni la hauteur ni
-            // la géométrie de la coquille.
+            // en bas de la carte, dans la réserve de hauteur
+            // BUG-074, sans recouvrir le contenu.
             if (cardLayerShown && !portraitPickerOpen && notifications.size > 1) {
                 val current = selectedIndex.coerceIn(0, notifications.lastIndex)
                 Row(

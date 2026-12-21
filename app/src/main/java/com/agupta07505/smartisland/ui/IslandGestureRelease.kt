@@ -218,6 +218,11 @@ private fun TouchState.tapCollapsedPill() {
     if (settings.autoHidePill && ui.isAutoHidden) {
         ui.isAutoHidden = false
         ui.touch()
+    } else if (widgetTap == WidgetTapAction.RevealStoredCards) {
+        // BUG-072 : bande caméra en mode widgets = bascule vers les
+        // notifications en un appui, explicite, avant les zones
+        // glyphe/valeur, comme l'autre sens (BUG-069).
+        wiring.actions.idle.revealCards()
     } else if (widgetTap == WidgetTapAction.GlyphTap && ui.onWidgetGlyphTap != null) {
         ui.onWidgetGlyphTap?.invoke()
     } else if (widgetTap == WidgetTapAction.ValueTap && ui.onWidgetValueTap != null) {

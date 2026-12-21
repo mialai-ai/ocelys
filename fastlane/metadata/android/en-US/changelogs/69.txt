@@ -1,0 +1,1 @@
+Island: instant widget/notification switching both ways, sticky notes present at their proper importance, new option to switch back to notifications when one arrives, readable Airplane mode card with no overlap. Install over the previous version, settings preserved.

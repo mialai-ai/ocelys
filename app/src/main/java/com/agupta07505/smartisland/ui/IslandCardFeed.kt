@@ -83,6 +83,7 @@ internal class IslandCardFeed(
     private val secondaryApart: StateFlow<Boolean>,
     private val collapse: () -> Unit,
     private val widgetIslandHolds: () -> Boolean,
+    private val closeWidgetIsland: () -> Unit = {},
     private val elapsedMs: () -> Long = { SystemClock.elapsedRealtime() }
 ) {
 
@@ -234,7 +235,10 @@ internal class IslandCardFeed(
     private val userRevealedLive = MutableStateFlow<Set<String>>(emptySet())
 
     fun revealIdleCards(tapAnimation: Boolean = true) {
-        if (tapAnimation && widgetIslandHolds()) return
+        // BUG-072 : un appui explicite de révélation ferme d'abord
+        // l'île-widget semi-déployée au lieu d'être mangé par elle :
+        // un appui bascule, dans les deux sens.
+        if (tapAnimation && widgetIslandHolds()) closeWidgetIsland()
         // a tap that brings the stored cards back is a tap to open
         if (tapAnimation) {
             _idleClosedByTap.value = false
@@ -243,6 +247,24 @@ internal class IslandCardFeed(
         if (tapAnimation && idleHidden.value.isNotEmpty()) {
             holdIdleTapActive(IdleCloseSequence.openingMs(openingSpeed()).toLong())
         }
+        val hidden = idleHidden.value
+        val brought = baseVisible.value
+            .filter { it.awayToken() in hidden && liveMayTimeOut(it) }
+            .mapTo(HashSet()) { it.key }
+        if (brought.isNotEmpty()) userRevealedLive.update { it + brought }
+        idleHidden.value = emptySet()
+        tapAwayCards.value = emptySet()
+    }
+
+    /**
+     * DEMANDE-017 : nouvelle notification pendant les widgets au
+     * repos, option activée : révéler les cartes rangées et fermer
+     * l'île-widget, sans forcer l'ouverture en grand au-delà du
+     * réglage d'auto-ouverture (autoExpandBlockedByTap conservé).
+     */
+    private fun revealForNewNotification() {
+        closeWidgetIsland()
+        _idleClosedByTap.value = false
         val hidden = idleHidden.value
         val brought = baseVisible.value
             .filter { it.awayToken() in hidden && liveMayTimeOut(it) }
@@ -740,7 +762,8 @@ internal class IslandCardFeed(
         if (IslandPriority.canIdleOut(this)) idleToken() else IdleToken(key, 0L, liveAwayHash(this))
 
     private fun liveMayTimeOut(n: IslandNotification) =
-        !IslandPriority.canIdleOut(n) && n.mode != IslandMode.IncomingCall &&
+        !n.isStickyNote &&
+            !IslandPriority.canIdleOut(n) && n.mode != IslandMode.IncomingCall &&
             n.mode != IslandMode.Navigation &&
             !(n.mode == IslandMode.LiveActivity && !orientation.value.isLandscape) &&
             // A running timer, stopwatch, recording or transfer stays on the pill: only the idle timeout is skipped,
@@ -750,7 +773,25 @@ internal class IslandCardFeed(
     fun start() {
         scope.launch {
             runSuspendCatchingLogged(TAG, "Idle-token cleanup failed") {
+                var knownKeys: Set<String>? = null
                 notifications.collect { raw ->
+                    // DEMANDE-017 : détection événementielle sur le flux
+                    // déjà collecté, aucun sondage. Première émission =
+                    // synchronisation initiale, jamais une arrivée.
+                    val rawKeySet = raw.mapTo(HashSet()) { it.key }
+                    val known = knownKeys
+                    knownKeys = rawKeySet
+                    if (known != null &&
+                        raw.any {
+                            it.key !in known && it.mode == IslandMode.Notification && !it.quietArrival
+                        } &&
+                        settings.value.idleWidgetsEnabled &&
+                        settings.value.ocelysExtras().idleWidgetsSwitchToNotificationsOnNew &&
+                        (idleHidden.value.isNotEmpty() || tapAwayCards.value.isNotEmpty() ||
+                            widgetIslandHolds())
+                    ) {
+                        revealForNewNotification()
+                    }
                     // a card keeps its token only while it is still the same card in the same state
                     val live = raw.map { it.awayToken() }.toSet()
                     idleHidden.update { hidden ->
@@ -773,9 +814,13 @@ internal class IslandCardFeed(
                 combine(visibleNotifications, expanded, isInputActive,
                     idleTimeoutRestart, pulse.state.map { it.busy }.distinctUntilChanged()
                 ) { list, isExpanded, inputActive, restart, pulsing ->
-                    if (isExpanded || inputActive || pulsing || list.isEmpty()) null
-                    else if (list.any { !IslandPriority.canIdleOut(it) }) null
-                    else list.map { it.key } to restart
+                    // BUG-073 : un pense-bête persistant ne bloque pas le
+                    // rangement des autres cartes et n'est jamais rangé
+                    // par le délai ; seules les cartes éligibles comptent.
+                    val eligible = list.filter { IslandPriority.canIdleOut(it) }
+                    if (isExpanded || inputActive || pulsing || eligible.isEmpty() ||
+                        list.any { !IslandPriority.canIdleOut(it) && !it.isStickyNote }) null
+                    else eligible.map { it.key } to restart
                 }.distinctUntilChanged().collectLatest { keys ->
                     if (keys == null) return@collectLatest
                     if (settings.value.idleTimeoutNever) return@collectLatest

@@ -80,7 +80,10 @@ data class OcelysIslandExtras(
     val contextHideContexts: Set<ContextHideContext> = emptySet(),
     val contextHideSurfaces: Set<ContextHideSurface> = emptySet(),
     val contextHidePackages: Set<String> = emptySet(),
-    val contextHideExemptPackages: Set<String> = emptySet()
+    val contextHideExemptPackages: Set<String> = emptySet(),
+    // DEMANDE-017 — nouvelle notification en widgets au repos :
+    // passer en mode notifications. Désactivé par défaut.
+    val idleWidgetsSwitchToNotificationsOnNew: Boolean = false
 ) {
     fun toJson(): String = JSONObject().apply {
         put("splitOrder", splitOrder.name)
@@ -122,6 +125,7 @@ data class OcelysIslandExtras(
         put("contextHideSurfaces", JSONArray(contextHideSurfaces.map { it.name }))
         put("contextHidePackages", JSONArray(contextHidePackages.toList()))
         put("contextHideExemptPackages", JSONArray(contextHideExemptPackages.toList()))
+        put("idleWidgetsSwitchToNotificationsOnNew", idleWidgetsSwitchToNotificationsOnNew)
     }.toString()
 
     companion object {
@@ -220,7 +224,8 @@ data class OcelysIslandExtras(
                     "contextHideSurfaces", ContextHideSurface.entries
                 ),
                 contextHidePackages = packages("contextHidePackages"),
-                contextHideExemptPackages = packages("contextHideExemptPackages")
+                contextHideExemptPackages = packages("contextHideExemptPackages"),
+                idleWidgetsSwitchToNotificationsOnNew = bool("idleWidgetsSwitchToNotificationsOnNew", false)
             )
         }
     }

@@ -821,6 +821,8 @@
     <string name="idle_units_note">Auto follows your region. Temperature applies to Weather and battery temperature; wind speed to Wind.</string>
     <string name="idle_off_when_stored_title">Pause during active notifications</string>
     <string name="idle_off_when_stored_desc">Hides idle widgets while notifications are showing on the island.</string>
+    <string name="idle_switch_to_notifications_title">New notification: switch to notifications</string>
+    <string name="idle_switch_to_notifications_desc">When a new notification arrives while idle widgets are showing, the island switches to notifications right away and reveals stored cards.</string>
     <string name="led_tick_title">Animation style</string>
     <string name="led_tick_switch_title">LED step animation</string>
     <string name="led_tick_switch_desc">Animate widget text and icons in crisp LED steps instead of sliding smoothly.</string>

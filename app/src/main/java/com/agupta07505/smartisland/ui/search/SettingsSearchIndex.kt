@@ -354,6 +354,11 @@ private fun SearchIndexBuilder.addIdleWidgetEntries() {
         str(R.string.idle_off_when_stored_desc), listOf("stored", "notification", "hide", "off"), "idle.off_stored"
     )
     add(
+        "idle.switch_to_notifications", str(R.string.idle_switch_to_notifications_title), idle, idleScreen,
+        Icons.Rounded.Timer, str(R.string.idle_switch_to_notifications_desc),
+        listOf("notification", "nouvelle", "widget", "repos", "basculer", "mode"), "idle.switch_to_notifications"
+    )
+    add(
         "idle.off_long_press", str(R.string.idle_off_after_long_press_title), idle, idleScreen, Icons.Rounded.Timer,
         str(R.string.idle_off_after_long_press_desc), listOf("long press", "hide", "pill", "off"), "idle.off_long_press"
     )

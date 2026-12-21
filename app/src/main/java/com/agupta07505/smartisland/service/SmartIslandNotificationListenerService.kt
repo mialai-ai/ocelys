@@ -739,7 +739,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
 
     private fun processNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         runCatchingLogged(TAG, "onNotificationPosted callback failed") {
-        if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runCatchingLogged
+        if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn) && !NotificationModeRules.isOwnReminder(sbn, packageName)) return@runCatchingLogged
         // Écran éteint/AOD : travail minimal et différé, rien d'autre.
         if (!screenNow()) {
             pendingResync = true
@@ -885,7 +885,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         val job = serviceScope.launch {
             runSuspendCatchingLogged(TAG, failureLabel) {
                 delay(removalDelayMs(sbn.key))
-                if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runSuspendCatchingLogged
+                if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn) && !NotificationModeRules.isOwnReminder(sbn, packageName)) return@runSuspendCatchingLogged
 
                 val now = SystemClock.elapsedRealtime()
                 if (NotificationRemovalRules.isInReplyGrace(now, replyGraceUntil[sbn.key])) {
@@ -1036,7 +1036,7 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
         capturedRanking: CapturedNotificationRanking? = null,
         verdict: NotificationAdmission.Verdict? = null
     ) {
-        if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return
+        if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn) && !NotificationModeRules.isOwnReminder(sbn, packageName)) return
         val notification = sbn.notification
         // Réutilisé seulement si classé avec cette même instance de
         // réglages ; réglages changés = un seul reclassement, qui

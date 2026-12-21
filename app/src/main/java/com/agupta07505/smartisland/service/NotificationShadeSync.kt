@@ -254,7 +254,7 @@ internal class NotificationShadeSync(
         if (request.candidates) {
             // Filtre des déjà stockées avant classification si onlyMissing.
             val candidates = snapshot
-                .filter { it.packageName != packageName }
+                .filter { it.packageName != packageName || NotificationModeRules.isOwnReminder(it, packageName) }
                 .filter { !request.onlyMissing || it.key !in stored }
                 .map { it to admission.verdict(it, settings) }
                 .filter { (_, verdict) -> verdict.reason == null }
@@ -317,7 +317,7 @@ internal class NotificationShadeSync(
             return
         }
         val missing = snapshot
-            .filter { it.packageName != packageName && it.key !in stored }
+            .filter { (it.packageName != packageName || NotificationModeRules.isOwnReminder(it, packageName)) && it.key !in stored }
             .map { it to admission.verdict(it, settings) }
             .filter { (_, verdict) -> verdict.reason == null }
             .filter { (sbn, verdict) ->

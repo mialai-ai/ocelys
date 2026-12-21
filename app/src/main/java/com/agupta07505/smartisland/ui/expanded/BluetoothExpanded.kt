@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -141,7 +142,12 @@ fun BluetoothExpanded(
         )
 
         Spacer(Modifier.width(8.dp))
-        if (hasCategoryGlyph(notification?.category)) {
+        // BUG-074 : un état de l'appareil (mode avion, sonnerie, Ne
+        // pas déranger) a déjà son icône à gauche ; la tuile de droite
+        // répétait la même icône en double. Rien à droite pour eux.
+        if (DeviceStates.isDeviceState(notification?.category)) {
+            Unit
+        } else if (hasCategoryGlyph(notification?.category)) {
             CategoryGlyph(notification?.category, accent, settings)
         } else {
             BluetoothTrailing(batteryLevel, batteryColor, batteryIcon, settings)
@@ -187,7 +193,8 @@ private fun RowScope.ConnectionInfo(
                 color = LocalIslandPalette.current.text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(4.dp))
             Row(

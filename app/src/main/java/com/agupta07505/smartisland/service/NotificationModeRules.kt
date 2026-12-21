@@ -10,6 +10,7 @@ package com.agupta07505.smartisland.service
 import android.app.Notification
 import android.app.NotificationManager
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import com.agupta07505.smartisland.model.IslandMode
 
 /** Decisions the notification listener makes from a mode, a removal reason or an importance alone. */
@@ -76,6 +77,29 @@ internal object NotificationModeRules {
     fun isStickyNote(packageName: String, category: String?): Boolean =
         category == Notification.CATEGORY_REMINDER ||
             packageName in STICKY_NOTE_PACKAGES
+
+    /**
+     * BUG-073 : un pense-bête créé dans Ocelys lui-même. L'écouteur
+     * exclut le propre paquet en bloc, donc il n'entrait jamais dans
+     * l'île. Seul le canal pense-bête, en catégorie rappel, est
+     * admis ; toute autre notification Ocelys reste exclue. Admis
+     * comme pense-bête : présent à sa juste importance, silencieux,
+     * jamais promu ni ouvert automatiquement, jamais annulé du volet.
+     */
+    fun isOwnReminder(
+        packageName: String,
+        ownPackage: String,
+        category: String?,
+        channelId: String?
+    ): Boolean = packageName == ownPackage &&
+        category == Notification.CATEGORY_REMINDER &&
+        channelId == ReminderNotifications.CHANNEL_ID
+
+    fun isOwnReminder(sbn: StatusBarNotification, ownPackage: String): Boolean =
+        isOwnReminder(
+            sbn.packageName, ownPackage,
+            sbn.notification.category, sbn.notification.channelId
+        )
 
     private val STICKY_NOTE_PACKAGES = setOf(
         "pl.revanmj.notinotes",

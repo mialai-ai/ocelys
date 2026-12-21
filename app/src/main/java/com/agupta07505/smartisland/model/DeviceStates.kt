@@ -54,13 +54,13 @@ object DeviceStates {
     }
 
     fun airplane(on: Boolean): Card = Card(
-        IslandEvent.AIRPLANE_MODE, if (on) AIRPLANE_ON else AIRPLANE_OFF, "Airplane mode", if (on) "On" else "Off"
+        IslandEvent.AIRPLANE_MODE, if (on) AIRPLANE_ON else AIRPLANE_OFF, "Mode avion", if (on) "Activé" else "Désactivé"
     )
 
     fun ringer(ringerMode: Int): Card? = when (ringerMode) {
-        RINGER_MODE_NORMAL -> Card(IslandEvent.RING, RINGER_RING, "Ring", "Sound on")
-        RINGER_MODE_VIBRATE -> Card(IslandEvent.VIBRATE, RINGER_VIBRATE, "Vibrate", "Vibration only")
-        RINGER_MODE_SILENT -> Card(IslandEvent.SILENT, RINGER_SILENT, "Silent", "Sound and vibration off")
+        RINGER_MODE_NORMAL -> Card(IslandEvent.RING, RINGER_RING, "Sonnerie", "Son activé")
+        RINGER_MODE_VIBRATE -> Card(IslandEvent.VIBRATE, RINGER_VIBRATE, "Vibration", "Vibration seule")
+        RINGER_MODE_SILENT -> Card(IslandEvent.SILENT, RINGER_SILENT, "Silencieux", "Son et vibration coupés")
         else -> null
     }
 
@@ -81,7 +81,7 @@ object DeviceStates {
             if (status.fromRule) IslandEvent.MODE else IslandEvent.DND,
             category,
             name,
-            if (on) DndModes.detail(status) else "Off"
+            if (on) DndModes.detail(status) else "Désactivé"
         )
     }
 }

@@ -73,6 +73,18 @@ data class IslandNotification(
     val isLoud: Boolean
         get() = !isSilent
 
+    /**
+     * BUG-073 : pense-bête persistant (catégorie rappel ou application
+     * de notes épinglées connue). Présent à sa juste importance,
+     * silencieux, jamais promu ; mais il ne doit pas être rangé par
+     * le délai d'inactivité comme une notification ordinaire, sinon
+     * les widgets au repos reprennent la pilule et il « disparaît ».
+     * Le rangement manuel (appui pilule caméra) reste possible.
+     */
+    val isStickyNote: Boolean
+        get() = mode == IslandMode.Notification &&
+            (category == "reminder" || packageName in STICKY_NOTE_PACKAGES)
+
     val isUpload: Boolean
         get() = transferKind.pointsUp
 
@@ -88,6 +100,11 @@ data class IslandNotification(
                 CallActionRole.Answer
         }
 }
+
+private val STICKY_NOTE_PACKAGES = setOf(
+    "pl.revanmj.notinotes",
+    "de.dlyt.yanndroid.notinotes"
+)
 
 data class IslandNotificationAction(
     val title: String,

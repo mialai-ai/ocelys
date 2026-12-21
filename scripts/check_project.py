@@ -270,16 +270,17 @@ if "var interactive: Boolean = ScreenPowerState" in _watcher:
 if "private val screenPowerWatcher by lazy" not in _overlay:
     errors.append("screenPowerWatcher du service overlay non lazy (BUG-070)")
 
-# BUG-071 : les pense-bêtes persistants sont promus comme importants
-# (pas silencieux, admis même en cours), sans toucher aux autres
-# notifications silencieuses.
+# BUG-071 : les pense-bêtes persistants sont admis même en cours
+# et synchronisés, en restant silencieux à leur juste importance
+# (pas promus, pas d'ouverture automatique), sans toucher aux
+# autres notifications silencieuses.
 _mode_rules=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/NotificationModeRules.kt").read_text()
 _admission=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/NotificationAdmission.kt").read_text()
 _filter=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/NotificationFilter.kt").read_text()
 if "isStickyNote" not in _mode_rules or "pl.revanmj.notinotes" not in _mode_rules:
-    errors.append("Promotion des pense-bêtes absente (BUG-071)")
+    errors.append("Admission des pense-bêtes absente (BUG-071)")
 if "isStickyNote" not in _admission:
-    errors.append("Pense-bête encore silencieux pour l'île (BUG-071)")
+    errors.append("Juste importance des pense-bêtes absente (BUG-071)")
 if "isStickyNote" not in _filter:
     errors.append("Pense-bête persistant encore exclu de l'île (BUG-071)")
 # DEMANDE-014 : menu bêta édition visuelle abandonné, retiré.
@@ -302,6 +303,50 @@ if "CollapsibleCard" not in _apps or "AppProfileOverrides" not in _apps:
 _tools=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ToolsOverlay.kt").read_text()
 if "fun textZone" not in _tools or "ScrollView" not in _tools:
     errors.append("Zone texte défilante du contrôle absente (BUG-067)")
+
+# BUG-072 : bascule widget -> notification immédiate (fondu snap
+# depuis le repos, cas RevealStoredCards explicite avant les zones
+# glyphe/valeur, île-widget fermée au lieu de manger l'appui).
+_layout=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/IslandLayout.kt").read_text()
+_feed=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/IslandCardFeed.kt").read_text()
+if "BUG-072" not in _layout or "wasEmpty" not in _layout:
+    errors.append("Fondu widget -> notification non immédiat (BUG-072)")
+if "WidgetTapAction.RevealStoredCards" not in gesture_release:
+    errors.append("Révélation cartes rangées non explicite (BUG-072)")
+if "closeWidgetIsland()" not in _feed:
+    errors.append("Île-widget non fermée à la révélation (BUG-072)")
+
+# BUG-073 : pense-bête Ocelys admis (seul son canal, catégorie
+# rappel), pense-bête persistant jamais rangé par le délai idle.
+if "isOwnReminder" not in _mode_rules or "ReminderNotifications.CHANNEL_ID" not in _mode_rules:
+    errors.append("Pense-bête Ocelys non admis dans l'île (BUG-073)")
+if "isOwnReminder" not in _listener:
+    errors.append("Écouteur exclut encore le pense-bête Ocelys (BUG-073)")
+_priority=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/IslandPriority.kt").read_text()
+if "!n.isStickyNote" not in _priority:
+    errors.append("Pense-bête rangé par le délai idle (BUG-073)")
+
+# DEMANDE-017 : option nouvelle notification -> mode notifications,
+# désactivée par défaut, export/import JSON des compléments île.
+_extras=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/OcelysIslandExtras.kt").read_text()
+if _extras.count("idleWidgetsSwitchToNotificationsOnNew") < 3:
+    errors.append("Option DEMANDE-017 absente du modèle ou de l'export/import")
+if "val idleWidgetsSwitchToNotificationsOnNew: Boolean = false" not in _extras:
+    errors.append("Option DEMANDE-017 non désactivée par défaut")
+if "revealForNewNotification" not in _feed:
+    errors.append("Bascule DEMANDE-017 absente du flux de cartes")
+
+# BUG-074 : pager aligné en haut, réserve compteur hors mesure,
+# une seule icône d'état d'appareil, libellés français.
+_pager=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/expanded/ExpandedPager.kt").read_text()
+if "verticalAlignment = Alignment.Top" not in _pager:
+    errors.append("Pager non aligné en haut, page courte décalée (BUG-074)")
+_expanded=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/expanded/IslandExpandedContent.kt").read_text()
+if "counterReserve" not in _expanded:
+    errors.append("Réserve compteur absente (BUG-074)")
+_device_states=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/DeviceStates.kt").read_text()
+if '"Airplane mode"' in _device_states or '"Mode avion"' not in _device_states:
+    errors.append("Libellé mode avion non français (BUG-074)")
 
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)

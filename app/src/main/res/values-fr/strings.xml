@@ -820,6 +820,8 @@
     <string name="idle_units_note">Auto suit votre région. La température s\'applique à la météo et à la température de la batterie ; la vitesse du vent au widget Vent.</string>
     <string name="idle_off_when_stored_title">Pause pendant les notifications actives</string>
     <string name="idle_off_when_stored_desc">Masque les widgets de repos pendant que des notifications s\'affichent sur l\'île.</string>
+    <string name="idle_switch_to_notifications_title">Nouvelle notification : passer en mode notifications</string>
+    <string name="idle_switch_to_notifications_desc">Si une nouvelle notification arrive pendant que les widgets au repos sont affichés, l\'île bascule tout de suite en mode notifications et révèle les cartes rangées.</string>
     <string name="led_tick_title">Style d\'animation</string>
     <string name="led_tick_switch_title">Animation LED par pas</string>
     <string name="led_tick_switch_desc">Animer le texte et les icônes des widgets par pas LED nets au lieu d\'un glissement fluide.</string>

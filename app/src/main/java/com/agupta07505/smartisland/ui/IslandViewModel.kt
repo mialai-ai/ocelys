@@ -112,6 +112,10 @@ class IslandViewModel(
         secondaryApart = secondaryApart,
         collapse = { collapse() },
         widgetIslandHolds = { widgetIsland.holds() },
+        closeWidgetIsland = {
+            widgetIsland.close(snap = false)
+            widgetIsland.deferredExpandKey = null
+        },
         elapsedMs = elapsedMs
     )
 

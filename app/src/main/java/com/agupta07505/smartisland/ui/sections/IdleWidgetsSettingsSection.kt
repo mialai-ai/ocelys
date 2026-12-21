@@ -111,6 +111,8 @@ fun IdleWidgetsSettingsSection(
         LayoutModeTabs(selected = editing.mode, foldableMode = editing.foldableMode, onSelected = { tab = it })
 
         IdleMasterCard(
+            settings = settings,
+            repository = repository,
             enabled = enabled,
             offAfterTap = offAfterTap,
             offAfterLongPress = offAfterLongPress,
@@ -159,6 +161,8 @@ fun IdleWidgetsSettingsSection(
 
 @Composable
 private fun IdleMasterCard(
+    settings: SmartIslandSettings,
+    repository: SmartIslandSettingsRepository,
     enabled: Boolean,
     offAfterTap: Boolean,
     offAfterLongPress: Boolean,
@@ -195,6 +199,23 @@ private fun IdleMasterCard(
                     checked = offAfterLongPress,
                     modifier = Modifier.searchAnchor("idle.off_long_press"),
                     onCheckedChange = { scope.launch { modeRepository.setIdleOffAfterLongPress(landscape, it) } }
+                )
+                // DEMANDE-017 : option désactivée par défaut, dans
+                // les compléments île (export/import JSON compris).
+                SwitchRow(
+                    title = stringResource(R.string.idle_switch_to_notifications_title),
+                    subtitle = stringResource(R.string.idle_switch_to_notifications_desc),
+                    checked = settings.ocelysExtras().idleWidgetsSwitchToNotificationsOnNew,
+                    modifier = Modifier.searchAnchor("idle.switch_to_notifications"),
+                    onCheckedChange = { checked ->
+                        scope.launch {
+                            repository.setOcelysIslandExtrasJson(
+                                settings.ocelysExtras()
+                                    .copy(idleWidgetsSwitchToNotificationsOnNew = checked)
+                                    .toJson()
+                            )
+                        }
+                    }
                 )
                 SwitchRow(
                     title = stringResource(R.string.idle_off_when_stored_title),

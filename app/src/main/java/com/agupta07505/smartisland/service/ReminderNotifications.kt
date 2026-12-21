@@ -32,7 +32,10 @@ import com.agupta07505.smartisland.model.ReminderItem
 import com.agupta07505.smartisland.receiver.ReminderActionReceiver
 
 object ReminderNotifications {
-    private const val CHANNEL_ID = "ocelys_reminders"
+    // BUG-073 : canal reconnu par l'écouteur pour admettre les
+    // pense-bêtes Ocelys dans l'île malgré l'exclusion du propre
+    // paquet (les autres notifications Ocelys restent exclues).
+    internal const val CHANNEL_ID = "ocelys_reminders"
     private const val NOTIFICATION_ID = 7201
 
     fun canPost(context: Context): Boolean =

@@ -72,7 +72,7 @@ object IslandPriority {
     }
 
     fun canIdleOut(n: IslandNotification): Boolean = when (n.mode) {
-        IslandMode.Notification -> true
+        IslandMode.Notification -> !n.isStickyNote
         IslandMode.Music -> !n.mediaIsPlaying
         IslandMode.Stopwatch,
         IslandMode.Timer,

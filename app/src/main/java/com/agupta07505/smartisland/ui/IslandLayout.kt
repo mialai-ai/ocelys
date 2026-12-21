@@ -492,10 +492,16 @@ internal fun rememberCollapsedContentFade(
     fadeOut: Boolean = false
 ): CollapsedContentFade {
     val lastShown = remember { arrayOfNulls<IslandNotification>(1) }
+    // BUG-072 : widget -> notification attendait le fondu d'entrée
+    // (300 ms, pilule quasi vide) alors que notification -> widget
+    // était instantané. Arriver depuis le repos (rien d'affiché)
+    // est immédiat dans les deux sens ; le pulse couvre l'arrivée
+    // d'une vraie nouvelle notification.
+    val wasEmpty = lastShown[0] == null
     if (active != null) lastShown[0] = active
     val presence = animateFloatAsState(
         targetValue = if (active != null) 1f else 0f,
-        animationSpec = if (active == null && !fadeOut) snap()
+        animationSpec = if ((active == null && !fadeOut) || (active != null && wasEmpty)) snap()
         else tween(durationMillis = animSpeed.durationMs(300), easing = FastOutSlowInEasing),
         label = "collapsedContentPresence"
     )
