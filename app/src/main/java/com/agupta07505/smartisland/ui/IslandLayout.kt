@@ -389,6 +389,7 @@ private fun CollapsedCardSwap(
     }
     Box(
         Modifier.fillMaxSize().graphicsLayer {
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SettledSwap)
             alpha = peak?.settledAlphaNow ?: 1f
             // The extra height is for the underline. Keep the glyphs at cutout height.
             translationY = -layout.lineExtraDp * this.density / 2f

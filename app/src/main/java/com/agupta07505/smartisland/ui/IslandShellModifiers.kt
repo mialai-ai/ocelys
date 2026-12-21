@@ -159,6 +159,7 @@ internal fun Modifier.islandShellSurface(
     side: ShellSide? = null,
     squeeze: () -> Offset = NoSqueeze
 ): Modifier = drawBehind {
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellSurface)
     val a = alpha()
     val r = radius().toPx().coerceAtLeast(0f)
     val sq = squeeze()

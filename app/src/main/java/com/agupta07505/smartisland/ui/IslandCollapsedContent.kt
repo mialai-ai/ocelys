@@ -112,6 +112,7 @@ fun IslandCollapsedContent(
                 .align(Alignment.CenterStart)
                 .padding(start = (plan.glyphStartDp + startShift + followSign * glyphFollow).coerceAtLeast(0f).dp)
                 .graphicsLayer {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.GlyphSlotBox)
                     val p = if (pulsing) pulse().coerceIn(0f, 1f) else 0f
                     translationX = translationXLeft + glyphPulseSign * pulseHalfPx * p
                 },
@@ -133,6 +134,7 @@ fun IslandCollapsedContent(
                         it.dp) } ?: Modifier
                 )
                 .graphicsLayer {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ValueSlotBox)
                     val p = if (pulsing) pulse().coerceIn(0f, 1f) else 0f
                     // a swipe slides the whole layer, so the value moves with the glyph
                     translationX = translationXRight + valuePulseSign * pulseHalfPx * p

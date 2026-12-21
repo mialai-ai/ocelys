@@ -1,0 +1,1 @@
+Batterie : la coque fantôme d'échange n'est plus composée hors échange actif et le slot widget au repos ne lit plus son état d'apparition une fois affiché. Diagnostic batterie : compteurs de couches supplémentaires (boîtes glyphe et valeur, face stabilisée, surface de coque) pour nommer la source restante. Aucun changement visible, réglages conservés, installation par-dessus.

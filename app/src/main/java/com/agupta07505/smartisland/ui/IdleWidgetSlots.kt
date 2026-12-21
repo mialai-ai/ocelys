@@ -77,8 +77,11 @@ import com.agupta07505.smartisland.ui.IslandText as Text
 @Composable
 internal fun IdleWidgetSlot(frame: IdleWidgetFrame?, right: Boolean) {
     if (frame == null || frame.compact) return
+    // BUG-020 : apparition terminée (alpha 1), le slot ne lit plus l'état d'apparition en couche ;
+    // pendant le fondu de 220 ms la lecture en composition borne les recompositions à sa durée.
+    val appearNow = frame.appear.value
     GatedAnimatedContent(
-        modifier = Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.IdleSlot); alpha = frame.appear.value }.clipToBounds(),
+        modifier = Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.IdleSlot); alpha = appearNow }.clipToBounds(),
         targetState = frame.kind,
         transitionSpec = {
             if (frame.autoSwitch && frame.tickAnimates) {

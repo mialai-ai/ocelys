@@ -552,8 +552,10 @@ fun IslandOverlayView(
                     TwoShellSwap.radiusAt(pillRadius, layout.safeRadius.value, open).dp
                 } else layout.safeRadius
             }
-            // Two-shell swap: the outgoing shell collapses into the cutout behind the real (incoming) shell
-            SwapGhostShell(
+            // Two-shell swap: the outgoing shell collapses into the cutout behind the real (incoming) shell.
+            // BUG-020 : fantôme composé seulement pendant un swap actif ; hors swap, son drawBehind
+            // plein écran suivait chaque frame de la fenêtre (30 993 exécutions mesurées en 1.11.40).
+            if (ui.tapSwapActive) SwapGhostShell(
                 ui = ui,
                 radius = { open -> swapShellRadius(open) },
                 topRoundness = { open ->

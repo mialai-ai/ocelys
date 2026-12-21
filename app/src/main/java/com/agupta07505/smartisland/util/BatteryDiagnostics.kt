@@ -108,7 +108,11 @@ enum class IslandLayer(val label: String) {
     MergeBackdrop("Fond de fusion bulle (dessin)"),
     SwapGhost("Coque fantôme swap (graphicsLayer)"),
     FaceId("Face ID (graphicsLayer)"),
-    ExpandedHost("Carte développée / préchauffage (graphicsLayer)")
+    ExpandedHost("Carte développée / préchauffage (graphicsLayer)"),
+    GlyphSlotBox("Boîte glyphe repliée (graphicsLayer)"),
+    ValueSlotBox("Boîte valeur repliée (graphicsLayer)"),
+    SettledSwap("Face repliée stabilisée (graphicsLayer)"),
+    ShellSurface("Surface coque (dessin)")
 }
 
 enum class BatterySurface(val label: String) {

@@ -1,0 +1,1 @@
+Battery: the swap ghost shell is no longer composed outside an active swap and the idle widget slot no longer reads its appear state once shown. Battery diagnostic: extra layer counters (glyph and value boxes, settled face, shell surface) to name the remaining source. No visible change, settings kept, installs over the previous version.
