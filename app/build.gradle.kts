@@ -43,8 +43,8 @@ android {
         applicationId = "dev.miai.orbittouch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 74
-        versionName = "1.11.21"
+        versionCode = 75
+        versionName = "1.11.22"
         // Moteur OCR natif : architectures bornées pour la taille.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

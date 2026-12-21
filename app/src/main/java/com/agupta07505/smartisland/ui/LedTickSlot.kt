@@ -55,6 +55,7 @@ import com.agupta07505.smartisland.model.WeatherLook
 import com.agupta07505.smartisland.model.WeatherSlotFace
 import com.agupta07505.smartisland.model.WidgetIslandContent
 import com.agupta07505.smartisland.model.weatherLook
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.IdleWidgetData
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -378,8 +379,20 @@ internal fun LedTickFace(
     val board = remember(config.fontId) { LedBoardState(ledGridOf(context, face, config.fontId))
         .also { it.restFace = face } }
 
+    // BUG-020 : gate de visibilité — surface masquée ou carte fermée,
+    // ni mouvement ambient ni battement LED (aucune boucle, face
+    // figée sur la face courante), reprise à la réapparition. Les
+    // aperçus réglages gardent le gate ouvert par défaut.
+    val ambientGateOpen = LocalAmbientAnimationsEnabled.current && LocalCardShown.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.LedAmbient,
+        requestedActive = motion.isRunning,
+        running = motion.isRunning && ambientGateOpen
+    )
+
     // Ambient motion: between bursts the board steps through the frames of the icon it rests on
-    LaunchedEffect(board) {
+    LaunchedEffect(board, ambientGateOpen) {
+        if (!ambientGateOpen) return@LaunchedEffect
         var shown = -1
         while (true) {
             val m = motionNow
@@ -403,7 +416,13 @@ internal fun LedTickFace(
         }
     }
 
-    LaunchedEffect(board) {
+    LaunchedEffect(board, ambientGateOpen) {
+        if (!ambientGateOpen) {
+            // Face courante posée d'un coup, sans burst ni fade.
+            board.showFrame(ledGridOf(context, faceNow, configNow.fontId))
+            board.restFace = faceNow
+            return@LaunchedEffect
+        }
         var current = faceNow
         var nextBeatAt = SystemClock.elapsedRealtime() + periodNow
         while (true) {

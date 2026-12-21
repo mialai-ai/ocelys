@@ -51,6 +51,7 @@ import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.edgeCamera
 import com.agupta07505.smartisland.model.AppShortcutAction
 import com.agupta07505.smartisland.model.CardStepState
+import com.agupta07505.smartisland.model.ExemptMode
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.LandscapeLayoutStyle
@@ -144,6 +145,7 @@ fun OverlayIsland(
     val rotationHidden by viewModel.rotationVeil.collectAsState()
     // portrait, static exempt app: the collapsed pill stays but is dead
     val staticPill by viewModel.islandStaticForApp.collectAsState()
+    val islandExemption by viewModel.islandExemption.collectAsState()
     val faceIdState by FaceIdController.state.collectAsState()
     val quiet = staticPill || faceIdState.active
 
@@ -258,7 +260,21 @@ fun OverlayIsland(
         )
     }
     val onPulseScrollNeed = remember(viewModel) { { ms: Long -> viewModel.pulseScrollNeed(ms) } }
+    // BUG-020 : gate central des animations ambiantes/infinies.
+    // Surface non visible (plein écran, volet ouvert qui couvre
+    // l'île, verrouillé sans affichage, exemption Off/Static,
+    // pilule masquée ou auto-masquée sans carte déployée ni
+    // île-widget) : aucune boucle ambiante, valeurs figées, reprise
+    // à la réapparition. Déployée ou île-widget ouverte, la surface
+    // visible anime (en escalier) ; les doublons alpha 0 sous elle
+    // sont refermés par des gates locaux. Les ressorts finis de
+    // coquille/sink/peek ne lisent pas ce gate.
+    val ambientAnimationsEnabled = !fullscreenHidden && !shadeOpen && !quiet &&
+        islandExemption == ExemptMode.None &&
+        !(isLocked && !settings.showOnLockScreen) &&
+        !((pillHidden || autoHidden.value) && !expanded && !widgetIslandOpen)
     CompositionLocalProvider(
+        LocalAmbientAnimationsEnabled provides ambientAnimationsEnabled,
         LocalPulseScrollNeed provides onPulseScrollNeed,
         LocalMediaExpansion provides mediaExpansion,
         LocalCardSteps provides cardStepsAccess,

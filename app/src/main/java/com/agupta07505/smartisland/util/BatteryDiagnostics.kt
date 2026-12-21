@@ -288,6 +288,9 @@ object BatteryDiagnostics {
         logRecordTime.reset()
         logDiskWriteTime.reset()
         surfaceStats.values.forEach { it.reset() }
+        // Sans perdre les animations en cours : compteurs à zéro,
+        // instances courantes toujours comptées, durées reparties.
+        ambientRegistry.reset(SystemClock.elapsedRealtime())
         synchronized(windows) { windows.values.forEach { it.lastDrawNs = 0L } }
         synchronized(topPackages) { topPackages.clear() }
         startedAtMs = System.currentTimeMillis()
@@ -384,6 +387,25 @@ object BatteryDiagnostics {
     }
     fun onFeedbackFrame() { if (enabled) feedbackFrames.incrementAndGet() }
     fun onWindowLayoutApply() { if (enabled) windowLayoutApplies.incrementAndGet() }
+
+    // BUG-020 : registre des animations ambiantes/infinies par nom et
+    // état de visibilité. Toujours tenu (transitions seulement, zéro
+    // par frame) pour que le rapport nomme ce qui tourne encore au
+    // repos et ce que le gate a arrêté masqué ; diagnostic coupé, le
+    // coût se limite à ces rares démarrages/arrêts de boucle.
+    private val ambientRegistry = AmbientAnimationRegistry()
+
+    fun onAmbientTransition(token: Any, name: AmbientAnimationName, state: AmbientRunState) {
+        ambientRegistry.transition(token, name, state, SystemClock.elapsedRealtime())
+    }
+
+    fun onAmbientRemoved(token: Any) {
+        ambientRegistry.remove(token, SystemClock.elapsedRealtime())
+    }
+
+    /** Lignes du registre ambient, pour le rapport et les tests. */
+    fun ambientSnapshot(): List<AmbientAnimationRegistry.Row> =
+        ambientRegistry.snapshot(SystemClock.elapsedRealtime())
 
     // -----------------------------------------------------------------
     // Registre des fenêtres des surfaces principales.
@@ -621,6 +643,8 @@ object BatteryDiagnostics {
             appendLine()
             appendSurfaceSection(elapsed)
             appendLine()
+            appendAmbientSection()
+            appendLine()
             appendDurationSection()
             appendLine()
             appendWindowSection()
@@ -728,6 +752,28 @@ object BatteryDiagnostics {
         }
     }
 
+    private fun StringBuilder.appendAmbientSection() {
+        appendLine("Animations ambiantes / infinies (par nom et visibilité, " +
+            "registre tenu en continu, transitions seulement) :")
+        val rows = ambientSnapshot()
+        if (rows.isEmpty()) {
+            appendLine("- aucune animation ambiante demandée pendant la fenêtre")
+            return
+        }
+        rows.forEach { row ->
+            val active = if (row.visibility == AmbientVisibility.Visible) {
+                ", ${BatteryReportFormat.duration(row.activeSeconds)} actives cumulées"
+            } else {
+                ""
+            }
+            appendLine("- ${row.name.label} [${row.visibility.label}] : " +
+                "${row.current} en cours, ${row.starts} démarrage(s)$active")
+        }
+        appendLine("- « masquée / carte fermée » = demandée mais arrêtée par le " +
+            "gate de visibilité (aucune boucle, valeur figée) ; une ligne " +
+            "« visible » au repos nomme ce qui redessine encore l'île.")
+    }
+
     private fun StringBuilder.appendDurationSection() {
         appendLine("Durées mesurées (appels, total, moyenne, maximum) :")
         timedCounters.forEach { (label, counter) ->
@@ -800,7 +846,9 @@ object BatteryDiagnostics {
         appendLine("- échantillons chronométrés : $timedSamples")
         appendLine("- diagnostic coupé : aucun /proc, aucun nanoTime, " +
             "aucun écouteur de dessin ; seuls les add/remove/updateLayout " +
-            "déjà existants touchent le registre de fenêtres")
+            "déjà existants touchent le registre de fenêtres, et les " +
+            "démarrages/arrêts d'animations ambiantes leur registre " +
+            "(transitions seulement, zéro par frame)")
     }
 
     private fun StringBuilder.appendLimitsSection() {

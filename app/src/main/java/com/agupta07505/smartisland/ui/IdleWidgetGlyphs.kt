@@ -11,9 +11,6 @@ import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,12 +44,12 @@ import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -77,6 +74,7 @@ import com.agupta07505.smartisland.model.WeatherDisplay
 import com.agupta07505.smartisland.model.WeatherLook
 import com.agupta07505.smartisland.model.WeatherMorph
 import com.agupta07505.smartisland.model.weatherLook
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -242,14 +240,18 @@ internal fun AttentionGlyph(icon: ImageVector, attention: GlyphAttention, size: 
         Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size))
         return
     }
-    val transition = rememberInfiniteTransition(label = "glyphAttention")
-    // Batterie (BUG-020) : phase en State, lue seulement en graphicsLayer
-    // (phase couche), jamais en composition.
-    val phaseState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(AttentionStates.periodMs(attention), easing = LinearEasing)),
-        label = "attentionPhase"
+    // BUG-020 : phase en escalier quantifié (vitesse 80 ms, halo
+    // alarme 100 ms), lue seulement en graphicsLayer. Avant, la
+    // transition infinie demandait une frame à chaque vsync pour
+    // toute la vie du widget, même phase lue en couche.
+    val phaseState = rememberSteppedPhase(
+        name = if (attention == GlyphAttention.AlarmGlow) {
+            AmbientAnimationName.AlarmGlow
+        } else {
+            AmbientAnimationName.SpeedPulse
+        },
+        active = true,
+        periodMs = AttentionStates.periodMs(attention).toLong()
     )
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         if (attention == GlyphAttention.AlarmGlow) {
@@ -287,13 +289,20 @@ private fun MotionGlyph(icon: ImageVector, motion: GlyphMotion, size: Dp) {
         Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size))
         return
     }
-    val transition = rememberInfiniteTransition(label = "glyphMotion")
-    // A new loop length (the wind changed) restarts the loop at the new speed
-    val phaseState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(motion.periodMs, easing = LinearEasing)),
-        label = "glyphPhase"
+    // BUG-020 : phase en escalier quantifié (soleil 200 ms, pluie
+    // 60 ms, vent 80 ms), lue seulement en graphicsLayer. Le soleil
+    // de 24 s demandait avant ~60 frames/s pour tourner de 0,25° par
+    // frame. Une nouvelle période (vent changé) repart à la nouvelle
+    // vitesse, comme avant.
+    val phaseState = rememberSteppedPhase(
+        name = when (motion.kind) {
+            GlyphMotionKind.SunSpin -> AmbientAnimationName.WeatherSun
+            GlyphMotionKind.RainFall -> AmbientAnimationName.WeatherRain
+            GlyphMotionKind.WindSway -> AmbientAnimationName.WeatherWind
+            GlyphMotionKind.None -> AmbientAnimationName.WeatherSun
+        },
+        active = true,
+        periodMs = motion.periodMs.toLong()
     )
     when (motion.kind) {
         GlyphMotionKind.SunSpin -> Icon(

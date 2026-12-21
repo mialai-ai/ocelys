@@ -91,7 +91,11 @@ import com.agupta07505.smartisland.model.TorchPattern
 import com.agupta07505.smartisland.model.TorchPatternClock
 import com.agupta07505.smartisland.model.TorchStrobeSlider
 import com.agupta07505.smartisland.model.TorchView
+import com.agupta07505.smartisland.ui.LocalAmbientAnimationsEnabled
+import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.ReportAmbientAnimation
 import com.agupta07505.smartisland.ui.bounceClick
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.TorchController
 import com.agupta07505.smartisland.ui.IslandText as Text
 
@@ -234,8 +238,19 @@ private fun BeamZone(state: TorchCardState, beamColor: Color, modifier: Modifier
     var patternLit by remember { mutableStateOf(true) }
     val pattern = state.pattern
     val strobeHz by rememberUpdatedState(state.hz)
-    LaunchedEffect(pattern) {
-        if (pattern == null) return@LaunchedEffect
+    // BUG-020 : le motif torche (boucle frame) ne tourne que carte
+    // montrée et gate ouvert ; masqué, aucune frame demandée, le
+    // faisceau reste figé et le motif repart à la réouverture. La
+    // torche elle-même n'est pas touchée.
+    val patternRunning = pattern != null && LocalCardShown.current &&
+        LocalAmbientAnimationsEnabled.current
+    ReportAmbientAnimation(
+        name = AmbientAnimationName.FlashlightPattern,
+        requestedActive = pattern != null,
+        running = patternRunning
+    )
+    LaunchedEffect(pattern, patternRunning) {
+        if (pattern == null || !patternRunning) return@LaunchedEffect
         patternLit = true
         val start = withFrameNanos { it }
         while (true) {

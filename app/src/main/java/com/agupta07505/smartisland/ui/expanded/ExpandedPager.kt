@@ -23,6 +23,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -305,6 +306,20 @@ internal fun CardPager(
     ) { page ->
         val notification = cardAt(page)
         if (notification != null) {
+            // BUG-020 : LocalCardShown par page — courante, ou voisine
+            // en cours de glissement (offset non nul), seulement. Les
+            // voisines au repos héritaient cardLive=true et leurs
+            // animations ambiantes tournaient hors écran. État dérivé :
+            // bascule au début/fin du glissement, pas par frame.
+            val parentCardShown = LocalCardShown.current
+            val pageShown by remember(page, pagerState, parentCardShown) {
+                derivedStateOf {
+                    parentCardShown && (page == pagerState.currentPage ||
+                        (pagerState.currentPageOffsetFraction != 0f &&
+                            kotlin.math.abs(page - pagerState.currentPage) <= 1))
+                }
+            }
+            CompositionLocalProvider(LocalCardShown provides pageShown) {
             ExpandedCardPage(
                 modifier = if (drawnCardKey == null) Modifier else Modifier.layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
@@ -329,6 +344,7 @@ internal fun CardPager(
                     }
                 }
             )
+            }
         }
     }
 }

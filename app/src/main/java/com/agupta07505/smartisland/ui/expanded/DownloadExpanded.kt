@@ -59,7 +59,11 @@ import com.agupta07505.smartisland.model.IslandNotificationAction
 import com.agupta07505.smartisland.model.TransferKind
 import com.agupta07505.smartisland.model.TransferState
 import com.agupta07505.smartisland.model.classifyAction
+import com.agupta07505.smartisland.ui.LocalAmbientAnimationsEnabled
+import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.ReportAmbientAnimation
 import com.agupta07505.smartisland.ui.bounceClick
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.ui.integrationIcon
 import com.agupta07505.smartisland.ui.IslandText as Text
 
@@ -325,12 +329,32 @@ private fun DownloadProgressBar(
                 )
             }
         } else if (state == TransferState.ACTIVE) {
-            // No known progress: a moving bar instead of a made-up fill
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-                color = numberColor,
-                trackColor = palette.tint(0.2f)
+            // BUG-020 : la barre indéterminée Material demande une
+            // frame en continu ; carte non montrée ou gate fermé,
+            // barre statique de même hauteur, aucune boucle.
+            val indeterminateRunning = LocalCardShown.current &&
+                LocalAmbientAnimationsEnabled.current
+            ReportAmbientAnimation(
+                name = AmbientAnimationName.DownloadIndeterminate,
+                requestedActive = true,
+                running = indeterminateRunning
             )
+            if (indeterminateRunning) {
+                // No known progress: a moving bar instead of a made-up fill
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                    color = numberColor,
+                    trackColor = palette.tint(0.2f)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(palette.tint(0.2f))
+                )
+            }
         } else {
             Box(
                 modifier = Modifier

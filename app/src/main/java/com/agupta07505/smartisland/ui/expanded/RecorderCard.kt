@@ -8,11 +8,6 @@
 package com.agupta07505.smartisland.ui.expanded
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,12 +28,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +53,8 @@ import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.IslandNotificationAction
 import com.agupta07505.smartisland.model.classifyAction
 import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.rememberSteppedPhase
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.ui.bounceClick
 import com.agupta07505.smartisland.ui.formatRecordingTime
 import com.agupta07505.smartisland.ui.rememberRecordingSeconds
@@ -155,28 +152,28 @@ private class RecorderPulse(val alpha: State<Float>, val scale: State<Float>)
 
 @Composable
 private fun rememberRecorderPulse(): RecorderPulse {
-    // No pulse while the card waits collapsed (pre-composed)
+    // BUG-020 : une seule phase en escalier de 60 ms (période totale
+    // 1 600 ms, aller-retour, easing d'origine), gatée par la carte
+    // montrée et le gate central ; alpha et échelle en dérivent,
+    // lus seulement en dessin/couche. Carte en attente repliée :
+    // aucune boucle, valeurs de repos figées.
     val cardShown = LocalCardShown.current
-    var pulseAlpha: State<Float> = remember { mutableFloatStateOf(0.95f) }
-    var pulseScale: State<Float> = remember { mutableFloatStateOf(1f) }
-    if (cardShown) {
-        val pulse = rememberInfiniteTransition(label = "recorderPulse")
-        val alphaAnim = pulse.animateFloat(
-            initialValue = 0.3f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "pulseAlpha"
-        )
-        val scaleAnim = pulse.animateFloat(
-            initialValue = 0.9f,
-            targetValue = 1.15f,
-            animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "pulseScale"
-        )
-        pulseAlpha = alphaAnim
-        pulseScale = scaleAnim
+    val phase = rememberSteppedPhase(
+        name = AmbientAnimationName.RecorderPulse,
+        active = cardShown,
+        requestedActive = true,
+        periodMs = 1_600L,
+        reverse = true,
+        restingValue = 1f,
+        easing = FastOutSlowInEasing
+    )
+    val alpha = remember(phase) {
+        derivedStateOf { 0.3f + (0.95f - 0.3f) * phase.value }
     }
-    return RecorderPulse(pulseAlpha, pulseScale)
+    val scale = remember(phase) {
+        derivedStateOf { 0.9f + (1.15f - 0.9f) * phase.value }
+    }
+    return RecorderPulse(alpha, scale)
 }
 
 @Composable

@@ -7,45 +7,152 @@
 
 package com.agupta07505.smartisland.ui
 
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import com.agupta07505.smartisland.util.AmbientAnimationName
+import com.agupta07505.smartisland.util.AmbientRunState
+import com.agupta07505.smartisland.util.BatteryDiagnostics
+import com.agupta07505.smartisland.util.SteppedPhaseMath
+import kotlinx.coroutines.delay
 
 /**
- * Pulsation lisse d'un petit glyphe visible (enregistrement, minuteur,
- * flèche de transfert). Directive de Miai (2026-12-20) : une petite
- * animation simple n'est pas un problème de batterie et ne doit pas être
- * dégradée pour un gain négligeable. On garde donc le rendu d'origine ;
- * l'optimisation gratuite est seulement de lire la valeur en phase de
- * dessin (graphicsLayer/Canvas) pour ne pas recomposer la pilule.
- * Inactif (pause, animations système coupées, carte terminée) : aucune
- * transition, valeur figée.
+ * BUG-020 (consommation batterie élevée) : gate central des
+ * animations ambiantes / infinies.
+ *
+ * Vrai par défaut : les réglages et aperçus, hors île, animent comme
+ * avant. L'île le fournit depuis OverlayIsland avec l'état dérivé de
+ * la surface (plein écran, volet ouvert, verrouillé masqué,
+ * exemption Off/Static, pilule masquée, auto-masquée…) et des gates
+ * locaux le referment pour les doublons alpha 0 (pilule sous
+ * l'île-widget ouverte, faces secondaires invisibles, pages voisines
+ * du pager via LocalCardShown).
+ *
+ * Seules les animations ambiantes/infinies lisent ce gate, jamais
+ * les ressorts finis de coquille, de sink ou de peek : les
+ * transitions d'ouverture/fermeture gardent leur fluidité.
+ */
+internal val LocalAmbientAnimationsEnabled = compositionLocalOf { true }
+
+/**
+ * Referme le gate pour un sous-arbre (doublon alpha 0, surface
+ * couverte) sans jamais rouvrir un gate parent fermé.
+ */
+@Composable
+internal fun AmbientGate(enabled: Boolean, content: @Composable () -> Unit) {
+    val parent = LocalAmbientAnimationsEnabled.current
+    CompositionLocalProvider(
+        LocalAmbientAnimationsEnabled provides (parent && enabled),
+        content = content
+    )
+}
+
+/**
+ * Signale une boucle ambiante qui n'utilise pas [rememberSteppedPhase]
+ * (visualiseur déjà cadencé, motif torche, barre indéterminée, LED)
+ * au registre du diagnostic : transitions seulement, aucun coût par
+ * frame.
+ */
+@Composable
+internal fun ReportAmbientAnimation(
+    name: AmbientAnimationName,
+    requestedActive: Boolean,
+    running: Boolean
+) {
+    val token = remember { Any() }
+    val state = when {
+        running -> AmbientRunState.RunningVisible
+        requestedActive -> AmbientRunState.StoppedHidden
+        else -> AmbientRunState.Inactive
+    }
+    LaunchedEffect(name, state) {
+        BatteryDiagnostics.onAmbientTransition(token, name, state)
+    }
+    DisposableEffect(token) {
+        onDispose { BatteryDiagnostics.onAmbientRemoved(token) }
+    }
+}
+
+/**
+ * Phase ambiante en escalier quantifié, le remplaçant unique des
+ * transitions infinies.
+ *
+ * Avant (1.11.19 et antérieures) : `rememberInfiniteTransition`
+ * demandait une frame à chaque vsync pour toute la vie de la
+ * surface, même phase lue seulement en graphicsLayer/Canvas — d'où
+ * ~42 dessins/s d'île au repos mesurés le 2026-12-21. Ici un ticker
+ * `delay` avance la phase par pas de [AmbientAnimationName.stepMs] :
+ * l'île ne redessine qu'au pas, et la valeur reste lue en phase de
+ * dessin comme avant, sans recomposition.
+ *
+ * [active] faux, gate fermé ou carte non montrée : aucune boucle,
+ * valeur figée à son dernier pas (au repos [restingValue] avant le
+ * premier démarrage, comme l'ancien rendu statique), reprise au
+ * même point à la réouverture. La période et l'aller-retour sont
+ * ceux d'origine ; seul le pas de redessin est quantifié, ce qui est
+ * invisible sur ces animations lentes (et dit honnêtement dans les
+ * notes de version).
+ */
+@Composable
+internal fun rememberSteppedPhase(
+    name: AmbientAnimationName,
+    active: Boolean,
+    periodMs: Long,
+    reverse: Boolean = false,
+    from: Float = 0f,
+    to: Float = 1f,
+    restingValue: Float = from,
+    easing: Easing = LinearEasing,
+    stepMs: Long = name.stepMs,
+    /** Demandée hors visibilité, pour le registre diagnostic. */
+    requestedActive: Boolean = active
+): State<Float> {
+    val gateOpen = LocalAmbientAnimationsEnabled.current && LocalCardShown.current
+    val running = active && gateOpen && periodMs > 0L
+    ReportAmbientAnimation(name = name, requestedActive = requestedActive, running = running)
+
+    val value = remember(name, periodMs, from, to, restingValue) {
+        mutableFloatStateOf(restingValue)
+    }
+    val cycle = remember(name, periodMs, from, to, restingValue) {
+        mutableFloatStateOf(0f)
+    }
+    LaunchedEffect(running, name, periodMs, reverse, from, to, stepMs) {
+        if (!running) return@LaunchedEffect
+        while (true) {
+            delay(stepMs.coerceAtLeast(1L))
+            cycle.floatValue = SteppedPhaseMath.advance(
+                cycle.floatValue, stepMs, periodMs, reverse
+            )
+            val phase = easing.transform(SteppedPhaseMath.phase(cycle.floatValue, reverse))
+            value.floatValue = from + (to - from) * phase
+        }
+    }
+    return value
+}
+
+/**
+ * Pulsation repliée (enregistrement, minuteur, flèche de transfert),
+ * cadencée en escalier par [rememberSteppedPhase]. Période totale
+ * inchangée, aller-retour par défaut, repos à 1 comme avant.
  */
 @Composable
 internal fun rememberSmoothPulse(
+    name: AmbientAnimationName,
     active: Boolean,
     periodMs: Long,
     reverse: Boolean = true
-): State<Float> {
-    if (!active) return remember { mutableFloatStateOf(1f) }
-    val transition = rememberInfiniteTransition(label = "smoothPulse")
-    return transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = (if (reverse) periodMs / 2 else periodMs).toInt(),
-                easing = LinearEasing
-            ),
-            repeatMode = if (reverse) RepeatMode.Reverse else RepeatMode.Restart
-        ),
-        label = "smoothPulseValue"
-    )
-}
+): State<Float> = rememberSteppedPhase(
+    name = name,
+    active = active,
+    periodMs = periodMs,
+    reverse = reverse,
+    restingValue = 1f
+)

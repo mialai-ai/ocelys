@@ -8,11 +8,6 @@
 package com.agupta07505.smartisland.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,9 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +40,7 @@ import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.ui.expanded.toneColor
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.ArtworkPalette
 import com.agupta07505.smartisland.util.MediaArt
 import com.agupta07505.smartisland.ui.IslandText as Text
@@ -169,9 +165,19 @@ internal fun AudioVisualizer(
             return@Row
         }
         // Batterie (1.11.5) : visualiseur plafonné ~9 fps, phase lue
-        // seulement en phase de dessin (Canvas). Animation peu
-        // gourmande, coupée en pause et fenêtre retirée écran éteint.
-        if (com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
+        // seulement en phase de dessin (Canvas). BUG-020 : gaté par la
+        // visibilité — surface masquée ou carte fermée, barres
+        // statiques et aucune boucle, reprise à la réapparition.
+        val visualizerRequested = isPlaying &&
+            !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()
+        val visualizerRunning = visualizerRequested &&
+            LocalAmbientAnimationsEnabled.current && LocalCardShown.current
+        ReportAmbientAnimation(
+            name = AmbientAnimationName.AudioVisualizer,
+            requestedActive = visualizerRequested,
+            running = visualizerRunning
+        )
+        if (!visualizerRunning) {
             heights.forEach { (min, _) ->
                 Box(
                     modifier = Modifier

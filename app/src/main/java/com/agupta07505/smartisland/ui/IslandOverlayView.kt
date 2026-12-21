@@ -599,20 +599,26 @@ fun IslandOverlayView(
                 val bubbleShell = BubbleOrigin.blends(
                     ui.openedFromBubble, expanded, edgeLayout = edgeLayoutOn, fingerLed = false
                 )
-                CollapsedShellLayers(
-                    layout = layout,
-                    collapsedContentFade = collapsedContentFade,
-                    activeMode = activeMode,
-                    activeNotification = activeNotification,
-                    settings = settings,
-                    ui = ui,
-                    animSpeedNow = animSpeedNow,
-                    idleSuppressed = idleWidgetsSuppressed || tickPillHold,
-                    pillContentFade = pillContentFade,
-                    edgeLayoutOn = edgeLayoutOn,
-                    bubbleShell = bubbleShell,
-                    isLandscape = isLandscape
-                )
+                // BUG-020 : doublon alpha 0 — pilule repliée sous
+                // l'île-widget ouverte (alpha forcée à 0 ci-dessus) ou
+                // sous la carte déployée : ses animations ambiantes
+                // sont gatées, valeurs figées, reprise à la fermeture.
+                AmbientGate(enabled = !expanded && !widgetIslandOpen) {
+                    CollapsedShellLayers(
+                        layout = layout,
+                        collapsedContentFade = collapsedContentFade,
+                        activeMode = activeMode,
+                        activeNotification = activeNotification,
+                        settings = settings,
+                        ui = ui,
+                        animSpeedNow = animSpeedNow,
+                        idleSuppressed = idleWidgetsSuppressed || tickPillHold,
+                        pillContentFade = pillContentFade,
+                        edgeLayoutOn = edgeLayoutOn,
+                        bubbleShell = bubbleShell,
+                        isLandscape = isLandscape
+                    )
+                }
 
                 ExpandedCardHost(
                     expanded = expanded,

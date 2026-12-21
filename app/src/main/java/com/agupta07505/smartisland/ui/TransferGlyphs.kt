@@ -7,17 +7,9 @@
 
 package com.agupta07505.smartisland.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -35,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import com.agupta07505.smartisland.model.TransferGlyphMotion
 import com.agupta07505.smartisland.model.TransferKind
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.SystemAnimScale
 
 /** Collapsed-island glyph of a copy / delete / install card. */
@@ -47,20 +40,14 @@ internal fun TransferKindGlyph(kind: TransferKind, color: Color, modifier: Modif
     // Batterie (BUG-020) : phase en State, lue seulement dans le Canvas
     // (phase dessin). Avant, le délégué `by` la lisait en composition :
     // la pilule recomposait à chaque frame du glyphe.
-    val phaseState: State<Float> = if (SystemAnimScale.animationsOff()) {
-        remember(kind) { mutableFloatStateOf(TransferGlyphMotion.restPhase(kind)) }
-    } else {
-        val transition = rememberInfiniteTransition(label = "transferKindGlyph")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = period, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "transferKindGlyphPhase"
-        )
-    }
+    // BUG-020 : phase en escalier de 50 ms, gatée par la visibilité ;
+    // animations réduites ou surface masquée, phase de repos figée.
+    val phaseState: State<Float> = rememberSteppedPhase(
+        name = AmbientAnimationName.TransferGlyph,
+        active = !SystemAnimScale.animationsOff(),
+        periodMs = period.toLong(),
+        restingValue = TransferGlyphMotion.restPhase(kind)
+    )
     Canvas(modifier = modifier) {
         val phase = phaseState.value
         when (kind) {

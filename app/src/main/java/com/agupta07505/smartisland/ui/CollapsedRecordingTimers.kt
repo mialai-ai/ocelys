@@ -10,13 +10,7 @@ package com.agupta07505.smartisland.ui
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,13 +32,13 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.TimerRings
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.OemDeviceRules
 import com.agupta07505.smartisland.util.TimerClock
 import com.agupta07505.smartisland.util.TimerStopwatchParser
@@ -71,6 +66,7 @@ internal fun ScreenRecordingCollapsedGlyph(settings: SmartIslandSettings = Smart
     // Pulsation lisse gardée telle quelle (petite animation simple,
     // négligeable) ; valeur lue en phase de dessin.
     val pulse = rememberSmoothPulse(
+        name = AmbientAnimationName.RecordingPulse,
         active = !paused &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
         periodMs = 800L
@@ -100,6 +96,7 @@ internal fun ScreenRecordingCollapsedGlyph(settings: SmartIslandSettings = Smart
 internal fun AudioRecordingCollapsedGlyph(settings: SmartIslandSettings = SmartIslandSettings.Default,
         paused: Boolean = false) {
     val pulse = rememberSmoothPulse(
+        name = AmbientAnimationName.AudioRecordingPulse,
         active = !paused &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
         periodMs = 800L
@@ -144,6 +141,7 @@ internal fun TimerCollapsedGlyph(notification: IslandNotification?,
     }
     val timerFraction = rememberTimerFraction(notification, isPaused)
     val pulse = rememberSmoothPulse(
+        name = AmbientAnimationName.TimerPulse,
         active = !isPaused &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
         periodMs = 1_000L

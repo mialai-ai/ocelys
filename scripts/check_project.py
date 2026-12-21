@@ -414,6 +414,30 @@ _main=(ROOT/"app/src/main/java/com/agupta07505/smartisland/MainActivity.kt").rea
 if "ReminderNotifications.postAll(this)" not in _main:
     errors.append("Restauration pense-bêtes à l'ouverture absente (DEMANDE-018)")
 
+# BUG-020 (consommation batterie élevée) : aucune transition
+# infinie Compose dans l'île (elle demande une frame à chaque
+# vsync, même phase lue en dessin) hors le scan Face ID événementiel
+# borné par session ; animations ambiantes en escalier gatées par
+# la visibilité, registre diagnostic par nom.
+for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
+    _t=_f.read_text(errors="ignore")
+    if "rememberInfiniteTransition" in _t and _f.name != "SteppedPulse.kt":
+        errors.append(f"Transition infinie revenue : {_f.relative_to(ROOT)} (BUG-020)")
+_ambient=(ROOT/"app/src/main/java/com/agupta07505/smartisland/util/AmbientAnimations.kt").read_text()
+for _token in ["enum class AmbientAnimationName", "class AmbientAnimationRegistry",
+               "object SteppedPhaseMath"]:
+    if _token not in _ambient:
+        errors.append(f"Registre ambient incomplet : {_token} (BUG-020)")
+_stepped=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/SteppedPulse.kt").read_text()
+for _token in ["LocalAmbientAnimationsEnabled", "fun rememberSteppedPhase",
+               "fun AmbientGate"]:
+    if _token not in _stepped:
+        errors.append(f"Gate/escalier ambient incomplet : {_token} (BUG-020)")
+_overlay_island=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/OverlayIsland.kt").read_text()
+if "LocalAmbientAnimationsEnabled provides ambientAnimationsEnabled" not in _overlay_island:
+    errors.append("Gate central ambient non fourni par l'île (BUG-020)")
+if "appendAmbientSection" not in _diag:
+    errors.append("Section animations ambiantes absente du rapport (BUG-020)")
 
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)

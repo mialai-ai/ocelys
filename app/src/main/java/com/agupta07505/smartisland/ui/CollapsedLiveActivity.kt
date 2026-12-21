@@ -9,11 +9,6 @@ package com.agupta07505.smartisland.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -34,13 +29,13 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +56,7 @@ import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.PulseValueText
 import com.agupta07505.smartisland.model.TransferGlyphMotion
 import com.agupta07505.smartisland.model.TransferTick
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import com.agupta07505.smartisland.util.LiveActivityParser
 import com.agupta07505.smartisland.util.NavigationParser
 import com.agupta07505.smartisland.util.TurnDirection
@@ -342,6 +338,7 @@ internal fun DownloadUploadCollapsedRight(
     // transition infinie (avant, elle tournait sur la coche verte).
     // Flèche lisse gardée telle quelle (petite animation simple).
     val motionState = rememberSmoothPulse(
+        name = AmbientAnimationName.TransferArrow,
         active = !completed &&
             !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
         periodMs = 1_400L,

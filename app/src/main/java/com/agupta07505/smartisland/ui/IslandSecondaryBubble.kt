@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -187,54 +189,72 @@ private fun SecondaryBubbleFace(
         durationMs = settings.animationSpeed(landscape).durationMs(CARD_SWAP_FADE_MS)
     )
     val outgoing = swap.outgoing
-    if (outgoing != null) {
+    // BUG-020 : faces alpha 0 gatées — hors transition, une seule
+    // face (icône ou glyphes) anime ; l'autre, composée à alpha 0,
+    // ne demande aucune frame. États dérivés : bascule seulement
+    // quand l'alpha franchit 0, pas à chaque frame du morph.
+    val iconFaceVisible by remember(secondary) {
+        derivedStateOf {
+            BubbleIntoCutout.iconAlpha(secondary.secondaryPillProgress) > 0f
+        }
+    }
+    val glyphFaceVisible by remember(secondary) {
+        derivedStateOf {
+            BubbleIntoCutout.glyphAlpha(secondary.secondaryPillProgress) > 0f
+        }
+    }
+    AmbientGate(enabled = iconFaceVisible) {
+        if (outgoing != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha =
+                        swapOutgoingAlpha(swap.progress()) * BubbleIntoCutout.iconAlpha(secondary.secondaryPillProgress) * bubbleIconAlpha() },
+                contentAlignment = Alignment.Center
+            ) {
+                SecondaryBubbleContent(notification = outgoing, settings = settings)
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha =
-                    swapOutgoingAlpha(swap.progress()) * BubbleIntoCutout.iconAlpha(secondary.secondaryPillProgress) * bubbleIconAlpha() },
+                .graphicsLayer {
+                    val share = if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f
+                    alpha = share * BubbleIntoCutout.iconAlpha(secondary.secondaryPillProgress) * bubbleIconAlpha()
+                },
             contentAlignment = Alignment.Center
         ) {
-            SecondaryBubbleContent(notification = outgoing, settings = settings)
+            SecondaryBubbleContent(
+                notification = notification,
+                settings = settings
+            )
         }
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val share = if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f
-                alpha = share * BubbleIntoCutout.iconAlpha(secondary.secondaryPillProgress) * bubbleIconAlpha()
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        SecondaryBubbleContent(
-            notification = notification,
-            settings = settings
-        )
-    }
-    if (outgoing != null) {
+    AmbientGate(enabled = glyphFaceVisible) {
+        if (outgoing != null) {
+            Box(
+                modifier = Modifier
+                    .requiredWidth(layout.miniPillWidth)
+                    .height(layout.circleSize)
+                    .graphicsLayer { alpha =
+                        swapOutgoingAlpha(swap.progress()) * BubbleIntoCutout.glyphAlpha(secondary.secondaryPillProgress) },
+                contentAlignment = Alignment.Center
+            ) {
+                SecondaryGlyph(outgoing, settings, layout, sideCamera)
+            }
+        }
         Box(
             modifier = Modifier
                 .requiredWidth(layout.miniPillWidth)
                 .height(layout.circleSize)
-                .graphicsLayer { alpha =
-                    swapOutgoingAlpha(swap.progress()) * BubbleIntoCutout.glyphAlpha(secondary.secondaryPillProgress) },
+                .graphicsLayer {
+                    val share = if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f
+                    alpha = share * BubbleIntoCutout.glyphAlpha(secondary.secondaryPillProgress)
+                },
             contentAlignment = Alignment.Center
         ) {
-            SecondaryGlyph(outgoing, settings, layout, sideCamera)
+            SecondaryGlyph(notification, settings, layout, sideCamera)
         }
-    }
-    Box(
-        modifier = Modifier
-            .requiredWidth(layout.miniPillWidth)
-            .height(layout.circleSize)
-            .graphicsLayer {
-                val share = if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f
-                alpha = share * BubbleIntoCutout.glyphAlpha(secondary.secondaryPillProgress)
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        SecondaryGlyph(notification, settings, layout, sideCamera)
     }
 }
 

@@ -8,15 +8,11 @@
 package com.agupta07505.smartisland.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.Color
+import com.agupta07505.smartisland.ui.rememberSteppedPhase
+import com.agupta07505.smartisland.util.AmbientAnimationName
 import kotlin.math.abs
 
 enum class BatteryVisual { PluggedIn, PluggedOut, Full, Low, Hot, Saver }
@@ -85,8 +81,6 @@ fun vivid(color: Color, minValue: Float = 0.96f): Color {
     return Color(r1 + m, g1 + m, b1 + m, color.alpha)
 }
 
-private val SolidPulse: State<Float> = mutableFloatStateOf(1f)
-
 /** Low fades softly, Full and PluggedIn glow slowly, the rest stay solid. */
 @Composable
 fun rememberBatteryPulse(visual: BatteryVisual, shown: Boolean = true): State<Float> {
@@ -97,29 +91,22 @@ fun rememberBatteryPulse(visual: BatteryVisual, shown: Boolean = true): State<Fl
     val pulsing = visual == BatteryVisual.Low || visual == BatteryVisual.Hot ||
         visual == BatteryVisual.PluggedOut || visual == BatteryVisual.Full ||
         visual == BatteryVisual.PluggedIn
-    if (!shown || !pulsing || com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()) {
-        return SolidPulse
-    }
-    val transition = rememberInfiniteTransition(label = "batteryPulse")
-    return when (visual) {
-        BatteryVisual.Low, BatteryVisual.Hot, BatteryVisual.PluggedOut -> transition.animateFloat(
-            initialValue = 1f,
-            targetValue = 0.55f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "fade"
-        )
-        BatteryVisual.Full, BatteryVisual.PluggedIn -> transition.animateFloat(
-            initialValue = 0.8f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "glow"
-        )
-        else -> SolidPulse
-    }
+    // BUG-020 : pulsation lente en escalier de 125 ms, gatée par la
+    // visibilité (carte montrée + gate central) ; période, bornes et
+    // easing d'origine conservés.
+    val low = visual == BatteryVisual.Low || visual == BatteryVisual.Hot ||
+        visual == BatteryVisual.PluggedOut
+    return rememberSteppedPhase(
+        name = AmbientAnimationName.BatteryPulse,
+        active = shown && pulsing &&
+            !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
+        requestedActive = pulsing &&
+            !com.agupta07505.smartisland.util.SystemAnimScale.animationsOff(),
+        periodMs = if (low) 4_000L else 5_600L,
+        reverse = true,
+        from = if (low) 1f else 0.8f,
+        to = if (low) 0.55f else 1f,
+        restingValue = 1f,
+        easing = FastOutSlowInEasing
+    )
 }
