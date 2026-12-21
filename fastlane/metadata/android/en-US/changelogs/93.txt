@@ -1,0 +1,1 @@
+Battery diagnostic: the report now names which island layer redraws continuously, subtree by subtree, to identify the source of screen-on drain. No visible change, settings kept, installs over the previous version.

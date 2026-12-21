@@ -1,0 +1,1 @@
+Diagnostic batterie : le rapport nomme maintenant la couche de l'île qui redessine en continu, sous-arbre par sous-arbre, pour identifier la source de la consommation écran allumé. Aucun changement visible, réglages conservés, installation par-dessus.
