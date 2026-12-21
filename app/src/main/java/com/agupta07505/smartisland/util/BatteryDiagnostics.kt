@@ -823,7 +823,7 @@ object BatteryDiagnostics {
         @Volatile var instanceId: Long = -1L
 
         fun roleLabel(): String =
-            "${surface.label} ${windowName ?: "sans rôle"}
+            "${surface.label} ${windowName ?: "sans rôle"}"
 
         fun attachmentMs(nowElapsedMs: Long): Long =
             (nowElapsedMs - bornElapsedMs).coerceAtLeast(0L)
