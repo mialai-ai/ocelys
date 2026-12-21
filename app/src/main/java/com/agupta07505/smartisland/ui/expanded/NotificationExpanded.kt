@@ -69,6 +69,7 @@ import com.agupta07505.smartisland.model.OtpCodes
 import com.agupta07505.smartisland.model.opensReplyBox
 import com.agupta07505.smartisland.ui.LocalSwapActionsAlpha
 import com.agupta07505.smartisland.ui.bounceClick
+import com.agupta07505.smartisland.ui.expandedTextMarquee
 import com.agupta07505.smartisland.ui.integrationIcon
 import com.agupta07505.smartisland.util.LinkOpener
 import com.agupta07505.smartisland.util.formatNotificationTime
@@ -429,13 +430,13 @@ private fun RowScope.NotificationTextColumn(
     ) {
         Text(
             text = title,
+            modifier = if (textExpanded) Modifier else Modifier.expandedTextMarquee(title, onTitleCutOffChange),
             color = LocalIslandPalette.current.text,
             maxLines = if (textExpanded) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis,
             fontSize = 17.sp,
             lineHeight = 20.sp,
             fontWeight = FontWeight.SemiBold,
-            onTextLayout = { if (!textExpanded) onTitleCutOffChange(it.hasVisualOverflow) }
         )
         if (bodyText.isNotBlank()) Text(
             text = bodyText,

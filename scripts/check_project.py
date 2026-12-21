@@ -439,6 +439,17 @@ if "LocalAmbientAnimationsEnabled provides ambientAnimationsEnabled" not in _ove
 if "appendAmbientSection" not in _diag:
     errors.append("Section animations ambiantes absente du rapport (BUG-020)")
 
+# DEMANDE-019 : texte long de la pilule développée défilant,
+# gaté carte montrée + surface visible + animations système.
+_marquee=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/ExpandedTextMarquee.kt").read_text()
+for _token in ["fun Modifier.expandedTextMarquee", "LocalCardShown.current",
+               "LocalAmbientAnimationsEnabled.current", "SystemAnimScale.animationsOff()"]:
+    if _token not in _marquee:
+        errors.append(f"Marquee texte développé non gaté : {_token} (DEMANDE-019)")
+_music=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/expanded/MusicExpanded.kt").read_text()
+if _music.count("expandedTextMarquee(") < 2:
+    errors.append("Titre/artiste musique sans défilement (DEMANDE-019)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

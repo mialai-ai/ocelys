@@ -98,6 +98,7 @@ import com.agupta07505.smartisland.model.MusicLyricsMatcher
 import com.agupta07505.smartisland.model.NotchCollapseFade
 import com.agupta07505.smartisland.model.TrackLyricsQuery
 import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.expandedTextMarquee
 import com.agupta07505.smartisland.ui.LocalExpandedAlpha
 import com.agupta07505.smartisland.ui.WavyMusicSeekBar
 import com.agupta07505.smartisland.ui.bounceClick
@@ -700,8 +701,10 @@ private fun MusicTitleRow(
     ) {
         MusicCover(cover, palette)
         Column(Modifier.weight(1f)) {
+            val trackTitle = notification?.title?.takeIf { it.isNotBlank() } ?: "Song"
             Text(
-                notification?.title?.takeIf { it.isNotBlank() } ?: "Song",
+                trackTitle,
+                modifier = Modifier.expandedTextMarquee(trackTitle),
                 color = palette.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -713,8 +716,11 @@ private fun MusicTitleRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isExplicit) ExplicitBadge(palette.textSecondary)
+                val trackArtist = notification?.text?.takeIf { it.isNotBlank() }
+                    ?: notification?.appName ?: "Artist"
                 Text(
-                    notification?.text?.takeIf { it.isNotBlank() } ?: notification?.appName ?: "Artist",
+                    trackArtist,
+                    modifier = Modifier.weight(1f, fill = false).expandedTextMarquee(trackArtist),
                     color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

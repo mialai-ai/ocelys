@@ -1,0 +1,1 @@
+Expanded pill: long texts now scroll instead of being truncated, like the original Smart Island — track title and artist on music change, notification title, download file name and live activity title. Pauses at both ends, scrolling only while the card is visible and the screen is on, no scrolling when system animations are off. Installs over the previous version, settings kept.

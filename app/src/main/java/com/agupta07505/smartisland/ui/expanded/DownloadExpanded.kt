@@ -61,6 +61,7 @@ import com.agupta07505.smartisland.model.TransferState
 import com.agupta07505.smartisland.model.classifyAction
 import com.agupta07505.smartisland.ui.LocalAmbientAnimationsEnabled
 import com.agupta07505.smartisland.ui.LocalCardShown
+import com.agupta07505.smartisland.ui.expandedTextMarquee
 import com.agupta07505.smartisland.ui.ReportAmbientAnimation
 import com.agupta07505.smartisland.ui.bounceClick
 import com.agupta07505.smartisland.util.AmbientAnimationName
@@ -267,7 +268,8 @@ private fun RowScope.DownloadReadout(
             )
         }
         if (fileName != null) {
-            Text(text = fileName, color = palette.text, fontSize = 14.sp, maxLines = 1,
+            Text(text = fileName, modifier = Modifier.expandedTextMarquee(fileName),
+                color = palette.text, fontSize = 14.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
         // the speed / time left line comes and goes while a transfer runs

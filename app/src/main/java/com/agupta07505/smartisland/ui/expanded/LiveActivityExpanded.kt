@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.ui.expandedTextMarquee
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.ui.bounceClick
 import com.agupta07505.smartisland.ui.integrationIcon
@@ -172,6 +173,7 @@ private fun RowScope.LiveActivityStatusText(statusTitle: String, subStatusText: 
     Column(modifier = Modifier.weight(1f)) {
         Text(
             text = statusTitle,
+            modifier = Modifier.expandedTextMarquee(statusTitle),
             color = LocalIslandPalette.current.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
