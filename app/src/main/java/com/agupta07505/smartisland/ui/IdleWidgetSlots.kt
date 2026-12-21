@@ -78,7 +78,7 @@ import com.agupta07505.smartisland.ui.IslandText as Text
 internal fun IdleWidgetSlot(frame: IdleWidgetFrame?, right: Boolean) {
     if (frame == null || frame.compact) return
     GatedAnimatedContent(
-        modifier = Modifier.graphicsLayer { alpha = frame.appear.value }.clipToBounds(),
+        modifier = Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.IdleSlot); alpha = frame.appear.value }.clipToBounds(),
         targetState = frame.kind,
         transitionSpec = {
             if (frame.autoSwitch && frame.tickAnimates) {
@@ -220,6 +220,7 @@ private fun SideTickBox(
     Box(modifier = Modifier.clipToBounds()) {
         Box(
             modifier = Modifier.graphicsLayer {
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SideTick)
                 translationX = (x.value - SIDE_PULL_DEPTH * pull.value) * size.width
                 // Fastest at the edges of the travel: a little stretch along it and a little less alpha
                 val fade = ((abs(x.value) - IdleSlots.SETTLE_OVERSHOOT) / (1f - IdleSlots.SETTLE_OVERSHOOT))
@@ -448,6 +449,7 @@ private fun <T> VerticalTick(target: T, towardsDown: Boolean, lagMs: Int = 0, an
             val stretch = if (transition.targetState == EnterExitState.Visible) sweep else 1f - sweep
             Box(
                 modifier = Modifier.graphicsLayer {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.VerticalTick)
                     scaleY = 1f + IdleSlots.STRETCH_SCALE * stretch
                     alpha = 1f - IdleSlots.STRETCH_FADE * stretch
                 }

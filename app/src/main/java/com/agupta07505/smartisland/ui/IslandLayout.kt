@@ -224,6 +224,7 @@ internal fun CollapsedContentLayer(
             .pillContentSize(layout, settings)
             .cameraHoleMask(deadZone, cameraCentreInPillDp, cameraGapDp, settings.width)
             .graphicsLayer {
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.CollapsedContent)
                 val slide = layerSlidePx(this)
                 translationX = slide
                 val enterShare = if (maxSlidePx > 0f) {

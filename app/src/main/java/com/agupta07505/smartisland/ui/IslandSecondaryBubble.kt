@@ -327,6 +327,7 @@ internal fun SecondaryBubble(
                 }
                 .islandAnimatedSize({ secondary.anims.bubbleWidth.value }, { layout.circleSize })
                 .graphicsLayer {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Secondary)
                     applySecondaryBubbleLayer(
                         settings, layout, secondary, pillExit, switchScaleAnim, ui, wiring, bubbleMerge, screenWidthDp
                     )

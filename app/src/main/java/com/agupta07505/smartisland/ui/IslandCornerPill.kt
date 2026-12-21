@@ -82,7 +82,7 @@ internal fun CornerPill(
             modifier = Modifier
                 .width(settings.width.dp)
                 .height(settings.height.dp)
-                .graphicsLayer { applyCornerPillLayer(layout, secondary, ui) }
+                .graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Corner); applyCornerPillLayer(layout, secondary, ui) }
                 .onGloballyPositioned { coords -> if (!ui.tapSwapActive) cornerBounds[0] = coords.boundsInWindow() }
                 .clip(cornerPillShape)
                 .background(layout.pillBackgroundColor.copy(alpha = settings.opacity), cornerPillShape)

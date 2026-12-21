@@ -87,6 +87,30 @@ class TimedCounter {
 }
 
 /** Surfaces principales suivies en dessins/fenêtres par le diagnostic. */
+/**
+ * BUG-020 : couches graphiques de l'île comptées en exécutions de
+ * leur lambda graphicsLayer / dessin Canvas (diagnostic seulement).
+ * La mesure 1.11.39 : fenêtre à 58,4 dessins/s, dessin racine à
+ * 39 au total — l'invalidation vit dans une couche enfant, ces
+ * compteurs nomment laquelle. Diagnostic coupé : un booléen lu.
+ */
+enum class IslandLayer(val label: String) {
+    Shell("Coque principale (graphicsLayer)"),
+    CollapsedContent("Contenu replié (graphicsLayer)"),
+    IdleSlot("Slot widget au repos (graphicsLayer)"),
+    SideTick("Battement latéral (graphicsLayer)"),
+    VerticalTick("Tick vertical chiffres/glyphes (graphicsLayer)"),
+    Secondary("Bulle secondaire (graphicsLayer)"),
+    Tertiary("Mini-pilule tertiaire (graphicsLayer)"),
+    Corner("Pilule de coin (graphicsLayer)"),
+    Pastilles("Pastilles empilées (graphicsLayer)"),
+    WidgetIsland("Île-widget (graphicsLayer)"),
+    MergeBackdrop("Fond de fusion bulle (dessin)"),
+    SwapGhost("Coque fantôme swap (graphicsLayer)"),
+    FaceId("Face ID (graphicsLayer)"),
+    ExpandedHost("Carte développée / préchauffage (graphicsLayer)")
+}
+
 enum class BatterySurface(val label: String) {
     Island("Île"),
     StatsStrip("Bande de statistiques"),
@@ -204,7 +228,9 @@ object BatteryDiagnostics {
         "windowLayoutApplies" to windowLayoutApplies,
         "procCaptures" to procCaptures,
         "drawListenerCalls" to drawListenerCalls
-    )
+    ) + IslandLayer.entries.map { layer ->
+        "layer_${layer.name}" to layerFrames[layer.ordinal]
+    }
 
     private fun saveCounters(context: Context) {
         if (!enabled) return
@@ -431,6 +457,7 @@ object BatteryDiagnostics {
     private val shadeRetries = AtomicLong(0)
     private val islandRecompositions = AtomicLong(0)
     private val islandDraws = AtomicLong(0)
+    private val layerFrames = Array(IslandLayer.entries.size) { AtomicLong(0) }
     private val settingsRecompositions = AtomicLong(0)
     private val panelBuilds = AtomicLong(0)
     private val widgetBeats = AtomicLong(0)
@@ -529,6 +556,7 @@ object BatteryDiagnostics {
             automationScans, automationNodes, feedbackFrames, windowLayoutApplies,
             procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
+        layerFrames.forEach { it.set(0) }
         a11yOwn.forEach { it.set(0) }
         a11yOther.forEach { it.set(0) }
         timedCounters.forEach { it.second.reset() }
@@ -654,6 +682,10 @@ object BatteryDiagnostics {
     fun onIslandRecomposition() { if (enabled) islandRecompositions.incrementAndGet() }
     /** Phase dessin seulement : incrément, aucune lecture d'état. */
     fun onIslandDraw() { if (enabled) islandDraws.incrementAndGet() }
+    /** Exécution d'une lambda de couche nommée, phase dessin seulement. */
+    fun onLayerFrame(layer: IslandLayer) {
+        if (enabled) layerFrames[layer.ordinal].incrementAndGet()
+    }
     fun onSettingsRecomposition() { if (enabled) settingsRecompositions.incrementAndGet() }
     fun onPanelBuild() { if (enabled) panelBuilds.incrementAndGet() }
     fun onWidgetBeat() { if (enabled) widgetBeats.incrementAndGet() }
@@ -1176,6 +1208,8 @@ object BatteryDiagnostics {
             appendLine()
             appendFiniteSection()
             appendLine()
+            appendLayerSection()
+            appendLine()
             appendDurationSection()
             appendLine()
             appendWindowSection()
@@ -1253,6 +1287,18 @@ object BatteryDiagnostics {
         appendLine("- CPU échantillonné aux bascules d'écran et au " +
             "checkpoint de sauvegarde (2 min) ; entre deux échantillons, " +
             "attribué au segment courant")
+    }
+
+    private fun StringBuilder.appendLayerSection() {
+        appendLine("Exécutions de couches de l'île par sous-arbre " +
+            "(lambda graphicsLayer / dessin, diagnostic seulement) :")
+        IslandLayer.entries.forEach { layer ->
+            appendLine("- ${layer.label} : " +
+                "${layerFrames[layer.ordinal].get()} exécution(s)")
+        }
+        appendLine("- une couche à ~60/s nomme la source vsync ; " +
+            "le dessin racine (« Dessins de l'île ») ne compte que " +
+            "les invalidations de la racine")
     }
 
     private fun StringBuilder.appendFiniteSection() {

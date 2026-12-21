@@ -69,6 +69,7 @@ internal fun TertiaryPill(
                 .width(layout.miniPillWidth)
                 .height(layout.circleSize)
                 .graphicsLayer {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Tertiary)
                     alpha = secondary.anims.tertiaryAlpha.value * ui.cutoutSwapAlpha(TapSwap.CUTOUT_PILL_SPOT)
                     scaleX = secondary.anims.tertiaryScale.value * switchScaleAnim.value
                     scaleY = secondary.anims.tertiaryScale.value * switchScaleAnim.value

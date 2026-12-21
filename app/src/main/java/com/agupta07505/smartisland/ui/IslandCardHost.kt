@@ -529,7 +529,7 @@ internal fun ExpandedCardHost(
             modifier = Modifier
                 .requiredWidth(layout.expandedWidth)
                 .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                .graphicsLayer { applyHostedCardLayer(layout, ui, shownKeyNow, artworkFadesToBlack) }
+                .graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ExpandedHost); applyHostedCardLayer(layout, ui, shownKeyNow, artworkFadesToBlack) }
                 .drawWithContent { recordSwapCard(ui, holders, shownKeyNow) }
                 .inertDuringSwap(ui)
         ) {

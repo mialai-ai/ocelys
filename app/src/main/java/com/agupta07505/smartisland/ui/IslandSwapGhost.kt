@@ -56,6 +56,7 @@ internal fun SwapGhostShell(
             .fillMaxSize()
             .onGloballyPositioned { c -> c.positionInWindow().let { origin[0] = it.x; origin[1] = it.y } }
             .drawBehind {
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SwapGhost)
                 if (!ui.tapSwapActive) return@drawBehind
                 val shell = ui.tapSwapShellRect ?: return@drawBehind
                 val cutout = ui.tapSwapCutoutRect ?: return@drawBehind

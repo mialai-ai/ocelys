@@ -160,6 +160,7 @@ internal fun StackPastilles(
                     }
                     .size(diameter)
                     .graphicsLayer {
+                        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Pastilles)
                         this.alpha = alpha * ui.cutoutSwapAlpha(cutoutId)
                     }
                     .onGloballyPositioned { coords ->

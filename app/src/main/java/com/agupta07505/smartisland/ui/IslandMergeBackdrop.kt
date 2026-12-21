@@ -85,6 +85,7 @@ internal fun MergeBubbleBackdrop(
                     translationY = pillExit.slideYDp().dp.toPx()
                 }
                 .drawBehind {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.MergeBackdrop)
                     val merge = secondary.merge.anim.value
                     val distDp = (layout.animatedXOffset - secondary.offsets.state.value).value
                     val pillWidthDp = layout.safeWidth.value

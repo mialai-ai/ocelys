@@ -334,7 +334,7 @@ internal fun WidgetIslandLayer(
             .layout { measurable, _ ->
                 measureWidgetIsland(measurable, progress, settings, target.widthDp, totalHeightDp)
             }
-            .graphicsLayer { applyWidgetIslandShell(progress, settings, pillCentre, islandCentre, notchDp) }
+            .graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.WidgetIsland); applyWidgetIslandShell(progress, settings, pillCentre, islandCentre, notchDp) }
             .drawBehind { drawRect(shellColor) }
             // BUG-028 : toucher l'île widget la referme (les boutons
             // pause/fermer consomment leur propre toucher). Avant, le

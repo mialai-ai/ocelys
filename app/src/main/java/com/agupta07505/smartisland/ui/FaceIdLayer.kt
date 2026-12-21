@@ -588,7 +588,7 @@ private fun FaceIdCard(
                 .wrapContentSize(Alignment.TopCenter, unbounded = true)
                 .offset(y = -sqY)
                 .requiredSize(FACE_CARD_W, canvasH)
-                .graphicsLayer { applyFaceIdCardLayer(anims) }
+                .graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.FaceId); applyFaceIdCardLayer(anims) }
         ) {
             drawFaceIdCard(anims, paths, arcs, faceA, faceDy, faceColor)
         }
