@@ -197,6 +197,9 @@ internal fun AudioVisualizer(
             return@Row
         }
         val phase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        // BUG-020 (1.11.50) : nom lisible dans la trace d'écritures.
+        com.agupta07505.smartisland.util.BatteryDiagnostics
+            .labelState("phase visualiseur audio", phase)
         androidx.compose.runtime.LaunchedEffect(Unit) {
             // BUG-020 : grille commune de 55 ms — les tickers stepped
             // sont quantifiés en multiples de 55, leurs écritures

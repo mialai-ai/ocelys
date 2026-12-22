@@ -43,20 +43,27 @@ class FrameTraceTest {
     @Test
     fun stateWriteTraceSamplesCallerAndBoundsKeys() {
         val trace = StateWriteTrace(maxKeys = 2)
-        assertTrue(trace.onWrite("androidx.compose.runtime.SnapshotMutableFloatStateImpl"))
+        assertTrue(trace.onWrite("état « phase visualiseur audio »"))
         trace.recordCaller(
-            "androidx.compose.runtime.SnapshotMutableFloatStateImpl",
+            "état « phase visualiseur audio »",
             "AudioVisualizer.invoke"
         )
-        trace.onWrite("a.B")
-        trace.onWrite("a.C")
+        trace.onWrite("Float #a1")
+        trace.onWrite("Float #b2")
+        trace.onWrite("Float #b2")
         val (total, entries) = trace.snapshot()
-        assertEquals(3L, total)
+        assertEquals(4L, total)
         assertTrue(entries.size <= 3)
         assertEquals(
             "AudioVisualizer.invoke",
-            entries.first { it.first == "SnapshotMutableFloatStateImpl" }
+            entries.first { it.first == "état « phase visualiseur audio »" }
                 .second.sampledCaller
+        )
+        // Par instance : deux instances du même type ne fusionnent
+        // pas, le débordement part dans « autres instances ».
+        assertEquals(
+            2L,
+            entries.first { it.first == "autres instances" }.second.writes
         )
     }
 }

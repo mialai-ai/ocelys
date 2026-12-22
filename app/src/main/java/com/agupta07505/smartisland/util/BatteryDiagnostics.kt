@@ -16,8 +16,13 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Collections
@@ -786,25 +791,63 @@ object BatteryDiagnostics {
     private val stateWriteTrace = StateWriteTrace()
     private var writeObserverDispose: (() -> Unit)? = null
 
+    // BUG-020 (1.11.50) : étiquettes lisibles d'états suspects.
+    // La trace 1.11.49 ne donnait que des classes obfusquées
+    // (u03 = MutableState générique, q03 = MutableFloatState,
+    // décodées via le mapping R8 de la CI) et un écrivain
+    // englobant (ensureCollapsedWindow). Les états suspects
+    // s'enregistrent ici sous un nom lisible ; les autres sont
+    // comptés par instance, type lisible et classe de valeur.
+    private val stateLabels: MutableMap<Any, String> =
+        Collections.synchronizedMap(WeakHashMap<Any, String>())
+
+    fun labelState(name: String, state: Any) {
+        if (!enabled) return
+        stateLabels[state] = name
+    }
+
+    private fun stateWriteKey(state: Any): String {
+        stateLabels[state]?.let { return "état « $it »" }
+        val type = when (state) {
+            is MutableFloatState -> "Float"
+            is MutableIntState -> "Int"
+            is MutableLongState -> "Long"
+            is SnapshotStateList<*> -> "liste"
+            is State<*> -> {
+                val valueClass = runCatching {
+                    state.value?.javaClass?.name?.substringAfterLast('.')
+                }.getOrNull() ?: "null"
+                "générique<$valueClass>"
+            }
+            else -> state.javaClass.name.substringAfterLast('.')
+        }
+        return "$type #${System.identityHashCode(state).toString(16)}"
+    }
+
     private fun startWriteTrace() {
         if (writeObserverDispose != null) return
         val handle = Snapshot.registerGlobalWriteObserver { state ->
             if (!enabled) return@registerGlobalWriteObserver
             val now = SystemClock.elapsedRealtime()
             frameTrace.onStateWrite(now)
-            val cls = state.javaClass.name
-            if (stateWriteTrace.onWrite(cls)) {
+            val key = stateWriteKey(state)
+            if (stateWriteTrace.onWrite(key)) {
+                // Pile profonde : jusqu'à 5 cadres de l'app, pour
+                // nommer la vraie fonction écrivante, pas le
+                // cadre englobant de composition.
                 val caller = Throwable().stackTrace
-                    .firstOrNull { frame ->
+                    .filter { frame ->
                         val c = frame.className
                         c.startsWith("com.agupta07505") &&
                             !c.contains("BatteryDiagnostics") &&
                             !c.contains("FrameTrace")
                     }
-                    ?.let { frame ->
-                        frame.className.substringAfterLast('.') + "." + frame.methodName
-                    } ?: ""
-                stateWriteTrace.recordCaller(cls, caller)
+                    .take(5)
+                    .joinToString(" ← ") { frame ->
+                        frame.className.substringAfterLast('.') +
+                            "." + frame.methodName
+                    }
+                stateWriteTrace.recordCaller(key, caller)
             }
         }
         writeObserverDispose = { handle.dispose() }

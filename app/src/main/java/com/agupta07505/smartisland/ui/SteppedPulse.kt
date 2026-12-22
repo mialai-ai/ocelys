@@ -258,6 +258,9 @@ internal fun rememberSteppedPhase(
     val cycle = remember(name, periodMs, from, to, restingValue) {
         mutableFloatStateOf(0f)
     }
+    // BUG-020 (1.11.50) : noms lisibles dans la trace d'écritures.
+    BatteryDiagnostics.labelState("phase stepped ${name.label}", value)
+    BatteryDiagnostics.labelState("cycle stepped ${name.label}", cycle)
     LaunchedEffect(running, name, periodMs, reverse, from, to, stepMs) {
         if (!running) return@LaunchedEffect
         // BUG-020 : vraie coalescence — pas quantifié en multiple de

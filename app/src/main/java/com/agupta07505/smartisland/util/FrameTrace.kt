@@ -115,11 +115,14 @@ internal class FrameTrace(private val maxBuckets: Int = 1800) {
 }
 
 /**
- * Écritures d'état Compose échantillonnées : qui écrit, combien
- * de fois, avec la fonction écrivante relevée sur pile
- * échantillonnée. Borné, diagnostic activé seulement.
+ * Écritures d'état Compose échantillonnées, par INSTANCE d'état
+ * (BUG-020, 1.11.50) : l'agrégat par classe obfusquée de la
+ * 1.11.49 (u03/q03) ne nommait ni l'état ni l'écrivain. La clé
+ * est fournie par l'appelant : étiquette lisible si l'état est
+ * enregistré, sinon type lisible + classe de valeur + identité.
+ * Borné, diagnostic activé seulement.
  */
-internal class StateWriteTrace(private val maxKeys: Int = 64) {
+internal class StateWriteTrace(private val maxKeys: Int = 96) {
 
     internal class Entry(var writes: Long = 0, var sampledCaller: String = "")
 
@@ -134,22 +137,20 @@ internal class StateWriteTrace(private val maxKeys: Int = 64) {
 
     /** Retourne vrai si cet appel doit échantillonner la pile. */
     @Synchronized
-    fun onWrite(stateClass: String): Boolean {
+    fun onWrite(key: String): Boolean {
         totalWrites++
-        val key = stateClass.substringAfterLast('.')
         val entry = entries[key] ?: if (entries.size < maxKeys) {
             Entry().also { entries[key] = it }
         } else {
-            entries.getOrPut("autres") { Entry() }
+            entries.getOrPut("autres instances") { Entry() }
         }
         entry.writes++
         return entry.sampledCaller.isEmpty() || entry.writes % 500L == 0L
     }
 
     @Synchronized
-    fun recordCaller(stateClass: String, caller: String) {
-        val key = stateClass.substringAfterLast('.')
-        val entry = entries[key] ?: entries["autres"] ?: return
+    fun recordCaller(key: String, caller: String) {
+        val entry = entries[key] ?: entries["autres instances"] ?: return
         if (caller.isNotBlank()) entry.sampledCaller = caller
     }
 
