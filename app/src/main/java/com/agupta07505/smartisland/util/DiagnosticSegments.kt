@@ -688,3 +688,119 @@ class WindowInstanceTracker(
         return max
     }
 }
+
+/**
+ * BUG-020 (consommation batterie élevée) : registre de cycle de vie
+ * par instance (idée Miai, 2026-12-22). Chaque instance suivie
+ * (animation ambiante/ticker, démarrage d'animation finie,
+ * composition de la coque) reçoit un id, un nom, la fonction qui
+ * l'a démarrée, son heure de démarrage et son heure d'arrêt ou
+ * « toujours vivante » avec son âge. Une instance anormalement
+ * vieille ou un nombre vivant qui grandit par nom nomme la fuite.
+ * Borné des deux côtés (vivantes et récentes arrêtées) : le
+ * diagnostic ne fuit jamais lui-même, le débordement est compté.
+ * Horloge murale (comparable après redémarrage), sérialisation
+ * bornée pour la sauvegarde périodique du diagnostic.
+ */
+class InstanceLifecycleRegistry(
+    private val maxAlive: Int = 64,
+    private val maxRecent: Int = 64
+) {
+    data class Entry(
+        val id: Long,
+        val kind: String,
+        val name: String,
+        val caller: String,
+        val startedAtMs: Long,
+        val stoppedAtMs: Long = 0L
+    ) {
+        val alive: Boolean get() = stoppedAtMs <= 0L
+        fun ageMs(nowMs: Long): Long =
+            ((if (alive) nowMs else stoppedAtMs) - startedAtMs).coerceAtLeast(0L)
+    }
+
+    private var nextId = 1L
+    private val alive = LinkedHashMap<Long, Entry>()
+    private val recent = ArrayDeque<Entry>()
+    var overflow: Long = 0L
+        private set
+
+    /** Démarre une instance, rend son id (0 = plafond atteint, compté). */
+    @Synchronized
+    fun start(kind: String, name: String, caller: String, nowMs: Long): Long {
+        if (alive.size >= maxAlive) {
+            overflow++
+            return 0L
+        }
+        val id = nextId++
+        alive[id] = Entry(id, clean(kind), clean(name), clean(caller), nowMs)
+        return id
+    }
+
+    /** Arrête l'instance [id] ; inconnue ou déjà arrêtée = sans effet. */
+    @Synchronized
+    fun stop(id: Long, nowMs: Long) {
+        val entry = alive.remove(id) ?: return
+        recent.addLast(entry.copy(stoppedAtMs = nowMs))
+        while (recent.size > maxRecent) recent.removeFirst()
+    }
+
+    /** Démarrage sans fin signalée (animation finie) : récent direct. */
+    @Synchronized
+    fun recordEvent(kind: String, name: String, caller: String, nowMs: Long) {
+        val id = nextId++
+        recent.addLast(Entry(id, clean(kind), clean(name), clean(caller), nowMs, nowMs))
+        while (recent.size > maxRecent) recent.removeFirst()
+    }
+
+    @Synchronized
+    fun reset() {
+        alive.clear()
+        recent.clear()
+        overflow = 0L
+    }
+
+    @Synchronized
+    fun aliveEntries(): List<Entry> = alive.values.toList()
+
+    @Synchronized
+    fun recentEntries(): List<Entry> = recent.toList()
+
+    /** Nombre vivant par nom, décroissant. */
+    @Synchronized
+    fun aliveByName(): List<Pair<String, Int>> =
+        alive.values.groupingBy { it.name }.eachCount().entries
+            .sortedByDescending { it.value }.map { it.key to it.value }
+
+    /** Sérialisation bornée (vivantes puis récentes), une ligne par instance. */
+    @Synchronized
+    fun serialize(): String = (alive.values + recent).joinToString("\n") { e ->
+        listOf(e.id, e.kind, e.name, e.caller, e.startedAtMs, e.stoppedAtMs)
+            .joinToString("\t")
+    }
+
+    /**
+     * Reprise après redémarrage : les vivantes de la sauvegarde sont
+     * arrêtées à [savedAtMs] (arrêt réel inconnu, dit dans le
+     * rapport), jamais ressuscitées comme vivantes.
+     */
+    @Synchronized
+    fun restore(serialized: String, savedAtMs: Long) {
+        reset()
+        if (serialized.isBlank()) return
+        serialized.lineSequence().take(maxAlive + maxRecent).forEach { line ->
+            val parts = line.split("\t")
+            if (parts.size != 6) return@forEach
+            val id = parts[0].toLongOrNull() ?: return@forEach
+            val started = parts[4].toLongOrNull() ?: return@forEach
+            var stopped = parts[5].toLongOrNull() ?: return@forEach
+            if (stopped <= 0L) stopped = savedAtMs.coerceAtLeast(started)
+            recent.addLast(Entry(id, parts[1], parts[2], parts[3], started, stopped))
+            if (id >= nextId) nextId = id + 1
+        }
+        while (recent.size > maxRecent) recent.removeFirst()
+    }
+
+    private fun clean(value: String): String =
+        value.replace('\t', ' ').replace('\n', ' ').take(80)
+}

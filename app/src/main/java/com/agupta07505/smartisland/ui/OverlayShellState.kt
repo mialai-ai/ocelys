@@ -221,6 +221,15 @@ internal fun BoxScope.CollapsedShellLayers(
             SecondaryBubbleContent(notification = activeNotification, settings = settings)
         }
     }
+    // BUG-020 : instance de composition des couches repliées suivie
+    // par le registre de cycle de vie (diagnostic seulement).
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val instanceId = com.agupta07505.smartisland.util.BatteryDiagnostics
+            .onInstanceStart("Composition", "Couches repliées (CollapsedShellLayers)")
+        onDispose {
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onInstanceStop(instanceId)
+        }
+    }
     // BUG-020 bissection : coupures diagnostic seulement (0 hors
     // diagnostic), tactile de la coque inchangé.
     val bisectCuts = com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts()

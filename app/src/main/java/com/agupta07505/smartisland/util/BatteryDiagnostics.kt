@@ -402,6 +402,7 @@ object BatteryDiagnostics {
         namedCounters().forEach { (name, counter) ->
             editor.putLong("counter_$name", counter.get())
         }
+        editor.putString("instanceRegistry", instanceRegistry.serialize())
         a11yOwn.forEachIndexed { i, c -> editor.putLong("a11yOwn_$i", c.get()) }
         a11yOther.forEachIndexed { i, c -> editor.putLong("a11yOther_$i", c.get()) }
         timedCounters.forEachIndexed { i, (_, counter) ->
@@ -457,6 +458,8 @@ object BatteryDiagnostics {
         namedCounters().forEach { (name, counter) ->
             counter.set(prefs.getLong("counter_$name", 0L))
         }
+        instanceRegistry.restore(
+            prefs.getString("instanceRegistry", "") ?: "", savedAt)
         a11yOwn.forEachIndexed { i, c -> c.set(prefs.getLong("a11yOwn_$i", 0L)) }
         a11yOther.forEachIndexed { i, c ->
             c.set(prefs.getLong("a11yOther_$i", 0L))
@@ -736,6 +739,8 @@ object BatteryDiagnostics {
         // instances courantes toujours comptées, durées reparties.
         ambientRegistry.reset(SystemClock.elapsedRealtime())
         finiteRegistry.reset()
+        instanceRegistry.reset()
+        ambientInstanceIds.clear()
         // Segments repartis à zéro ; si le watcher tourne déjà (reset
         // en cours de session), le segment rouvre sur l'état réel.
         val watcherOn = screenWatcher?.interactive
@@ -896,10 +901,58 @@ object BatteryDiagnostics {
 
     fun onAmbientTransition(token: Any, name: AmbientAnimationName, state: AmbientRunState) {
         ambientRegistry.transition(token, name, state, SystemClock.elapsedRealtime())
+        if (!enabled) return
+        when (state) {
+            AmbientRunState.RunningVisible -> {
+                if (token !in ambientInstanceIds && ambientInstanceIds.size < 128) {
+                    val id = instanceRegistry.start("Animation ambiante / ticker",
+                        name.label, callerFromStack(), System.currentTimeMillis())
+                    if (id > 0L) ambientInstanceIds[token] = id
+                }
+            }
+            AmbientRunState.StoppedHidden, AmbientRunState.Inactive -> {
+                ambientInstanceIds.remove(token)?.let {
+                    instanceRegistry.stop(it, System.currentTimeMillis())
+                }
+            }
+        }
     }
 
     fun onAmbientRemoved(token: Any) {
         ambientRegistry.remove(token, SystemClock.elapsedRealtime())
+        ambientInstanceIds.remove(token)?.let {
+            instanceRegistry.stop(it, System.currentTimeMillis())
+        }
+    }
+
+    // BUG-020 : registre de cycle de vie par instance (idée Miai).
+    // Diagnostic coupé : aucun enregistrement, coût nul. Les
+    // fenêtres ont déjà leur registre d'instances (naissance,
+    // retrait, max simultané) dans le rapport ; ici animations
+    // ambiantes/tickers, démarrages finis et compositions coque.
+    private val instanceRegistry = InstanceLifecycleRegistry()
+    private val ambientInstanceIds = HashMap<Any, Long>()
+
+    /** Fonction appelante réelle, diagnostic activé seulement (transitions rares). */
+    private fun callerFromStack(): String {
+        val skip = listOf("BatteryDiagnostics", "ReportAmbientAnimation",
+            "ReportFiniteAnimation", "rememberSteppedPhase", "SteppedPulseKt")
+        val frame = Thread.currentThread().stackTrace.firstOrNull { f ->
+            f.className.startsWith("com.agupta07505.smartisland") &&
+                skip.none { f.className.contains(it) }
+        } ?: return "inconnue"
+        return frame.className.substringAfterLast('.') + "." + frame.methodName
+    }
+
+    /** Composition suivie (coque) : rend l'id à passer à [onInstanceStop]. */
+    fun onInstanceStart(kind: String, name: String): Long {
+        if (!enabled) return 0L
+        return instanceRegistry.start(kind, name, callerFromStack(),
+            System.currentTimeMillis())
+    }
+
+    fun onInstanceStop(id: Long) {
+        if (id > 0L) instanceRegistry.stop(id, System.currentTimeMillis())
     }
 
     // BUG-020 : animations finies par nom borné (pulse, swap,
@@ -911,6 +964,10 @@ object BatteryDiagnostics {
     fun onFiniteAnimationStart(token: Any, name: FiniteAnimationName) {
         if (!enabled) return
         finiteRegistry.recordStart(token, name)
+        // Fin non signalée par l'API d'animation : démarrage daté
+        // seulement, jamais compté comme instance vivante.
+        instanceRegistry.recordEvent("Animation finie (démarrage)",
+            name.label, callerFromStack(), System.currentTimeMillis())
     }
 
     fun finiteSnapshot(): List<FiniteAnimationRegistry.Row> = finiteRegistry.snapshot()
@@ -1392,6 +1449,7 @@ object BatteryDiagnostics {
             appendFiniteSection()
             appendLine()
             appendLayerSection()
+            appendInstanceSection()
             appendLine()
             appendDurationSection()
             appendLine()
@@ -1472,6 +1530,41 @@ object BatteryDiagnostics {
         appendLine("- CPU échantillonné aux bascules d'écran et au " +
             "checkpoint de sauvegarde (2 min) ; entre deux échantillons, " +
             "attribué au segment courant")
+    }
+
+    private fun StringBuilder.appendInstanceSection() {
+        val now = System.currentTimeMillis()
+        val fmt = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
+        appendLine("Instances suivies (cycle de vie, diagnostic seulement) :")
+        val alive = instanceRegistry.aliveEntries()
+        appendLine("- vivantes : ${alive.size}" +
+            if (instanceRegistry.overflow > 0L)
+                " (plafond atteint, ${instanceRegistry.overflow} démarrage(s) non suivi(s))"
+            else "")
+        instanceRegistry.aliveByName().forEach { (name, count) ->
+            appendLine("  - $name : $count vivante(s)")
+        }
+        alive.sortedBy { it.startedAtMs }.forEach { e ->
+            appendLine("- #${e.id} [${e.kind}] ${e.name} — démarrée " +
+                "${fmt.format(Date(e.startedAtMs))} par ${e.caller}, " +
+                "toujours vivante, âge " +
+                BatteryReportFormat.duration(e.ageMs(now) / 1000L))
+        }
+        val recent = instanceRegistry.recentEntries()
+        appendLine("- récemment arrêtées/démarrées : ${recent.size} " +
+            "(anneau borné, plus anciennes écartées)")
+        recent.takeLast(20).forEach { e ->
+            appendLine("- #${e.id} [${e.kind}] ${e.name} — " +
+                "${fmt.format(Date(e.startedAtMs))} → " +
+                "${fmt.format(Date(e.stoppedAtMs))} par ${e.caller}, " +
+                "durée " + BatteryReportFormat.duration(e.ageMs(now) / 1000L))
+        }
+        appendLine("- limites : instances démarrées avant l'activation " +
+            "du diagnostic absentes ; animations finies datées au " +
+            "démarrage seulement (fin non signalée) ; fenêtres déjà " +
+            "suivies par instance plus haut ; tickers hors registre " +
+            "ambient (bande de statistiques, rotation widgets) non " +
+            "suivis ici, leurs compteurs sont plus haut")
     }
 
     private fun StringBuilder.appendLayerSection() {

@@ -109,6 +109,15 @@ fun OverlayIsland(
 ) {
     // BUG-020 : compteur de diagnostic, inerte si désactivé.
     SideEffect { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandRecomposition() }
+    // BUG-020 : instance de composition de l'île suivie par le
+    // registre de cycle de vie (diagnostic seulement, coût nul coupé).
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val instanceId = com.agupta07505.smartisland.util.BatteryDiagnostics
+            .onInstanceStart("Composition", "Île (OverlayIsland)")
+        onDispose {
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onInstanceStop(instanceId)
+        }
+    }
     val shadeOpen by viewModel.shadeOpen.collectAsState()
     val idleSuppressed by viewModel.idleWidgetsSuppressed.collectAsState()
     val settings by viewModel.displaySettings.collectAsState()
