@@ -55,6 +55,7 @@ import com.agupta07505.smartisland.model.NotchTopEdge
 import com.agupta07505.smartisland.model.PILL_SPRING_DAMPING
 import com.agupta07505.smartisland.model.PILL_SPRING_STIFFNESS
 import com.agupta07505.smartisland.model.PillPhase
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.model.SwipeAction
 import com.agupta07505.smartisland.model.TapZone
 import com.agupta07505.smartisland.model.TorchCardSize
@@ -452,12 +453,20 @@ fun IslandOverlayView(
             else -> null
         }
     }
-    val hidePresence: () -> Float = {
-        val hiding = if (layoutState.value.sinks) {
-            minOf(layoutState.value.hidingAlpha, if (edgeStyle) edgeFade.value else 1f)
-        } else 1f
-        minOf(hiding, fullscreenPresence.value)
+    // BUG-020 coupure 14 : présence du sink et alpha externe de la
+    // coque en états dérivés quantifiés, exactement au repos, pour
+    // qu'un micro-reste de ressort n'invalide pas toute la coque à
+    // chaque vsync (visible inchangé en plein mouvement).
+    val edgeStyleNow by rememberUpdatedState(edgeStyle)
+    val hidePresenceState = remember {
+        derivedStateOf {
+            val hiding = if (layoutState.value.sinks) {
+                minOf(layoutState.value.hidingAlpha, if (edgeStyleNow) edgeFade.value else 1f)
+            } else 1f
+            ShellLayerQuantize.fraction(minOf(hiding, fullscreenPresence.value))
+        }
     }
+    val hidePresence: () -> Float = { hidePresenceState.value }
     // BUG-020 (urgence batterie) : île masquée plein écran (ou
     // pilule masquée sans carte survivante), le contenu n'est plus
     // composé ni dessiné du tout — avant, il vivait à alpha 0
@@ -564,6 +573,16 @@ fun IslandOverlayView(
             val pillFades = rememberPillFades(ui, expanded, edgeExiting, edgeActive, edgeShellSurface)
             val pillContentFade = pillFades.contentFade
             val edgeShellAlpha = pillFades.edgeShellAlpha
+            // BUG-020 coupure 14 : alpha externe quantifié (voir hidePresence).
+            val shellOuterAlphaRawNow by rememberUpdatedState<() -> Float>({
+                if ((ui.widgetIslandCovers() && !expanded)
+                    || (edgeStyle
+                    && (edgePillOwnsSurface || EdgePulseOwnership.ownsSurface(edge.pulseOwnsSurface.value, expanded)))) 0f
+                else edgeShellAlpha.value * (if (edgeLayoutOn) EdgePillRules.exitAlpha(edgePresence.value) else 1f)
+            })
+            val shellOuterAlpha = remember {
+                derivedStateOf { ShellLayerQuantize.fraction(shellOuterAlphaRawNow()) }
+            }
             // edge pill: both swap shells meet the pill's own corner radius, as the plain collapse does
             val swapShellRadius: (Float) -> Dp = { open ->
                 val pillRadius = edgeCamera?.tuning?.cornerRadiusDp
@@ -587,9 +606,7 @@ fun IslandOverlayView(
             )
             Box(
                 modifier = Modifier
-                    .then(if (cutAncestors) Modifier else Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellOuterAlpha); alpha = if ((ui.widgetIslandCovers() && !expanded)
-                        || (edgeStyle
-                        && (edgePillOwnsSurface || EdgePulseOwnership.ownsSurface(edge.pulseOwnsSurface.value, expanded)))) 0f else edgeShellAlpha.value * (if (edgeLayoutOn) EdgePillRules.exitAlpha(edgePresence.value) else 1f) })
+                    .then(if (cutAncestors) Modifier else Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellOuterAlpha); alpha = shellOuterAlpha.value })
                     .islandPillSurface(layoutSettings.forCard(mediaShell), layout, secondary, pillExit, switchScaleAnim,
                         wiring, ui, topRoundness, pickerSideBySide, twoIslandsDrawn, { mediaShellOpacity.value },
                         reportBounds = surfaceBack, shellHidden = { closingOntoIdle() || FaceIdShell.covering },

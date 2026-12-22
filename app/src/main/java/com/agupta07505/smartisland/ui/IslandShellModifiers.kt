@@ -127,12 +127,42 @@ private fun shellShape(radiusPx: Float, topRoundness: Float, side: ShellSide?,
     else -> islandShellShape(radiusPx, topRoundness)
 }
 
-/** Like `clip(shape)`: a new shape per run of the layer block. */
+/**
+ * BUG-020 (consommation batterie élevée), coupure 14 : une forme
+ * neuve à chaque exécution du bloc de couche réassigne le contour
+ * de l'ombre/du clip et réinvalide le dessin, même à géométrie
+ * identique. Ce cache rend la même instance tant que rayon,
+ * rondeur du haut, côté et squeeze quantifiés ne changent pas.
+ */
+internal class ShellShapeCache {
+    private var key: List<Float>? = null
+    private var shape: Shape? = null
+
+    fun shape(radiusPx: Float, topRoundness: Float, side: ShellSide?, squeeze: Offset): Shape {
+        val k = listOf(
+            com.agupta07505.smartisland.model.ShellLayerQuantize.dp(radiusPx),
+            com.agupta07505.smartisland.model.ShellLayerQuantize.fraction(topRoundness),
+            if (side == null) -1f else if (side.onLeft) 0f else 1f,
+            if (side == null) 0f else com.agupta07505.smartisland.model.ShellLayerQuantize.fraction(side.flat()),
+            com.agupta07505.smartisland.model.ShellLayerQuantize.scale(squeeze.x),
+            com.agupta07505.smartisland.model.ShellLayerQuantize.scale(squeeze.y)
+        )
+        val cached = shape
+        if (cached != null && key == k) return cached
+        val created = shellShape(k[0], k[1], side, Offset(k[4], k[5]))
+        key = k
+        shape = created
+        return created
+    }
+}
+
+/** Like `clip(shape)`, shape instance stable at rest (see [ShellShapeCache]). */
 internal fun Modifier.islandShellClip(
-    radius: () -> Dp, topRoundness: () -> Float, side: ShellSide? = null, squeeze: () -> Offset = NoSqueeze
+    radius: () -> Dp, topRoundness: () -> Float, side: ShellSide? = null, squeeze: () -> Offset = NoSqueeze,
+    cache: ShellShapeCache = ShellShapeCache()
 ): Modifier = graphicsLayer {
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellClip)
-    shape = shellShape(radius().toPx(), topRoundness(), side, squeeze())
+    shape = cache.shape(radius().toPx(), topRoundness(), side, squeeze())
     clip = true
 }
 
@@ -143,11 +173,12 @@ internal fun Modifier.islandShellShadow(
     /** 0..1, read where it is drawn */
     strength: () -> Float = { 1f },
     side: ShellSide? = null,
-    squeeze: () -> Offset = NoSqueeze
+    squeeze: () -> Offset = NoSqueeze,
+    cache: ShellShapeCache = ShellShapeCache()
 ): Modifier = graphicsLayer {
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellShadow)
     shadowElevation = elevation.toPx() * strength().coerceIn(0f, 1f)
-    shape = shellShape(radius().toPx(), topRoundness(), side, squeeze())
+    shape = cache.shape(radius().toPx(), topRoundness(), side, squeeze())
     clip = false
     ambientShadowColor = Color.Black
     spotShadowColor = Color.Black

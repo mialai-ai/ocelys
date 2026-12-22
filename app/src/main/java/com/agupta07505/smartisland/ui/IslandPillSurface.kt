@@ -11,6 +11,12 @@ import android.graphics.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -27,12 +33,35 @@ import com.agupta07505.smartisland.model.CollapseMotion
 import com.agupta07505.smartisland.model.EdgePillMotion
 import com.agupta07505.smartisland.model.EdgePillRules
 import com.agupta07505.smartisland.model.MergeStyle
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.model.SwipeDownPull
 import com.agupta07505.smartisland.model.SwipeSideways
 import com.agupta07505.smartisland.model.TwoShellSwap
 import com.agupta07505.smartisland.ui.expanded.IslandPalette
 import com.agupta07505.smartisland.ui.expanded.expandedGradientBrush
 
+/**
+ * BUG-020 (consommation batterie élevée), coupure 14 : enveloppe
+ * (fond, ombre, clip) et couche graphique de la coque coupées,
+ * l'île tombe d'environ 59,5 à 4,4 dessins/s et le CPU écran
+ * allumé de 72-76 % à 5,6 % d'un cœur, alors qu'aucune coupure
+ * 1-8 seule ne faisait chuter et que l'intérieur (13) tenait à
+ * 58,9/s. La couche lisait des états bruts (origine des ressorts,
+ * fusion/décalage/largeur de la bulle secondaire, échelles,
+ * alphas, gestes) : un micro-reste sous le seuil visible
+ * réinvalidait couche, ombre, clip et fond à chaque vsync.
+ *
+ * Correctif à la racine, visible intact : toutes les entrées de
+ * l'enveloppe passent par des états dérivés quantifiés sous le
+ * seuil visible, exactement au repos (voir [ShellLayerQuantize]),
+ * les lectures sont bornées (décalage/largeur de la bulle lus
+ * seulement pendant une fusion réelle), et l'ombre/le clip
+ * gardent la même instance de forme à géométrie inchangée. En
+ * plein mouvement, le pas par frame dépasse largement le
+ * quantum : position, fusion secondaire, ombre, clip, fond et
+ * contours sont inchangés.
+ */
+@Composable
 internal fun Modifier.islandPillSurface(
     settings: SmartIslandSettings,
     layout: IslandLayout,
@@ -59,35 +88,18 @@ internal fun Modifier.islandPillSurface(
     /** BUG-020 bissection : coupures diagnostic effectives (0 = normal). */
     bisectCuts: Int = 0
 ): Modifier {
+    val inputs = rememberShellInputs(
+        settings, layout, secondary, pillExit, switchScaleAnim, wiring, ui,
+        topRoundness, pickerSideBySide, shellOpacity, shellHidden, shellRadius,
+        edgeMotion
+    )
+    val shadowShapeCache = remember { ShellShapeCache() }
+    val clipShapeCache = remember { ShellShapeCache() }
     val cutShadow = bisectCuts and com.agupta07505.smartisland.util.BisectCut.Shadow.bit != 0
     val cutClip = bisectCuts and com.agupta07505.smartisland.util.BisectCut.Clip.bit != 0
     val cutSurface = bisectCuts and com.agupta07505.smartisland.util.BisectCut.ShellSurface.bit != 0
-    // Swap's own scale on the shell, so corners can be drawn squeezed back to true circles
-    val swapSqueeze: () -> Offset = {
-        if (ui.tapSwapActive && wiring.view.expanded) {
-            val open = TwoShellSwap.realOpen(
-                ui.tapSwapOutgoingLayer != null, ui.tapSwapBack, ui.tapSwapP()
-            )
-            val openW = TwoShellSwap.widthOpen(ui.tapSwapBack, open, swapWidthDamping(edgeMotion != null))
-            Offset(
-                TwoShellSwap.scaleAt(ui.tapSwapScaleX, openW),
-                TwoShellSwap.scaleAt(ui.tapSwapScaleY, open)
-            )
-        } else Offset(1f, 1f)
-    }
-    // the shell's width while the split override sets it, else -1
-    val splitWidthDp: () -> Float = {
-        ui.stepDrag.splitShellWidthDp(
-            splitNow = pickerSideBySide,
-            expanded = wiring.view.expanded,
-            single = layout.singleExpandedWidth.value,
-            total = layout.expandedWidth.value,
-            own = layout.safeWidth.value
-        )
-    }
     val layer = ShellLayer(
-        settings, layout, secondary, pillExit, switchScaleAnim, wiring, ui, splitWidthDp,
-        edgeCentreDp, edgeMotion, screenWidthDp, shellHidden
+        inputs, edgeCentreDp, edgeMotion != null, screenWidthDp
     )
     // BUG-020 bissection coupure 9 : coque vide à la même taille
     // animée, sans couche/fond/ombre/clip/contours ; les gestes
@@ -96,29 +108,25 @@ internal fun Modifier.islandPillSurface(
         com.agupta07505.smartisland.util.BisectCut.ShellEmpty.bit != 0
     val sized = this
         .islandAnimatedSize({
-            val splitW = splitWidthDp()
-            if (splitW >= 0f) splitW.dp else layout.safeWidth
+            val splitW = inputs.splitWidthDp.value
+            if (splitW >= 0f) splitW.dp else inputs.safeWidth.value
         }, {
-            val own = layout.safeHeight
+            val own = inputs.safeHeight.value
             ui.stepDrag.shellHeightDp = own.value
-            val dragged = ui.stepDrag.heightDp
+            val dragged = inputs.stepDragHeightDp.value
             if (dragged >= 0f) {
                 dragged.dp
             } else {
-                val splitH = ui.stepDrag.splitShellHeightDp(
-                    splitNow = pickerSideBySide,
-                    expanded = wiring.view.expanded,
-                    own = own.value
-                )
+                val splitH = inputs.splitHeightDp.value
                 if (splitH >= 0f) splitH.dp else own
             }
         })
     // BUG-020 coupures cumulatives 11/14 : sans la couche
-    // graphique de la coque (translation/alpha/échelle lues à
-    // chaque frame, dont fusion/décalage/largeur de la bulle
-    // secondaire), il ne reste que la taille animée et les
-    // gestes ajoutés par l'appelant ; fond/ombre/clip/contours
-    // sont déjà coupés par l'expansion 2+3+4.
+    // graphique de la coque, il ne reste que la taille animée et
+    // les gestes ajoutés par l'appelant ; fond/ombre/clip/contours
+    // sont déjà coupés par l'expansion 2+3+4. Coupures gardées :
+    // coût nul diagnostic coupé (un masque entier lu en
+    // composition), elles prouvent la re-mesure sans coupure.
     val cutShellLayer = bisectCuts and
         com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_SHELL_LAYER != 0
     if (cutShellEmpty || cutShellLayer) return sized
@@ -127,157 +135,361 @@ internal fun Modifier.islandPillSurface(
         .then(
             if (!cutShadow && settings.enableShadow && settings.shadowElevation > 0f && !layout.isHiding && !twoIslandsDrawn) {
                 Modifier.shellShadow(
-                    settings, layout, wiring, palette, edgeSide, edgeMotion != null,
-                    shellRadius, topRoundness, swapSqueeze
+                    settings, inputs, palette, edgeSide, edgeMotion != null,
+                    shadowShapeCache
                 )
             } else Modifier
         )
         // 2 separate islands draw (and shadow) themselves
-        .then(if (twoIslandsDrawn || cutClip) Modifier else Modifier.islandShellClip(shellRadius, topRoundness, edgeSide,
-            swapSqueeze))
+        .then(if (twoIslandsDrawn || cutClip) Modifier else Modifier.islandShellClip(
+            { inputs.shellRadius.value }, { inputs.topRoundness.value }, edgeSide,
+            { inputs.squeeze.value }, clipShapeCache
+        ))
         .then(
             if (wiring.view.expanded && !pickerSideBySide && reportBounds) {
                 Modifier.reportShellBounds(wiring, ui)
             } else Modifier
         )
         .then(if (cutSurface) Modifier else Modifier.islandShellSurface(
-            radius = shellRadius,
-            topRoundness = topRoundness,
+            radius = { inputs.shellRadius.value },
+            topRoundness = { inputs.topRoundness.value },
             brush = expandedGradientBrush(settings, palette)?.takeIf { wiring.view.expanded },
             color = layout.pillBackgroundColor,
             expandedColor = if (palette.isLight) palette.surface else null,
-            expandedFraction = { layout.expandProgress },
-            alpha = { shellOpacity() * layout.singleSurfaceAlpha },
+            expandedFraction = { inputs.expandProgress.value },
+            alpha = { inputs.surfaceAlpha.value },
             side = edgeSide,
-            squeeze = swapSqueeze
+            squeeze = { inputs.squeeze.value }
         ))
         .then(if (cutSurface) Modifier else Modifier.holdGlowOutline(
             shape = {
-                if (edgeSide != null) islandShellSideShape(shellRadius().toPx(), edgeSide.onLeft, edgeSide.flat())
-                else islandShellShape(shellRadius().toPx(), topRoundness())
+                if (edgeSide != null) islandShellSideShape(inputs.shellRadius.value.toPx(), edgeSide.onLeft, edgeSide.flat())
+                else islandShellShape(inputs.shellRadius.value.toPx(), inputs.topRoundness.value)
             },
-            glow = { ui.holdGlow.value },
+            glow = { inputs.holdGlow.value },
             color = if (palette.isLight) Color.Black else Color.White
         ))
         .then(if (cutSurface) Modifier else Modifier.lockCueOutline(
             shape = {
-                if (edgeSide != null) islandShellSideShape(shellRadius().toPx(), edgeSide.onLeft, edgeSide.flat())
-                else islandShellShape(shellRadius().toPx(), topRoundness())
+                if (edgeSide != null) islandShellSideShape(inputs.shellRadius.value.toPx(), edgeSide.onLeft, edgeSide.flat())
+                else islandShellShape(inputs.shellRadius.value.toPx(), inputs.topRoundness.value)
             },
-            cue = { ui.lockCue.value },
+            cue = { inputs.lockCue.value },
             // a white outline would vanish on the light island
             color = if (palette.isLight) Color.Black else Color.White
         ))
 }
 
+/** Entrées quantifiées de l'enveloppe, lues en couche/dessin/layout. */
+private class ShellInputs(
+    val expanded: State<Boolean>,
+    val safeWidth: State<Dp>,
+    val safeHeight: State<Dp>,
+    val shellRadius: State<Dp>,
+    val topRoundness: State<Float>,
+    val expandProgress: State<Float>,
+    val originX: State<Dp>,
+    val originY: State<Dp>,
+    val splitWidthDp: State<Float>,
+    val splitHeightDp: State<Float>,
+    val stepDragHeightDp: State<Float>,
+    val merge: State<Float>,
+    val idleCloseMerge: State<Boolean>,
+    val bubbleMergeStyle: State<Boolean>,
+    val secondaryOffset: State<Dp>,
+    val bubbleWidth: State<Dp>,
+    val switchScale: State<Float>,
+    val pillArm: State<Float>,
+    val deadZone: State<Float>,
+    val swipePull: State<Float>,
+    val dragOffsetPx: State<Float>,
+    val pillDragXPx: State<Float>,
+    val handlePull: State<Float>,
+    val cardPop: State<Float>,
+    val cardDragXPx: State<Float>,
+    val cardLeanFromPx: State<Float>,
+    val cardSlideMaxPx: State<Float>,
+    val collapsedMainLeft: State<Dp>,
+    val settingsWidth: State<Float>,
+    val shellHidden: State<Boolean>,
+    val layerAlpha: State<Float>,
+    val slideXDp: State<Float>,
+    val slideYDp: State<Float>,
+    val surfaceAlpha: State<Float>,
+    val shadowAlpha: State<Float>,
+    val holdGlow: State<Float>,
+    val lockCue: State<Float>,
+    val squeeze: State<Offset>,
+    val swap: State<SwapFactors?>,
+    val edgeMotion: State<QuantizedEdgeMotion?>
+)
+
+/** Mouvement de pilule de bord quantifié, égalité structurelle. */
+private data class QuantizedEdgeMotion(
+    val translationX: Float,
+    val translationY: Float,
+    val scaleX: Float,
+    val scaleY: Float,
+    val originX: Float
+)
+
+/** Facteurs d'échange de carte appliqués à la couche, quantifiés. */
+private data class SwapFactors(
+    val scaleX: Float,
+    val scaleY: Float,
+    val shiftX: Float,
+    val shiftY: Float
+)
+
+@Composable
+private fun rememberShellInputs(
+    settings: SmartIslandSettings,
+    layout: IslandLayout,
+    secondary: IslandSecondary,
+    pillExit: PillExitState,
+    switchScaleAnim: Animatable<Float, AnimationVector1D>,
+    wiring: IslandWiring,
+    ui: IslandInteractionState,
+    topRoundness: () -> Float,
+    pickerSideBySide: Boolean,
+    shellOpacity: () -> Float,
+    shellHidden: () -> Boolean,
+    shellRadius: () -> Dp,
+    edgeMotion: (() -> EdgePillMotion)?
+): ShellInputs {
+    // Objets recréés à chaque recomposition : les états dérivés
+    // relisent la dernière instance, mais ne notifient la couche
+    // que si la valeur quantifiée change vraiment.
+    val settingsNow by rememberUpdatedState(settings)
+    val layoutNow by rememberUpdatedState(layout)
+    val secondaryNow by rememberUpdatedState(secondary)
+    val wiringNow by rememberUpdatedState(wiring)
+    val topRoundnessNow by rememberUpdatedState(topRoundness)
+    val pickerNow by rememberUpdatedState(pickerSideBySide)
+    val shellOpacityNow by rememberUpdatedState(shellOpacity)
+    val shellHiddenNow by rememberUpdatedState(shellHidden)
+    val shellRadiusNow by rememberUpdatedState(shellRadius)
+    val edgeMotionNow by rememberUpdatedState(edgeMotion)
+    val edgeLayoutNow by rememberUpdatedState(edgeMotion != null)
+    return remember {
+        fun <T> derived(calc: () -> T): State<T> = derivedStateOf(calc)
+        ShellInputs(
+            expanded = derived { wiringNow.view.expanded },
+            safeWidth = derived { ShellLayerQuantize.dp(layoutNow.safeWidth.value).dp },
+            safeHeight = derived { ShellLayerQuantize.dp(layoutNow.safeHeight.value).dp },
+            shellRadius = derived { ShellLayerQuantize.dp(shellRadiusNow().value).dp },
+            topRoundness = derived { ShellLayerQuantize.fraction(topRoundnessNow()) },
+            expandProgress = derived { ShellLayerQuantize.fraction(layoutNow.expandProgress) },
+            originX = derived { ShellLayerQuantize.dp(layoutNow.animatedXOffset.value).dp },
+            originY = derived { ShellLayerQuantize.dp(layoutNow.yOffset.value).dp },
+            splitWidthDp = derived {
+                val v = ui.stepDrag.splitShellWidthDp(
+                    splitNow = pickerNow,
+                    expanded = wiringNow.view.expanded,
+                    single = layoutNow.singleExpandedWidth.value,
+                    total = layoutNow.expandedWidth.value,
+                    own = layoutNow.safeWidth.value
+                )
+                if (v < 0f) -1f else ShellLayerQuantize.dp(v)
+            },
+            splitHeightDp = derived {
+                val v = ui.stepDrag.splitShellHeightDp(
+                    splitNow = pickerNow,
+                    expanded = wiringNow.view.expanded,
+                    own = layoutNow.safeHeight.value
+                )
+                if (v < 0f) -1f else ShellLayerQuantize.dp(v)
+            },
+            stepDragHeightDp = derived {
+                val v = ui.stepDrag.heightDp
+                if (v < 0f) -1f else ShellLayerQuantize.dp(v)
+            },
+            merge = derived { ShellLayerQuantize.fraction(secondaryNow.merge.anim.value) },
+            idleCloseMerge = derived { secondaryNow.merge.idleCloseMerge },
+            bubbleMergeStyle = derived {
+                settingsNow.mergeStyleKind() == MergeStyle.BUBBLE
+            },
+            secondaryOffset = derived {
+                ShellLayerQuantize.dp(secondaryNow.offsets.state.value.value).dp
+            },
+            bubbleWidth = derived {
+                ShellLayerQuantize.dp(secondaryNow.anims.bubbleWidth.value.value).dp
+            },
+            switchScale = derived { ShellLayerQuantize.scale(switchScaleAnim.value) },
+            pillArm = derived { ShellLayerQuantize.fraction(ui.pillArm.value) },
+            deadZone = derived { ShellLayerQuantize.fraction(ui.deadZone.value) },
+            swipePull = derived { ShellLayerQuantize.fraction(ui.swipeDownPull) },
+            dragOffsetPx = derived { ShellLayerQuantize.px(ui.dragOffset) },
+            pillDragXPx = derived { ShellLayerQuantize.px(ui.pillDragOffsetX) },
+            handlePull = derived { ShellLayerQuantize.fraction(ui.handlePull) },
+            cardPop = derived { ShellLayerQuantize.fraction(ui.cardPop.value) },
+            cardDragXPx = derived { ShellLayerQuantize.px(ui.cardDragX) },
+            cardLeanFromPx = derived { ShellLayerQuantize.px(ui.cardLeanFromPx) },
+            cardSlideMaxPx = derived { ShellLayerQuantize.px(ui.cardSlideMaxPx) },
+            collapsedMainLeft = derived {
+                ShellLayerQuantize.dp(layoutNow.collapsedMainLeft.value).dp
+            },
+            settingsWidth = derived { ShellLayerQuantize.dp(settingsNow.width) },
+            shellHidden = derived { shellHiddenNow() },
+            layerAlpha = derived {
+                ShellLayerQuantize.fraction(pillExit.shellAlpha() * layoutNow.hidingFade)
+            },
+            slideXDp = derived { ShellLayerQuantize.dp(pillExit.slideXDp()) },
+            slideYDp = derived { ShellLayerQuantize.dp(pillExit.slideYDp()) },
+            surfaceAlpha = derived {
+                ShellLayerQuantize.fraction(shellOpacityNow() * layoutNow.singleSurfaceAlpha)
+            },
+            shadowAlpha = derived { ShellLayerQuantize.fraction(layoutNow.singleShadowAlpha) },
+            holdGlow = derived { ShellLayerQuantize.fraction(ui.holdGlow.value) },
+            lockCue = derived { ShellLayerQuantize.fraction(ui.lockCue.value) },
+            squeeze = derived {
+                if (ui.tapSwapActive && wiringNow.view.expanded) {
+                    val open = TwoShellSwap.realOpen(
+                        ui.tapSwapOutgoingLayer != null, ui.tapSwapBack, ui.tapSwapP()
+                    )
+                    val openW = TwoShellSwap.widthOpen(
+                        ui.tapSwapBack, open, swapWidthDamping(edgeLayoutNow)
+                    )
+                    Offset(
+                        ShellLayerQuantize.scale(TwoShellSwap.scaleAt(ui.tapSwapScaleX, openW)),
+                        ShellLayerQuantize.scale(TwoShellSwap.scaleAt(ui.tapSwapScaleY, open))
+                    )
+                } else Offset(1f, 1f)
+            },
+            swap = derived {
+                if (ui.tapSwapActive && wiringNow.view.expanded) {
+                    val open = TwoShellSwap.realOpen(
+                        ui.tapSwapOutgoingLayer != null, ui.tapSwapBack, ui.tapSwapP()
+                    )
+                    val openW = TwoShellSwap.widthOpen(
+                        ui.tapSwapBack, open, swapWidthDamping(edgeLayoutNow)
+                    )
+                    SwapFactors(
+                        ShellLayerQuantize.scale(TwoShellSwap.scaleAt(ui.tapSwapScaleX, openW)),
+                        ShellLayerQuantize.scale(TwoShellSwap.scaleAt(ui.tapSwapScaleY, open)),
+                        ShellLayerQuantize.px(TwoShellSwap.shiftAt(ui.tapSwapDx, openW)),
+                        ShellLayerQuantize.px(TwoShellSwap.shiftAt(ui.tapSwapDy, open))
+                    )
+                } else null
+            },
+            edgeMotion = derived {
+                edgeMotionNow?.invoke()?.let { m ->
+                    QuantizedEdgeMotion(
+                        ShellLayerQuantize.px(m.translationX),
+                        ShellLayerQuantize.px(m.translationY),
+                        ShellLayerQuantize.scale(m.scaleX),
+                        ShellLayerQuantize.scale(m.scaleY),
+                        ShellLayerQuantize.fraction(m.originX)
+                    )
+                }
+            }
+        )
+    }
+}
+
 private class ShellLayer(
-    val settings: SmartIslandSettings,
-    val layout: IslandLayout,
-    val secondary: IslandSecondary,
-    val pillExit: PillExitState,
-    val switchScaleAnim: Animatable<Float, AnimationVector1D>,
-    val wiring: IslandWiring,
-    val ui: IslandInteractionState,
-    val splitWidthDp: () -> Float,
+    val inputs: ShellInputs,
     val edgeCentreDp: ((Float) -> Float)?,
-    val edgeMotion: (() -> EdgePillMotion)?,
-    val screenWidthDp: Float,
-    val shellHidden: () -> Boolean
+    val edgeLayout: Boolean,
+    val screenWidthDp: Float
 )
 
 private fun GraphicsLayerScope.applyShellLayer(l: ShellLayer) {
+    val inputs = l.inputs
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
-    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellWidth, l.layout.safeWidth.value)
-    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellHeight, l.layout.safeHeight.value)
-    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HidingAlpha, l.layout.hidingAlpha)
-    // BUG-020 bissection : entrées déjà lues plus bas dans cette
-    // lambda, comptées seulement si elles changent vraiment.
+    // BUG-020 bissection : entrées quantifiées déjà lues plus bas,
+    // comptées seulement si elles changent vraiment. Le diagnostic
+    // ne relit aucun état brut, sinon il réabonnerait la couche.
     if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) {
         val diag = com.agupta07505.smartisland.util.BatteryDiagnostics
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellOriginX, l.layout.animatedXOffset.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellOriginY, l.layout.yOffset.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.MergeAnim, l.secondary.merge.anim.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SecondaryOffset, l.secondary.offsets.state.value.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.BubbleWidth, l.secondary.anims.bubbleWidth.value.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwitchScale, l.switchScaleAnim.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillArm, l.ui.pillArm.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.DeadZone, l.ui.deadZone.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwipePull, l.ui.swipeDownPull)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.DragOffset, l.ui.dragOffset)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillDragX, l.ui.pillDragOffsetX)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HandlePull, l.ui.handlePull)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.CardPop, l.ui.cardPop.value)
-        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillExitAlpha, l.pillExit.shellAlpha())
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellWidth, inputs.safeWidth.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellHeight, inputs.safeHeight.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HidingAlpha, inputs.layerAlpha.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellOriginX, inputs.originX.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellOriginY, inputs.originY.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.MergeAnim, inputs.merge.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SecondaryOffset, inputs.secondaryOffset.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.BubbleWidth, inputs.bubbleWidth.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwitchScale, inputs.switchScale.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillArm, inputs.pillArm.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.DeadZone, inputs.deadZone.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwipePull, inputs.swipePull.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.DragOffset, inputs.dragOffsetPx.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillDragX, inputs.pillDragXPx.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HandlePull, inputs.handlePull.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.CardPop, inputs.cardPop.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillExitAlpha, inputs.layerAlpha.value)
     }
-    val splitW = l.splitWidthDp()
-    val baseX = if (splitW >= 0f) (l.edgeCentreDp?.invoke(splitW) ?: 0f).dp.toPx() else l.layout.animatedXOffset.toPx()
-    val edgeCollapsed = l.edgeMotion != null && !l.wiring.view.expanded
-    val edgeNow = if (edgeCollapsed && l.layout.expandProgress <= 0.001f) l.edgeMotion?.invoke() else null
+    val splitW = inputs.splitWidthDp.value
+    val baseX = if (splitW >= 0f) (l.edgeCentreDp?.invoke(splitW) ?: 0f).dp.toPx() else inputs.originX.value.toPx()
+    val edgeCollapsed = l.edgeLayout && !inputs.expanded.value
+    val edgeNow = if (edgeCollapsed && inputs.expandProgress.value <= 0.001f) inputs.edgeMotion.value else null
     transformOrigin = if (edgeNow != null) TransformOrigin(edgeNow.originX, 0.5f) else TransformOrigin.Center
     placeShell(l, baseX, edgeCollapsed, edgeNow)
     swellForSecondary(l)
     // a swipe that would fire if the finger lifted now
     val pullScaleY = scaleForPull(l, edgeCollapsed, edgeNow)
     // a cutout tap: 2 shells trade places (the incoming one grows out of the cutout)
-    if (l.ui.tapSwapActive && l.wiring.view.expanded && !edgeCollapsed) {
-        val swapP = l.ui.tapSwapP()
-        // The real shell is the incoming one and grows out of the cutout (the ghost collapses into it). It stays full
-        // size until the outgoing card is parked on the ghost, and once the swap is turned around it holds the outgoing
-        // event again and collapses instead
-        val open = TwoShellSwap.realOpen(
-            l.ui.tapSwapOutgoingLayer != null, l.ui.tapSwapBack, swapP
-        )
-        // width answers ahead of the height (the plain collapse's stagger), the edge pill's width does not
-        val openW = TwoShellSwap.widthOpen(l.ui.tapSwapBack, open, swapWidthDamping(l.edgeMotion != null))
-        scaleX *= TwoShellSwap.scaleAt(l.ui.tapSwapScaleX, openW)
-        scaleY *= TwoShellSwap.scaleAt(l.ui.tapSwapScaleY, open)
-        translationX += TwoShellSwap.shiftAt(l.ui.tapSwapDx, openW)
-        translationY += TwoShellSwap.shiftAt(l.ui.tapSwapDy, open)
+    if (!edgeCollapsed) {
+        inputs.swap.value?.let { swap ->
+            scaleX *= swap.scaleX
+            scaleY *= swap.scaleY
+            translationX += swap.shiftX
+            translationY += swap.shiftY
+        }
     }
     // Keep the top edge in place: the stretch reaches down only
     translationY += SwipeDownPull.topAnchorShiftPx(pullScaleY, size.height)
     // Only the pill exit fades the layer
-    alpha = if (l.shellHidden()) 0f else (l.pillExit.shellAlpha() * l.layout.hidingFade)
+    alpha = if (inputs.shellHidden.value) 0f else inputs.layerAlpha.value
 }
 
 private fun GraphicsLayerScope.placeShell(
     l: ShellLayer,
     baseX: Float,
     edgeCollapsed: Boolean,
-    edgeNow: EdgePillMotion?
+    edgeNow: QuantizedEdgeMotion?
 ) {
-    val pillLeanPx = if (!l.wiring.view.expanded && !edgeCollapsed) {
+    val inputs = l.inputs
+    val pillLeanPx = if (!inputs.expanded.value && !edgeCollapsed && inputs.pillDragXPx.value != 0f) {
         // Keep the lean on screen and the same both ways (a side camera pins the pill near the edge)
         pillLeanWithinScreenDp(
-            l.ui.pillDragOffsetX / density, l.layout.collapsedMainLeft.value, l.settings.width, l.screenWidthDp
+            inputs.pillDragXPx.value / density, inputs.collapsedMainLeft.value.value,
+            inputs.settingsWidth.value, l.screenWidthDp
         ) * density
     } else 0f
     translationX = baseX + pillLeanPx +
-        (edgeNow?.translationX ?: 0f) + l.pillExit.slideXDp().dp.toPx()
-    translationY = l.layout.yOffset.toPx() + (if (edgeCollapsed) (edgeNow?.translationY ?: 0f) else l.ui.dragOffset) +
-        l.pillExit.slideYDp().dp.toPx()
+        (edgeNow?.translationX ?: 0f) + inputs.slideXDp.value.dp.toPx()
+    translationY = inputs.originY.value.toPx() + (if (edgeCollapsed) (edgeNow?.translationY ?: 0f) else inputs.dragOffsetPx.value) +
+        inputs.slideYDp.value.dp.toPx()
 }
 
 private fun GraphicsLayerScope.swellForSecondary(l: ShellLayer) {
-    val secondary = l.secondary
-    val layout = l.layout
-    val mergeNow = secondary.merge.anim.value
+    val inputs = l.inputs
+    val mergeNow = inputs.merge.value
+    // Lecture bornée : au repos de fusion (ou fusion forcée fermée),
+    // le gonflement vaut exactement 1 dans les deux styles ; le
+    // décalage et la largeur de la bulle ne sont lus que pendant
+    // une fusion réelle, jamais à chaque frame au repos.
+    if (inputs.idleCloseMerge.value || !ShellLayerQuantize.mergeActive(mergeNow)) {
+        scaleX = 1f
+        scaleY = inputs.switchScale.value
+        return
+    }
     val contactNow = mergeContactFraction(
-        (layout.animatedXOffset - secondary.offsets.state.value).value,
-        layout.safeWidth.value,
-        secondary.anims.bubbleWidth.value.value
+        (inputs.originX.value - inputs.secondaryOffset.value).value,
+        inputs.safeWidth.value.value,
+        inputs.bubbleWidth.value.value
     )
-    if (!l.wiring.view.expanded && l.settings.mergeStyleKind() == MergeStyle.BUBBLE) {
+    if (!inputs.expanded.value && inputs.bubbleMergeStyle.value) {
         // landscape: the pill fades while it slides out and in (pillAlpha)
-        val still = secondary.merge.idleCloseMerge
-        scaleX = if (still) 1f else mergePillScaleX(mergeNow, contactNow, layout.safeWidth.value)
-        scaleY = l.switchScaleAnim.value * (if (still) 1f else mergePillScaleY(mergeNow, contactNow,
-            layout.safeHeight.value))
+        scaleX = mergePillScaleX(mergeNow, contactNow, inputs.safeWidth.value.value)
+        scaleY = inputs.switchScale.value * mergePillScaleY(mergeNow, contactNow,
+            inputs.safeHeight.value.value)
     } else {
-        val swell = if (secondary.merge.idleCloseMerge) 1f
-            else 1f + 0.07f * mergeSwell(mergeNow, contactNow)
+        val swell = 1f + 0.07f * mergeSwell(mergeNow, contactNow)
         scaleX = swell
-        scaleY = l.switchScaleAnim.value * swell
+        scaleY = inputs.switchScale.value * swell
     }
 }
 
@@ -285,10 +497,10 @@ private fun GraphicsLayerScope.swellForSecondary(l: ShellLayer) {
 private fun GraphicsLayerScope.scaleForPull(
     l: ShellLayer,
     edgeCollapsed: Boolean,
-    edgeNow: EdgePillMotion?
+    edgeNow: QuantizedEdgeMotion?
 ): Float {
-    val ui = l.ui
-    val pull = ui.swipeDownPull
+    val inputs = l.inputs
+    val pull = inputs.swipePull.value
     val deadWeight = SwipeDownPull.deadShrinkWeight(pull)
     val pullScaleY: Float
     if (edgeCollapsed) {
@@ -296,22 +508,24 @@ private fun GraphicsLayerScope.scaleForPull(
         scaleX = edgeNow?.scaleX ?: 1f
         scaleY = edgeNow?.scaleY ?: 1f
         pullScaleY = 1f
-    } else if (!l.wiring.view.expanded) {
-        val armSwell = 1f + 0.04f * ui.pillArm.value - PILL_DEAD_SHRINK * ui.deadZone.value * deadWeight
+    } else if (!inputs.expanded.value) {
+        val armSwell = 1f + 0.04f * inputs.pillArm.value - PILL_DEAD_SHRINK * inputs.deadZone.value * deadWeight
         scaleX *= armSwell * SwipeDownPull.pillScaleX(pull)
         pullScaleY = SwipeDownPull.pillScaleY(pull)
         scaleY *= armSwell * pullScaleY
     } else {
-        val deadShrink = 1f - EXPANDED_DEAD_SHRINK * ui.deadZone.value * deadWeight
-        val handle = ui.handlePull
+        val deadShrink = 1f - EXPANDED_DEAD_SHRINK * inputs.deadZone.value * deadWeight
+        val handle = inputs.handlePull.value
         scaleX *= deadShrink * SwipeDownPull.expandedScaleX(pull) *
             SwipeDownPull.handleScaleX(handle)
         pullScaleY = SwipeDownPull.expandedScaleY(pull) *
             SwipeDownPull.handleScaleY(handle)
         scaleY *= deadShrink * pullScaleY
-        val lean = SwipeSideways.totalLeanPx(ui.cardDragX, ui.cardLeanFromPx, ui.cardPop.value)
+        val lean = SwipeSideways.totalLeanPx(
+            inputs.cardDragXPx.value, inputs.cardLeanFromPx.value, inputs.cardPop.value
+        )
         if (lean != 0f) {
-            val leanProgress = SwipeSideways.progress(lean, ui.cardSlideMaxPx)
+            val leanProgress = SwipeSideways.progress(lean, inputs.cardSlideMaxPx.value)
             val stretchX = SwipeSideways.scaleX(leanProgress)
             scaleX *= stretchX
             scaleY *= SwipeSideways.scaleY(leanProgress)
@@ -323,16 +537,13 @@ private fun GraphicsLayerScope.scaleForPull(
 
 private fun Modifier.shellShadow(
     settings: SmartIslandSettings,
-    layout: IslandLayout,
-    wiring: IslandWiring,
+    inputs: ShellInputs,
     palette: IslandPalette,
     edgeSide: ShellSide?,
     isEdgeLayout: Boolean,
-    shellRadius: () -> Dp,
-    topRoundness: () -> Float,
-    swapSqueeze: () -> Offset
+    cache: ShellShapeCache
 ): Modifier {
-    val activeMainShadow = if (wiring.view.expanded) {
+    val activeMainShadow = if (inputs.expanded.value) {
         (settings.shadowElevation * 1.5f * palette.shadowScale).dp
     } else {
         settings.shadowElevation.dp
@@ -340,10 +551,16 @@ private fun Modifier.shellShadow(
     // a translucent edge pill casts no shadow while collapsed
     val edgeTranslucent = isEdgeLayout && settings.opacity < 0.999f
     return islandShellShadow(
-        shellRadius, topRoundness, activeMainShadow,
-        { layout.singleShadowAlpha * EdgePillRules.shellShadowShare(edgeTranslucent, layout.expandProgress) },
+        { inputs.shellRadius.value }, { inputs.topRoundness.value }, activeMainShadow,
+        {
+            ShellLayerQuantize.fraction(
+                inputs.shadowAlpha.value *
+                    EdgePillRules.shellShadowShare(edgeTranslucent, inputs.expandProgress.value)
+            )
+        },
         edgeSide,
-        swapSqueeze
+        { inputs.squeeze.value },
+        cache
     )
 }
 
