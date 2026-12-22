@@ -106,7 +106,19 @@ internal fun Modifier.islandPillSurface(
     // (ajoutés après par l'appelant) restent actifs.
     val cutShellEmpty = bisectCuts and
         com.agupta07505.smartisland.util.BisectCut.ShellEmpty.bit != 0
-    val sized = this
+    // BUG-020 (1.11.54) : subdivision D, diagnostic seulement.
+    // Taille constante : valeurs capturées en composition, la
+    // lambda de layout ne lit aucun état. Couche constante /
+    // groupes d'entrées : voir applyShellLayerDiag.
+    val bisectCuts2 =
+        com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts2()
+    val diag2 = com.agupta07505.smartisland.util.BatteryDiagnostics
+    val sizeConstant = bisectCuts2 and diag2.BIT2_SIZE_CONSTANT != 0
+    val constWidth = if (sizeConstant) layout.safeWidth else 0.dp
+    val constHeight = if (sizeConstant) layout.safeHeight else 0.dp
+    val sized = if (sizeConstant) {
+        this.islandAnimatedSize({ constWidth }, { constHeight })
+    } else this
         .islandAnimatedSize({
             val splitW = inputs.splitWidthDp.value
             if (splitW >= 0f) splitW.dp else inputs.safeWidth.value
@@ -131,7 +143,7 @@ internal fun Modifier.islandPillSurface(
         com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_SHELL_LAYER != 0
     if (cutShellEmpty || cutShellLayer) return sized
     return sized
-        .graphicsLayer { applyShellLayer(layer) }
+        .graphicsLayer { applyShellLayerDiag(layer, bisectCuts2) }
         .then(
             if (!cutShadow && settings.enableShadow && settings.shadowElevation > 0f && !layout.isHiding && !twoIslandsDrawn) {
                 Modifier.shellShadow(
@@ -393,6 +405,69 @@ private class ShellLayer(
     val edgeLayout: Boolean,
     val screenWidthDp: Float
 )
+
+/**
+ * BUG-020 (1.11.54) : variantes diagnostic de la couche coque.
+ * Constante : aucune lecture d'état, valeurs de repos. Groupes :
+ * un seul groupe d'entrées lu, les autres figés au repos. Hors
+ * diagnostic (masque 0), chemin normal inchangé.
+ */
+private fun GraphicsLayerScope.applyShellLayerDiag(l: ShellLayer, cuts2: Int) {
+    val diag = com.agupta07505.smartisland.util.BatteryDiagnostics
+    val inputs = l.inputs
+    when {
+        cuts2 and diag.BIT2_LAYER_CONSTANT != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            alpha = 1f
+        }
+        cuts2 and diag.BIT2_LAYER_ORIGIN_ONLY != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            translationX = inputs.originX.value.toPx()
+            translationY = inputs.originY.value.toPx()
+            alpha = if (inputs.shellHidden.value) 0f else inputs.layerAlpha.value
+        }
+        cuts2 and diag.BIT2_LAYER_SECONDARY_ONLY != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            // Mêmes lectures que swellForSecondary, sans le reste.
+            val mergeNow = inputs.merge.value
+            if (!inputs.idleCloseMerge.value &&
+                !ShellLayerQuantize.mergeAtRest(mergeNow)
+            ) {
+                val contactNow = mergeContactFraction(
+                    (inputs.originX.value - inputs.secondaryOffset.value).value,
+                    inputs.safeWidth.value.value,
+                    inputs.bubbleWidth.value.value
+                )
+                val swell = 1f + 0.07f * mergeSwell(mergeNow, contactNow)
+                scaleX = swell
+                scaleY = inputs.switchScale.value * swell
+            } else {
+                scaleY = inputs.switchScale.value
+            }
+            alpha = 1f
+        }
+        cuts2 and diag.BIT2_LAYER_GESTURE_ONLY != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            val pull = inputs.swipePull.value
+            val armSwell = 1f + 0.04f * inputs.pillArm.value -
+                PILL_DEAD_SHRINK * inputs.deadZone.value *
+                SwipeDownPull.deadShrinkWeight(pull)
+            scaleX = armSwell * SwipeDownPull.pillScaleX(pull)
+            scaleY = armSwell * SwipeDownPull.pillScaleY(pull)
+            translationX = inputs.pillDragXPx.value
+            translationY = inputs.dragOffsetPx.value +
+                inputs.handlePull.value + inputs.cardPop.value +
+                inputs.cardDragXPx.value + inputs.cardLeanFromPx.value +
+                inputs.cardSlideMaxPx.value * 0f
+            inputs.swap.value?.let { swap ->
+                scaleX *= swap.scaleX
+                scaleY *= swap.scaleY
+            }
+            alpha = 1f
+        }
+        else -> applyShellLayer(l)
+    }
+}
 
 private fun GraphicsLayerScope.applyShellLayer(l: ShellLayer) {
     val inputs = l.inputs

@@ -514,12 +514,25 @@ fun IslandOverlayView(
         com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_CUT_WIDGET_ISLAND != 0
     val cutPulseFaceEdge = bisectCuts and
         com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_CUT_PULSE_FACE_EDGE != 0
+    // BUG-020 (1.11.54) : second masque fin, subdivision D/J.
+    val bisectCuts2 =
+        com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts2()
+    fun cut2(bit: Int) = bisectCuts2 and bit != 0
+    val diag = com.agupta07505.smartisland.util.BatteryDiagnostics
+    val cutPulse = cutPulseFaceEdge || cut2(diag.BIT2_CUT_PULSE)
+    val cutFaceId = cutPulseFaceEdge || cut2(diag.BIT2_CUT_FACE_ID)
+    val cutEdge = cutPulseFaceEdge || cut2(diag.BIT2_CUT_EDGE)
+    val cutMainGestures = cut2(diag.BIT2_CUT_MAIN_GESTURES)
+    val cutTouchTargets = cut2(diag.BIT2_CUT_TOUCH_TARGETS)
+    val cutCollapsedLayers = cut2(diag.BIT2_CUT_COLLAPSED_LAYERS)
+    val cutHideSink = cutAncestors || cut2(diag.BIT2_CUT_HIDE_SINK)
+    val cutOuterAlpha = cutAncestors || cut2(diag.BIT2_CUT_OUTER_ALPHA)
     Box(
         modifier = modifier
             .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandDraw() }
             // Edge layout keeps the lens clear for the shell too (only while the edge layout is on)
             .edgeLensClear(if (edgeStyle && (edgeLayoutOn || edgeAlive)) edgeCamera else null)
-            .then(if (cutAncestors) Modifier else Modifier.hideSink(sinkPivot, hidePresence))
+            .then(if (cutHideSink) Modifier else Modifier.hideSink(sinkPivot, hidePresence))
             // Typing in the app below should leave an auto-opened card alone.
             .islandOutsideTap(expanded && !autoExpanded, wiring, isInputActive, autoCollapsePinned, onReplyStateChanged)
             .widgetIslandOutsideTap(widgetIslandOpen && !expanded) { ui.onWidgetGlyphTap?.invoke() },
@@ -532,7 +545,7 @@ fun IslandOverlayView(
             contentAlignment = Alignment.TopCenter
         ) {
             // The classic pill's reveal target; the edge pill hides and reveals itself
-            if (!edgeLayoutOn) HiddenPillTouchTarget(settings, layout, wiring, ui)
+            if (!edgeLayoutOn && !cutTouchTargets) HiddenPillTouchTarget(settings, layout, wiring, ui)
 
             val notchMode = settings.enableNotchMode
             val shellEdge = rememberShellEdge(
@@ -602,7 +615,7 @@ fun IslandOverlayView(
             // Two-shell swap: the outgoing shell collapses into the cutout behind the real (incoming) shell.
             // BUG-020 : fantôme composé seulement pendant un swap actif ; hors swap, son drawBehind
             // plein écran suivait chaque frame de la fenêtre (30 993 exécutions mesurées en 1.11.40).
-            if (ui.tapSwapActive && !cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge) SwapGhostShell(
+            if (ui.tapSwapActive && !cutShellEmpty && !cutOutsideShell && !cutEdge) SwapGhostShell(
                 ui = ui,
                 radius = { open -> swapShellRadius(open) },
                 topRoundness = { open ->
@@ -615,14 +628,14 @@ fun IslandOverlayView(
             )
             Box(
                 modifier = Modifier
-                    .then(if (cutAncestors) Modifier else Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellOuterAlpha); alpha = shellOuterAlpha.value })
+                    .then(if (cutOuterAlpha) Modifier else Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellOuterAlpha); alpha = shellOuterAlpha.value })
                     .islandPillSurface(layoutSettings.forCard(mediaShell), layout, secondary, pillExit, switchScaleAnim,
                         wiring, ui, topRoundness, pickerSideBySide, twoIslandsDrawn, { mediaShellOpacity.value },
                         reportBounds = surfaceBack, shellHidden = { closingOntoIdle() || FaceIdShell.covering },
                         palette = palette, edgeSide = edgeShellSide, edgeCentreDp = edgeCentreDp,
                         edgeMotion = edgeShellMotion, screenWidthDp = screenWidth.value,
                         shellRadius = { swapShellRadius(ui.swapRealOpenOrNull(wiring.view.expanded) ?: 1f) }, bisectCuts = bisectCuts)
-                    .islandMainGestures(
+                    .then(if (cutMainGestures) Modifier else Modifier.islandMainGestures(
                         settings = settings,
                         isInputActive = isInputActive,
                         isLandscape = isLandscape,
@@ -640,7 +653,7 @@ fun IslandOverlayView(
                         cameraSide = layout.cameraSide,
                         pulseCentreShiftDp = { layoutState.value.pulseCentreShiftDp },
                         pulseRunning = { (pulseDriven ?: !isLandscape) && collapsedPulse.pulsing != null }
-                    ),
+                    )),
                 contentAlignment = Alignment.TopCenter
             ) {
                 val bubbleShell = BubbleOrigin.blends(
@@ -650,7 +663,7 @@ fun IslandOverlayView(
                 // l'île-widget ouverte (alpha forcée à 0 ci-dessus) ou
                 // sous la carte déployée : ses animations ambiantes
                 // sont gatées, valeurs figées, reprise à la fermeture.
-                if (!cutShellEmpty) AmbientGate(enabled = !expanded && !widgetIslandOpen) {
+                if (!cutShellEmpty && !cutCollapsedLayers) AmbientGate(enabled = !expanded && !widgetIslandOpen) {
                     CollapsedShellLayers(
                         layout = layout,
                         collapsedContentFade = collapsedContentFade,
@@ -744,13 +757,13 @@ fun IslandOverlayView(
             if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
                 selectFromPill, wiring, ui)
 
-            IdleTouchTargets(
+            if (!cutTouchTargets) IdleTouchTargets(
                 settings, layout, expanded, isLandscape, notifications.isNotEmpty(), pickerSideBySide,
                 cutoutArea, centreOverlapsCutout, landscapeDot, edgeLayoutOn, edgeHideRunning, edgeExiting,
                 closingOntoIdle, pillExit, secondary, ui, wiring, runner, scope, context
             )
 
-            if (!cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge) PulseOverCardPill(
+            if (!cutShellEmpty && !cutOutsideShell && !cutPulse) PulseOverCardPill(
                 layout, settings, animSpeedNow, ui, Modifier.align(Alignment.TopCenter),
                 // the camera band keeps what it does on the open island: tap puts it away, hold runs the long press
                 bandActive = portraitCenterTapIsIdleControl(isLandscape, settings.enableNotchMode,
@@ -772,7 +785,7 @@ fun IslandOverlayView(
             )
 
             // face ID scan (ui/FaceIdLayer.kt): drawn last, above the pill and every cutout
-            if (!cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge) FaceIdLayer(
+            if (!cutShellEmpty && !cutOutsideShell && !cutFaceId) FaceIdLayer(
                 settings = settings,
                 pillColor = layout.pillBackgroundColor,
                 centerOffsetX = layout.collapsedMainOffset,
@@ -783,14 +796,14 @@ fun IslandOverlayView(
         }
 
         // The edge pill sits outside the top-inset box
-        if (!cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge && edgeStyle && edgeCamera != null && (edgeLayoutOn || edgeAlive)) {
+        if (!cutShellEmpty && !cutOutsideShell && !cutEdge && edgeStyle && edgeCamera != null && (edgeLayoutOn || edgeAlive)) {
             EdgePillOverlay(
                 edge, edgeSurface, edgeCamera, settings, expanded, layout, screenWidth, wiring, runner, ui,
                 switchScaleAnim, selectFromPill, animSpeedNow, idleClosing, openPulsingCard
             )
         }
 
-        if (edgeCamera != null && EdgePillRules.hiddenTargetActive(
+        if (!cutTouchTargets && edgeCamera != null && EdgePillRules.hiddenTargetActive(
                 edgeStyle, edgeHiddenNow, notifications.size
             ) && !expanded
         ) {

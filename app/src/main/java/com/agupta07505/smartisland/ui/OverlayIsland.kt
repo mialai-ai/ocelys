@@ -404,8 +404,10 @@ fun OverlayIsland(
         onAutoHiddenChange = { autoHidden.value = it },
         widgetIslandSnap = widgetIslandSnap,
         // BUG-020 bissection : coupure ancêtres, diagnostic seulement.
-        modifier = if (com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts() and
-            com.agupta07505.smartisland.util.BisectCut.Ancestors.bit != 0) modifier
+        modifier = if ((com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts() and
+            com.agupta07505.smartisland.util.BisectCut.Ancestors.bit != 0) ||
+            (com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts2() and
+            com.agupta07505.smartisland.util.BatteryDiagnostics.BIT2_CUT_BURN_IN != 0)) modifier
         else modifier.graphicsLayer {
             com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.BurnInLayer)
             alpha = morph.islandAlpha(veilVisible.value) * burnInAlpha * dndDimFactor

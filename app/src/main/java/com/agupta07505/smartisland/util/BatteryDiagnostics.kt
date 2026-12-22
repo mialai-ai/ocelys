@@ -390,6 +390,39 @@ object BatteryDiagnostics {
     const val BIT_CUT_PULSE_FACE_EDGE: Int = 1 shl 25
     const val BIT_CUT_VISUALIZER: Int = 1 shl 26
 
+    // BUG-020 (1.11.54) : second masque fin, segments automatiques
+    // seulement, jamais persisté comme interrupteur manuel.
+    // Mesure croisée 1.11.53 : D (couche coque seule, aucun
+    // dessin) et J (pulse/Face ID/bord/fantôme seuls, coque vide)
+    // tiennent seuls ~60 surface/s, CPU ~70 % d'un cœur, écritures
+    // d'état ~1/s ; intérieur, contenu, secondaire, île-widget
+    // chutent. Aucun des trois de J ne dessinait (0 exécution
+    // pulse/Face ID/bord) : leur simple composition, ou le
+    // squelette commun (taille animée, gestes, cibles, ancêtres),
+    // entretient la boucle. Ces bits subdivisent D et J.
+    @Volatile var bisectMask2: Int = 0
+        private set
+    const val BIT2_CUT_PULSE: Int = 1 shl 0
+    const val BIT2_CUT_FACE_ID: Int = 1 shl 1
+    const val BIT2_CUT_EDGE: Int = 1 shl 2
+    const val BIT2_CUT_MAIN_GESTURES: Int = 1 shl 3
+    const val BIT2_CUT_TOUCH_TARGETS: Int = 1 shl 4
+    const val BIT2_CUT_COLLAPSED_LAYERS: Int = 1 shl 5
+    const val BIT2_LAYER_CONSTANT: Int = 1 shl 6
+    const val BIT2_SIZE_CONSTANT: Int = 1 shl 7
+    const val BIT2_LAYER_ORIGIN_ONLY: Int = 1 shl 8
+    const val BIT2_LAYER_SECONDARY_ONLY: Int = 1 shl 9
+    const val BIT2_LAYER_GESTURE_ONLY: Int = 1 shl 10
+    const val BIT2_CUT_HIDE_SINK: Int = 1 shl 11
+    const val BIT2_CUT_OUTER_ALPHA: Int = 1 shl 12
+    const val BIT2_CUT_BURN_IN: Int = 1 shl 13
+
+    /** Second masque effectif (0 diagnostic coupé), lu en composition. */
+    fun bisectCuts2(): Int {
+        bisectVersion.intValue
+        return if (!enabled) 0 else bisectMask2
+    }
+
     /** Coupures effectives (0 diagnostic coupé), lu en composition. */
     fun bisectCuts(): Int {
         bisectVersion.intValue
@@ -425,8 +458,9 @@ object BatteryDiagnostics {
     }
 
     fun clearBisectCuts(context: Context) {
-        if (bisectMask == 0) return
+        if (bisectMask == 0 && bisectMask2 == 0) return
         bisectMask = 0
+        bisectMask2 = 0
         prefs(context).edit().putInt("bisectMask", 0).apply()
         bisectVersion.intValue++
     }
@@ -1172,6 +1206,7 @@ object BatteryDiagnostics {
         val segment = AutoBisectPlan.segments().getOrNull(autoIndex)
             ?: run { finishAutoBisect(context); return }
         bisectMask = segment.mask
+        bisectMask2 = segment.mask2
         prefs(context).edit().putInt("bisectMask", bisectMask).apply()
         bisectVersion.intValue++
         if (segment.withoutDrawListener) detachDrawListeners()
@@ -1265,6 +1300,7 @@ object BatteryDiagnostics {
         autoRunningState.value = false
         autoHandler?.removeCallbacks(autoTick)
         bisectMask = 0
+        bisectMask2 = 0
         prefs(context).edit().putInt("bisectMask", 0)
             .putBoolean("autoActive", false).apply()
         bisectVersion.intValue++
@@ -2506,10 +2542,12 @@ object BatteryDiagnostics {
             "rememberInfiniteTransition dans l'île (seul " +
             "infiniteRepeatable Face ID, borné par session) ; " +
             "animations ambiantes et finies ci-dessus ; test " +
-            "discriminant : segments Croisé J (pulse/Face ID/" +
-            "bord/fantôme) et 12 (hors coque) ; verdict J : " +
-            segmentVerdict("Croisé J") + " ; verdict 12 : " +
-            segmentVerdict("12. Cumulatif"))
+            "discriminant : segments J, J pulse seul, J Face ID " +
+            "seul, J bord seul ; verdict J : " +
+            segmentVerdict("J : pulse") + " ; pulse seul : " +
+            segmentVerdict("J pulse seul") + " ; Face ID seul : " +
+            segmentVerdict("J Face ID seul") + " ; bord seul : " +
+            segmentVerdict("J bord seul"))
         appendLine("- ressort/Animatable qui ne se stabilise pas : " +
             "écritures Float/Dp par type et états étiquetés " +
             "ci-dessous, top écrivains par segment dans la " +
@@ -2538,9 +2576,9 @@ object BatteryDiagnostics {
             "racine ${rootInvalidations.get()} " +
             "(${rate(rootInvalidations.get())}), piles " +
             "échantillonnées ci-dessous ; test discriminant : " +
-            "segment coupure 9 (coque entière vide, ancêtres " +
-            "conservés) ; verdict : " +
-            segmentVerdict("9. Couper"))
+            "segment squelette seul (ancêtres conservés, tout le " +
+            "reste coupé) ; verdict : " +
+            segmentVerdict("Squelette seul"))
         appendLine("- oscillation layout taille/largeur : " +
             "requestLayout racine ${rootRequestLayouts.get()} " +
             "(${rate(rootRequestLayouts.get())}), changements de " +

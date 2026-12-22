@@ -771,18 +771,20 @@ private fun BatteryDiagnosticsCard() {
                 )
                 Text(
                     text = "Un appui, puis laissez l'écran allumé " +
-                        "environ 20 minutes avec musique et " +
+                        "environ 22 minutes avec musique et " +
                         "notifications comme d'habitude, sans " +
-                        "toucher l'île : référence, chaque coupure " +
-                        "tour à tour (10 s de stabilisation + 60 s " +
-                        "mesurées), référence sans écouteur de " +
+                        "toucher l'île : référence, morceaux D et J " +
+                        "subdivisés tour à tour (8 s de " +
+                        "stabilisation + 45 s mesurées), référence " +
+                        "sans écouteur de " +
                         "dessin, référence finale, puis retour " +
                         "automatique au normal. Pause automatique " +
                         "écran éteint, reprise à l'allumage et " +
                         "après redémarrage. Pendant un segment " +
-                        "l'île peut être vide ou invisible une " +
-                        "minute : c'est la mesure, le tactile " +
-                        "reste sûr et tout revient tout seul. " +
+                        "l'île peut être vide ou invisible, et " +
+                        "deux segments coupent les gestes de l'île " +
+                        "moins d'une minute : c'est la mesure, " +
+                        "tout revient tout seul. " +
                         "À la fin, copiez le rapport Markdown.",
                     style = MaterialTheme.typography.bodySmall
                 )

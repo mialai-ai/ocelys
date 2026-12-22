@@ -18,8 +18,8 @@ import java.util.Locale
  * Plan et verdicts purs, testables sans Android.
  */
 object AutoBisectPlan {
-    const val SETTLE_SECONDS = 10
-    const val MEASURE_SECONDS = 60
+    const val SETTLE_SECONDS = 8
+    const val MEASURE_SECONDS = 45
 
     /**
      * Un segment : coupure appliquée (null = référence normale).
@@ -31,7 +31,11 @@ object AutoBisectPlan {
         val cut: BisectCut?,
         /** Segment spécial : écouteur de dessin diagnostic détaché. */
         val withoutDrawListener: Boolean = false,
-        val mask: Int = cut?.bit ?: 0
+        val mask: Int = cut?.bit ?: 0,
+        /** Second masque fin (subdivision D/J, 1.11.54). */
+        val mask2: Int = 0,
+        /** Segment croisé : un seul morceau composé, lecture inversée. */
+        val crossed: Boolean = false
     )
 
     /**
@@ -43,89 +47,129 @@ object AutoBisectPlan {
      */
     fun segments(): List<Segment> {
         val b = BatteryDiagnostics
-        fun cross(label: String, mask: Int) = Segment(label, null, mask = mask)
-        val shellEmpty = BisectCut.ShellOnlyEmpty.bit
-        val outside = BisectCut.OutsideShell.bit
-        val inner = BisectCut.InnerContent.bit
-        val envelope = BisectCut.ShellEnvelope.bit
-        val secondary = BisectCut.Secondary.bit
-        return listOf(Segment("Référence (aucune coupure)", null)) +
-            // Coupures 1-8 déjà mesurées sans chute (1.11.52) :
-            // on ne les rejoue pas, on garde 9-14 comme ancres.
-            BisectCut.entries.drop(8).map { Segment(it.label, it) } +
-            // Partition croisée 2D (1.11.53) : chaque segment ne
-            // laisse qu'un morceau composé, coque et hors-coque
-            // coupés tour à tour. Le morceau seul qui tient
-            // ~60 surface/s nomme un chemin qui entretient la
-            // boucle ; s'ils chutent tous, c'est l'interaction
-            // entre morceaux (état lu des deux côtés).
-            listOf(
-                cross(
-                    "Croisé A : enveloppe + couche coque seules " +
-                        "(intérieur et hors-coque coupés)",
-                    outside or inner
-                ),
-                cross(
-                    "Croisé B : intérieur coque seul " +
-                        "(enveloppe/couche et hors-coque coupés)",
-                    outside or envelope
-                ),
-                cross(
-                    "Croisé C : contenu replié seul, visualiseur " +
-                        "compris (tout le reste coupé)",
-                    outside or envelope or BisectCut.Ticks.bit or
-                        BisectCut.CardHost.bit
-                ),
-                cross(
-                    "Croisé D : couche graphique coque seule, " +
-                        "aucun dessin (intérieur et hors-coque coupés)",
-                    outside or inner or BisectCut.ShellSurface.bit or
-                        BisectCut.Shadow.bit or BisectCut.Clip.bit
-                ),
-                cross(
-                    "Croisé E : hors-coque sans groupe secondaire " +
-                        "(île-widget/pulse/Face ID/bord/fantôme seuls, coque vide)",
-                    shellEmpty or secondary
-                ),
-                cross(
-                    "Croisé F : groupe secondaire seul " +
-                        "(coque vide, reste du hors-coque coupé)",
-                    shellEmpty or b.BIT_OUTSIDE_SHELL
-                ),
-                cross(
-                    "Croisé G : bulle secondaire seule " +
-                        "(coque vide, extras et reste hors-coque coupés)",
-                    shellEmpty or b.BIT_OUTSIDE_SHELL or
-                        b.BIT_CUT_SECONDARY_EXTRAS
-                ),
-                cross(
-                    "Croisé H : extras secondaires seuls " +
-                        "(coin/fusion/pastilles/tertiaire, coque vide)",
-                    shellEmpty or b.BIT_OUTSIDE_SHELL or
-                        b.BIT_CUT_SECONDARY_BUBBLE
-                ),
-                cross(
-                    "Croisé I : île-widget seule, fermée " +
-                        "(coque vide, reste hors-coque coupé)",
-                    shellEmpty or secondary or b.BIT_CUT_PULSE_FACE_EDGE
-                ),
-                cross(
-                    "Croisé J : pulse/Face ID/bord/fantôme seuls " +
-                        "(coque vide, île-widget coupée)",
-                    shellEmpty or secondary or b.BIT_CUT_WIDGET_ISLAND
-                ),
-                cross(
-                    "Croisé K : contenu replié seul, visualiseur " +
-                        "figé (tout le reste coupé)",
-                    outside or envelope or BisectCut.Ticks.bit or
-                        BisectCut.CardHost.bit or b.BIT_CUT_VISUALIZER
-                )
-            ) +
+        fun cross(label: String, mask: Int, mask2: Int = 0) =
+            Segment(label, null, mask = mask, mask2 = mask2, crossed = true)
+        // Ancres 1.11.53, masques inchangés pour comparabilité.
+        val dMask = BisectCut.OutsideShell.bit or
+            BisectCut.InnerContent.bit or BisectCut.ShellSurface.bit or
+            BisectCut.Shadow.bit or BisectCut.Clip.bit
+        val jMask = BisectCut.ShellOnlyEmpty.bit or
+            BisectCut.Secondary.bit or b.BIT_CUT_WIDGET_ISLAND
+        val squelette = jMask or b.BIT_CUT_PULSE_FACE_EDGE
+        val ancestors2 = b.BIT2_CUT_HIDE_SINK or
+            b.BIT2_CUT_OUTER_ALPHA or b.BIT2_CUT_BURN_IN
+        return listOf(
+            Segment("Référence (aucune coupure)", null),
+            cross(
+                "D : couche graphique coque seule, aucun dessin " +
+                    "(ancre 1.11.53, intérieur et hors-coque coupés)",
+                dMask
+            ),
+            cross(
+                "J : pulse/Face ID/bord/fantôme seuls " +
+                    "(ancre 1.11.53, coque vide, île-widget coupée)",
+                jMask
+            ),
+            // Squelette commun D/J : taille animée, gestes, cibles
+            // invisibles, ancêtres, couches repliées vides. S'il
+            // tient, D et J sont victimes ; s'il chute, pulse/Face
+            // ID/bord sont nécessaires en contexte J.
+            cross(
+                "Squelette seul : taille/gestes/cibles/ancêtres " +
+                    "(coque vide, tout le reste coupé)",
+                squelette
+            ),
+            cross(
+                "J pulse seul (Face ID et bord coupés)",
+                jMask, b.BIT2_CUT_FACE_ID or b.BIT2_CUT_EDGE
+            ),
+            cross(
+                "J Face ID seul (pulse et bord coupés)",
+                jMask, b.BIT2_CUT_PULSE or b.BIT2_CUT_EDGE
+            ),
+            cross(
+                "J bord seul (pulse et Face ID coupés, fantôme " +
+                    "seulement pendant un échange)",
+                jMask, b.BIT2_CUT_PULSE or b.BIT2_CUT_FACE_ID
+            ),
+            // Subdivision D : couche constante (aucune lecture
+            // d'état dans la lambda), taille constante (aucune
+            // lecture en layout), puis groupes d'entrées de couche.
+            cross(
+                "D couche constante (valeurs figées, aucune " +
+                    "lecture d'état en couche)",
+                dMask, b.BIT2_LAYER_CONSTANT
+            ),
+            cross(
+                "D taille constante (aucune lecture d'état en layout)",
+                dMask, b.BIT2_SIZE_CONSTANT
+            ),
+            cross(
+                "D couche et taille constantes",
+                dMask, b.BIT2_LAYER_CONSTANT or b.BIT2_SIZE_CONSTANT
+            ),
+            cross(
+                "D couche entrées origine/taille/alpha seulement",
+                dMask, b.BIT2_LAYER_ORIGIN_ONLY
+            ),
+            cross(
+                "D couche entrées secondaire seulement " +
+                    "(fusion/décalage/largeur/échelle échange)",
+                dMask, b.BIT2_LAYER_SECONDARY_ONLY
+            ),
+            cross(
+                "D couche entrées gestes seulement " +
+                    "(armement/tirages/poignée/carte/échange)",
+                dMask, b.BIT2_LAYER_GESTURE_ONLY
+            ),
+            // Squelette, un morceau coupé à la fois, en contexte D
+            // puis J : le segment qui chute nomme le morceau
+            // nécessaire à la boucle.
+            cross(
+                "D sans gestes principaux (tactile île coupé le " +
+                    "temps du segment, retour automatique)",
+                dMask, b.BIT2_CUT_MAIN_GESTURES
+            ),
+            cross(
+                "D sans cibles tactiles invisibles",
+                dMask, b.BIT2_CUT_TOUCH_TARGETS
+            ),
+            cross(
+                "D sans couches repliées composées",
+                dMask, b.BIT2_CUT_COLLAPSED_LAYERS
+            ),
+            cross("D sans sink de masquage", dMask, b.BIT2_CUT_HIDE_SINK),
+            cross(
+                "D sans alpha externe coque",
+                dMask, b.BIT2_CUT_OUTER_ALPHA
+            ),
+            cross(
+                "D sans anti-marquage/voile racine",
+                dMask, b.BIT2_CUT_BURN_IN
+            ),
+            cross(
+                "J sans gestes principaux (tactile île coupé le " +
+                    "temps du segment, retour automatique)",
+                jMask, b.BIT2_CUT_MAIN_GESTURES
+            ),
+            cross(
+                "J sans cibles tactiles invisibles",
+                jMask, b.BIT2_CUT_TOUCH_TARGETS
+            ),
+            cross(
+                "J taille constante (aucune lecture d'état en layout)",
+                jMask, b.BIT2_SIZE_CONSTANT
+            ),
+            cross(
+                "J sans ancêtres (sink, alpha externe, anti-marquage)",
+                jMask, ancestors2
+            ),
             Segment(
                 "Référence sans écouteur de dessin du diagnostic",
                 null, withoutDrawListener = true
-            ) +
+            ),
             Segment("Référence finale (contrôle de dérive)", null)
+        )
     }
 
     fun totalSeconds(): Int =
@@ -216,17 +260,37 @@ object AutoBisectReport {
         val ratio = result.surfaceDrawsPerSecond /
             baseline.surfaceDrawsPerSecond
         val cpu = ", CPU ${f(cpuRatio * 100)} %"
+        // BUG-020 (1.11.54) : verdict croisé corrigé. Un segment
+        // croisé ne compose qu'un morceau : s'il TIENT, ce morceau
+        // (ou le squelette commun) entretient la boucle ; s'il
+        // CHUTE, ce morceau seul est innocent. L'ancien texte
+        // disait l'inverse (« source hors de ce sous-arbre »).
+        val crossed = result.label.startsWith("D ") ||
+            result.label.startsWith("D :") ||
+            result.label.startsWith("J ") ||
+            result.label.startsWith("J :") ||
+            result.label.startsWith("Squelette")
         return when {
             ratio <= 0.5 -> "CHUTE franche surface " +
                 "(${f(ratio * 100)} % de la référence$cpu) : " +
-                "source dans ce sous-arbre, ou dépendante de lui"
+                if (crossed) {
+                    "ce morceau seul ne tient pas la boucle " +
+                        "(innocent seul, ou dépendant d'un morceau coupé)"
+                } else {
+                    "source dans ce sous-arbre, ou dépendante de lui"
+                }
             ratio <= 0.8 -> "chute partielle surface " +
                 "(${f(ratio * 100)} %$cpu) : contribution réelle " +
                 "mais source partagée/relayée"
             ratio >= 1.25 -> "hausse surface (${f(ratio * 100)} %$cpu) : " +
                 "dérive ou événement pendant ce segment, à recouper"
             else -> "tient surface (${f(ratio * 100)} %$cpu) : " +
-                "source hors de ce sous-arbre, ou entretenue ailleurs"
+                if (crossed) {
+                    "ce morceau seul, ou le squelette commun, " +
+                        "entretient la boucle"
+                } else {
+                    "source hors de ce sous-arbre, ou entretenue ailleurs"
+                }
         }
     }
 
@@ -241,8 +305,11 @@ object AutoBisectReport {
             "${AutoBisectPlan.SETTLE_SECONDS} s de stabilisation exclues " +
             "+ ${AutoBisectPlan.MEASURE_SECONDS} s mesurées chacun " +
             "(~${AutoBisectPlan.totalSeconds() / 60} min écran allumé), " +
-            "référence, coupures 9-14, segments croisés A-K " +
-            "(un seul morceau composé à la fois), référence sans " +
+            "référence, ancres D et J de la mesure croisée " +
+            "1.11.53, squelette seul, J subdivisé " +
+            "(pulse/Face ID/bord), D subdivisé (couche/taille " +
+            "constantes, groupes d'entrées), squelette coupé un " +
+            "morceau à la fois en contexte D puis J, référence sans " +
             "écouteur de dessin, référence finale ; retour automatique " +
             "au normal, pause écran éteint, arrêt propre sur urgence"
         if (runningLabel != null) {
@@ -288,9 +355,12 @@ object AutoBisectReport {
                 0.5 * baseline.surfaceDrawsPerSecond &&
                 !it.label.contains("sans écouteur")
         }
+        fun isCrossed(label: String) = label.startsWith("D ") ||
+            label.startsWith("D :") || label.startsWith("J ") ||
+            label.startsWith("J :") || label.startsWith("Squelette")
         val holders = results.drop(1).filter {
             baseline != null && baseline.surfaceDrawsPerSecond >= 5.0 &&
-                it.label.startsWith("Croisé") &&
+                isCrossed(it.label) &&
                 it.surfaceDrawsPerSecond >
                 0.8 * baseline.surfaceDrawsPerSecond
         }
@@ -307,7 +377,9 @@ object AutoBisectReport {
             else ->
                 "- lecture : chute franche surface sur " +
                     drops.joinToString(", ") { "« ${it.label} »" } +
-                    " ; le plus petit sous-arbre qui chute nomme la source"
+                    " ; en segment croisé (un seul morceau composé), " +
+                    "une chute innocente le morceau seul, une tenue " +
+                    "le nomme lui ou le squelette commun"
         }
         if (holders.isNotEmpty()) {
             out += "- morceaux seuls qui tiennent la boucle " +
@@ -317,12 +389,90 @@ object AutoBisectReport {
                 "ou lit un état partagé qui la pilote"
         } else if (baseline != null &&
             baseline.surfaceDrawsPerSecond >= 5.0 &&
-            results.any { it.label.startsWith("Croisé") }
+            results.any { isCrossed(it.label) }
         ) {
             out += "- aucun morceau seul ne tient la boucle : " +
                 "interaction entre morceaux (état lu des deux " +
                 "côtés, taille/layout croisé) plutôt que source unique"
         }
+        // Hypothèses D/J tranchées par segment : prouvée si le
+        // morceau seul tient et que sa coupure fait chuter,
+        // écartée si le morceau seul chute ou si sa coupure tient,
+        // non testée si le segment manque.
+        fun seg(part: String) = results.firstOrNull {
+            it.label.contains(part)
+        }
+        fun holds(part: String): Boolean? {
+            val r = seg(part) ?: return null
+            val base = baseline ?: return null
+            if (base.surfaceDrawsPerSecond < 5.0) return null
+            return r.surfaceDrawsPerSecond >
+                0.8 * base.surfaceDrawsPerSecond
+        }
+        fun hyp(name: String, verdict: String) {
+            out += "- hypothèse $name : $verdict"
+        }
+        fun aloneVerdict(part: String): String = when (holds(part)) {
+            true -> "prouvée suffisante seule (tient la boucle " +
+                "sans les autres morceaux)"
+            false -> "écartée comme source seule (chute sans les " +
+                "autres morceaux)"
+            null -> "non testée (segment absent ou référence basse)"
+        }
+        fun cutVerdict(part: String): String = when (holds(part)) {
+            true -> "écartée comme nécessaire (la boucle tient " +
+                "sans elle)"
+            false -> "prouvée nécessaire en contexte (sa coupure " +
+                "fait chuter la boucle)"
+            null -> "non testée (segment absent ou référence basse)"
+        }
+        out += "- hypothèses D/J (prouvée / écartée / non testée) :"
+        hyp("squelette commun seul", aloneVerdict("Squelette seul"))
+        hyp("pulse seul", aloneVerdict("J pulse seul"))
+        hyp("Face ID seul", aloneVerdict("J Face ID seul"))
+        hyp("bord seul", aloneVerdict("J bord seul"))
+        hyp(
+            "lectures d'état de la couche coque",
+            cutVerdict("D couche constante")
+        )
+        hyp(
+            "lectures d'état de la taille animée (contexte D)",
+            cutVerdict("D taille constante")
+        )
+        hyp(
+            "lectures d'état de la taille animée (contexte J)",
+            cutVerdict("J taille constante")
+        )
+        hyp(
+            "entrées couche origine/taille/alpha",
+            aloneVerdict("D couche entrées origine")
+        )
+        hyp(
+            "entrées couche secondaire",
+            aloneVerdict("D couche entrées secondaire")
+        )
+        hyp(
+            "entrées couche gestes",
+            aloneVerdict("D couche entrées gestes")
+        )
+        hyp("gestes principaux (contexte D)", cutVerdict("D sans gestes"))
+        hyp("gestes principaux (contexte J)", cutVerdict("J sans gestes"))
+        hyp(
+            "cibles tactiles invisibles (contexte D)",
+            cutVerdict("D sans cibles")
+        )
+        hyp(
+            "cibles tactiles invisibles (contexte J)",
+            cutVerdict("J sans cibles")
+        )
+        hyp(
+            "couches repliées composées vides",
+            cutVerdict("D sans couches repliées")
+        )
+        hyp("sink de masquage", cutVerdict("D sans sink"))
+        hyp("alpha externe coque", cutVerdict("D sans alpha externe"))
+        hyp("anti-marquage/voile racine", cutVerdict("D sans anti-marquage"))
+        hyp("ancêtres en contexte J", cutVerdict("J sans ancêtres"))
         out += "- CSV des segments (séparateur ;) :"
         out += "segment;surface_par_s;cpu_pct_coeur;racine_ile_par_s;" +
             "coque_par_s;secondaire_par_s;ecritures_par_s;verdict"

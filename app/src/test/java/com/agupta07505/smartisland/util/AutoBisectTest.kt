@@ -23,18 +23,21 @@ class AutoBisectTest {
     @Test
     fun planCoversBaselineAllCutsAndControls() {
         val segments = AutoBisectPlan.segments()
-        // Référence + coupures 9-14 + croisés A-K + 2 contrôles.
-        assertEquals(1 + 6 + 11 + 2, segments.size)
+        // Référence + subdivision D/J (1.11.54) + 2 contrôles.
+        assertEquals(25, segments.size)
         assertEquals(null, segments.first().cut)
-        assertEquals(
-            BisectCut.entries.drop(8),
-            segments.mapNotNull { it.cut }
-        )
-        val crossed = segments.filter { it.label.startsWith("Croisé") }
-        assertEquals(11, crossed.size)
-        // Chaque croisé coupe au moins un côté coque/hors-coque.
+        val crossed = segments.filter { it.crossed }
+        assertEquals(22, crossed.size)
         assertTrue(crossed.all { it.mask != 0 })
-        assertEquals(crossed.size, crossed.map { it.mask }.distinct().size)
+        // Chaque segment est unique par (masque, masque fin).
+        assertEquals(
+            crossed.size,
+            crossed.map { it.mask to it.mask2 }.distinct().size
+        )
+        // Ancres D/J et squelette présents.
+        assertTrue(segments.any { it.label.startsWith("D : couche") })
+        assertTrue(segments.any { it.label.startsWith("J : pulse") })
+        assertTrue(segments.any { it.label.startsWith("Squelette") })
         assertTrue(segments.any { it.withoutDrawListener })
         assertEquals(null, segments.last().cut)
     }
@@ -53,6 +56,18 @@ class AutoBisectTest {
         assertTrue(
             AutoBisectReport.verdict(result("1", 57.0), baseline)
                 .startsWith("tient")
+        )
+        // Verdict croisé corrigé (1.11.54) : un morceau seul qui
+        // tient entretient la boucle, une chute l'innocente.
+        assertTrue(
+            AutoBisectReport.verdict(
+                result("D : couche seule", 57.0), baseline
+            ).contains("entretient la boucle")
+        )
+        assertTrue(
+            AutoBisectReport.verdict(
+                result("J pulse seul", 1.0), baseline
+            ).contains("innocent seul")
         )
         assertTrue(
             AutoBisectReport.verdict(
@@ -82,13 +97,15 @@ class AutoBisectTest {
         val lines = AutoBisectReport.lines(
             listOf(
                 result("Référence (aucune coupure)", 58.0),
-                result("Croisé C : contenu replié seul", 58.0),
-                result("9. Couper la coque entière", 1.2)
+                result("D : couche seule", 58.0),
+                result("Squelette seul", 1.2)
             ), null, null
         )
         assertTrue(lines.any { it.contains("CHUTE franche") })
         assertTrue(lines.any { it.contains("top écrivains") })
         assertTrue(lines.any { it.contains("morceaux seuls qui tiennent") })
+        assertTrue(lines.any { it.contains("hypothèse squelette") })
+        assertTrue(lines.any { it.contains("non testée") })
         assertTrue(lines.any { it.startsWith("segment;surface_par_s") })
     }
 }
