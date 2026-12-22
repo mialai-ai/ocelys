@@ -802,7 +802,9 @@ object BatteryDiagnostics {
         Collections.synchronizedMap(WeakHashMap<Any, String>())
 
     fun labelState(name: String, state: Any) {
-        if (!enabled) return
+        // BUG-020 (1.11.51) : inconditionnel (clés faibles, borné
+        // par les états vivants) — avant, un état créé avant
+        // l'activation du diagnostic n'était jamais étiqueté.
         stateLabels[state] = name
     }
 
@@ -821,7 +823,7 @@ object BatteryDiagnostics {
             }
             else -> state.javaClass.name.substringAfterLast('.')
         }
-        return "$type #${System.identityHashCode(state).toString(16)}"
+        return type
     }
 
     private fun startWriteTrace() {
@@ -831,7 +833,7 @@ object BatteryDiagnostics {
             val now = SystemClock.elapsedRealtime()
             frameTrace.onStateWrite(now)
             val key = stateWriteKey(state)
-            if (stateWriteTrace.onWrite(key)) {
+            if (stateWriteTrace.onWrite(key, System.identityHashCode(state))) {
                 // Pile profonde : jusqu'à 5 cadres de l'app, pour
                 // nommer la vraie fonction écrivante, pas le
                 // cadre englobant de composition.
@@ -2514,9 +2516,17 @@ object BatteryDiagnostics {
             "(observateur global, diagnostic seulement ; pile " +
             "échantillonnée, fonction écrivante indicative)")
         writeEntries.take(20).forEach { (name, entry) ->
-            appendLine("- écritures $name : ${entry.writes}" +
-                if (entry.sampledCaller.isNotBlank()) {
-                    ", écrivain échantillonné ${entry.sampledCaller}"
+            val callers = entry.callers.entries
+                .sortedByDescending { it.value }.take(5)
+                .joinToString(" ; ") { "${it.key} (×${it.value})" }
+            appendLine("- écritures $name : ${entry.writes}, " +
+                "instances distinctes ${if (entry.instancesCapped) "≥" else ""}" +
+                "${entry.instances.size}" +
+                if (callers.isNotBlank()) {
+                    ", écrivains échantillonnés (1 pile/16) : $callers" +
+                        if (entry.otherCallerSamples > 0) {
+                            " ; autres ×${entry.otherCallerSamples}"
+                        } else ""
                 } else "")
         }
     }

@@ -115,16 +115,28 @@ internal class FrameTrace(private val maxBuckets: Int = 1800) {
 }
 
 /**
- * Écritures d'état Compose échantillonnées, par INSTANCE d'état
- * (BUG-020, 1.11.50) : l'agrégat par classe obfusquée de la
- * 1.11.49 (u03/q03) ne nommait ni l'état ni l'écrivain. La clé
- * est fournie par l'appelant : étiquette lisible si l'état est
- * enregistré, sinon type lisible + classe de valeur + identité.
- * Borné, diagnostic activé seulement.
+ * Écritures d'état Compose échantillonnées (BUG-020, 1.11.51) :
+ * la 1.11.50 comptait par instance avec un plafond de 96 clés ;
+ * « autres instances » (20 274 écritures) était le débordement,
+ * et son écrivain échantillonné (dernier échantillon écrasé)
+ * ne nommait rien. Ici : agrégation par étiquette lisible ou
+ * par type, nombre d'instances distinctes (borné, dit « ≥ » au
+ * plafond) et écrivains échantillonnés comptés (1 pile sur 16
+ * écritures), pour nommer le vrai écrivain même si les
+ * instances tournent. Borné, diagnostic activé seulement.
  */
-internal class StateWriteTrace(private val maxKeys: Int = 96) {
-
-    internal class Entry(var writes: Long = 0, var sampledCaller: String = "")
+internal class StateWriteTrace(
+    private val maxKeys: Int = 64,
+    private val maxInstances: Int = 16384,
+    private val maxCallers: Int = 32
+) {
+    internal class Entry(
+        var writes: Long = 0,
+        val instances: MutableSet<Int> = HashSet(),
+        var instancesCapped: Boolean = false,
+        val callers: MutableMap<String, Long> = HashMap(),
+        var otherCallerSamples: Long = 0
+    )
 
     private val entries = LinkedHashMap<String, Entry>()
     private var totalWrites: Long = 0
@@ -137,26 +149,40 @@ internal class StateWriteTrace(private val maxKeys: Int = 96) {
 
     /** Retourne vrai si cet appel doit échantillonner la pile. */
     @Synchronized
-    fun onWrite(key: String): Boolean {
+    fun onWrite(key: String, identity: Int): Boolean {
         totalWrites++
         val entry = entries[key] ?: if (entries.size < maxKeys) {
             Entry().also { entries[key] = it }
         } else {
-            entries.getOrPut("autres instances") { Entry() }
+            entries.getOrPut("autres types") { Entry() }
         }
         entry.writes++
-        return entry.sampledCaller.isEmpty() || entry.writes % 500L == 0L
+        if (entry.instances.size < maxInstances) {
+            entry.instances.add(identity)
+        } else if (identity !in entry.instances) {
+            entry.instancesCapped = true
+        }
+        return entry.writes == 1L || entry.writes % 16L == 0L
     }
 
     @Synchronized
     fun recordCaller(key: String, caller: String) {
-        val entry = entries[key] ?: entries["autres instances"] ?: return
-        if (caller.isNotBlank()) entry.sampledCaller = caller
+        if (caller.isBlank()) return
+        val entry = entries[key] ?: entries["autres types"] ?: return
+        val known = entry.callers[caller]
+        if (known != null) entry.callers[caller] = known + 1
+        else if (entry.callers.size < maxCallers) entry.callers[caller] = 1
+        else entry.otherCallerSamples++
     }
 
     @Synchronized
     fun snapshot(): Pair<Long, List<Pair<String, Entry>>> =
         totalWrites to entries.entries
             .sortedByDescending { it.value.writes }
-            .map { it.key to Entry(it.value.writes, it.value.sampledCaller) }
+            .map { (key, e) ->
+                key to Entry(
+                    e.writes, HashSet(e.instances), e.instancesCapped,
+                    HashMap(e.callers), e.otherCallerSamples
+                )
+            }
 }

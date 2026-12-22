@@ -409,13 +409,22 @@ private fun rememberSecondaryAnimations(
         },
         label = "tertiaryScale"
     )
+    // BUG-020 (1.11.51) : étiquettes diagnostic des états
+    // suspects secondaire (bruts + dérivés quantifiés).
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire alpha brut", secondaryAlphaState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire échelle brute", secondaryScaleState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire largeur bulle brute", secondaryBubbleWidthState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire coin bulle brut", secondaryBubbleCornerState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("coin alpha brut", cornerPillAlphaState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("tertiaire alpha brut", tertiaryAlphaState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("tertiaire échelle brute", tertiaryScaleState)
     // BUG-020 garde anti-réarmement (hypothèse mesure longue
     // 1.11.47, à re-mesurer) : les couches bulle/backdrop/coin
     // lisaient ces ressorts bruts ; un micro-reste sous le seuil
     // visible les réinvalidait à chaque vsync après une
     // notification/fusion. États dérivés quantifiés, repos exact,
     // pas par frame en plein mouvement très supérieur au quantum.
-    return SecondaryAnimations(
+    val animations = SecondaryAnimations(
         cornerPillAlpha = remember(cornerPillAlphaState) {
             derivedStateOf { ShellLayerQuantize.fraction(cornerPillAlphaState.value) }
         },
@@ -442,6 +451,14 @@ private fun rememberSecondaryAnimations(
             derivedStateOf { ShellLayerQuantize.scale(tertiaryScaleState.value) }
         }
     )
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire alpha", animations.secondaryAlpha)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire échelle", animations.secondaryScale)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire largeur bulle", animations.bubbleWidth)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire coin bulle", animations.bubbleCorner)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("coin alpha", animations.cornerPillAlpha)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("tertiaire alpha", animations.tertiaryAlpha)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("tertiaire échelle", animations.tertiaryScale)
+    return animations
 }
 
 internal class SecondaryOffsets(
@@ -518,9 +535,11 @@ private fun rememberSecondaryOffsets(
         },
         label = "secondaryOffset"
     )
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire décalage brut", secondaryOffsetState)
     val quantizedOffsetState = remember(secondaryOffsetState) {
         derivedStateOf { ShellLayerQuantize.dp(secondaryOffsetState.value.value).dp }
     }
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire décalage", quantizedOffsetState)
     return SecondaryOffsets(expandedCompactX, collapsedSecondaryOffset, secondaryExpandedOffset, quantizedOffsetState)
 }
 
@@ -593,6 +612,7 @@ private fun rememberSecondaryMerge(
     val progress = remember(secondaryMergeAnim) {
         derivedStateOf { ShellLayerQuantize.fraction(secondaryMergeAnim.value) }
     }
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("secondaire fusion progression", progress)
     return SecondaryMerge(secondaryMergeAnim, idleCloseMerge, progress)
 }
 

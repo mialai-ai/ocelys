@@ -41,29 +41,30 @@ class FrameTraceTest {
     }
 
     @Test
-    fun stateWriteTraceSamplesCallerAndBoundsKeys() {
+    fun stateWriteTraceAggregatesInstancesAndCountsCallers() {
         val trace = StateWriteTrace(maxKeys = 2)
-        assertTrue(trace.onWrite("état « phase visualiseur audio »"))
+        assertTrue(trace.onWrite("état « phase visualiseur audio »", 1))
         trace.recordCaller(
             "état « phase visualiseur audio »",
             "AudioVisualizer.invoke"
         )
-        trace.onWrite("Float #a1")
-        trace.onWrite("Float #b2")
-        trace.onWrite("Float #b2")
+        // Même type, instances distinctes : agrégées, instances
+        // comptées, pas de débordement « autres instances ».
+        repeat(32) { trace.onWrite("générique<Float>", 100 + it) }
+        trace.recordCaller("générique<Float>", "Writer.a")
+        trace.recordCaller("générique<Float>", "Writer.a")
+        trace.recordCaller("générique<Float>", "Writer.b")
         val (total, entries) = trace.snapshot()
-        assertEquals(4L, total)
-        assertTrue(entries.size <= 3)
+        assertEquals(33L, total)
+        val generic = entries.first { it.first == "générique<Float>" }.second
+        assertEquals(32L, generic.writes)
+        assertEquals(32, generic.instances.size)
+        assertEquals(2L, generic.callers["Writer.a"])
+        assertEquals(1L, generic.callers["Writer.b"])
         assertEquals(
-            "AudioVisualizer.invoke",
+            1L,
             entries.first { it.first == "état « phase visualiseur audio »" }
-                .second.sampledCaller
-        )
-        // Par instance : deux instances du même type ne fusionnent
-        // pas, le débordement part dans « autres instances ».
-        assertEquals(
-            2L,
-            entries.first { it.first == "autres instances" }.second.writes
+                .second.callers["AudioVisualizer.invoke"]
         )
     }
 }

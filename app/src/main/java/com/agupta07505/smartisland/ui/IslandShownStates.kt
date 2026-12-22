@@ -147,6 +147,15 @@ internal fun rememberShownStates(
             if (d != null && d.active) d.progress else expandProgressYState.value
         }.let { raw -> derivedStateOf { quantizeAlpha(raw.value) } }
     }
+    // BUG-020 (1.11.51) : étiquettes diagnostic de l'enveloppe.
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe largeur affichée", shownWidthState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe hauteur affichée", shownHeightState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe rayon affiché", shownRadiusState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe alpha replié", shownCollapsedAlphaState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe alpha développé", shownExpandedAlphaState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe échelle contenu", shownContentScaleState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe progression ouverture", shownExpandProgressState)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe progression ouverture Y", shownExpandProgressYState)
     return ShownStates(
         shownWidthState, shownHeightState, shownRadiusState, shownTopShiftState,
         shownCollapsedAlphaState, shownExpandedAlphaState, shownContentScaleState,
