@@ -727,16 +727,30 @@ private fun BatteryDiagnosticsCard() {
                         Text("Remettre les compteurs à zéro")
                     }
                 }
+                var reportFormat by remember { mutableStateOf("md") }
+                fun currentReport(): String = when (reportFormat) {
+                    "csv" -> BatteryDiagnostics.reportCsv(BuildConfig.VERSION_NAME)
+                    "txt" -> BatteryDiagnostics.report(BuildConfig.VERSION_NAME)
+                    else -> BatteryDiagnostics.reportMarkdown(BuildConfig.VERSION_NAME)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("md" to "Markdown", "csv" to "CSV", "txt" to "Texte")
+                        .forEach { (format, label) ->
+                            OutlinedButton(onClick = { reportFormat = format }) {
+                                Text(if (reportFormat == format) "✓ $label" else label)
+                            }
+                        }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
-                        val report = BatteryDiagnostics.report(BuildConfig.VERSION_NAME)
+                        val report = currentReport()
                         val clipboard = context.getSystemService(
                             Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         clipboard?.setPrimaryClip(
                             ClipData.newPlainText("Rapport diagnostic batterie Ocelys", report))
                     }) { Text("Copier") }
                     OutlinedButton(onClick = {
-                        val report = BatteryDiagnostics.report(BuildConfig.VERSION_NAME)
+                        val report = currentReport()
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "Rapport diagnostic batterie Ocelys")
@@ -745,8 +759,8 @@ private fun BatteryDiagnosticsCard() {
                         context.startActivity(Intent.createChooser(intent, "Partager le rapport"))
                     }) { Text("Partager") }
                     OutlinedButton(onClick = {
-                        pendingReport = BatteryDiagnostics.report(BuildConfig.VERSION_NAME)
-                        exportReportLauncher.launch("rapport-diagnostic-ocelys.txt")
+                        pendingReport = currentReport()
+                        exportReportLauncher.launch("rapport-diagnostic-ocelys.$reportFormat")
                     }) { Text("Exporter") }
                 }
                 // BUG-020 bissection : un seul interrupteur à la fois,

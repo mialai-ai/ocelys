@@ -1385,6 +1385,78 @@ object BatteryDiagnostics {
     )
 
     /** Rapport texte français copiable/partageable/exportable. */
+
+    /**
+     * Rapport en Markdown structuré (demande Miai) : mêmes données
+     * que le texte, titres par section et tableaux libellé/valeur,
+     * lisible et parsable. Dérivé du rapport texte, aucune mesure
+     * supplémentaire, anciennes sauvegardes compatibles.
+     */
+    fun reportMarkdown(versionName: String): String {
+        val lines = report(versionName).lines()
+        return buildString {
+            var inTable = false
+            fun closeTable() { if (inTable) { appendLine(); inTable = false } }
+            lines.forEachIndexed { index, raw ->
+                val line = raw.trimEnd()
+                when {
+                    index == 0 -> appendLine("# $line")
+                    line.isBlank() -> closeTable()
+                    line.endsWith(":") && !line.startsWith("-") && !line.startsWith(" ") -> {
+                        closeTable(); appendLine("## ${line.dropLast(1)}"); appendLine()
+                    }
+                    line.startsWith("- ") -> {
+                        val body = line.drop(2)
+                        val sep = body.indexOf(" : ")
+                        if (!inTable) {
+                            appendLine("| Élément | Valeur |")
+                            appendLine("|---|---|")
+                            inTable = true
+                        }
+                        if (sep > 0) {
+                            appendLine("| ${body.take(sep).replace("|", "\\|")} | ${body.drop(sep + 3).replace("|", "\\|")} |")
+                        } else {
+                            appendLine("| ${body.replace("|", "\\|")} |  |")
+                        }
+                    }
+                    line.startsWith("  - ") || line.startsWith("    ") -> {
+                        closeTable(); appendLine("- ${line.trim().removePrefix("- ")}")
+                    }
+                    else -> { closeTable(); appendLine(line); appendLine() }
+                }
+            }
+            closeTable()
+        }
+    }
+
+    /**
+     * Compteurs du rapport en CSV (section;élément;valeur), pour
+     * traitement en tableur. Même source que le texte.
+     */
+    fun reportCsv(versionName: String): String {
+        fun esc(v: String) = "\"" + v.replace("\"", "\"\"") + "\""
+        return buildString {
+            appendLine("section;élément;valeur")
+            var section = "Rapport"
+            report(versionName).lines().forEach { raw ->
+                val line = raw.trim()
+                when {
+                    line.endsWith(":") && !line.startsWith("-") ->
+                        section = line.dropLast(1)
+                    line.startsWith("- ") -> {
+                        val body = line.drop(2)
+                        val sep = body.indexOf(" : ")
+                        if (sep > 0) appendLine(
+                            listOf(section, body.take(sep), body.drop(sep + 3))
+                                .joinToString(";") { esc(it) })
+                        else appendLine(
+                            listOf(section, body, "").joinToString(";") { esc(it) })
+                    }
+                }
+            }
+        }
+    }
+
     fun report(versionName: String): String {
         val elapsed = elapsedSeconds()
         val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.FRANCE)
