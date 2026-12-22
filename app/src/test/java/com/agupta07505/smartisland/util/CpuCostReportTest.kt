@@ -56,9 +56,9 @@ class CpuCostReportTest {
             ),
             screenOnMs = 3_381_000L
         )
-        assertTrue(estimated.contains("estimé"))
+        assertTrue(estimated.contains(": estimé,"))
         assertTrue(estimated.contains("max/exécution non mesuré"))
-        assertFalse(estimated.contains("mesuré,"))
+        assertFalse(estimated.contains(": mesuré,"))
     }
 
     @Test fun inputChangedIgnoresInvisibleMicroMoves() {
