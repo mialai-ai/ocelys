@@ -159,6 +159,7 @@ internal fun BoxScope.FloatingWindowHandle(
             modifier = Modifier
                 .padding(bottom = PILL_BOTTOM_INSET_DP.dp)
                 .graphicsLayer {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.HandleLayer)
                     alpha = if (visible) fade().coerceIn(0f, 1f) else 0f
                     // The pill has no travel of its own
                     val pull = ui.handlePull

@@ -76,6 +76,7 @@ import com.agupta07505.smartisland.ui.search.BATTERY_DIAGNOSTIC_ROW_KEY
 import com.agupta07505.smartisland.ui.search.searchAnchor
 import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.BatteryDiagnostics
+import com.agupta07505.smartisland.util.BisectCut
 import com.agupta07505.smartisland.util.FoldDetector
 import com.agupta07505.smartisland.util.FullscreenProbe
 import com.agupta07505.smartisland.util.OemDeviceRules
@@ -748,6 +749,57 @@ private fun BatteryDiagnosticsCard() {
                         exportReportLauncher.launch("rapport-diagnostic-ocelys.txt")
                     }) { Text("Exporter") }
                 }
+                // BUG-020 bissection : un seul interrupteur à la fois,
+                // compteurs remis à zéro, 5 min écran allumé, rapport
+                // à chaque fois, dans l'ordre numéroté. Sans effet
+                // diagnostic coupé ; tout recocher à zéro après.
+                Text(
+                    text = "Bissection de l'île (mesure seulement)",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "Un seul interrupteur à la fois, dans " +
+                        "l'ordre : remettez les compteurs à zéro, " +
+                        "laissez l'écran allumé 5 min sans toucher " +
+                        "l'île, puis copiez le rapport. La coupure " +
+                        "qui fait chuter les dessins/s nomme le " +
+                        "sous-arbre source. Recochez tout à zéro " +
+                        "après les mesures.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                var bisectMask by remember {
+                    mutableIntStateOf(BatteryDiagnostics.bisectMask)
+                }
+                BisectCut.entries.forEach { cut ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = cut.label,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = cut.description,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = bisectMask and cut.bit != 0,
+                            onCheckedChange = { value ->
+                                BatteryDiagnostics.setBisectCut(
+                                    context, cut, value)
+                                bisectMask = BatteryDiagnostics.bisectMask
+                            }
+                        )
+                    }
+                }
+                OutlinedButton(onClick = {
+                    BatteryDiagnostics.clearBisectCuts(context)
+                    bisectMask = BatteryDiagnostics.bisectMask
+                }) { Text("Tout décocher (comportement normal)") }
             }
         }
     }

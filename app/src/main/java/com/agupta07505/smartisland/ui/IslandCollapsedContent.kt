@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -116,7 +117,8 @@ fun IslandCollapsedContent(
                     val p = if (pulsing) pulse().coerceIn(0f, 1f) else 0f
                     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Pulse, p)
                     translationX = translationXLeft + glyphPulseSign * pulseHalfPx * p
-                },
+                }
+                .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.GlyphDraw) },
             contentAlignment = Alignment.Center
         ) {
             GlyphSlot(mode) { CollapsedGlyphContent(mode, notification, settings, idleWidget) }
@@ -140,7 +142,8 @@ fun IslandCollapsedContent(
                     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Pulse, p)
                     // a swipe slides the whole layer, so the value moves with the glyph
                     translationX = translationXRight + valuePulseSign * pulseHalfPx * p
-                },
+                }
+                .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ValueDraw) },
             horizontalArrangement = if (valueToFarEnd && !cameraOnRight) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {

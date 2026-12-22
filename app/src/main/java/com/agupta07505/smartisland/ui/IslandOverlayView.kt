@@ -477,12 +477,21 @@ fun IslandOverlayView(
         }
         return
     }
+    // BUG-020 bissection : coupures diagnostic seulement (0 hors
+    // diagnostic = comportement normal), tactile préservé.
+    val bisectCuts = com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts()
+    val cutSecondary = bisectCuts and
+        com.agupta07505.smartisland.util.BisectCut.Secondary.bit != 0
+    val cutCardHost = bisectCuts and
+        com.agupta07505.smartisland.util.BisectCut.CardHost.bit != 0
+    val cutAncestors = bisectCuts and
+        com.agupta07505.smartisland.util.BisectCut.Ancestors.bit != 0
     Box(
         modifier = modifier
             .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandDraw() }
             // Edge layout keeps the lens clear for the shell too (only while the edge layout is on)
             .edgeLensClear(if (edgeStyle && (edgeLayoutOn || edgeAlive)) edgeCamera else null)
-            .hideSink(sinkPivot, hidePresence)
+            .then(if (cutAncestors) Modifier else Modifier.hideSink(sinkPivot, hidePresence))
             // Typing in the app below should leave an auto-opened card alone.
             .islandOutsideTap(expanded && !autoExpanded, wiring, isInputActive, autoCollapsePinned, onReplyStateChanged)
             .widgetIslandOutsideTap(widgetIslandOpen && !expanded) { ui.onWidgetGlyphTap?.invoke() },
@@ -506,13 +515,13 @@ fun IslandOverlayView(
             val edgeShellSide = shellEdge.side
             val edgeShellMotion = shellEdge.motion
 
-            if (!edgeLayoutOn) CornerPill(settings, layout, secondary, wiring, ui, runner, scope, context)
+            if (!edgeLayoutOn && !cutSecondary) CornerPill(settings, layout, secondary, wiring, ui, runner, scope, context)
 
             // landscape: the collapsed cutout lives in the top corner nearest the camera
             val cornerLockY: () -> Dp =
                 { if (isLandscape && !settings.enableNotchMode) layout.collapsedTopShift - layout.topShift else 0.dp }
 
-            if (!edgeLayoutOn) MergeBubbleBackdrop(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
+            if (!edgeLayoutOn && !cutSecondary) MergeBubbleBackdrop(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
                 wiring, ui, screenWidth.value)
 
             val palette = LocalIslandPalette.current
@@ -568,15 +577,15 @@ fun IslandOverlayView(
             )
             Box(
                 modifier = Modifier
-                    .graphicsLayer { alpha = if ((ui.widgetIslandCovers() && !expanded)
+                    .then(if (cutAncestors) Modifier else Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellOuterAlpha); alpha = if ((ui.widgetIslandCovers() && !expanded)
                         || (edgeStyle
-                        && (edgePillOwnsSurface || EdgePulseOwnership.ownsSurface(edge.pulseOwnsSurface.value, expanded)))) 0f else edgeShellAlpha.value * (if (edgeLayoutOn) EdgePillRules.exitAlpha(edgePresence.value) else 1f) }
+                        && (edgePillOwnsSurface || EdgePulseOwnership.ownsSurface(edge.pulseOwnsSurface.value, expanded)))) 0f else edgeShellAlpha.value * (if (edgeLayoutOn) EdgePillRules.exitAlpha(edgePresence.value) else 1f) })
                     .islandPillSurface(layoutSettings.forCard(mediaShell), layout, secondary, pillExit, switchScaleAnim,
                         wiring, ui, topRoundness, pickerSideBySide, twoIslandsDrawn, { mediaShellOpacity.value },
                         reportBounds = surfaceBack, shellHidden = { closingOntoIdle() || FaceIdShell.covering },
                         palette = palette, edgeSide = edgeShellSide, edgeCentreDp = edgeCentreDp,
                         edgeMotion = edgeShellMotion, screenWidthDp = screenWidth.value,
-                        shellRadius = { swapShellRadius(ui.swapRealOpenOrNull(wiring.view.expanded) ?: 1f) })
+                        shellRadius = { swapShellRadius(ui.swapRealOpenOrNull(wiring.view.expanded) ?: 1f) }, bisectCuts = bisectCuts)
                     .islandMainGestures(
                         settings = settings,
                         isInputActive = isInputActive,
@@ -622,7 +631,7 @@ fun IslandOverlayView(
                     )
                 }
 
-                ExpandedCardHost(
+                if (!cutCardHost || expanded) ExpandedCardHost(
                     expanded = expanded,
                     layout = layout,
                     settings = settings,
@@ -657,7 +666,7 @@ fun IslandOverlayView(
                     animSpeed = animSpeedNow
                 )
 
-                FloatingWindowHandle(
+                if (!cutCardHost || expanded) FloatingWindowHandle(
                     enabled = expanded && !pickerSideBySide && !isInputActive && activeMode == IslandMode.Notification,
                     pullEnabled = settings.floatingWindowEnabled,
                     visible = !pickerSideBySide && !isInputActive && activeMode == IslandMode.Notification,
@@ -671,11 +680,11 @@ fun IslandOverlayView(
             // BUG-049 : pastilles rondes empilées des cartes au-delà
             // des trois emplacements dessinés, sous la bulle
             // secondaire qui reste au premier plan.
-            if (!edgeLayoutOn) {
+            if (!edgeLayoutOn && !cutSecondary) {
                 StackPastilles(settings, layout, secondary, cutoutNotifications, cutoutIndex,
                     expanded, cornerLockY, screenWidth, screenCenter, selectFromPill, wiring, ui)
             }
-            if (!edgeLayoutOn) {
+            if (!edgeLayoutOn && !cutSecondary) {
                 SecondaryBubble(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
                     cutoutNotifications, selectFromPill, wiring, ui, screenWidth.value)
             }
@@ -695,8 +704,8 @@ fun IslandOverlayView(
                 onShownChange = onWidgetIslandShownChange,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
-            if (!edgeLayoutOn) PickerGlideBubble(settings, layout, secondary, cornerLockY)
-            if (!edgeLayoutOn) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
+            if (!edgeLayoutOn && !cutSecondary) PickerGlideBubble(settings, layout, secondary, cornerLockY)
+            if (!edgeLayoutOn && !cutSecondary) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
                 selectFromPill, wiring, ui)
 
             IdleTouchTargets(

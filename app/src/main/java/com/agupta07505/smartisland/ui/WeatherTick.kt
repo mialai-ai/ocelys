@@ -180,7 +180,7 @@ internal fun WeatherTickLayer(
         modifier = modifier
             .width(settings.width.dp)
             .height(settings.height.dp)
-            .graphicsLayer { alpha = ui.chimeShow.value },
+            .graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.TickLayersAlpha); alpha = ui.chimeShow.value },
         // left: the old face leaves downwards, the new one comes in from above
         first = { slotModifier ->
             TickSlot(slotModifier, towardsDown = true, lagged = false, moves = moves, tick = tick,

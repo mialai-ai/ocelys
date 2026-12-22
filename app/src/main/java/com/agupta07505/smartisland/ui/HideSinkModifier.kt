@@ -21,8 +21,9 @@ import com.agupta07505.smartisland.model.SinkPivot
  * place. No [pivot] and it just fades
  */
 internal fun Modifier.hideSink(pivot: SinkPivot?, presence: () -> Float): Modifier = this
-    .graphicsLayer { alpha = HideSink.fade(presence()) }
+    .graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.HideSinkLayer); alpha = HideSink.fade(presence()) }
     .drawWithContent {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.HideSinkDraw)
         val sink = HideSink.sink(presence())
         if (pivot == null || sink <= 0f) {
             drawContent()

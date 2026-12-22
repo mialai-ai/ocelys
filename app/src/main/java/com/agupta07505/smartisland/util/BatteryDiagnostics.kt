@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import androidx.compose.runtime.mutableIntStateOf
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Collections
@@ -112,7 +113,28 @@ enum class IslandLayer(val label: String) {
     GlyphSlotBox("Boîte glyphe repliée (graphicsLayer)"),
     ValueSlotBox("Boîte valeur repliée (graphicsLayer)"),
     SettledSwap("Face repliée stabilisée (graphicsLayer)"),
-    ShellSurface("Surface coque (dessin)")
+    ShellSurface("Surface coque (dessin)"),
+    // BUG-020 bissection (1.11.43) : chaque modificateur enfant de
+    // la coque repliée et de ses ancêtres, jusqu'ici non instrumenté.
+    // Mesure 1.11.42 : aucune entrée instrumentée ne change par
+    // frame, l'invalidation vient d'un enfant de cette liste.
+    ShellShadow("Ombre coque (graphicsLayer)"),
+    ShellClip("Clip coque (graphicsLayer)"),
+    HoldGlow("Contour appui maintenu (dessin)"),
+    LockCue("Contour verrouillage geste (dessin)"),
+    ShellOuterAlpha("Alpha externe coque (graphicsLayer)"),
+    HideSinkLayer("Sink masquage (graphicsLayer)"),
+    HideSinkDraw("Sink masquage (dessin)"),
+    BurnInLayer("Anti-marquage / voile racine (graphicsLayer)"),
+    ShellAnimatedSize("Taille animée coque (layout)"),
+    PillContentSize("Taille contenu replié (layout)"),
+    CameraHoleMask("Masque trou caméra (dessin)"),
+    SwapFaceAlpha("Alpha face échange repliée (graphicsLayer)"),
+    PillContentFade("Fondu contenu pilule (graphicsLayer)"),
+    TickLayersAlpha("Alpha couches carillon/moments/météo (graphicsLayer)"),
+    GlyphDraw("Dessin boîte glyphe (dessin)"),
+    ValueDraw("Dessin boîte valeur (dessin)"),
+    HandleLayer("Poignée fenêtre flottante (graphicsLayer)")
 }
 
 /**
@@ -138,7 +160,78 @@ enum class LayerInput(val label: String) {
     ExpandProgress("Entrée progression d'ouverture (surface coque)"),
     ShellWidth("Entrée largeur coque"),
     ShellHeight("Entrée hauteur coque"),
-    HidingAlpha("Entrée alpha masquage (coque)")
+    HidingAlpha("Entrée alpha masquage (coque)"),
+    // BUG-020 bissection (1.11.43) : entrées de la lambda coque
+    // jusqu'ici non instrumentées (origine brute des ressorts,
+    // fusion secondaire, gestes au repos). Toutes déjà lues par la
+    // lambda : aucune observation nouvelle, diagnostic coupé un
+    // booléen lu avant l'évaluation.
+    ShellOriginX("Entrée origine X coque (ressort brut)"),
+    ShellOriginY("Entrée origine Y coque (ressort brut)"),
+    MergeAnim("Entrée fusion bulle secondaire (coque)"),
+    SecondaryOffset("Entrée décalage bulle secondaire (coque)"),
+    BubbleWidth("Entrée largeur bulle secondaire (coque)"),
+    SwitchScale("Entrée échelle échange carte (coque)"),
+    PillArm("Entrée armement geste pilule (coque)"),
+    DeadZone("Entrée zone morte geste (coque)"),
+    SwipePull("Entrée tirage geste pilule (coque)"),
+    DragOffset("Entrée glissé vertical pilule (coque)"),
+    PillDragX("Entrée glissé horizontal pilule (coque)"),
+    HandlePull("Entrée tirage poignée (coque)"),
+    CardPop("Entrée ressort échange carte (coque)"),
+    PillExitAlpha("Entrée alpha sortie pilule (coque)"),
+    HoldGlowInput("Entrée contour appui maintenu"),
+    LockCueInput("Entrée contour verrouillage geste")
+}
+
+/**
+ * BUG-020 (consommation batterie élevée) : interrupteurs de
+ * bissection du diagnostic, dans l'ordre de test conseillé (du
+ * sous-arbre le plus suspect au moins). Désactivés par défaut,
+ * persistés, et sans aucun effet quand le diagnostic batterie est
+ * coupé : la coupure ne vaut que pendant une mesure. Un seul
+ * interrupteur à la fois, 5 min écran allumé, rapport à chaque
+ * fois : le sous-arbre dont la coupure fait chuter les dessins/s
+ * contient la source d'invalidation. Le tactile n'est jamais
+ * coupé (seul le dessin/composition du sous-arbre l'est), sauf le
+ * contenu replié et les bulles qui disparaissent visuellement le
+ * temps de la mesure, ce que le libellé dit.
+ */
+enum class BisectCut(val label: String, val description: String) {
+    CollapsedContent(
+        "1. Couper le contenu replié (glyphe + valeur)",
+        "La pilule reste vide pendant la mesure ; tactile inchangé."
+    ),
+    ShellSurface(
+        "2. Couper le fond et les contours de la coque",
+        "Fond, contour d'appui et contour de verrouillage non dessinés."
+    ),
+    Shadow(
+        "3. Couper l'ombre de la coque",
+        "Élévation/ombre de la pilule supprimée pendant la mesure."
+    ),
+    Clip(
+        "4. Couper le clip de la coque",
+        "Forme de découpe de la pilule supprimée pendant la mesure."
+    ),
+    Secondary(
+        "5. Couper secondaire, tertiaire, pastilles, coin, fusion",
+        "Bulles et fond de fusion (flou gooey) non composés."
+    ),
+    Ticks(
+        "6. Couper carillon, moments du jour, météo ponctuelle",
+        "Couches ponctuelles au-dessus du contenu replié non composées."
+    ),
+    CardHost(
+        "7. Couper carte préchauffée et poignée (pilule repliée)",
+        "Sans effet carte ouverte ; au repos, plus de préchauffage."
+    ),
+    Ancestors(
+        "8. Couper sink, anti-marquage et alpha racine",
+        "Couches ancêtres de la coque en dessin direct, sans état lu."
+    );
+
+    val bit: Int get() = 1 shl ordinal
 }
 
 enum class BatterySurface(val label: String) {
@@ -169,6 +262,41 @@ object BatteryDiagnostics {
     @Volatile
     var enabled: Boolean = false
         private set
+
+    // BUG-020 bissection : masque des coupures choisies, persisté,
+    // effectif seulement diagnostic activé. La version est un état
+    // Compose lu en composition par l'île : basculer un
+    // interrupteur recompose l'île une fois, aucun coût par frame.
+    @Volatile var bisectMask: Int = 0
+        private set
+    private val bisectVersion = mutableIntStateOf(0)
+
+    /** Coupures effectives (0 diagnostic coupé), lu en composition. */
+    fun bisectCuts(): Int {
+        bisectVersion.intValue
+        return if (enabled) bisectMask else 0
+    }
+
+    fun bisectCutOn(cut: BisectCut): Boolean = bisectMask and cut.bit != 0
+
+    fun setBisectCut(context: Context, cut: BisectCut, on: Boolean) {
+        bisectMask = if (on) bisectMask or cut.bit else bisectMask and cut.bit.inv()
+        prefs(context).edit().putInt("bisectMask", bisectMask).apply()
+        bisectVersion.intValue++
+    }
+
+    fun clearBisectCuts(context: Context) {
+        if (bisectMask == 0) return
+        bisectMask = 0
+        prefs(context).edit().putInt("bisectMask", 0).apply()
+        bisectVersion.intValue++
+    }
+
+    private fun loadBisectCuts(context: Context) {
+        bisectMask = prefs(context).getInt("bisectMask", 0) and
+            ((1 shl BisectCut.entries.size) - 1)
+        bisectVersion.intValue++
+    }
 
     // BUG-076 : l'état activé et la durée choisie sont persistés.
     // Avant, tout vivait en mémoire : un redémarrage du processus
@@ -428,6 +556,7 @@ object BatteryDiagnostics {
 
     /** Reprend une session persistée après redémarrage du processus. */
     fun restore(context: Context) {
+        loadBisectCuts(context)
         if (enabled) return
         val prefs = prefs(context)
         if (!prefs.getBoolean("enabled", false)) return
@@ -547,6 +676,7 @@ object BatteryDiagnostics {
 
     fun updateEnabled(context: Context, value: Boolean,
                       durationMinutes: Int = plannedDurationMinutes) {
+        loadBisectCuts(context)
         if (value && !enabled) {
             enabled = true
             plannedDurationMinutes = durationMinutes.coerceAtLeast(0)
@@ -1363,6 +1493,18 @@ object BatteryDiagnostics {
         appendLine("- une entrée à ~60/s est la source qui invalide " +
             "sa couche à chaque vsync ; une couche qui tourne sans " +
             "entrée qui change suit une invalidation venue d'ailleurs")
+        val cuts = BisectCut.entries.filter { bisectCutOn(it) }
+        appendLine("Bissection (coupures diagnostic actives pendant " +
+            "cette mesure) :")
+        if (cuts.isEmpty()) {
+            appendLine("- aucune coupure : comportement normal")
+        } else {
+            cuts.forEach { appendLine("- ${it.label}") }
+        }
+        appendLine("- protocole : un seul interrupteur à la fois, " +
+            "compteurs remis à zéro, 5 min écran allumé, rapport à " +
+            "chaque fois, dans l'ordre numéroté ; la coupure qui " +
+            "fait chuter les dessins/s nomme le sous-arbre source")
     }
 
     /**

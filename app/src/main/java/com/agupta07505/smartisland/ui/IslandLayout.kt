@@ -318,6 +318,7 @@ private fun PillEnterSlide(
 
 private fun Modifier.pillContentSize(shell: IslandLayout, settings: SmartIslandSettings): Modifier =
     layout { measurable, constraints ->
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.PillContentSize)
         val settled = settings.width.dp.roundToPx()
         val follow = shell.expandProgress <= 0.001f && !shell.isHiding
         val w = if (follow) shell.width.roundToPx().coerceAtLeast(0) else settled
@@ -332,6 +333,7 @@ private fun Modifier.cameraHoleMask(
     cameraGapDp: Float,
     pillWidthDp: Float
 ): Modifier = drawWithContent {
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.CameraHoleMask)
     if (zone == null) {
         drawContent()
     } else {
@@ -452,7 +454,7 @@ private fun CollapsedSettledSwap(
         val outgoingVisible by remember(swap) {
             derivedStateOf { swapOutgoingAlpha(swap.progress()) > 0.001f }
         }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = swapOutgoingAlpha(swap.progress()) }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SwapFaceAlpha); alpha = swapOutgoingAlpha(swap.progress()) }) {
             AmbientGate(enabled = outgoingVisible) {
             IslandCollapsedContent(
                 mode = outgoing.mode,
@@ -472,7 +474,7 @@ private fun CollapsedSettledSwap(
     }
     if (!CollapsedPulse.drawsSettled(fade.notification, layout.pulses)) return
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f }
+        Modifier.fillMaxSize().graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SwapFaceAlpha); alpha = if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f }
     ) {
         IslandCollapsedContent(
             mode = shownMode,

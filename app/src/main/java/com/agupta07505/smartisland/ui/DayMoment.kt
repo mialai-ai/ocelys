@@ -157,7 +157,7 @@ internal fun DayMomentLayer(
         modifier = modifier
             .width(settings.width.dp)
             .height(settings.height.dp)
-            .graphicsLayer { alpha = ui.chimeShow.value },
+            .graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.TickLayersAlpha); alpha = ui.chimeShow.value },
         first = { slotModifier ->
         Box(modifier = slotModifier.clipToBounds(), contentAlignment = Alignment.Center) {
             MomentGlyphView(DayMoments.previous(moment), glyphScale) {

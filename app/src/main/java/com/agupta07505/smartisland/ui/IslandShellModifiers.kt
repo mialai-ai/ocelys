@@ -64,6 +64,7 @@ internal fun Modifier.islandTopInset(topPx: Density.() -> Int): Modifier = layou
 /** Like `width(w).height(h)`, but both are read while measuring. */
 internal fun Modifier.islandAnimatedSize(width: () -> Dp, height: () ->
         Dp): Modifier = layout { measurable, constraints ->
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellAnimatedSize)
     val w = width().roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
     val h = height().roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
     val placeable = measurable.measure(Constraints.fixed(w, h))
@@ -126,6 +127,7 @@ private fun shellShape(radiusPx: Float, topRoundness: Float, side: ShellSide?,
 internal fun Modifier.islandShellClip(
     radius: () -> Dp, topRoundness: () -> Float, side: ShellSide? = null, squeeze: () -> Offset = NoSqueeze
 ): Modifier = graphicsLayer {
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellClip)
     shape = shellShape(radius().toPx(), topRoundness(), side, squeeze())
     clip = true
 }
@@ -139,6 +141,7 @@ internal fun Modifier.islandShellShadow(
     side: ShellSide? = null,
     squeeze: () -> Offset = NoSqueeze
 ): Modifier = graphicsLayer {
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellShadow)
     shadowElevation = elevation.toPx() * strength().coerceIn(0f, 1f)
     shape = shellShape(radius().toPx(), topRoundness(), side, squeeze())
     clip = false
@@ -226,8 +229,10 @@ private inline fun <T : Any> ThreadLocal<T>.getOrSet(create: () -> T): T = get()
 /** A glow along the shell's boundary, drawn inside the clip as a few soft strokes that fade inward. */
 internal fun Modifier.holdGlowOutline(shape: Density.() -> Shape, glow: () -> Float,
         color: Color = Color.White): Modifier = drawWithContent {
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.HoldGlow)
     drawContent()
     val g = glow()
+    if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HoldGlowInput, g)
     if (g > 0.01f) {
         val outline = shape().createOutline(size, layoutDirection, this)
         val path = Path()
@@ -250,8 +255,10 @@ internal fun Modifier.holdGlowOutline(shape: Density.() -> Shape, glow: () -> Fl
 
 internal fun Modifier.lockCueOutline(shape: Density.() -> Shape, cue: () -> Float,
         color: Color = Color.White): Modifier = drawWithContent {
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.LockCue)
     drawContent()
     val c = cue()
+    if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.LockCueInput, c)
     if (c > 0.01f) {
         val cueOutline = shape().createOutline(size, layoutDirection, this)
         val cuePath = Path()

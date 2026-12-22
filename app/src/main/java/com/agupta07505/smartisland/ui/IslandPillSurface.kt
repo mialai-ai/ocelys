@@ -55,8 +55,13 @@ internal fun Modifier.islandPillSurface(
     /** Screen width, to keep a swipe's lean on screen (0 = unknown). */
     screenWidthDp: Float = 0f,
     /** Shell's corner radius, the edge pill's swap runs it down to the pill's own corner. */
-    shellRadius: () -> Dp = { layout.safeRadius }
+    shellRadius: () -> Dp = { layout.safeRadius },
+    /** BUG-020 bissection : coupures diagnostic effectives (0 = normal). */
+    bisectCuts: Int = 0
 ): Modifier {
+    val cutShadow = bisectCuts and com.agupta07505.smartisland.util.BisectCut.Shadow.bit != 0
+    val cutClip = bisectCuts and com.agupta07505.smartisland.util.BisectCut.Clip.bit != 0
+    val cutSurface = bisectCuts and com.agupta07505.smartisland.util.BisectCut.ShellSurface.bit != 0
     // Swap's own scale on the shell, so corners can be drawn squeezed back to true circles
     val swapSqueeze: () -> Offset = {
         if (ui.tapSwapActive && wiring.view.expanded) {
@@ -105,7 +110,7 @@ internal fun Modifier.islandPillSurface(
         })
         .graphicsLayer { applyShellLayer(layer) }
         .then(
-            if (settings.enableShadow && settings.shadowElevation > 0f && !layout.isHiding && !twoIslandsDrawn) {
+            if (!cutShadow && settings.enableShadow && settings.shadowElevation > 0f && !layout.isHiding && !twoIslandsDrawn) {
                 Modifier.shellShadow(
                     settings, layout, wiring, palette, edgeSide, edgeMotion != null,
                     shellRadius, topRoundness, swapSqueeze
@@ -113,14 +118,14 @@ internal fun Modifier.islandPillSurface(
             } else Modifier
         )
         // 2 separate islands draw (and shadow) themselves
-        .then(if (twoIslandsDrawn) Modifier else Modifier.islandShellClip(shellRadius, topRoundness, edgeSide,
+        .then(if (twoIslandsDrawn || cutClip) Modifier else Modifier.islandShellClip(shellRadius, topRoundness, edgeSide,
             swapSqueeze))
         .then(
             if (wiring.view.expanded && !pickerSideBySide && reportBounds) {
                 Modifier.reportShellBounds(wiring, ui)
             } else Modifier
         )
-        .islandShellSurface(
+        .then(if (cutSurface) Modifier else Modifier.islandShellSurface(
             radius = shellRadius,
             topRoundness = topRoundness,
             brush = expandedGradientBrush(settings, palette)?.takeIf { wiring.view.expanded },
@@ -130,16 +135,16 @@ internal fun Modifier.islandPillSurface(
             alpha = { shellOpacity() * layout.singleSurfaceAlpha },
             side = edgeSide,
             squeeze = swapSqueeze
-        )
-        .holdGlowOutline(
+        ))
+        .then(if (cutSurface) Modifier else Modifier.holdGlowOutline(
             shape = {
                 if (edgeSide != null) islandShellSideShape(shellRadius().toPx(), edgeSide.onLeft, edgeSide.flat())
                 else islandShellShape(shellRadius().toPx(), topRoundness())
             },
             glow = { ui.holdGlow.value },
             color = if (palette.isLight) Color.Black else Color.White
-        )
-        .lockCueOutline(
+        ))
+        .then(if (cutSurface) Modifier else Modifier.lockCueOutline(
             shape = {
                 if (edgeSide != null) islandShellSideShape(shellRadius().toPx(), edgeSide.onLeft, edgeSide.flat())
                 else islandShellShape(shellRadius().toPx(), topRoundness())
@@ -147,7 +152,7 @@ internal fun Modifier.islandPillSurface(
             cue = { ui.lockCue.value },
             // a white outline would vanish on the light island
             color = if (palette.isLight) Color.Black else Color.White
-        )
+        ))
 }
 
 private class ShellLayer(
@@ -170,6 +175,25 @@ private fun GraphicsLayerScope.applyShellLayer(l: ShellLayer) {
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellWidth, l.layout.safeWidth.value)
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellHeight, l.layout.safeHeight.value)
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HidingAlpha, l.layout.hidingAlpha)
+    // BUG-020 bissection : entrées déjà lues plus bas dans cette
+    // lambda, comptées seulement si elles changent vraiment.
+    if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) {
+        val diag = com.agupta07505.smartisland.util.BatteryDiagnostics
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellOriginX, l.layout.animatedXOffset.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellOriginY, l.layout.yOffset.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.MergeAnim, l.secondary.merge.anim.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SecondaryOffset, l.secondary.offsets.state.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.BubbleWidth, l.secondary.anims.bubbleWidth.value.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwitchScale, l.switchScaleAnim.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillArm, l.ui.pillArm.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.DeadZone, l.ui.deadZone.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwipePull, l.ui.swipeDownPull)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.DragOffset, l.ui.dragOffset)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillDragX, l.ui.pillDragOffsetX)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HandlePull, l.ui.handlePull)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.CardPop, l.ui.cardPop.value)
+        diag.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillExitAlpha, l.pillExit.shellAlpha())
+    }
     val splitW = l.splitWidthDp()
     val baseX = if (splitW >= 0f) (l.edgeCentreDp?.invoke(splitW) ?: 0f).dp.toPx() else l.layout.animatedXOffset.toPx()
     val edgeCollapsed = l.edgeMotion != null && !l.wiring.view.expanded

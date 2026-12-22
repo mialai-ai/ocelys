@@ -176,7 +176,7 @@ internal fun rememberPillFades(
         animationSpec = if (pillHiddenByIsland) snap() else tween(120),
         label = "pillContentAlpha"
     )
-    val pillContentFade = Modifier.graphicsLayer { alpha = pillContentAlpha.value }
+    val pillContentFade = Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.PillContentFade); alpha = pillContentAlpha.value }
     // Edge layout: the shell is the visible island while cards are on it
     val edgeShellAlpha = animateFloatAsState(
         targetValue = if (edgeExiting || (edgeActive && !edgeShellSurface)) 0f else 1f,
@@ -221,8 +221,15 @@ internal fun BoxScope.CollapsedShellLayers(
             SecondaryBubbleContent(notification = activeNotification, settings = settings)
         }
     }
+    // BUG-020 bissection : coupures diagnostic seulement (0 hors
+    // diagnostic), tactile de la coque inchangé.
+    val bisectCuts = com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts()
+    val cutContent = bisectCuts and
+        com.agupta07505.smartisland.util.BisectCut.CollapsedContent.bit != 0
+    val cutTicks = bisectCuts and
+        com.agupta07505.smartisland.util.BisectCut.Ticks.bit != 0
     if (layout.collapsedShown && !edgeLayoutOn && !bubbleShell) {
-        CollapsedContentLayer(
+        if (!cutContent) CollapsedContentLayer(
             layout = layout,
             fade = collapsedContentFade,
             activeMode = activeMode,
@@ -236,15 +243,17 @@ internal fun BoxScope.CollapsedShellLayers(
         val tickCanHold = isLandscape && !settings.enableNotchMode
         // Batterie : carillon/moments/météo ne tournent pas sous une carte.
         val tickSuppressed = idleSuppressed || activeNotification != null
-        HourChimeLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
-            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
-            suppressed = tickSuppressed)
-        DayMomentLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
-            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
-            suppressed = tickSuppressed)
-        WeatherTickLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
-            cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
-            suppressed = tickSuppressed)
+        if (!cutTicks) {
+            HourChimeLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
+                cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
+                suppressed = tickSuppressed)
+            DayMomentLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
+                cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
+                suppressed = tickSuppressed)
+            WeatherTickLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
+                cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
+                suppressed = tickSuppressed)
+        }
     }
 }
 
