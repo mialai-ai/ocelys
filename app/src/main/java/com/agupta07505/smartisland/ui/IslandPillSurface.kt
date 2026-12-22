@@ -167,6 +167,9 @@ private class ShellLayer(
 
 private fun GraphicsLayerScope.applyShellLayer(l: ShellLayer) {
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellWidth, l.layout.safeWidth.value)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellHeight, l.layout.safeHeight.value)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.HidingAlpha, l.layout.hidingAlpha)
     val splitW = l.splitWidthDp()
     val baseX = if (splitW >= 0f) (l.edgeCentreDp?.invoke(splitW) ?: 0f).dp.toPx() else l.layout.animatedXOffset.toPx()
     val edgeCollapsed = l.edgeMotion != null && !l.wiring.view.expanded

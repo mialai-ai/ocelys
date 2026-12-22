@@ -161,6 +161,9 @@ internal fun Modifier.islandShellSurface(
 ): Modifier = drawBehind {
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellSurface)
     val a = alpha()
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SingleSurfaceAlpha, a)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellRadius, radius().value)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ExpandProgress, expandedFraction())
     val r = radius().toPx().coerceAtLeast(0f)
     val sq = squeeze()
     val squeezedR = squeezedCorner(r, size, sq.x.coerceAtLeast(0.001f), sq.y.coerceAtLeast(0.001f))

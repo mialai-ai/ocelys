@@ -115,6 +115,32 @@ enum class IslandLayer(val label: String) {
     ShellSurface("Surface coque (dessin)")
 }
 
+/**
+ * BUG-020 (consommation batterie élevée) : entrées lues par les
+ * lambdas de couche de la pilule repliée, comptées seulement quand
+ * la valeur a vraiment changé depuis la dernière exécution. La
+ * mesure 1.11.41 : boîtes glyphe/valeur, face stabilisée, contenu
+ * replié et surface coque à ~152 000 exécutions chacune, slot
+ * widget à 0 — chaque lambda qui tourne lit un état qui bouge par
+ * frame, ces compteurs nomment lequel. Diagnostic coupé : un
+ * booléen lu, aucune comparaison.
+ */
+enum class LayerInput(val label: String) {
+    Pulse("Entrée pulse (boîtes glyphe/valeur)"),
+    PeakAlpha("Entrée alpha pulse (face stabilisée)"),
+    LineExtra("Entrée hauteur de ligne pulse (face stabilisée)"),
+    CollapsedAlpha("Entrée alpha contenu replié"),
+    FadePresence("Entrée fondu de présence (contenu replié)"),
+    Chime("Entrée carillon (contenu replié)"),
+    PillEnter("Entrée glissé d'entrée (contenu replié)"),
+    SingleSurfaceAlpha("Entrée alpha surface unique (surface coque)"),
+    ShellRadius("Entrée rayon coque (surface coque)"),
+    ExpandProgress("Entrée progression d'ouverture (surface coque)"),
+    ShellWidth("Entrée largeur coque"),
+    ShellHeight("Entrée hauteur coque"),
+    HidingAlpha("Entrée alpha masquage (coque)")
+}
+
 enum class BatterySurface(val label: String) {
     Island("Île"),
     StatsStrip("Bande de statistiques"),
@@ -234,6 +260,9 @@ object BatteryDiagnostics {
         "drawListenerCalls" to drawListenerCalls
     ) + IslandLayer.entries.map { layer ->
         "layer_${layer.name}" to layerFrames[layer.ordinal]
+    } + LayerInput.entries.map { input ->
+        // Ancienne sauvegarde sans ces clés : défaut 0, compatible.
+        "layerInput_${input.name}" to layerInputChanges[input.ordinal]
     }
 
     private fun saveCounters(context: Context) {
@@ -462,6 +491,10 @@ object BatteryDiagnostics {
     private val islandRecompositions = AtomicLong(0)
     private val islandDraws = AtomicLong(0)
     private val layerFrames = Array(IslandLayer.entries.size) { AtomicLong(0) }
+    private val layerInputChanges = Array(LayerInput.entries.size) { AtomicLong(0) }
+    // Dernière valeur vue par entrée (fil principal seulement, les
+    // lambdas de couche y tournent) ; NaN = jamais vue.
+    private val layerInputLast = FloatArray(LayerInput.entries.size) { Float.NaN }
     private val settingsRecompositions = AtomicLong(0)
     private val panelBuilds = AtomicLong(0)
     private val widgetBeats = AtomicLong(0)
@@ -561,6 +594,8 @@ object BatteryDiagnostics {
             procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
         layerFrames.forEach { it.set(0) }
+        layerInputChanges.forEach { it.set(0) }
+        layerInputLast.fill(Float.NaN)
         a11yOwn.forEach { it.set(0) }
         a11yOther.forEach { it.set(0) }
         timedCounters.forEach { it.second.reset() }
@@ -689,6 +724,20 @@ object BatteryDiagnostics {
     /** Exécution d'une lambda de couche nommée, phase dessin seulement. */
     fun onLayerFrame(layer: IslandLayer) {
         if (enabled) layerFrames[layer.ordinal].incrementAndGet()
+    }
+
+    /**
+     * BUG-020 : valeur d'entrée lue par une lambda de couche ; comptée
+     * seulement si elle a changé au-delà d'un epsilon invisible.
+     * Diagnostic coupé : un booléen lu, rien d'autre.
+     */
+    fun onLayerInput(input: LayerInput, value: Float) {
+        if (!enabled) return
+        val last = layerInputLast[input.ordinal]
+        if (CpuCostReport.inputChanged(last, value, 0.0001f)) {
+            layerInputLast[input.ordinal] = value
+            layerInputChanges[input.ordinal].incrementAndGet()
+        }
     }
     fun onSettingsRecomposition() { if (enabled) settingsRecompositions.incrementAndGet() }
     fun onPanelBuild() { if (enabled) panelBuilds.incrementAndGet() }
@@ -1220,6 +1269,8 @@ object BatteryDiagnostics {
             appendLine()
             appendJournalSection()
             appendLine()
+            appendCpuCostSection(threadNow, cpuDeltaMs, captureMs)
+            appendLine()
             appendLine("Compteurs (total et par minute) :")
             snapshot().forEach { (label, value) ->
                 appendLine(BatteryReportFormat.line(label, value, elapsed))
@@ -1303,6 +1354,207 @@ object BatteryDiagnostics {
         appendLine("- une couche à ~60/s nomme la source vsync ; " +
             "le dessin racine (« Dessins de l'île ») ne compte que " +
             "les invalidations de la racine")
+        appendLine("Entrées de couche ayant vraiment changé " +
+            "(valeur relue par la lambda, écart > 0,0001) :")
+        LayerInput.entries.forEach { input ->
+            appendLine("- ${input.label} : " +
+                "${layerInputChanges[input.ordinal].get()} changement(s)")
+        }
+        appendLine("- une entrée à ~60/s est la source qui invalide " +
+            "sa couche à chaque vsync ; une couche qui tourne sans " +
+            "entrée qui change suit une invalidation venue d'ailleurs")
+    }
+
+    /**
+     * DEMANDE-023 : coût CPU de chaque ligne du rapport. Réutilise
+     * les durées déjà chronométrées et les compteurs existants ;
+     * aucun chronométrage ajouté, diagnostic coupé coût nul. Le
+     * rendu par frame est une estimation bornée étiquetée (résidu),
+     * jamais présentée comme mesurée. Persisté de fait : toutes les
+     * entrées viennent de compteurs déjà sauvegardés/repris.
+     */
+    private fun StringBuilder.appendCpuCostSection(
+        threadNow: ThreadCpuSnapshot?,
+        cpuDeltaMs: Long,
+        captureMs: Long
+    ) {
+        val seg = screenSnapshot()
+        val rows = mutableListOf<CpuCostReport.Row>()
+        var measuredNonRenderMs = 0.0
+        timedCounters.forEach { (label, counter) ->
+            val snap = counter.snapshot()
+            measuredNonRenderMs += snap.totalNs / 1_000_000.0
+            rows += CpuCostReport.Row(
+                label = label,
+                kind = CpuCostReport.Kind.Measured,
+                totalMs = snap.totalNs / 1_000_000.0,
+                maxMs = snap.maxNs / 1_000_000.0,
+                executions = snap.count,
+                attribution = "fil principal (durée murale chronométrée, " +
+                    "diagnostic activé seulement)"
+            )
+        }
+        val logRecord = logRecordTime.snapshot()
+        val logDisk = logDiskWriteTime.snapshot()
+        measuredNonRenderMs += (logRecord.totalNs + logDisk.totalNs) / 1_000_000.0
+        rows += CpuCostReport.Row(
+            label = "Journal record()",
+            kind = CpuCostReport.Kind.Measured,
+            totalMs = logRecord.totalNs / 1_000_000.0,
+            maxMs = logRecord.maxNs / 1_000_000.0,
+            executions = logRecord.count,
+            attribution = "fil appelant"
+        )
+        rows += CpuCostReport.Row(
+            label = "Journal écriture disque",
+            kind = CpuCostReport.Kind.Measured,
+            totalMs = logDisk.totalNs / 1_000_000.0,
+            maxMs = logDisk.maxNs / 1_000_000.0,
+            executions = logDisk.count,
+            attribution = "fil d'écriture du journal"
+        )
+        val residualMs = CpuCostReport.renderResidualMs(seg.cpuOnMs, measuredNonRenderMs)
+        val islandDrawsTotal = surfaceStats.getValue(BatterySurface.Island).draws.get()
+        rows += CpuCostReport.Row(
+            label = "Rendu île par frame (résidu borné, contient aussi " +
+                "le non chronométré : accessibilité, notifications, gestes, GC)",
+            kind = CpuCostReport.Kind.Estimated,
+            totalMs = residualMs,
+            executions = islandDrawsTotal,
+            attribution = "fil principal + RenderThread + pilotes GPU, " +
+                "sous-arbre île",
+            durationMs = seg.screenOnMs
+        )
+        val surfaceDrawsTotal = BatterySurface.entries.sumOf {
+            surfaceStats.getValue(it).draws.get()
+        }
+        BatterySurface.entries.forEach { surface ->
+            val draws = surfaceStats.getValue(surface).draws.get()
+            rows += CpuCostReport.Row(
+                label = "Dessins surface ${surface.label} (part du résidu au prorata des dessins)",
+                kind = CpuCostReport.Kind.Estimated,
+                totalMs = if (surfaceDrawsTotal > 0L) {
+                    residualMs * draws / surfaceDrawsTotal
+                } else 0.0,
+                executions = draws,
+                attribution = "surface ${surface.label}, fil principal + RenderThread"
+            )
+        }
+        val layerExecTotal = IslandLayer.entries.sumOf {
+            layerFrames[it.ordinal].get()
+        }
+        IslandLayer.entries.forEach { layer ->
+            val exec = layerFrames[layer.ordinal].get()
+            rows += CpuCostReport.Row(
+                label = "Couche ${layer.label} (part du résidu au prorata des exécutions)",
+                kind = CpuCostReport.Kind.Estimated,
+                totalMs = if (layerExecTotal > 0L) {
+                    residualMs * exec / layerExecTotal
+                } else 0.0,
+                executions = exec,
+                attribution = "sous-arbre île, fil principal (lambda) + RenderThread"
+            )
+        }
+        LayerInput.entries.forEach { input ->
+            rows += CpuCostReport.Row(
+                label = input.label,
+                kind = CpuCostReport.Kind.Unattributed,
+                totalMs = null,
+                executions = layerInputChanges[input.ordinal].get(),
+                attribution = "état lu par la lambda de couche, fil principal"
+            )
+        }
+        val base = threadBaseline
+        if (enabled && base != null && threadNow != null) {
+            val deltas = ThreadCpuReader.deltas(base, threadNow)
+            val mainMs = deltas.firstOrNull { it.tid == threadNow.pid }?.deltaMs ?: 0L
+            val renderMs = deltas.filter { it.comm.contains("RenderThread") }
+                .sumOf { it.deltaMs }
+            val othersMs = (deltas.sumOf { it.deltaMs } - mainMs - renderMs)
+                .coerceAtLeast(0L)
+            rows += CpuCostReport.Row(
+                label = "Fil principal (toutes tâches confondues)",
+                kind = CpuCostReport.Kind.Measured,
+                totalMs = mainMs.toDouble(),
+                attribution = "fil principal, delta /proc",
+                durationMs = seg.screenOnMs
+            )
+            rows += CpuCostReport.Row(
+                label = "RenderThread (toutes surfaces)",
+                kind = CpuCostReport.Kind.Measured,
+                totalMs = renderMs.toDouble(),
+                attribution = "RenderThread, delta /proc",
+                durationMs = seg.screenOnMs
+            )
+            rows += CpuCostReport.Row(
+                label = "Autres fils (GPU, GC, binder, pools…)",
+                kind = CpuCostReport.Kind.Measured,
+                totalMs = othersMs.toDouble(),
+                attribution = "agrégat des autres fils vivants, delta /proc",
+                durationMs = seg.screenOnMs
+            )
+            if (cpuDeltaMs >= 0L) {
+                rows += CpuCostReport.Row(
+                    label = "Non attribué aux fils vivants (fils morts, arrondis)",
+                    kind = CpuCostReport.Kind.Unattributed,
+                    totalMs = (cpuDeltaMs - deltas.sumOf { it.deltaMs })
+                        .coerceAtLeast(0L).toDouble(),
+                    attribution = "processus moins somme des fils vivants"
+                )
+            }
+        }
+        ambientSnapshot().forEach { row ->
+            rows += CpuCostReport.Row(
+                label = "Animation ambiante ${row.name.label} [${row.visibility.label}]",
+                kind = CpuCostReport.Kind.Unattributed,
+                totalMs = null,
+                executions = row.starts,
+                attribution = "boucle ambiante, coût inclus dans le rendu estimé",
+                durationMs = row.activeSeconds * 1000L
+            )
+        }
+        finiteSnapshot().forEach { row ->
+            rows += CpuCostReport.Row(
+                label = "Animation finie ${row.name.label}",
+                kind = CpuCostReport.Kind.Unattributed,
+                totalMs = null,
+                executions = row.starts + row.restarts,
+                attribution = "animation finie, coût inclus dans le rendu estimé"
+            )
+        }
+        snapshot().forEach { (label, value) ->
+            rows += CpuCostReport.Row(
+                label = "Compteur $label",
+                kind = CpuCostReport.Kind.Unattributed,
+                totalMs = null,
+                executions = value,
+                attribution = "compteur sans chronométrage propre, " +
+                    "coût inclus dans le résidu ou les fils"
+            )
+        }
+        rows += CpuCostReport.Row(
+            label = "Événements d'accessibilité (tous types)",
+            kind = CpuCostReport.Kind.Unattributed,
+            totalMs = null,
+            executions = accessibilityEvents.get(),
+            attribution = "service d'accessibilité, fil principal"
+        )
+        rows += CpuCostReport.Row(
+            label = "Diagnostic lui-même (écouteur de dessin, lectures /proc)",
+            kind = CpuCostReport.Kind.Unattributed,
+            totalMs = null,
+            executions = drawListenerCalls.get() + procCaptures.get(),
+            attribution = "diagnostic activé seulement ; dernière lecture " +
+                "/proc ${captureMs} ms ; coupé : aucun écouteur, aucun /proc, " +
+                "aucun chronométrage"
+        )
+        CpuCostReport.formatSection(
+            rows = rows,
+            screenOnMs = seg.screenOnMs,
+            cpuScreenOnMs = seg.cpuOnMs,
+            measuredNonRenderMs = measuredNonRenderMs,
+            renderResidualMs = residualMs
+        ).forEach { appendLine(it) }
     }
 
     private fun StringBuilder.appendFiniteSection() {

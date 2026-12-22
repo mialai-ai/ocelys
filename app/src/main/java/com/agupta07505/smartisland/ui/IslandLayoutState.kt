@@ -237,7 +237,14 @@ internal fun rememberIslandLayout(
     // Taller by the line's height while the pulse draws one, gone as the card opens
     val pulseLineExtra = rememberPulseLineExtra(peakCard, animSpeed)
     val lineExtraState = remember(pulseLineExtra, anim.expandProgressY) {
-        derivedStateOf { pulseLineExtra.value * (1f - anim.expandProgressY.value.coerceIn(0f, 1f)) }
+        // BUG-020 : exactement 0 au repos (micro-reste de ressort
+        // invisible), sinon la face stabilisée relit la valeur à
+        // chaque vsync.
+        derivedStateOf {
+            val raw = pulseLineExtra.value *
+                (1f - anim.expandProgressY.value.coerceIn(0f, 1f))
+            if (raw < 0.01f) 0f else (raw * 100f).toInt() / 100f
+        }
     }
     val bubbleCentreX =
         if (isFullWidth) geometry.circleCenter - screenCenter else geometry.circleCenter - geometry.groupCenter
@@ -327,7 +334,7 @@ internal fun rememberIslandLayout(
 @Composable
 private fun rememberHidingAlpha(isHiding: Boolean, animSpeed: AnimationSpeed, alphaMs: Int, sinks: Boolean): State<Float> {
     ReportFiniteAnimation(FiniteAnimationName.SinkPeek, isHiding)
-    return animateFloatAsState(
+    val raw = animateFloatAsState(
         targetValue = if (isHiding) 0f else 1f,
         animationSpec = if (sinks) {
             spring(dampingRatio = PILL_SPRING_DAMPING, stiffness = animSpeed.stiffness(PILL_SPRING_STIFFNESS))
@@ -339,6 +346,19 @@ private fun rememberHidingAlpha(isHiding: Boolean, animSpeed: AnimationSpeed, al
         },
         label = "hidingAlpha"
     )
+    // BUG-020 : alpha quantifié sous le seuil visible, exactement
+    // 0 ou 1 au repos ; le ressort de présence ne réveille plus la
+    // coque à chaque vsync une fois stabilisé.
+    return remember(raw) {
+        derivedStateOf {
+            val v = raw.value.coerceIn(0f, 1f)
+            when {
+                v < 0.001f -> 0f
+                v > 0.999f -> 1f
+                else -> (v * 1000f).toInt() / 1000f
+            }
+        }
+    }
 }
 
 /** Single island's surface and shadow alpha, both 0 while 2 separate islands draw their own. */

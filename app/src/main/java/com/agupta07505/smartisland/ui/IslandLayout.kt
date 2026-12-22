@@ -232,6 +232,10 @@ internal fun CollapsedContentLayer(
                     val enterPx = if (entersNow()) maxSlidePx * PILL_ENTER_DISTANCE_FRACTION else abs(ui.pillEnter.value)
                     (enterPx / (maxSlidePx * PILL_ENTER_DISTANCE_FRACTION)).coerceIn(0f, 1f)
                 } else 0f
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.CollapsedAlpha, layout.collapsedAlpha)
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.FadePresence, fade.factor)
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Chime, ui.chimeShow.value)
+                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillEnter, ui.pillEnter.value)
                 alpha = layout.collapsedAlpha * fade.factor * (1f - PILL_ENTER_FADE * enterShare) * (1f - ui.chimeShow.value)
             }
     ) {
@@ -288,6 +292,7 @@ private fun PillEnterSlide(
                         stiffness = animSpeed.stiffness(CARD_ENTER_STIFFNESS)
                     )
                 )
+                ui.pillEnter.snapTo(0f)
                 return@LaunchedEffect
             }
             PillEnterStep.Start -> Unit
@@ -305,6 +310,9 @@ private fun PillEnterSlide(
                 stiffness = animSpeed.stiffness(CARD_ENTER_STIFFNESS)
             )
         )
+        // BUG-020 : exactement 0 au repos, aucun micro-reste lu par
+        // la couche du contenu replié à chaque vsync.
+        ui.pillEnter.snapTo(0f)
     }
 }
 
@@ -390,6 +398,8 @@ private fun CollapsedCardSwap(
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SettledSwap)
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PeakAlpha, peak?.settledAlphaNow ?: 1f)
+            com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.LineExtra, layout.lineExtraDp)
             alpha = peak?.settledAlphaNow ?: 1f
             // The extra height is for the underline. Keep the glyphs at cutout height.
             translationY = -layout.lineExtraDp * this.density / 2f

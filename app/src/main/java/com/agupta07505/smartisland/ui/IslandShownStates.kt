@@ -20,6 +20,19 @@ import com.agupta07505.smartisland.model.BubbleOrigin
 import com.agupta07505.smartisland.model.PillOpenDrag
 import kotlin.math.abs
 
+// BUG-020 (consommation batterie élevée) : valeurs affichées
+// quantifiées sous le seuil visible (0,01 dp ≈ 0,03 px, alpha
+// 0,001). Un ressort stabilisé qui micro-oscille encore ne change
+// plus la valeur dérivée, donc n'invalide plus les couches de la
+// coque à chaque vsync (mesure 1.11.41 : ~152 000 exécutions par
+// couche, slot sans lecture d'état à 0). Animation inchangée : en
+// plein mouvement, le pas par frame dépasse largement le quantum.
+private fun quantizeDp(value: Float): Dp =
+    (kotlin.math.round(value * 100f) / 100f).dp
+
+private fun quantizeAlpha(value: Float): Float =
+    kotlin.math.round(value.coerceIn(0f, 1f) * 1000f) / 1000f
+
 internal class ShownStates(
     val width: State<Dp>,
     val height: State<Dp>,
@@ -67,7 +80,7 @@ internal fun rememberShownStates(
                 bubbleSize, expandedWidth.value, pulseWidthState.value.value, expandProgressState.value
             ).dp
             else pulseWidthState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeDp(raw.value.value) } }
     }
     val shownHeightState = remember(heightState, lineExtraState, drag, settings.height, expandedHeight, expanded, bubbleSize) {
         derivedStateOf {
@@ -78,7 +91,7 @@ internal fun rememberShownStates(
                 bubbleSize, expandedHeight.value, height.value, expandProgressYState.value
             ).dp
             else height
-        }
+        }.let { raw -> derivedStateOf { quantizeDp(raw.value.value) } }
     }
     val shownRadiusState = remember(radiusState, drag, settings.cornerRadius, expanded, bubbleSize) {
         derivedStateOf {
@@ -88,51 +101,51 @@ internal fun rememberShownStates(
                 bubbleSize / 2f, 34f, radiusState.value.value, expandProgressState.value
             ).dp
             else radiusState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeDp(raw.value.value) } }
     }
     val shownTopShiftState = remember(topShiftState, drag, collapsedTopShift) {
         derivedStateOf {
             val d = drag
             if (d != null && d.active) PillOpenDrag.lerp(collapsedTopShift.value, 0f, d.progress).dp
             else topShiftState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeDp(raw.value.value) } }
     }
     val shownCollapsedAlphaState = remember(collapsedAlphaState, drag, isHiding) {
         derivedStateOf {
             val d = drag
             if (d != null && d.active) (if (isHiding) 0f else PillOpenDrag.pillContentAlpha(d.progress))
             else collapsedAlphaState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeAlpha(raw.value) } }
     }
     val shownExpandedAlphaState = remember(expandedAlphaState, drag) {
         derivedStateOf {
             val d = drag
             if (d != null && d.active) PillOpenDrag.cardContentAlpha(d.progress) else expandedAlphaState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeAlpha(raw.value) } }
     }
     val shownContentScaleState = remember(contentScaleState, drag) {
         derivedStateOf {
             val d = drag
             if (d != null && d.active) PillOpenDrag.lerp(0.95f, 1f, d.progress) else contentScaleState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeAlpha(raw.value) } }
     }
     val shownContentSlideYState = remember(contentSlideYState, drag) {
         derivedStateOf {
             val d = drag
             if (d != null && d.active) PillOpenDrag.lerp(-6f, 0f, d.progress).dp else contentSlideYState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeDp(raw.value.value) } }
     }
     val shownExpandProgressState = remember(expandProgressState, drag) {
         derivedStateOf {
             val d = drag
             if (d != null && d.active) d.progress else expandProgressState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeAlpha(raw.value) } }
     }
     val shownExpandProgressYState = remember(expandProgressYState, drag) {
         derivedStateOf {
             val d = drag
             if (d != null && d.active) d.progress else expandProgressYState.value
-        }
+        }.let { raw -> derivedStateOf { quantizeAlpha(raw.value) } }
     }
     return ShownStates(
         shownWidthState, shownHeightState, shownRadiusState, shownTopShiftState,

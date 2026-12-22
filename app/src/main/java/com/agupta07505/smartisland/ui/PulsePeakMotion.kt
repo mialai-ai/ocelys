@@ -156,6 +156,9 @@ internal fun rememberPeakPulse(peak: PulseWidth.Fit?, baseWidthDp: Float, animSp
         )
         if (on) {
             progress.animateTo(1f, spec)
+            // BUG-020 : valeur exacte au repos, aucun micro-reste de
+            // ressort lu par les couches à chaque vsync.
+            progress.snapTo(1f)
         } else {
             // BUG-012 (dérive à gauche qui reste, retour Miai du
             // 2026-12-17 : « Parfois, l'île se déplace à gauche (et y
@@ -165,8 +168,8 @@ internal fun rememberPeakPulse(peak: PulseWidth.Fit?, baseWidthDp: Float, animSp
             // aucune animation interrompue ne laisse de décalage
             // résiduel, la pilule revient toujours à sa place au repos.
             coroutineScope {
-                launch { progress.animateTo(0f, spec) }
-                launch { shift.animateTo(0f, spec) }
+                launch { progress.animateTo(0f, spec); progress.snapTo(0f) }
+                launch { shift.animateTo(0f, spec); shift.snapTo(0f) }
             }
         }
     }
@@ -177,20 +180,38 @@ internal fun rememberPeakPulse(peak: PulseWidth.Fit?, baseWidthDp: Float, animSp
                 dampingRatio = PULSE_PEAK_DAMPING, stiffness = animSpeed.stiffness(PULSE_PEAK_STIFFNESS)
             )
             coroutineScope {
-                launch { width.animateTo(fit.widthDp, spec) }
-                launch { shift.animateTo(fit.centreShiftDp, spec) }
+                launch { width.animateTo(fit.widthDp, spec); width.snapTo(fit.widthDp) }
+                launch { shift.animateTo(fit.centreShiftDp, spec); shift.snapTo(fit.centreShiftDp) }
             }
         } else {
             width.snapTo(fit.widthDp)
             shift.snapTo(fit.centreShiftDp)
         }
     }
+    // BUG-020 (consommation batterie élevée) : au repos, pulse et
+    // décalage valent exactement 0. La mesure 1.11.41 montre les
+    // boîtes glyphe/valeur (qui lisent pulse), la face stabilisée et
+    // la coque à ~152 000 exécutions chacune pendant que le slot
+    // widget, sans lecture d'état, reste à 0 : un micro-reste de
+    // ressort sous le seuil visible ne doit plus invalider ces
+    // couches à chaque vsync. Quantification invisible (0,0005 de
+    // pulse ≈ 0,01 px de translation), animation inchangée.
     val pulse = remember(baseWidthDp) {
         derivedStateOf {
-            PulseWidth.equivalentPulse(width.value - baseWidthDp, baseWidthDp, PILL_PULSE_WIDTH_FRACTION, progress.value)
+            val raw = PulseWidth.equivalentPulse(
+                width.value - baseWidthDp, baseWidthDp,
+                PILL_PULSE_WIDTH_FRACTION, progress.value
+            )
+            if (raw < 0.0005f) 0f else (raw * 2000f).toInt() / 2000f
         }
     }
-    val centreShift = remember { derivedStateOf { shift.value * progress.value } }
+    val centreShift = remember {
+        derivedStateOf {
+            val raw = shift.value * progress.value
+            if (kotlin.math.abs(raw) < 0.005f) 0f
+            else (raw * 200f).toInt() / 200f
+        }
+    }
     return remember(pulse, centreShift) { PeakPulse(pulse, centreShift) }
 }
 
