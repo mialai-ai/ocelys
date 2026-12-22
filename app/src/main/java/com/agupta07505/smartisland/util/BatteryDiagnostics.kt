@@ -134,7 +134,11 @@ enum class IslandLayer(val label: String) {
     TickLayersAlpha("Alpha couches carillon/moments/météo (graphicsLayer)"),
     GlyphDraw("Dessin boîte glyphe (dessin)"),
     ValueDraw("Dessin boîte valeur (dessin)"),
-    HandleLayer("Poignée fenêtre flottante (graphicsLayer)")
+    HandleLayer("Poignée fenêtre flottante (graphicsLayer)"),
+    // BUG-020 (1.11.45) : ancêtres au-dessus de la coque, jusqu'ici
+    // non instrumentés (racine de la fenêtre île).
+    RootWindowDraw("Dessin racine fenêtre île (drawWithContent)"),
+    RootWindowLayer("Alpha racine fenêtre île (graphicsLayer)")
 }
 
 /**
@@ -242,6 +246,22 @@ enum class BisectCut(val label: String, val description: String) {
     Ancestors(
         "8. Couper sink, anti-marquage et alpha racine",
         "Couches ancêtres de la coque en dessin direct, sans état lu."
+    ),
+    // BUG-020 (1.11.45) : bissection 1-8 sans chute (~59 dessins/s
+    // partout). 9 vide tout le contenu dessiné sous les ancêtres
+    // (coque à la même taille, gestes et cibles tactiles conservés) :
+    // si ça tombe, la source est dans le contenu/coque ; si ça tient,
+    // elle est dans le squelette ancêtre ou hors composition. 10 ne
+    // compose plus rien dans la fenêtre île (vide, non tactile) : si
+    // les dessins de la fenêtre tiennent encore, l'invalidation vient
+    // de l'extérieur de la composition (fenêtre/système/service).
+    ShellEmpty(
+        "9. Couper la coque entière (vide, tactile conservé)",
+        "Aucun contenu dessiné ; coque vide même taille, gestes actifs."
+    ),
+    WindowEmpty(
+        "10. Couper la fenêtre île (non composée, non tactile)",
+        "Île invisible pendant la mesure ; retour par les réglages."
     );
 
     val bit: Int get() = 1 shl ordinal
@@ -397,6 +417,8 @@ object BatteryDiagnostics {
         "automationNodes" to automationNodes,
         "feedbackFrames" to feedbackFrames,
         "windowLayoutApplies" to windowLayoutApplies,
+        "rootInvalidations" to rootInvalidations,
+        "rootRequestLayouts" to rootRequestLayouts,
         "procCaptures" to procCaptures,
         "drawListenerCalls" to drawListenerCalls
     ) + IslandLayer.entries.map { layer ->
@@ -655,6 +677,10 @@ object BatteryDiagnostics {
     private val automationNodes = AtomicLong(0)
     private val feedbackFrames = AtomicLong(0)
     private val windowLayoutApplies = AtomicLong(0)
+    // BUG-020 (1.11.45) : invalidations directes de la vue racine
+    // de la fenêtre île (diagnostic seulement, un booléen lu sinon).
+    private val rootInvalidations = AtomicLong(0)
+    private val rootRequestLayouts = AtomicLong(0)
 
     // Durées des chemins chauds (diagnostic activé seulement).
     val statsTickTime = TimedCounter()
@@ -737,6 +763,7 @@ object BatteryDiagnostics {
             widgetBeats, widgetRotations, widgetDataSamples, statsTicks, statsTextChanges,
             gestureRebuilds, settingsEmissions, settingsParses, monitorWakeups,
             automationScans, automationNodes, feedbackFrames, windowLayoutApplies,
+            rootInvalidations, rootRequestLayouts,
             procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
         layerFrames.forEach { it.set(0) }
@@ -904,6 +931,8 @@ object BatteryDiagnostics {
     }
     fun onFeedbackFrame() { if (enabled) feedbackFrames.incrementAndGet() }
     fun onWindowLayoutApply() { if (enabled) windowLayoutApplies.incrementAndGet() }
+    fun onRootInvalidate() { if (enabled) rootInvalidations.incrementAndGet() }
+    fun onRootRequestLayout() { if (enabled) rootRequestLayouts.incrementAndGet() }
 
     // BUG-020 : registre des animations ambiantes/infinies par nom et
     // état de visibilité. Toujours tenu (transitions seulement, zéro
@@ -1381,7 +1410,9 @@ object BatteryDiagnostics {
         "Scans d'automatisation visuelle" to automationScans.get(),
         "Nœuds d'automatisation visités" to automationNodes.get(),
         "Images d'animation du retour visuel (gestes, éléments, île ; ~39 par activation de 650 ms, plus le suivi du doigt)" to feedbackFrames.get(),
-        "Applications de la disposition de fenêtre de l'île" to windowLayoutApplies.get()
+        "Applications de la disposition de fenêtre de l'île" to windowLayoutApplies.get(),
+        "Invalidations directes racine fenêtre île (View.invalidate)" to rootInvalidations.get(),
+        "Demandes de layout racine fenêtre île (requestLayout)" to rootRequestLayouts.get()
     )
 
     /** Rapport texte français copiable/partageable/exportable. */
@@ -1683,6 +1714,12 @@ object BatteryDiagnostics {
             "compteurs remis à zéro, 5 min écran allumé, rapport à " +
             "chaque fois, dans l'ordre numéroté ; la coupure qui " +
             "fait chuter les dessins/s nomme le sous-arbre source")
+        appendLine("- coupure 9 (coque vide, tactile conservé) : " +
+            "chute = source dans le contenu dessiné ; tenue = " +
+            "squelette ancêtre ou hors composition. Coupure 10 " +
+            "(fenêtre non composée, non tactile) : chute = source " +
+            "dans la composition ; tenue = invalidation externe " +
+            "à la composition (fenêtre/système/service)")
     }
 
     /**

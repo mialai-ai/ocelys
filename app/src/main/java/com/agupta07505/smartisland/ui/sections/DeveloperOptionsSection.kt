@@ -777,8 +777,11 @@ private fun BatteryDiagnosticsCard() {
                         "laissez l'écran allumé 5 min sans toucher " +
                         "l'île, puis copiez le rapport. La coupure " +
                         "qui fait chuter les dessins/s nomme le " +
-                        "sous-arbre source. Recochez tout à zéro " +
-                        "après les mesures.",
+                        "sous-arbre source. Coupure 9 : coque " +
+                        "vide, tactile conservé. Coupure 10 : " +
+                        "fenêtre vide non tactile, île invisible, " +
+                        "retour par les réglages de l'app. " +
+                        "Recochez tout à zéro après les mesures.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 var bisectMask by remember {

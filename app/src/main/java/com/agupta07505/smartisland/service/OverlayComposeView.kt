@@ -8,6 +8,7 @@
 package com.agupta07505.smartisland.service
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.compose.runtime.Composable
@@ -44,6 +45,30 @@ internal class OverlayComposeView(
     }
 
     override fun getAccessibilityClassName(): CharSequence = javaClass.name
+
+    // BUG-020 (1.11.45) : invalidations directes de la racine de la
+    // fenêtre île, comptées diagnostic activé seulement (un booléen
+    // lu sinon, comportement inchangé). Aucun Choreographer ajouté :
+    // un callback par frame créerait les frames qu'on mesure.
+    override fun invalidate() {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onRootInvalidate()
+        super.invalidate()
+    }
+
+    override fun invalidate(dirty: Rect?) {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onRootInvalidate()
+        super.invalidate(dirty)
+    }
+
+    override fun invalidate(l: Int, t: Int, r: Int, b: Int) {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onRootInvalidate()
+        super.invalidate(l, t, r, b)
+    }
+
+    override fun requestLayout() {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onRootRequestLayout()
+        super.requestLayout()
+    }
 
     /** Whether a fullscreen app hides the island: its touches go to [hiddenTouch] and never reach the Compose content. */
     var hiddenNow: () -> Boolean = { false }

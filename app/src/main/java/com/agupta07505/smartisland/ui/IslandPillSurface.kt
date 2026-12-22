@@ -89,7 +89,12 @@ internal fun Modifier.islandPillSurface(
         settings, layout, secondary, pillExit, switchScaleAnim, wiring, ui, splitWidthDp,
         edgeCentreDp, edgeMotion, screenWidthDp, shellHidden
     )
-    return this
+    // BUG-020 bissection coupure 9 : coque vide à la même taille
+    // animée, sans couche/fond/ombre/clip/contours ; les gestes
+    // (ajoutés après par l'appelant) restent actifs.
+    val cutShellEmpty = bisectCuts and
+        com.agupta07505.smartisland.util.BisectCut.ShellEmpty.bit != 0
+    val sized = this
         .islandAnimatedSize({
             val splitW = splitWidthDp()
             if (splitW >= 0f) splitW.dp else layout.safeWidth
@@ -108,6 +113,8 @@ internal fun Modifier.islandPillSurface(
                 if (splitH >= 0f) splitH.dp else own
             }
         })
+    if (cutShellEmpty) return sized
+    return sized
         .graphicsLayer { applyShellLayer(layer) }
         .then(
             if (!cutShadow && settings.enableShadow && settings.shadowElevation > 0f && !layout.isHiding && !twoIslandsDrawn) {

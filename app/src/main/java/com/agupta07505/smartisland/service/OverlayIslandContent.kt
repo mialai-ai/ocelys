@@ -9,15 +9,20 @@ package com.agupta07505.smartisland.service
 
 import android.content.Context
 import android.content.res.Configuration
+import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -49,6 +54,50 @@ internal fun OverlayIslandContent(
     onReorderPinnedApps: (List<String>) -> Unit,
     onOpenNotificationShade: () -> Unit,
 ) {
+    // BUG-020 bissection coupure 10 (diagnostic seulement, 0 hors
+    // diagnostic = comportement normal) : rien n'est composé dans la
+    // fenêtre île et elle est forcée non tactile le temps de la
+    // mesure, donc aucun blocage du tactile ni du retour aux
+    // réglages (icône de l'app). Le drapeau n'est retiré que s'il a
+    // été ajouté ici : au repos le service le pose déjà (relais).
+    val cutWindowEmpty = com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts() and
+        com.agupta07505.smartisland.util.BisectCut.WindowEmpty.bit != 0
+    val rootView = LocalView.current
+    var addedNoTouch by remember { mutableStateOf(false) }
+    SideEffect {
+        val params = rootView.layoutParams as? WindowManager.LayoutParams
+            ?: return@SideEffect
+        val hasNoTouch = params.flags and
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0
+        val windowManager = context.getSystemService(
+            Context.WINDOW_SERVICE) as? WindowManager ?: return@SideEffect
+        when {
+            cutWindowEmpty && !hasNoTouch -> {
+                params.flags = params.flags or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                addedNoTouch = true
+                rootView.post {
+                    if (rootView.isAttachedToWindow) {
+                        runCatching { windowManager.updateViewLayout(rootView, params) }
+                    }
+                }
+            }
+            !cutWindowEmpty && addedNoTouch && hasNoTouch -> {
+                params.flags = params.flags and
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                addedNoTouch = false
+                rootView.post {
+                    if (rootView.isAttachedToWindow) {
+                        runCatching { windowManager.updateViewLayout(rootView, params) }
+                    }
+                }
+            }
+        }
+    }
+    if (cutWindowEmpty) {
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
     val fontSettings by viewModel.settings.collectAsState()
     val islandFont = remember(
         fontSettings.islandFont, fontSettings.fontMixEnabled,
@@ -76,6 +125,8 @@ internal fun OverlayIslandContent(
             Box(
                 modifier = Modifier
                     .drawWithContent {
+                        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(
+                            com.agupta07505.smartisland.util.IslandLayer.RootWindowDraw)
                         drawContent()
                         if (adjustHole != null) {
                             val origin = IntArray(2).also { adjustView.getLocationOnScreen(it) }
@@ -91,7 +142,11 @@ internal fun OverlayIslandContent(
                             )
                         }
                     }
-                    .graphicsLayer { alpha = adjustAlpha }
+                    .graphicsLayer {
+                        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(
+                            com.agupta07505.smartisland.util.IslandLayer.RootWindowLayer)
+                        alpha = adjustAlpha
+                    }
             ) {
                 OverlayIsland(
                     viewModel = viewModel,
