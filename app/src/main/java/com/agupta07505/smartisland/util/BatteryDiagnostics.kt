@@ -262,6 +262,40 @@ enum class BisectCut(val label: String, val description: String) {
     WindowEmpty(
         "10. Couper la fenêtre île (non composée, non tactile)",
         "Île invisible pendant la mesure ; retour par les réglages."
+    ),
+    // BUG-020 (1.11.46) : coupure 9 mesurée (6 min 50 s écran
+    // allumé, CPU 9,5 % d'un cœur, île principale 1,2 dessins/s
+    // contre ~59,5 sans coupure) : la source est dans le contenu
+    // dessiné collectivement, mais aucune coupure 1-8 seule ne
+    // fait chuter. Audit hors 1-8 : la couche graphique de la
+    // coque (translation/alpha/échelle, lit fusion/décalage/
+    // largeur de la bulle secondaire même coupure 5 active),
+    // l'île-widget composée fermée, le pulse sur carte, Face ID,
+    // la pilule de bord, le fantôme de swap et le contenu
+    // « bulle d'origine » n'étaient couverts par aucune coupure
+    // 1-8, seulement par la 9. Les coupures 11-14 sont
+    // cumulatives et partitionnent ce que la 9 retire : 11 =
+    // coque principale seule vide (1+2+3+4+6+7+couche coque),
+    // couches hors coque présentes ; 12 = inverse (5+île-widget+
+    // pulse+Face ID+bord+fantôme), coque normale ; puis si la
+    // coque est nommée, 13 = intérieur (1+6+7+bulle d'origine),
+    // 14 = enveloppe (2+3+4+couche coque). 13+14 ≈ 11, 11+12 ≈ 9
+    // (ancêtres et taille animée conservés comme en 9).
+    ShellOnlyEmpty(
+        "11. Cumulatif : coque principale seule vide",
+        "1+2+3+4+6+7+couche coque ; hors-coque présent, tactile gardé."
+    ),
+    OutsideShell(
+        "12. Cumulatif : couches hors coque coupées",
+        "5+île-widget+pulse+Face ID+bord+fantôme ; coque normale."
+    ),
+    InnerContent(
+        "13. Cumulatif : intérieur de la coque coupé",
+        "1+6+7+bulle d'origine ; enveloppe et couche coque présentes."
+    ),
+    ShellEnvelope(
+        "14. Cumulatif : enveloppe et couche de coque coupées",
+        "2+3+4+couche coque ; contenu présent, position possiblement décalée."
     );
 
     val bit: Int get() = 1 shl ordinal
@@ -304,10 +338,37 @@ object BatteryDiagnostics {
         private set
     private val bisectVersion = mutableIntStateOf(0)
 
+    // BUG-020 : bits primitifs internes des coupures cumulatives
+    // 11-14, jamais persistés ni affichés : couche graphique de
+    // la coque et couches hors coque (île-widget, pulse, Face
+    // ID, pilule de bord, fantôme de swap), hors 1-8.
+    const val BIT_SHELL_LAYER: Int = 1 shl 20
+    const val BIT_OUTSIDE_SHELL: Int = 1 shl 21
+
     /** Coupures effectives (0 diagnostic coupé), lu en composition. */
     fun bisectCuts(): Int {
         bisectVersion.intValue
-        return if (enabled) bisectMask else 0
+        if (!enabled) return 0
+        var cuts = bisectMask
+        if (cuts and BisectCut.ShellOnlyEmpty.bit != 0) {
+            cuts = cuts or BisectCut.CollapsedContent.bit or
+                BisectCut.ShellSurface.bit or BisectCut.Shadow.bit or
+                BisectCut.Clip.bit or BisectCut.Ticks.bit or
+                BisectCut.CardHost.bit or BIT_SHELL_LAYER
+        }
+        if (cuts and BisectCut.OutsideShell.bit != 0) {
+            cuts = cuts or BisectCut.Secondary.bit or BIT_OUTSIDE_SHELL
+        }
+        if (cuts and BisectCut.InnerContent.bit != 0) {
+            cuts = cuts or BisectCut.CollapsedContent.bit or
+                BisectCut.Ticks.bit or BisectCut.CardHost.bit
+        }
+        if (cuts and BisectCut.ShellEnvelope.bit != 0) {
+            cuts = cuts or BisectCut.ShellSurface.bit or
+                BisectCut.Shadow.bit or BisectCut.Clip.bit or
+                BIT_SHELL_LAYER
+        }
+        return cuts
     }
 
     fun bisectCutOn(cut: BisectCut): Boolean = bisectMask and cut.bit != 0
@@ -1720,6 +1781,14 @@ object BatteryDiagnostics {
             "(fenêtre non composée, non tactile) : chute = source " +
             "dans la composition ; tenue = invalidation externe " +
             "à la composition (fenêtre/système/service)")
+        appendLine("- coupures cumulatives 11-14 (après chute en " +
+            "9 sans chute en 1-8) : 11 coque principale seule " +
+            "vide, 12 couches hors coque coupées (partition de " +
+            "la 9) ; si 11 chute et 12 tient, 13 intérieur de " +
+            "coque puis 14 enveloppe+couche de coque " +
+            "(partition de la 11). Un seul interrupteur à la " +
+            "fois, compteurs remis à zéro, 5 min écran allumé " +
+            "sans toucher l'île, rapport à chaque fois")
     }
 
     /**

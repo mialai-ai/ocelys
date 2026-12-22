@@ -781,6 +781,10 @@ private fun BatteryDiagnosticsCard() {
                         "vide, tactile conservé. Coupure 10 : " +
                         "fenêtre vide non tactile, île invisible, " +
                         "retour par les réglages de l'app. " +
+                        "Coupures cumulatives : mesurez 11 puis " +
+                        "12 (partition de la 9) ; si 11 fait " +
+                        "chuter et 12 non, mesurez 13 puis 14 " +
+                        "(partition de la 11). " +
                         "Recochez tout à zéro après les mesures.",
                     style = MaterialTheme.typography.bodySmall
                 )

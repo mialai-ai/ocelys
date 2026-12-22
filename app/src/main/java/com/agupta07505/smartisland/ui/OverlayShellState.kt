@@ -208,7 +208,13 @@ internal fun BoxScope.CollapsedShellLayers(
     bubbleShell: Boolean,
     isLandscape: Boolean
 ) {
-    if (bubbleShell && activeNotification != null) {
+    // BUG-020 coupures cumulatives 11/13 : le contenu « bulle
+    // d'origine » n'était couvert ni par la coupure 1 ni par la
+    // 5, seulement par la 9 ; il suit l'intérieur de la coque.
+    val cutInner = com.agupta07505.smartisland.util.BatteryDiagnostics.bisectCuts() and
+        (com.agupta07505.smartisland.util.BisectCut.ShellOnlyEmpty.bit or
+            com.agupta07505.smartisland.util.BisectCut.InnerContent.bit) != 0
+    if (bubbleShell && activeNotification != null && !cutInner) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)

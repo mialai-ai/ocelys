@@ -113,7 +113,15 @@ internal fun Modifier.islandPillSurface(
                 if (splitH >= 0f) splitH.dp else own
             }
         })
-    if (cutShellEmpty) return sized
+    // BUG-020 coupures cumulatives 11/14 : sans la couche
+    // graphique de la coque (translation/alpha/échelle lues à
+    // chaque frame, dont fusion/décalage/largeur de la bulle
+    // secondaire), il ne reste que la taille animée et les
+    // gestes ajoutés par l'appelant ; fond/ombre/clip/contours
+    // sont déjà coupés par l'expansion 2+3+4.
+    val cutShellLayer = bisectCuts and
+        com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_SHELL_LAYER != 0
+    if (cutShellEmpty || cutShellLayer) return sized
     return sized
         .graphicsLayer { applyShellLayer(layer) }
         .then(

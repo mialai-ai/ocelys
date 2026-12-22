@@ -491,6 +491,11 @@ fun IslandOverlayView(
     // invisibles conservés.
     val cutShellEmpty = bisectCuts and
         com.agupta07505.smartisland.util.BisectCut.ShellEmpty.bit != 0
+    // BUG-020 coupure cumulative 12 : couches hors coque
+    // (île-widget, pulse, Face ID, pilule de bord, fantôme)
+    // non composées, coque principale normale.
+    val cutOutsideShell = bisectCuts and
+        com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_OUTSIDE_SHELL != 0
     Box(
         modifier = modifier
             .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandDraw() }
@@ -569,7 +574,7 @@ fun IslandOverlayView(
             // Two-shell swap: the outgoing shell collapses into the cutout behind the real (incoming) shell.
             // BUG-020 : fantôme composé seulement pendant un swap actif ; hors swap, son drawBehind
             // plein écran suivait chaque frame de la fenêtre (30 993 exécutions mesurées en 1.11.40).
-            if (ui.tapSwapActive && !cutShellEmpty) SwapGhostShell(
+            if (ui.tapSwapActive && !cutShellEmpty && !cutOutsideShell) SwapGhostShell(
                 ui = ui,
                 radius = { open -> swapShellRadius(open) },
                 topRoundness = { open ->
@@ -693,7 +698,7 @@ fun IslandOverlayView(
                 SecondaryBubble(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
                     cutoutNotifications, selectFromPill, wiring, ui, screenWidth.value)
             }
-            if (!cutShellEmpty) WidgetIslandLayer(
+            if (!cutShellEmpty && !cutOutsideShell) WidgetIslandLayer(
                 open = widgetIslandOpen,
                 expanded = expanded,
                 hasCards = notifications.isNotEmpty(),
@@ -719,7 +724,7 @@ fun IslandOverlayView(
                 closingOntoIdle, pillExit, secondary, ui, wiring, runner, scope, context
             )
 
-            if (!cutShellEmpty) PulseOverCardPill(
+            if (!cutShellEmpty && !cutOutsideShell) PulseOverCardPill(
                 layout, settings, animSpeedNow, ui, Modifier.align(Alignment.TopCenter),
                 // the camera band keeps what it does on the open island: tap puts it away, hold runs the long press
                 bandActive = portraitCenterTapIsIdleControl(isLandscape, settings.enableNotchMode,
@@ -741,7 +746,7 @@ fun IslandOverlayView(
             )
 
             // face ID scan (ui/FaceIdLayer.kt): drawn last, above the pill and every cutout
-            if (!cutShellEmpty) FaceIdLayer(
+            if (!cutShellEmpty && !cutOutsideShell) FaceIdLayer(
                 settings = settings,
                 pillColor = layout.pillBackgroundColor,
                 centerOffsetX = layout.collapsedMainOffset,
@@ -752,7 +757,7 @@ fun IslandOverlayView(
         }
 
         // The edge pill sits outside the top-inset box
-        if (!cutShellEmpty && edgeStyle && edgeCamera != null && (edgeLayoutOn || edgeAlive)) {
+        if (!cutShellEmpty && !cutOutsideShell && edgeStyle && edgeCamera != null && (edgeLayoutOn || edgeAlive)) {
             EdgePillOverlay(
                 edge, edgeSurface, edgeCamera, settings, expanded, layout, screenWidth, wiring, runner, ui,
                 switchScaleAnim, selectFromPill, animSpeedNow, idleClosing, openPulsingCard
