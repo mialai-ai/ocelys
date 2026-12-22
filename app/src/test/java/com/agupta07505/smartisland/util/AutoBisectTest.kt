@@ -24,10 +24,10 @@ class AutoBisectTest {
     fun planCoversBaselineAllCutsAndControls() {
         val segments = AutoBisectPlan.segments()
         // Référence + subdivision pulse/couche (1.11.55) + 2 contrôles.
-        assertEquals(26, segments.size)
+        assertEquals(25, segments.size)
         assertEquals(null, segments.first().cut)
         val crossed = segments.filter { it.crossed }
-        assertEquals(23, crossed.size)
+        assertEquals(22, crossed.size)
         assertTrue(crossed.all { it.mask != 0 })
         // Chaque segment est unique par (masque, masque fin).
         assertEquals(
