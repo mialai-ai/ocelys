@@ -169,7 +169,10 @@ internal fun PulseOverCardPill(
         modifier = modifier
             .islandAnimatedSize(
                 { (settings.width * (1f + PILL_PULSE_WIDTH_FRACTION * over.pulseNow)).dp },
-                { (settings.height + over.lineExtraNow).dp }
+                { (settings.height + over.lineExtraNow).dp },
+                com.agupta07505.smartisland.util.LayerInput.PulseLayoutWidthPx,
+                com.agupta07505.smartisland.util.LayerInput.PulseLayoutHeightPx,
+                com.agupta07505.smartisland.util.IslandLayer.PulseAnimatedSize
             )
             .graphicsLayer {
                 val grow = settings.width * PILL_PULSE_WIDTH_FRACTION * over.pulseNow

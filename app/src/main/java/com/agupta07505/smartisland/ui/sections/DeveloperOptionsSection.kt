@@ -763,6 +763,61 @@ private fun BatteryDiagnosticsCard() {
                         exportReportLauncher.launch("rapport-diagnostic-ocelys.$reportFormat")
                     }) { Text("Exporter") }
                 }
+                // BUG-020 (1.11.52) : mesure automatique
+                // séquentielle, sans coche manuelle.
+                Text(
+                    text = "Mesure automatique (recommandée)",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "Un appui, puis laissez l'écran allumé " +
+                        "environ 20 minutes avec musique et " +
+                        "notifications comme d'habitude, sans " +
+                        "toucher l'île : référence, chaque coupure " +
+                        "tour à tour (10 s de stabilisation + 60 s " +
+                        "mesurées), référence sans écouteur de " +
+                        "dessin, référence finale, puis retour " +
+                        "automatique au normal. Pause automatique " +
+                        "écran éteint, reprise à l'allumage et " +
+                        "après redémarrage. Pendant un segment " +
+                        "l'île peut être vide ou invisible une " +
+                        "minute : c'est la mesure, le tactile " +
+                        "reste sûr et tout revient tout seul. " +
+                        "À la fin, copiez le rapport Markdown.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                var bisectMask by remember {
+                    mutableIntStateOf(BatteryDiagnostics.bisectMask)
+                }
+                fun bisectMaskStateRefresh() {
+                    bisectMask = BatteryDiagnostics.bisectMask
+                }
+                val autoRunning =
+                    BatteryDiagnostics.autoRunningState.value
+                val autoStatus =
+                    BatteryDiagnostics.autoStatusState.value
+                if (autoStatus.isNotBlank()) {
+                    Text(
+                        text = autoStatus,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            BatteryDiagnostics.startAutoBisect(context)
+                        },
+                        enabled = !autoRunning
+                    ) { Text("Lancer la mesure automatique") }
+                    if (autoRunning) {
+                        OutlinedButton(onClick = {
+                            BatteryDiagnostics.stopAutoBisect(
+                                context, "arrêt manuel"
+                            )
+                            bisectMaskStateRefresh()
+                        }) { Text("Arrêter et revenir au normal") }
+                    }
+                }
                 // BUG-020 bissection : un seul interrupteur à la fois,
                 // compteurs remis à zéro, 5 min écran allumé, rapport
                 // à chaque fois, dans l'ordre numéroté. Sans effet
@@ -788,9 +843,6 @@ private fun BatteryDiagnosticsCard() {
                         "Recochez tout à zéro après les mesures.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                var bisectMask by remember {
-                    mutableIntStateOf(BatteryDiagnostics.bisectMask)
-                }
                 BisectCut.entries.forEach { cut ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -808,6 +860,7 @@ private fun BatteryDiagnosticsCard() {
                             )
                         }
                         Switch(
+                            enabled = !autoRunning,
                             checked = bisectMask and cut.bit != 0,
                             onCheckedChange = { value ->
                                 BatteryDiagnostics.setBisectCut(

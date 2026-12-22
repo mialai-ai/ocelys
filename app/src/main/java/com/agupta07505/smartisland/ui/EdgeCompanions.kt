@@ -587,7 +587,10 @@ private fun EdgeMorphBubble(
                     (cy - lerp(ear.height, pill.height, s) / 2f).dp.roundToPx()
                 )
             }
-            .islandAnimatedSize(bubbleW, bubbleH)
+            .islandAnimatedSize(bubbleW, bubbleH,
+                com.agupta07505.smartisland.util.LayerInput.EdgeLayoutWidthPx,
+                com.agupta07505.smartisland.util.LayerInput.EdgeLayoutHeightPx,
+                com.agupta07505.smartisland.util.IslandLayer.EdgeAnimatedSize)
             .graphicsLayer {
                 val p = moveA.value
                 val mg = mergeAnim.value * (1f - p).coerceIn(0f, 1f)

@@ -279,6 +279,9 @@ internal fun SecondaryBubble(
         val bubbleMerge = settings.mergeStyleKind() == MergeStyle.BUBBLE
         // where the cutout sits (a tap swap dips the shell to it).
         val cutoutBounds = remember { arrayOfNulls<Rect>(1) }
+        // BUG-020 (1.11.52) : identité d'instance pour prouver ou
+        // écarter un double comptage de la couche secondaire.
+        val diagInstance = remember { Any() }
         val downTap = remember { SwapTouchGuard() }
         val sideCamera = layout.cameraSide != CameraSide.Centre && layout.sideZone != null
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -348,9 +351,12 @@ internal fun SecondaryBubble(
                         cornerLockY().roundToPx()
                     )
                 }
-                .islandAnimatedSize({ secondary.anims.bubbleWidth.value }, { layout.circleSize })
+                .islandAnimatedSize({ secondary.anims.bubbleWidth.value }, { layout.circleSize },
+                    com.agupta07505.smartisland.util.LayerInput.SecondaryLayoutWidthPx,
+                    com.agupta07505.smartisland.util.LayerInput.SecondaryLayoutHeightPx,
+                    com.agupta07505.smartisland.util.IslandLayer.SecondaryAnimatedSize)
                 .graphicsLayer {
-                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Secondary)
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onSecondaryLayerFrame(diagInstance)
                     applySecondaryBubbleLayer(
                         settings, layout, secondary, pillExit, switchScaleAnim, ui, wiring, bubbleMerge, screenWidthDp
                     )
@@ -447,7 +453,10 @@ internal fun PickerGlideBubble(
                 }
                 .islandAnimatedSize(
                     { lerp(layout.circleSize, layout.miniPillWidth, widen.value) },
-                    { layout.circleSize }
+                    { layout.circleSize },
+                    com.agupta07505.smartisland.util.LayerInput.SecondaryLayoutWidthPx,
+                    com.agupta07505.smartisland.util.LayerInput.SecondaryLayoutHeightPx,
+                    com.agupta07505.smartisland.util.IslandLayer.SecondaryAnimatedSize
                 )
                 .then(
                     if (settings.enableShadow && settings.shadowElevation > 0f) {

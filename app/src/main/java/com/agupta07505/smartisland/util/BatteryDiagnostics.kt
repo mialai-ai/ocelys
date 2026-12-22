@@ -21,7 +21,11 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
@@ -144,7 +148,14 @@ enum class IslandLayer(val label: String) {
     // BUG-020 (1.11.45) : ancêtres au-dessus de la coque, jusqu'ici
     // non instrumentés (racine de la fenêtre île).
     RootWindowDraw("Dessin racine fenêtre île (drawWithContent)"),
-    RootWindowLayer("Alpha racine fenêtre île (graphicsLayer)")
+    RootWindowLayer("Alpha racine fenêtre île (graphicsLayer)"),
+    // BUG-020 (1.11.52) : taille animée par appelant (voir
+    // LayerInput) ; l'agrégat partagé comptait coque + bulle +
+    // fond à chaque frame, d'où des taux > 60/s fictifs.
+    SecondaryAnimatedSize("Taille animée bulle secondaire (layout)"),
+    BackdropAnimatedSize("Taille animée fond de fusion (layout)"),
+    EdgeAnimatedSize("Taille animée compagnon de bord (layout)"),
+    PulseAnimatedSize("Taille animée pulse sur carte (layout)")
 }
 
 /**
@@ -204,7 +215,22 @@ enum class LayerInput(val label: String) {
     ShellLayoutHeightPx("Entrée hauteur layout coque (px)"),
     PillContentWidthPx("Entrée largeur layout contenu replié (px)"),
     CameraMaskWidthPx("Entrée largeur masque trou caméra (px)"),
-    SwapFaceAlphaValue("Entrée alpha face échange (valeur)")
+    SwapFaceAlphaValue("Entrée alpha face échange (valeur)"),
+    // BUG-020 (1.11.52) : islandAnimatedSize sert la coque, la
+    // bulle secondaire, le fond de fusion, les compagnons de bord
+    // et le pulse ; toutes partageaient ShellLayoutWidthPx, dont
+    // la « dernière valeur » alternait entre largeurs différentes
+    // à chaque frame : 120 changements/s possibles sans aucune
+    // oscillation réelle (double comptage d'instrumentation).
+    // Une entrée par appelant, valeurs et instances séparées.
+    SecondaryLayoutWidthPx("Entrée largeur layout bulle secondaire (px)"),
+    SecondaryLayoutHeightPx("Entrée hauteur layout bulle secondaire (px)"),
+    BackdropLayoutWidthPx("Entrée largeur layout fond de fusion (px)"),
+    BackdropLayoutHeightPx("Entrée hauteur layout fond de fusion (px)"),
+    EdgeLayoutWidthPx("Entrée largeur layout compagnon de bord (px)"),
+    EdgeLayoutHeightPx("Entrée hauteur layout compagnon de bord (px)"),
+    PulseLayoutWidthPx("Entrée largeur layout pulse sur carte (px)"),
+    PulseLayoutHeightPx("Entrée hauteur layout pulse sur carte (px)")
 }
 
 /**
@@ -686,6 +712,7 @@ object BatteryDiagnostics {
         startWriteTrace()
         startScreenTracking(context)
         startPeriodicSave(context)
+        resumeAutoIfNeeded(context)
     }
 
     /** Arrête proprement si la durée choisie est écoulée. */
@@ -730,6 +757,8 @@ object BatteryDiagnostics {
     // Dernière valeur vue par entrée (fil principal seulement, les
     // lambdas de couche y tournent) ; NaN = jamais vue.
     private val layerInputLast = FloatArray(LayerInput.entries.size) { Float.NaN }
+    private val layerInputMin = FloatArray(LayerInput.entries.size) { Float.NaN }
+    private val layerInputMax = FloatArray(LayerInput.entries.size) { Float.NaN }
     private val settingsRecompositions = AtomicLong(0)
     private val panelBuilds = AtomicLong(0)
     private val widgetBeats = AtomicLong(0)
@@ -749,6 +778,10 @@ object BatteryDiagnostics {
     // de la fenêtre île (diagnostic seulement, un booléen lu sinon).
     private val rootInvalidations = AtomicLong(0)
     private val rootRequestLayouts = AtomicLong(0)
+    // BUG-020 (1.11.52) : insets fenêtre et relais tactile
+    // (onComputeInternalInsets), exemples horodatés bornés.
+    private val insetsApplied = AtomicLong(0)
+    private val touchRelayComputes = AtomicLong(0)
 
     // Durées des chemins chauds (diagnostic activé seulement).
     val statsTickTime = TimedCounter()
@@ -816,9 +849,26 @@ object BatteryDiagnostics {
             is MutableLongState -> "Long"
             is SnapshotStateList<*> -> "liste"
             is State<*> -> {
-                val valueClass = runCatching {
-                    state.value?.javaClass?.name?.substringAfterLast('.')
-                }.getOrNull() ?: "null"
+                // BUG-020 (1.11.52) : type de valeur lisible même
+                // obfusqué par R8 (mesure 1.11.51 décodée via le
+                // mapping CI : dk0 = Dp, qz2 = PagerMeasureResult,
+                // h03 = Pair, ur3 = Size, ko1 = InputMode). Les
+                // tests de type survivent à l'obfuscation, pas les
+                // noms de classes.
+                val v = runCatching { state.value }.getOrNull()
+                val valueClass = when (v) {
+                    null -> "null"
+                    is Dp -> "Dp"
+                    is Size -> "Size"
+                    is Pair<*, *> -> "Pair"
+                    is InputMode -> "InputMode"
+                    is Float -> "Float"
+                    is Int -> "Int"
+                    is Boolean -> "Boolean"
+                    is Long -> "Long"
+                    is String -> "String"
+                    else -> v.javaClass.name.substringAfterLast('.')
+                }
                 "générique<$valueClass>"
             }
             else -> state.javaClass.name.substringAfterLast('.')
@@ -837,14 +887,14 @@ object BatteryDiagnostics {
                 // Pile profonde : jusqu'à 5 cadres de l'app, pour
                 // nommer la vraie fonction écrivante, pas le
                 // cadre englobant de composition.
-                val caller = Throwable().stackTrace
-                    .filter { frame ->
-                        val c = frame.className
-                        c.startsWith("com.agupta07505") &&
-                            !c.contains("BatteryDiagnostics") &&
-                            !c.contains("FrameTrace")
-                    }
-                    .take(5)
+                // BUG-020 (1.11.52) : en release R8 les noms de
+                // classes de l'app sont obfusqués, l'ancien filtre
+                // « com.agupta07505 » ne gardait aucun cadre :
+                // aucun écrivain n'était jamais affiché. On exclut
+                // les cadres connus (Compose, Kotlin, Android,
+                // diagnostic) et on garde les autres, obfusqués
+                // mais comptés et corrélables au mapping R8 du run.
+                val caller = sampledCaller()
                     .joinToString(" ← ") { frame ->
                         frame.className.substringAfterLast('.') +
                             "." + frame.methodName
@@ -858,6 +908,409 @@ object BatteryDiagnostics {
     private fun stopWriteTrace() {
         writeObserverDispose?.invoke()
         writeObserverDispose = null
+    }
+
+    /**
+     * Pile échantillonnée lisible autant que possible : cadres
+     * hors Compose/Kotlin/Android/diagnostic, 5 max, joints par
+     * « ← ». En release les noms sont obfusqués mais stables dans
+     * le build et décodables via le mapping R8 du run CI.
+     */
+    private fun sampledCaller(): String =
+        Throwable().stackTrace
+            .filter { frame ->
+                val c = frame.className
+                !c.startsWith("androidx.compose") &&
+                    !c.startsWith("androidx.lifecycle") &&
+                    !c.startsWith("kotlin") &&
+                    !c.startsWith("kotlinx") &&
+                    !c.startsWith("java.") &&
+                    !c.startsWith("android.") &&
+                    !c.startsWith("com.android") &&
+                    !c.contains("BatteryDiagnostics") &&
+                    !c.contains("FrameTrace") &&
+                    !c.contains("OverlayComposeView")
+            }
+            .take(5)
+            .joinToString(" ← ") { frame ->
+                frame.className.substringAfterLast('.') +
+                    "." + frame.methodName
+            }
+
+    // BUG-020 (1.11.52) : exemples d'événements bornés et
+    // horodatés (t+ relatif au début de session), piles
+    // échantillonnées comptées pour invalidate/requestLayout
+    // racine, insets et relais tactile. Diagnostic seulement.
+    private val eventExamples = ArrayDeque<String>()
+    private val invalidateCallers = HashMap<String, Long>()
+    private val requestLayoutCallers = HashMap<String, Long>()
+
+    @Synchronized
+    private fun recordExample(kind: String, detail: String) {
+        val rel = if (startedElapsedMs > 0L) {
+            (SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L
+        } else 0L
+        eventExamples.addLast("t+${rel}s $kind : $detail")
+        while (eventExamples.size > 40) eventExamples.removeFirst()
+    }
+
+    @Synchronized
+    private fun recordSampledCaller(
+        map: HashMap<String, Long>, caller: String
+    ) {
+        if (caller.isBlank()) return
+        val known = map[caller]
+        if (known != null) map[caller] = known + 1
+        else if (map.size < 24) map[caller] = 1
+        else map["(autres piles)"] = (map["(autres piles)"] ?: 0L) + 1
+    }
+
+    fun onInsetsApplied() {
+        if (!enabled) return
+        val n = insetsApplied.incrementAndGet()
+        if (n == 1L || n % 60L == 0L) {
+            recordExample("insets fenêtre", "application n°$n")
+        }
+    }
+
+    fun onTouchRelayCompute() {
+        if (!enabled) return
+        val n = touchRelayComputes.incrementAndGet()
+        if (n == 1L || n % 60L == 0L) {
+            recordExample(
+                "relais tactile",
+                "onComputeInternalInsets n°$n"
+            )
+        }
+    }
+
+
+    // ----------------------------------------------------------------
+    // BUG-020 (1.11.52) : bissection automatique séquentielle.
+    // Un bouton, chaque coupure tour à tour en segments bornés
+    // (stabilisation exclue + mesure), journal par segment,
+    // pause écran éteint (aucun minuteur écran éteint : reprise
+    // par le watcher d'écran), arrêt propre sur urgence ou
+    // désactivation, reprise après redémarrage du processus,
+    // retour automatique au comportement normal. Tactile jamais
+    // coupé sauf le segment coupure 10 déjà existant (fenêtre non
+    // composée, retour automatique au segment suivant).
+    // ----------------------------------------------------------------
+    val autoRunningState = mutableStateOf(false)
+    val autoStatusState = mutableStateOf("")
+    private val autoResults = mutableListOf<AutoBisectResult>()
+    private var autoIndex = 0
+    private var autoMeasuring = false
+    private var autoPhaseEndsAtMs = 0L
+    private var autoPausedAtMs = 0L
+    private var autoContext: Context? = null
+    private var autoHandler: Handler? = null
+    private var autoStart: AutoSnapshot? = null
+    private var autoNote = ""
+
+    private data class AutoSnapshot(
+        val atMs: Long,
+        val islandDraws: Long,
+        val surfaceDraws: Long,
+        val cpuMs: Long,
+        val secondary: Long,
+        val shell: Long,
+        val widthChanges: Long,
+        val stateWrites: Long,
+        val rootInv: Long,
+        val rootReq: Long,
+        val a11y: Long,
+        val insets: Long,
+        val relay: Long,
+        val writers: Map<String, Long>
+    )
+
+    private fun autoSnapshot(): AutoSnapshot {
+        val (totalWrites, entries) = stateWriteTrace.snapshot()
+        return AutoSnapshot(
+            atMs = SystemClock.elapsedRealtime(),
+            islandDraws = islandDraws.get(),
+            surfaceDraws = surfaceStats.getValue(BatterySurface.Island)
+                .draws.get(),
+            cpuMs = Process.getElapsedCpuTime(),
+            secondary = layerFrames[IslandLayer.Secondary.ordinal].get(),
+            shell = layerFrames[IslandLayer.Shell.ordinal].get(),
+            widthChanges = listOf(
+                LayerInput.ShellLayoutWidthPx,
+                LayerInput.SecondaryLayoutWidthPx,
+                LayerInput.BackdropLayoutWidthPx,
+                LayerInput.EdgeLayoutWidthPx,
+                LayerInput.PulseLayoutWidthPx
+            ).sumOf { layerInputChanges[it.ordinal].get() },
+            stateWrites = totalWrites,
+            rootInv = rootInvalidations.get(),
+            rootReq = rootRequestLayouts.get(),
+            a11y = accessibilityEvents.get(),
+            insets = insetsApplied.get(),
+            relay = touchRelayComputes.get(),
+            writers = entries.associate { it.first to it.second.writes }
+        )
+    }
+
+    private val autoTick = object : Runnable {
+        override fun run() {
+            if (!autoRunningState.value) return
+            val context = autoContext ?: return
+            if (!enabled) {
+                stopAutoBisect(context, "diagnostic désactivé")
+                return
+            }
+            if (com.agupta07505.smartisland.data.EmergencyStop
+                    .isStopped(context)
+            ) {
+                stopAutoBisect(context, "arrêt d'urgence")
+                return
+            }
+            if (screenOnNow() == false) {
+                // Pause nette : aucun minuteur écran éteint, le
+                // watcher d'écran relancera à l'allumage.
+                if (autoPausedAtMs == 0L) {
+                    autoPausedAtMs = SystemClock.elapsedRealtime()
+                    autoStatusState.value =
+                        "En pause (écran éteint) — reprise automatique " +
+                            "à l'allumage, segment " +
+                            "${autoIndex + 1}/" +
+                            "${AutoBisectPlan.segments().size}"
+                    recordExample("bissection auto", "pause écran éteint")
+                }
+                return
+            }
+            val now = SystemClock.elapsedRealtime()
+            val remaining = ((autoPhaseEndsAtMs - now) / 1000L)
+                .coerceAtLeast(0L)
+            val segment = AutoBisectPlan.segments()
+                .getOrNull(autoIndex) ?: run {
+                finishAutoBisect(context)
+                return
+            }
+            autoStatusState.value =
+                "Segment ${autoIndex + 1}/" +
+                    "${AutoBisectPlan.segments().size} : " +
+                    "${segment.label} — " +
+                    (if (autoMeasuring) "mesure" else "stabilisation") +
+                    ", encore ~${remaining} s. Écran allumé, ne " +
+                    "touchez pas l'île."
+            if (now >= autoPhaseEndsAtMs) {
+                if (!autoMeasuring) {
+                    autoMeasuring = true
+                    autoStart = autoSnapshot()
+                    autoPhaseEndsAtMs = now +
+                        AutoBisectPlan.MEASURE_SECONDS * 1000L
+                    recordExample(
+                        "bissection auto",
+                        "mesure segment ${autoIndex + 1} " +
+                            "« ${segment.label} »"
+                    )
+                } else {
+                    completeAutoSegment(context, segment)
+                    return
+                }
+            }
+            autoHandler?.postDelayed(this, 1000L)
+        }
+    }
+
+    fun startAutoBisect(context: Context) {
+        val app = context.applicationContext
+        if (autoRunningState.value) return
+        if (!enabled) updateEnabled(app, true, 0)
+        autoResults.clear()
+        autoIndex = 0
+        autoNote = ""
+        autoContext = app
+        autoRunningState.value = true
+        prefs(app).edit().putBoolean("autoActive", true)
+            .putString("autoResults", "").apply()
+        recordExample("bissection auto", "lancement mesure automatique")
+        applyAutoSegment(app)
+    }
+
+    /** Reprise après redémarrage : segment courant recommencé. */
+    fun resumeAutoIfNeeded(context: Context) {
+        val app = context.applicationContext
+        if (autoRunningState.value || !enabled) return
+        val prefs = prefs(app)
+        if (!prefs.getBoolean("autoActive", false)) return
+        autoResults.clear()
+        prefs.getString("autoResults", "").orEmpty()
+            .lines().filter { it.isNotBlank() }
+            .mapNotNull { AutoBisectResult.decode(it) }
+            .forEach { autoResults += it }
+        autoIndex = autoResults.size
+        autoContext = app
+        if (autoIndex >= AutoBisectPlan.segments().size) {
+            finishAutoBisect(app)
+            return
+        }
+        autoRunningState.value = true
+        autoNote = "repris après redémarrage du processus, " +
+            "segment recommencé"
+        recordExample(
+            "bissection auto",
+            "reprise après redémarrage au segment ${autoIndex + 1}"
+        )
+        applyAutoSegment(app)
+    }
+
+    private fun applyAutoSegment(context: Context) {
+        val segment = AutoBisectPlan.segments().getOrNull(autoIndex)
+            ?: run { finishAutoBisect(context); return }
+        bisectMask = segment.cut?.bit ?: 0
+        prefs(context).edit().putInt("bisectMask", bisectMask).apply()
+        bisectVersion.intValue++
+        if (segment.withoutDrawListener) detachDrawListeners()
+        else attachDrawListeners()
+        autoMeasuring = false
+        autoStart = null
+        autoPausedAtMs = 0L
+        autoPhaseEndsAtMs = SystemClock.elapsedRealtime() +
+            AutoBisectPlan.SETTLE_SECONDS * 1000L
+        autoStatusState.value =
+            "Segment ${autoIndex + 1}/" +
+                "${AutoBisectPlan.segments().size} : ${segment.label}"
+        val handler = autoHandler ?: Handler(Looper.getMainLooper())
+            .also { autoHandler = it }
+        handler.removeCallbacks(autoTick)
+        handler.postDelayed(autoTick, 250L)
+    }
+
+    private fun completeAutoSegment(
+        context: Context, segment: AutoBisectPlan.Segment
+    ) {
+        val start = autoStart
+        val end = autoSnapshot()
+        if (start != null) {
+            val seconds = ((end.atMs - start.atMs) / 1000.0)
+                .coerceAtLeast(1.0)
+            fun rate(delta: Long) = delta / seconds
+            val writerDeltas = end.writers.mapValues { (k, v) ->
+                v - (start.writers[k] ?: 0L)
+            }.filter { it.value > 0L }
+                .entries.sortedByDescending { it.value }.take(4)
+                .joinToString(" ; ") { "${it.key} ${it.value}" }
+            autoResults += AutoBisectResult(
+                label = segment.label,
+                measureSeconds = seconds,
+                islandDrawsPerSecond =
+                    rate(end.islandDraws - start.islandDraws),
+                surfaceDrawsPerSecond =
+                    rate(end.surfaceDraws - start.surfaceDraws),
+                cpuPercentOfCore =
+                    (end.cpuMs - start.cpuMs) / (seconds * 10.0),
+                secondaryExecPerSecond =
+                    rate(end.secondary - start.secondary),
+                shellExecPerSecond = rate(end.shell - start.shell),
+                widthChangesPerSecond =
+                    rate(end.widthChanges - start.widthChanges),
+                stateWritesPerSecond =
+                    rate(end.stateWrites - start.stateWrites),
+                rootInvalidatesPerSecond =
+                    rate(end.rootInv - start.rootInv),
+                rootRequestLayoutsPerSecond =
+                    rate(end.rootReq - start.rootReq),
+                accessibilityEventsPerSecond =
+                    rate(end.a11y - start.a11y),
+                insetsPerSecond = rate(end.insets - start.insets),
+                touchRelayPerSecond = rate(end.relay - start.relay),
+                topWriters = writerDeltas,
+                note = autoNote
+            )
+            autoNote = ""
+            prefs(context).edit().putString(
+                "autoResults",
+                autoResults.joinToString("\n") { it.encode() }
+            ).apply()
+            recordExample(
+                "bissection auto",
+                "segment ${autoIndex + 1} terminé : " +
+                    "${autoResults.last().islandDrawsPerSecond} " +
+                    "dessins/s île"
+            )
+        }
+        autoIndex++
+        if (autoIndex >= AutoBisectPlan.segments().size) {
+            finishAutoBisect(context)
+        } else {
+            applyAutoSegment(context)
+        }
+    }
+
+    private fun finishAutoBisect(context: Context) {
+        autoRunningState.value = false
+        autoHandler?.removeCallbacks(autoTick)
+        bisectMask = 0
+        prefs(context).edit().putInt("bisectMask", 0)
+            .putBoolean("autoActive", false).apply()
+        bisectVersion.intValue++
+        if (enabled) attachDrawListeners()
+        autoStatusState.value =
+            "Mesure automatique terminée (${autoResults.size} " +
+                "segments) : comportement normal restauré. " +
+                "Copiez le rapport Markdown."
+        recordExample("bissection auto", "terminée, retour au normal")
+        saveCounters(context)
+    }
+
+    fun stopAutoBisect(context: Context, reason: String) {
+        if (!autoRunningState.value) return
+        autoNote = "arrêt : $reason"
+        recordExample("bissection auto", "arrêt propre : $reason")
+        finishAutoBisect(context.applicationContext)
+        autoStatusState.value =
+            "Mesure automatique arrêtée ($reason) : comportement " +
+                "normal restauré, ${autoResults.size} segment(s) " +
+                "conservé(s) dans le rapport."
+    }
+
+    /** Appelé par le watcher d'écran (diagnostic activé). */
+    private fun onAutoScreenChanged(interactive: Boolean) {
+        if (!autoRunningState.value) return
+        val context = autoContext ?: return
+        if (!interactive) {
+            if (autoPausedAtMs == 0L) {
+                autoPausedAtMs = SystemClock.elapsedRealtime()
+            }
+            autoHandler?.removeCallbacks(autoTick)
+            autoStatusState.value =
+                "En pause (écran éteint) — reprise automatique à " +
+                    "l'allumage."
+        } else if (autoPausedAtMs > 0L) {
+            val pausedMs = SystemClock.elapsedRealtime() - autoPausedAtMs
+            autoPausedAtMs = 0L
+            // Le temps éteint ne compte ni en stabilisation ni en
+            // mesure ; la fenêtre de mesure est décalée d'autant
+            // et le segment le dit dans sa note.
+            autoPhaseEndsAtMs += pausedMs
+            autoStart = autoStart?.copy(
+                atMs = autoStart!!.atMs + pausedMs
+            )
+            autoNote = "pause écran éteint de " +
+                "${pausedMs / 1000L} s : durée exclue, " +
+                "compteurs écran éteint inclus"
+            recordExample(
+                "bissection auto",
+                "reprise après ${pausedMs / 1000L} s écran éteint"
+            )
+            autoHandler?.removeCallbacks(autoTick)
+            autoHandler?.postDelayed(autoTick, 250L)
+        }
+    }
+
+    fun autoResultsSnapshot(): List<AutoBisectResult> =
+        autoResults.toList()
+
+    /** Résultats persistés, relus pour le rapport après redémarrage. */
+    fun loadAutoResults(context: Context) {
+        if (autoResults.isNotEmpty() || autoRunningState.value) return
+        prefs(context).getString("autoResults", "").orEmpty()
+            .lines().filter { it.isNotBlank() }
+            .mapNotNull { AutoBisectResult.decode(it) }
+            .forEach { autoResults += it }
     }
 
     fun updateEnabled(context: Context, value: Boolean,
@@ -885,6 +1338,7 @@ object BatteryDiagnostics {
             saveCounters(context)
             startPeriodicSave(context)
         } else if (!value && enabled) {
+            stopAutoBisect(context, "diagnostic désactivé")
             saveCounters(context)
             enabled = false
             stopWriteTrace()
@@ -909,12 +1363,15 @@ object BatteryDiagnostics {
             widgetBeats, widgetRotations, widgetDataSamples, statsTicks, statsTextChanges,
             gestureRebuilds, settingsEmissions, settingsParses, monitorWakeups,
             automationScans, automationNodes, feedbackFrames, windowLayoutApplies,
-            rootInvalidations, rootRequestLayouts,
-            procCaptures, drawListenerCalls
+            rootInvalidations, rootRequestLayouts, insetsApplied,
+            touchRelayComputes, procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
         layerFrames.forEach { it.set(0) }
         layerInputChanges.forEach { it.set(0) }
         layerInputLast.fill(Float.NaN)
+        layerInputMin.fill(Float.NaN)
+        layerInputMax.fill(Float.NaN)
+        synchronized(secondaryInstances) { secondaryInstances.clear() }
         a11yOwn.forEach { it.set(0) }
         a11yOther.forEach { it.set(0) }
         timedCounters.forEach { it.second.reset() }
@@ -927,6 +1384,11 @@ object BatteryDiagnostics {
         finiteRegistry.reset()
         frameTrace.reset()
         stateWriteTrace.reset()
+        synchronized(this) {
+            eventExamples.clear()
+            invalidateCallers.clear()
+            requestLayoutCallers.clear()
+        }
         instanceRegistry.reset()
         ambientInstanceIds.clear()
         // Segments repartis à zéro ; si le watcher tourne déjà (reset
@@ -1045,6 +1507,26 @@ object BatteryDiagnostics {
     fun onIslandRecomposition() { if (enabled) islandRecompositions.incrementAndGet() }
     /** Phase dessin seulement : incrément, aucune lecture d'état. */
     fun onIslandDraw() { if (enabled) islandDraws.incrementAndGet() }
+    // BUG-020 (1.11.52) : exécutions de la couche secondaire par
+    // instance de composition (clés faibles, borné) : 120/s sur
+    // une instance = vraie boucle double ; 60/s sur deux
+    // instances = double comptage / doublon de composition.
+    private val secondaryInstances: MutableMap<Any, Long> =
+        Collections.synchronizedMap(WeakHashMap<Any, Long>())
+
+    fun onSecondaryLayerFrame(instance: Any) {
+        onLayerFrame(IslandLayer.Secondary)
+        if (!enabled) return
+        synchronized(secondaryInstances) {
+            if (secondaryInstances.size < 16 ||
+                secondaryInstances.containsKey(instance)
+            ) {
+                secondaryInstances[instance] =
+                    (secondaryInstances[instance] ?: 0L) + 1L
+            }
+        }
+    }
+
     /** Exécution d'une lambda de couche nommée, phase dessin seulement. */
     fun onLayerFrame(layer: IslandLayer) {
         if (!enabled) return
@@ -1066,6 +1548,13 @@ object BatteryDiagnostics {
      */
     fun onLayerInput(input: LayerInput, value: Float) {
         if (!enabled) return
+        val ord = input.ordinal
+        if (layerInputMin[ord].isNaN() || value < layerInputMin[ord]) {
+            layerInputMin[ord] = value
+        }
+        if (layerInputMax[ord].isNaN() || value > layerInputMax[ord]) {
+            layerInputMax[ord] = value
+        }
         val last = layerInputLast[input.ordinal]
         if (CpuCostReport.inputChanged(last, value, 0.0001f)) {
             layerInputLast[input.ordinal] = value
@@ -1092,8 +1581,25 @@ object BatteryDiagnostics {
     }
     fun onFeedbackFrame() { if (enabled) feedbackFrames.incrementAndGet() }
     fun onWindowLayoutApply() { if (enabled) windowLayoutApplies.incrementAndGet() }
-    fun onRootInvalidate() { if (enabled) rootInvalidations.incrementAndGet() }
-    fun onRootRequestLayout() { if (enabled) rootRequestLayouts.incrementAndGet() }
+    fun onRootInvalidate() {
+        if (!enabled) return
+        val n = rootInvalidations.incrementAndGet()
+        if (n == 1L || n % 64L == 0L) {
+            val caller = sampledCaller()
+            recordSampledCaller(invalidateCallers, caller)
+            recordExample("invalidate racine", "n°$n, pile : $caller")
+        }
+    }
+
+    fun onRootRequestLayout() {
+        if (!enabled) return
+        val n = rootRequestLayouts.incrementAndGet()
+        if (n == 1L || n % 64L == 0L) {
+            val caller = sampledCaller()
+            recordSampledCaller(requestLayoutCallers, caller)
+            recordExample("requestLayout racine", "n°$n, pile : $caller")
+        }
+    }
 
     // BUG-020 : registre des animations ambiantes/infinies par nom et
     // état de visibilité. Toujours tenu (transitions seulement, zéro
@@ -1204,6 +1710,7 @@ object BatteryDiagnostics {
             // 145,2/s au lieu de ~47,8/s.
             markWindowsScreenOnSince(now, interactive)
             windowTracker.onScreenTransition(now, interactive)
+            onAutoScreenChanged(interactive)
         }
         screenWatcher = watcher
         watcher.start()
@@ -1729,6 +2236,10 @@ object BatteryDiagnostics {
             appendFiniteSection()
             appendLine()
             appendLayerSection()
+            appendLine()
+            appendAutoBisectSection()
+            appendLine()
+            appendHypothesesSection(elapsed)
             appendInstanceSection()
             appendLine()
             appendDurationSection()
@@ -1862,8 +2373,13 @@ object BatteryDiagnostics {
         appendLine("Entrées de couche ayant vraiment changé " +
             "(valeur relue par la lambda, écart > 0,0001) :")
         LayerInput.entries.forEach { input ->
+            val ord = input.ordinal
+            val range = if (layerInputMin[ord].isNaN()) "" else
+                " (valeurs ${layerInputMin[ord]} à " +
+                    "${layerInputMax[ord]}, dernière " +
+                    "${layerInputLast[ord]})"
             appendLine("- ${input.label} : " +
-                "${layerInputChanges[input.ordinal].get()} changement(s)")
+                "${layerInputChanges[ord].get()} changement(s)$range")
         }
         appendLine("- une entrée à ~60/s est la source qui invalide " +
             "sa couche à chaque vsync ; une couche qui tourne sans " +
@@ -1904,6 +2420,218 @@ object BatteryDiagnostics {
      * jamais présentée comme mesurée. Persisté de fait : toutes les
      * entrées viennent de compteurs déjà sauvegardés/repris.
      */
+
+    private fun StringBuilder.appendAutoBisectSection() {
+        val running = if (autoRunningState.value) {
+            AutoBisectPlan.segments().getOrNull(autoIndex)?.label
+        } else null
+        AutoBisectReport.lines(
+            autoResults.toList(), running,
+            if (autoPausedAtMs > 0L) "écran éteint" else null
+        ).forEach { appendLine(it) }
+        if (autoStatusState.value.isNotBlank()) {
+            appendLine("- état mesure automatique : " +
+                autoStatusState.value)
+        }
+    }
+
+    /**
+     * BUG-020 (1.11.52) : chaque possibilité sans trace d'écriture
+     * visible, avec compteur ou test discriminant, valeurs,
+     * exemples horodatés, piles échantillonnées, instances et
+     * verdict prouvée / écartée / non testée. Borné, structuré,
+     * parsable (mêmes lignes en Markdown tableaux et en CSV).
+     */
+    private fun StringBuilder.appendHypothesesSection(elapsed: Long) {
+        fun rate(count: Long): String =
+            if (elapsed > 0L) String.format(
+                Locale.FRANCE, "%.1f/s", count.toDouble() / elapsed
+            ) else "—/s"
+        val draws = islandDraws.get()
+        val (_, writeEntries) = stateWriteTrace.snapshot()
+        val totalWrites = writeEntries.sumOf { it.second.writes }
+        val baseline = autoResults.firstOrNull()
+        val autoDone = autoResults.size >=
+            AutoBisectPlan.segments().size
+        fun segmentVerdict(labelPart: String): String {
+            val seg = autoResults.firstOrNull {
+                it.label.contains(labelPart)
+            } ?: return "non testée (segment absent)"
+            return AutoBisectReport.verdict(seg, baseline)
+        }
+        appendLine("Hypothèses sans trace d'écriture visible " +
+            "(verdict par possibilité) :")
+        appendLine("- invalidation sans écriture d'état : dessins " +
+            "île $draws (${rate(draws)}), écritures d'état " +
+            "$totalWrites (${rate(totalWrites)}), ratio " +
+            "dessins/écriture " +
+            (if (totalWrites > 0L) String.format(
+                Locale.FRANCE, "%.2f", draws.toDouble() / totalWrites
+            ) else "—") +
+            " ; invalidate racine ${rootInvalidations.get()} " +
+            "(${rate(rootInvalidations.get())}) ; verdict : " +
+            when {
+                draws > 0L && totalWrites < draws / 4 ->
+                    "compatible (dessins sans écritures " +
+                        "proportionnelles), source à nommer par " +
+                        "les segments"
+                totalWrites >= draws && draws > 0L ->
+                    "écartée comme explication unique (les " +
+                        "écritures suffisent à expliquer les dessins)"
+                else -> "non testée (mesure trop courte)"
+            })
+        appendLine("- transition infinie interne Compose : aucune " +
+            "rememberInfiniteTransition dans l'île (seul " +
+            "infiniteRepeatable Face ID, borné par session) ; " +
+            "animations ambiantes et finies ci-dessus ; test " +
+            "discriminant : segments coupures 6 (carillon/moments/" +
+            "météo) et 12 (hors coque) ; verdict 6 : " +
+            segmentVerdict("6. Couper") + " ; verdict 12 : " +
+            segmentVerdict("12. Cumulatif"))
+        appendLine("- ressort/Animatable qui ne se stabilise pas : " +
+            "écritures Float/Dp par type et états étiquetés " +
+            "ci-dessous, top écrivains par segment dans la " +
+            "bissection automatique ; un ressort non stabilisé " +
+            "écrit à chaque frame dans la référence et s'arrête " +
+            "dans le segment qui coupe son sous-arbre ; verdict : " +
+            if (autoDone) "tranché par les segments ci-dessus"
+            else "non testée (mesure automatique incomplète)")
+        appendLine("- withFrameNanos/Choreographer/ValueAnimator : " +
+            "aucun Choreographer ajouté (un callback créerait les " +
+            "frames mesurées) ; withFrameNanos connus bornés " +
+            "(gestes, LED, carte) ; discriminant : dessins/s " +
+            "élevés avec écritures et invalidate racine bas = " +
+            "boucle pilotée par vsync interne ; verdict : " +
+            when {
+                draws > 0L && rootInvalidations.get() < draws / 4 &&
+                    totalWrites < draws / 4 ->
+                    "compatible, sous-arbre à nommer par segments"
+                draws > 0L ->
+                    "non nécessaire pour expliquer les dessins " +
+                        "(écritures ou invalidations suffisantes)"
+                else -> "non testée"
+            })
+        appendLine("- drawWithContent qui s'auto-invalide : racine " +
+            "fenêtre île (RootWindowDraw ci-dessus), invalidate " +
+            "racine ${rootInvalidations.get()} " +
+            "(${rate(rootInvalidations.get())}), piles " +
+            "échantillonnées ci-dessous ; test discriminant : " +
+            "segment coupure 8 (ancêtres) ; verdict : " +
+            segmentVerdict("8. Couper"))
+        appendLine("- oscillation layout taille/largeur : " +
+            "requestLayout racine ${rootRequestLayouts.get()} " +
+            "(${rate(rootRequestLayouts.get())}), changements de " +
+            "largeur par appelant séparés ci-dessus (coque, " +
+            "bulle, fond, bord, pulse) avec plages de valeurs ; " +
+            "verdict : " +
+            when {
+                rootRequestLayouts.get() > draws / 2 && draws > 0L ->
+                    "compatible (requestLayout au rythme des dessins)"
+                draws > 0L ->
+                    "écartée comme moteur principal (requestLayout " +
+                        "rare devant les dessins)"
+                else -> "non testée"
+            })
+        appendLine("- insets fenêtre : applications insets " +
+            "${insetsApplied.get()} (${rate(insetsApplied.get())}) " +
+            "via la sonde plein écran ; verdict : " +
+            when {
+                insetsApplied.get() > draws / 2 && draws > 0L ->
+                    "compatible (insets au rythme des dessins)"
+                draws > 0L -> "écartée (insets rares)"
+                else -> "non testée"
+            })
+        appendLine("- accessibilité : événements " +
+            "${accessibilityEvents.get()} " +
+            "(${rate(accessibilityEvents.get())}), détail par " +
+            "type ci-dessous ; verdict : " +
+            when {
+                accessibilityEvents.get() > draws / 2 && draws > 0L ->
+                    "compatible (événements au rythme des dessins)"
+                draws > 0L -> "écartée (événements rares)"
+                else -> "non testée"
+            })
+        appendLine("- relais tactile : onComputeInternalInsets " +
+            "${touchRelayComputes.get()} " +
+            "(${rate(touchRelayComputes.get())}) ; il suit les " +
+            "dessins sans les créer (calcul de région au dessin) ; " +
+            "verdict : " +
+            if (touchRelayComputes.get() > 0L) {
+                "conséquence mesurée, pas moteur prouvé ; coût " +
+                    "inclus dans le CPU du segment"
+            } else "non testée (relais inactif sur cet appareil)")
+        val noListener = autoResults.firstOrNull {
+            it.label.contains("sans écouteur")
+        }
+        appendLine("- écouteur de dessin du diagnostic lui-même : " +
+            "appels ${drawListenerCalls.get()} " +
+            "(${rate(drawListenerCalls.get())}) ; test " +
+            "discriminant : segment référence sans écouteur " +
+            "(dessins île comptés par drawBehind, indépendants " +
+            "de l'écouteur) ; verdict : " +
+            if (noListener == null) {
+                "non testée (segment absent)"
+            } else {
+                AutoBisectReport.verdict(noListener, baseline)
+            })
+        val secondaryTotal =
+            layerFrames[IslandLayer.Secondary.ordinal].get()
+        val instances = synchronized(secondaryInstances) {
+            secondaryInstances.values.sortedDescending()
+        }
+        appendLine("- double comptage des compteurs : couche " +
+            "secondaire $secondaryTotal exécutions " +
+            "(${rate(secondaryTotal)}) sur ${instances.size} " +
+            "instance(s) de composition" +
+            (if (instances.isNotEmpty()) {
+                " (par instance : " +
+                    instances.joinToString(", ") + ")"
+            } else "") +
+            " ; largeurs et tailles animées séparées par " +
+            "appelant depuis cette version (avant : entrée " +
+            "partagée coque/bulle/fond, 120 changements/s " +
+            "fictifs possibles) ; verdict : " +
+            when {
+                instances.size >= 2 ->
+                    "plusieurs instances composées : doublon ou " +
+                        "relais à nommer, taux par instance " +
+                        "ci-dessus"
+                instances.size == 1 ->
+                    "une seule instance : pas de double comptage " +
+                        "d'instance pour la secondaire"
+                else -> "non testée (secondaire jamais composée)"
+            })
+        appendLine("Piles échantillonnées (invalidate et " +
+            "requestLayout racine, 1 sur 64, noms obfusqués en " +
+            "release décodables via le mapping R8 du run) :")
+        val inv = synchronized(this) { HashMap(invalidateCallers) }
+        if (inv.isEmpty()) {
+            appendLine("- invalidate racine : aucune pile échantillonnée")
+        } else {
+            inv.entries.sortedByDescending { it.value }.take(8)
+                .forEach {
+                    appendLine("- invalidate racine ×${it.value} : ${it.key}")
+                }
+        }
+        val req = synchronized(this) { HashMap(requestLayoutCallers) }
+        if (req.isEmpty()) {
+            appendLine("- requestLayout racine : aucune pile échantillonnée")
+        } else {
+            req.entries.sortedByDescending { it.value }.take(8)
+                .forEach {
+                    appendLine("- requestLayout racine ×${it.value} : ${it.key}")
+                }
+        }
+        appendLine("Exemples d'événements horodatés (bornés, " +
+            "t+ relatif au début de session) :")
+        val examples = synchronized(this) { eventExamples.toList() }
+        if (examples.isEmpty()) {
+            appendLine("- aucun exemple enregistré")
+        } else {
+            examples.forEach { appendLine("- $it") }
+        }
+    }
+
     private fun StringBuilder.appendCpuCostSection(
         threadNow: ThreadCpuSnapshot?,
         cpuDeltaMs: Long,

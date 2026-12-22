@@ -62,14 +62,24 @@ internal fun Modifier.islandTopInset(topPx: Density.() -> Int): Modifier = layou
 }
 
 /** Like `width(w).height(h)`, but both are read while measuring. */
-internal fun Modifier.islandAnimatedSize(width: () -> Dp, height: () ->
-        Dp): Modifier = layout { measurable, constraints ->
-    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellAnimatedSize)
+internal fun Modifier.islandAnimatedSize(
+    width: () -> Dp, height: () -> Dp,
+    // BUG-020 (1.11.52) : entrée diagnostic propre à l'appelant,
+    // sinon la dernière valeur partagée alterne entre coque et
+    // bulle et fabrique 120 changements/s fictifs.
+    widthInput: com.agupta07505.smartisland.util.LayerInput =
+        com.agupta07505.smartisland.util.LayerInput.ShellLayoutWidthPx,
+    heightInput: com.agupta07505.smartisland.util.LayerInput =
+        com.agupta07505.smartisland.util.LayerInput.ShellLayoutHeightPx,
+    layer: com.agupta07505.smartisland.util.IslandLayer =
+        com.agupta07505.smartisland.util.IslandLayer.ShellAnimatedSize
+): Modifier = layout { measurable, constraints ->
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(layer)
     val w = width().roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
     val h = height().roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
     if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) {
-        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellLayoutWidthPx, w.toFloat())
-        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellLayoutHeightPx, h.toFloat())
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(widthInput, w.toFloat())
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(heightInput, h.toFloat())
     }
     val placeable = measurable.measure(Constraints.fixed(w, h))
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }

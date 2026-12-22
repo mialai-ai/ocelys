@@ -67,7 +67,10 @@ internal fun MergeBubbleBackdrop(
                         cornerLockY().roundToPx()
                     )
                 }
-                .islandAnimatedSize({ secondary.anims.bubbleWidth.value }, { layout.circleSize })
+                .islandAnimatedSize({ secondary.anims.bubbleWidth.value }, { layout.circleSize },
+                    com.agupta07505.smartisland.util.LayerInput.BackdropLayoutWidthPx,
+                    com.agupta07505.smartisland.util.LayerInput.BackdropLayoutHeightPx,
+                    com.agupta07505.smartisland.util.IslandLayer.BackdropAnimatedSize)
                 .graphicsLayer {
                     val merge = secondary.merge.progress.value
                     val distDp = (layout.animatedXOffset - secondary.offsets.state.value).value

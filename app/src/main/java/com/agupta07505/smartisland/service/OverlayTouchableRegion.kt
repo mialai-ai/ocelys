@@ -74,6 +74,8 @@ internal class OverlayTouchableRegion(
                     return@newProxyInstance "SmartIslandInsetsListener"
                 }
                 if (method.name == "onComputeInternalInsets" && args != null && args.isNotEmpty()) {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics
+                        .onTouchRelayCompute()
                     runCatchingLogged(TAG, "onComputeInternalInsets failed") {
                         val insets = args[0]
                         val isExpanded = viewModel.expanded.value

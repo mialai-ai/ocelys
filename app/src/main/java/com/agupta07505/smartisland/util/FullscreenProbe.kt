@@ -122,6 +122,7 @@ class FullscreenProbeRunner(
     private fun addEdgeWindow() {
         val view = View(service)
         view.setOnApplyWindowInsetsListener { v, insets ->
+            BatteryDiagnostics.onInsetsApplied()
             handler.post { if (running) refresh() }
             v.onApplyWindowInsets(insets)
         }
