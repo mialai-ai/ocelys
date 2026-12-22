@@ -376,6 +376,19 @@ object BatteryDiagnostics {
     // ID, pilule de bord, fantôme de swap), hors 1-8.
     const val BIT_SHELL_LAYER: Int = 1 shl 20
     const val BIT_OUTSIDE_SHELL: Int = 1 shl 21
+    // BUG-020 (1.11.53) : bits fins de la partition croisée
+    // coque x hors-coque. Mesure 1.11.52 : 11 (coque vide) et 12
+    // (hors-coque coupé) tiennent tous deux ~60 surface/s, seule
+    // la 9 chute : deux chemins qui entretiennent chacun la
+    // boucle, ou un état partagé lu des deux côtés. 13/14
+    // gardaient le hors-coque, donc ne subdivisaient rien. Ces
+    // bits ne servent qu'aux segments automatiques croisés,
+    // jamais persistés comme interrupteurs manuels.
+    const val BIT_CUT_SECONDARY_EXTRAS: Int = 1 shl 22
+    const val BIT_CUT_SECONDARY_BUBBLE: Int = 1 shl 23
+    const val BIT_CUT_WIDGET_ISLAND: Int = 1 shl 24
+    const val BIT_CUT_PULSE_FACE_EDGE: Int = 1 shl 25
+    const val BIT_CUT_VISUALIZER: Int = 1 shl 26
 
     /** Coupures effectives (0 diagnostic coupé), lu en composition. */
     fun bisectCuts(): Int {
@@ -1018,7 +1031,8 @@ object BatteryDiagnostics {
         val a11y: Long,
         val insets: Long,
         val relay: Long,
-        val writers: Map<String, Long>
+        val writers: Map<String, Long>,
+        val layers: LongArray
     )
 
     private fun autoSnapshot(): AutoSnapshot {
@@ -1044,7 +1058,8 @@ object BatteryDiagnostics {
             a11y = accessibilityEvents.get(),
             insets = insetsApplied.get(),
             relay = touchRelayComputes.get(),
-            writers = entries.associate { it.first to it.second.writes }
+            writers = entries.associate { it.first to it.second.writes },
+            layers = LongArray(layerFrames.size) { layerFrames[it].get() }
         )
     }
 
@@ -1156,7 +1171,7 @@ object BatteryDiagnostics {
     private fun applyAutoSegment(context: Context) {
         val segment = AutoBisectPlan.segments().getOrNull(autoIndex)
             ?: run { finishAutoBisect(context); return }
-        bisectMask = segment.cut?.bit ?: 0
+        bisectMask = segment.mask
         prefs(context).edit().putInt("bisectMask", bisectMask).apply()
         bisectVersion.intValue++
         if (segment.withoutDrawListener) detachDrawListeners()
@@ -1189,6 +1204,14 @@ object BatteryDiagnostics {
             }.filter { it.value > 0L }
                 .entries.sortedByDescending { it.value }.take(4)
                 .joinToString(" ; ") { "${it.key} ${it.value}" }
+            val topLayers = IslandLayer.entries
+                .map { it.label to (end.layers[it.ordinal] -
+                    start.layers[it.ordinal]) }
+                .filter { it.second > 0L }
+                .sortedByDescending { it.second }.take(5)
+                .joinToString(" ; ") {
+                    "${it.first} " + String.format(java.util.Locale.FRANCE, "%.1f", it.second / seconds) + "/s"
+                }
             autoResults += AutoBisectResult(
                 label = segment.label,
                 measureSeconds = seconds,
@@ -1214,7 +1237,8 @@ object BatteryDiagnostics {
                 insetsPerSecond = rate(end.insets - start.insets),
                 touchRelayPerSecond = rate(end.relay - start.relay),
                 topWriters = writerDeltas,
-                note = autoNote
+                note = autoNote,
+                topLayers = topLayers
             )
             autoNote = ""
             prefs(context).edit().putString(
@@ -1224,8 +1248,9 @@ object BatteryDiagnostics {
             recordExample(
                 "bissection auto",
                 "segment ${autoIndex + 1} terminé : " +
-                    "${autoResults.last().islandDrawsPerSecond} " +
-                    "dessins/s île"
+                    "${autoResults.last().surfaceDrawsPerSecond} " +
+                    "surface/s, CPU " +
+                    "${autoResults.last().cpuPercentOfCore} % d'un cœur"
             )
         }
         autoIndex++
@@ -2443,7 +2468,8 @@ object BatteryDiagnostics {
             if (elapsed > 0L) String.format(
                 Locale.FRANCE, "%.1f/s", count.toDouble() / elapsed
             ) else "—/s"
-        val draws = islandDraws.get()
+        // BUG-020 (1.11.53) : surface fenêtre, pas racine île (~0/s).
+        val draws = surfaceStats.getValue(BatterySurface.Island).draws.get()
         val (_, writeEntries) = stateWriteTrace.snapshot()
         val totalWrites = writeEntries.sumOf { it.second.writes }
         val baseline = autoResults.firstOrNull()
@@ -2480,9 +2506,9 @@ object BatteryDiagnostics {
             "rememberInfiniteTransition dans l'île (seul " +
             "infiniteRepeatable Face ID, borné par session) ; " +
             "animations ambiantes et finies ci-dessus ; test " +
-            "discriminant : segments coupures 6 (carillon/moments/" +
-            "météo) et 12 (hors coque) ; verdict 6 : " +
-            segmentVerdict("6. Couper") + " ; verdict 12 : " +
+            "discriminant : segments Croisé J (pulse/Face ID/" +
+            "bord/fantôme) et 12 (hors coque) ; verdict J : " +
+            segmentVerdict("Croisé J") + " ; verdict 12 : " +
             segmentVerdict("12. Cumulatif"))
         appendLine("- ressort/Animatable qui ne se stabilise pas : " +
             "écritures Float/Dp par type et états étiquetés " +
@@ -2512,8 +2538,9 @@ object BatteryDiagnostics {
             "racine ${rootInvalidations.get()} " +
             "(${rate(rootInvalidations.get())}), piles " +
             "échantillonnées ci-dessous ; test discriminant : " +
-            "segment coupure 8 (ancêtres) ; verdict : " +
-            segmentVerdict("8. Couper"))
+            "segment coupure 9 (coque entière vide, ancêtres " +
+            "conservés) ; verdict : " +
+            segmentVerdict("9. Couper"))
         appendLine("- oscillation layout taille/largeur : " +
             "requestLayout racine ${rootRequestLayouts.get()} " +
             "(${rate(rootRequestLayouts.get())}), changements de " +

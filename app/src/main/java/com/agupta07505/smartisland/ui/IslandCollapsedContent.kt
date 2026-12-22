@@ -324,7 +324,13 @@ internal fun CollapsedValueContent(
                 fallback = Color(settings.musicVisualizerColor)
             )
             AudioVisualizer(
-                isPlaying = notification?.mediaIsPlaying == true,
+                // BUG-020 (1.11.53) : segment croisé diagnostic,
+                // barres statiques sans boucle de phase.
+                isPlaying = notification?.mediaIsPlaying == true &&
+                    com.agupta07505.smartisland.util.BatteryDiagnostics
+                        .bisectCuts() and
+                    com.agupta07505.smartisland.util.BatteryDiagnostics
+                        .BIT_CUT_VISUALIZER == 0,
                 color = artworkColor
             )
         }

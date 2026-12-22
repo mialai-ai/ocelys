@@ -505,6 +505,15 @@ fun IslandOverlayView(
     // non composées, coque principale normale.
     val cutOutsideShell = bisectCuts and
         com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_OUTSIDE_SHELL != 0
+    // BUG-020 (1.11.53) : bits fins des segments croisés.
+    val cutSecondaryExtras = bisectCuts and
+        com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_CUT_SECONDARY_EXTRAS != 0
+    val cutSecondaryBubble = bisectCuts and
+        com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_CUT_SECONDARY_BUBBLE != 0
+    val cutWidgetIsland = bisectCuts and
+        com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_CUT_WIDGET_ISLAND != 0
+    val cutPulseFaceEdge = bisectCuts and
+        com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_CUT_PULSE_FACE_EDGE != 0
     Box(
         modifier = modifier
             .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandDraw() }
@@ -534,13 +543,13 @@ fun IslandOverlayView(
             val edgeShellSide = shellEdge.side
             val edgeShellMotion = shellEdge.motion
 
-            if (!edgeLayoutOn && !cutSecondary && !cutShellEmpty) CornerPill(settings, layout, secondary, wiring, ui, runner, scope, context)
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) CornerPill(settings, layout, secondary, wiring, ui, runner, scope, context)
 
             // landscape: the collapsed cutout lives in the top corner nearest the camera
             val cornerLockY: () -> Dp =
                 { if (isLandscape && !settings.enableNotchMode) layout.collapsedTopShift - layout.topShift else 0.dp }
 
-            if (!edgeLayoutOn && !cutSecondary && !cutShellEmpty) MergeBubbleBackdrop(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) MergeBubbleBackdrop(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
                 wiring, ui, screenWidth.value)
 
             val palette = LocalIslandPalette.current
@@ -593,7 +602,7 @@ fun IslandOverlayView(
             // Two-shell swap: the outgoing shell collapses into the cutout behind the real (incoming) shell.
             // BUG-020 : fantôme composé seulement pendant un swap actif ; hors swap, son drawBehind
             // plein écran suivait chaque frame de la fenêtre (30 993 exécutions mesurées en 1.11.40).
-            if (ui.tapSwapActive && !cutShellEmpty && !cutOutsideShell) SwapGhostShell(
+            if (ui.tapSwapActive && !cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge) SwapGhostShell(
                 ui = ui,
                 radius = { open -> swapShellRadius(open) },
                 topRoundness = { open ->
@@ -707,15 +716,15 @@ fun IslandOverlayView(
             // BUG-049 : pastilles rondes empilées des cartes au-delà
             // des trois emplacements dessinés, sous la bulle
             // secondaire qui reste au premier plan.
-            if (!edgeLayoutOn && !cutSecondary && !cutShellEmpty) {
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) {
                 StackPastilles(settings, layout, secondary, cutoutNotifications, cutoutIndex,
                     expanded, cornerLockY, screenWidth, screenCenter, selectFromPill, wiring, ui)
             }
-            if (!edgeLayoutOn && !cutSecondary && !cutShellEmpty) {
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryBubble && !cutShellEmpty) {
                 SecondaryBubble(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
                     cutoutNotifications, selectFromPill, wiring, ui, screenWidth.value)
             }
-            if (!cutShellEmpty && !cutOutsideShell) WidgetIslandLayer(
+            if (!cutShellEmpty && !cutOutsideShell && !cutWidgetIsland) WidgetIslandLayer(
                 open = widgetIslandOpen,
                 expanded = expanded,
                 hasCards = notifications.isNotEmpty(),
@@ -731,8 +740,8 @@ fun IslandOverlayView(
                 onShownChange = onWidgetIslandShownChange,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
-            if (!edgeLayoutOn && !cutSecondary && !cutShellEmpty) PickerGlideBubble(settings, layout, secondary, cornerLockY)
-            if (!edgeLayoutOn && !cutSecondary && !cutShellEmpty) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) PickerGlideBubble(settings, layout, secondary, cornerLockY)
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
                 selectFromPill, wiring, ui)
 
             IdleTouchTargets(
@@ -741,7 +750,7 @@ fun IslandOverlayView(
                 closingOntoIdle, pillExit, secondary, ui, wiring, runner, scope, context
             )
 
-            if (!cutShellEmpty && !cutOutsideShell) PulseOverCardPill(
+            if (!cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge) PulseOverCardPill(
                 layout, settings, animSpeedNow, ui, Modifier.align(Alignment.TopCenter),
                 // the camera band keeps what it does on the open island: tap puts it away, hold runs the long press
                 bandActive = portraitCenterTapIsIdleControl(isLandscape, settings.enableNotchMode,
@@ -763,7 +772,7 @@ fun IslandOverlayView(
             )
 
             // face ID scan (ui/FaceIdLayer.kt): drawn last, above the pill and every cutout
-            if (!cutShellEmpty && !cutOutsideShell) FaceIdLayer(
+            if (!cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge) FaceIdLayer(
                 settings = settings,
                 pillColor = layout.pillBackgroundColor,
                 centerOffsetX = layout.collapsedMainOffset,
@@ -774,7 +783,7 @@ fun IslandOverlayView(
         }
 
         // The edge pill sits outside the top-inset box
-        if (!cutShellEmpty && !cutOutsideShell && edgeStyle && edgeCamera != null && (edgeLayoutOn || edgeAlive)) {
+        if (!cutShellEmpty && !cutOutsideShell && !cutPulseFaceEdge && edgeStyle && edgeCamera != null && (edgeLayoutOn || edgeAlive)) {
             EdgePillOverlay(
                 edge, edgeSurface, edgeCamera, settings, expanded, layout, screenWidth, wiring, runner, ui,
                 switchScaleAnim, selectFromPill, animSpeedNow, idleClosing, openPulsingCard
