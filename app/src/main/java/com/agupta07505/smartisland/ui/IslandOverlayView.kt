@@ -763,7 +763,41 @@ fun IslandOverlayView(
                 closingOntoIdle, pillExit, secondary, ui, wiring, runner, scope, context
             )
 
-            if (!cutShellEmpty && !cutOutsideShell && !cutPulse) PulseOverCardPill(
+            // BUG-020 (1.11.55), diagnostic seulement : pulse
+            // subdivisé pièce par pièce, ou boîte sœur vide à sa
+            // place (présence de nœud sans composition du pulse).
+            val pulseDiagBits = diag.BIT2_PULSE_SIDE_EFFECT_ONLY or
+                diag.BIT2_PULSE_DISPOSABLE_ONLY or
+                diag.BIT2_PULSE_CLOSEZONE_ONLY or
+                diag.BIT2_PULSE_VISIBLE_ONLY or
+                diag.BIT2_PULSE_NO_SIDE_EFFECT or
+                diag.BIT2_PULSE_NO_CLOSEZONE or
+                diag.BIT2_PULSE_NO_VISIBLE
+            if (!cutShellEmpty && !cutOutsideShell &&
+                bisectCuts2 and pulseDiagBits != 0
+            ) {
+                PulseDiagVariant(layout, settings, ui, isLandscape, bisectCuts2)
+            } else if (!cutShellEmpty && !cutOutsideShell &&
+                bisectCuts2 and (diag.BIT2_SIBLING_BOX_EMPTY or
+                    diag.BIT2_SIBLING_BOX_LAYER or
+                    diag.BIT2_SIBLING_BOX_DRAW) != 0
+            ) {
+                Box(
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .size(settings.width.dp, settings.height.dp)
+                        .then(
+                            when {
+                                bisectCuts2 and
+                                    diag.BIT2_SIBLING_BOX_LAYER != 0 ->
+                                    Modifier.graphicsLayer { alpha = 0.99f }
+                                bisectCuts2 and
+                                    diag.BIT2_SIBLING_BOX_DRAW != 0 ->
+                                    Modifier.drawBehind { }
+                                else -> Modifier
+                            }
+                        )
+                )
+            } else if (!cutShellEmpty && !cutOutsideShell && !cutPulse) PulseOverCardPill(
                 layout, settings, animSpeedNow, ui, Modifier.align(Alignment.TopCenter),
                 // the camera band keeps what it does on the open island: tap puts it away, hold runs the long press
                 bandActive = portraitCenterTapIsIdleControl(isLandscape, settings.enableNotchMode,

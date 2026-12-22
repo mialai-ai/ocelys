@@ -238,3 +238,67 @@ internal fun pulseCoverCurve(fade: Float): Float {
 /** The pill's fill comes first (the fade's first half), the glyphs and text follow it. */
 private fun pillFillAlpha(fade: Float): Float = ramp(fade, 0f, 0.5f)
 private fun pillContentAlpha(fade: Float): Float = ramp(fade, 0.3f, 1f)
+
+/**
+ * BUG-020 (1.11.55), diagnostic seulement : composition du pulse
+ * subdivisée pièce par pièce, dans le même ordre et avec les mêmes
+ * retours anticipés que [PulseOverCardPill] au repos (aucun dessin).
+ * Mesure 1.11.54 : le pulse composé sans dessiner tient seul la
+ * boucle à ~60 surface/s ; chaque segment ne compose qu'une pièce,
+ * ou toutes sauf une, pour nommer laquelle demande les images.
+ * Hors diagnostic, aucun de ces bits n'est posé et ce composant
+ * n'est jamais appelé.
+ */
+@Composable
+internal fun PulseDiagVariant(
+    layout: IslandLayout,
+    settings: SmartIslandSettings,
+    ui: IslandInteractionState,
+    isLandscape: Boolean,
+    cuts2: Int
+) {
+    val diag = com.agupta07505.smartisland.util.BatteryDiagnostics
+    fun on(bit: Int) = cuts2 and bit != 0
+    val onlySide = on(diag.BIT2_PULSE_SIDE_EFFECT_ONLY)
+    val onlyDisposable = on(diag.BIT2_PULSE_DISPOSABLE_ONLY)
+    val onlyCloseZone = on(diag.BIT2_PULSE_CLOSEZONE_ONLY)
+    val onlyVisible = on(diag.BIT2_PULSE_VISIBLE_ONLY)
+    val anyOnly = onlySide || onlyDisposable || onlyCloseZone || onlyVisible
+    val over = layout.overCard ?: return
+    if (!anyOnly || onlySide) {
+        if (!on(diag.BIT2_PULSE_NO_SIDE_EFFECT)) {
+            SideEffect {
+                ui.pulseCoverOf = { id ->
+                    if (id == TapSwap.CUTOUT_PILL_SPOT) {
+                        pulseCoverCurve(over.fade.alphaNow)
+                    } else 0f
+                }
+            }
+        }
+    }
+    if (!anyOnly || onlyDisposable) {
+        DisposableEffect(ui) { onDispose { ui.pulseCoverOf = NoPulseCover } }
+    }
+    // Même retour anticipé que l'original : sans carte, ni zone de
+    // fermeture ni visible ne sont composés.
+    over.fade.card ?: return
+    if (!anyOnly || onlyCloseZone) {
+        if (!on(diag.BIT2_PULSE_NO_CLOSEZONE)) {
+            remember { arrayOfNulls<Rect>(1) }
+            rememberExpandedCloseZone(
+                settings, isLandscape, layout.cameraBand,
+                layout.collapsedMainOffset.value
+            )
+        }
+    }
+    if (!anyOnly || onlyVisible) {
+        if (!on(diag.BIT2_PULSE_NO_VISIBLE)) {
+            val visible by remember(over) {
+                derivedStateOf { over.fade.alphaNow > 0f }
+            }
+            // Lecture seule, aucun nœud : au repos visible est faux
+            // et l'original retourne ici sans rien dessiner.
+            if (visible) return
+        }
+    }
+}

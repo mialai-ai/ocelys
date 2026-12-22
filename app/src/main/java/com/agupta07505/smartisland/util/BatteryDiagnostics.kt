@@ -416,6 +416,31 @@ object BatteryDiagnostics {
     const val BIT2_CUT_HIDE_SINK: Int = 1 shl 11
     const val BIT2_CUT_OUTER_ALPHA: Int = 1 shl 12
     const val BIT2_CUT_BURN_IN: Int = 1 shl 13
+    // BUG-020 (1.11.55) : subdivision pulse / présence de couche.
+    // Mesure 1.11.54 : pulse seul (composé mais sans dessin, retour
+    // anticipé) et couche coque constante (alpha 1, aucune lecture
+    // d'état) tiennent chacun ~60 surface/s, CPU 58-66 % d'un cœur,
+    // écritures ~1/s, taille animée coque exécutée 60/s dans les
+    // deux cas ; squelette seul, Face ID seul et bord seul chutent.
+    // Aucun mécanisme nommé dans le code : ces bits subdivisent la
+    // composition du pulse pièce par pièce et le type de couche.
+    const val BIT2_LAYER_EMPTY: Int = 1 shl 14
+    const val BIT2_LAYER_ALPHA99: Int = 1 shl 15
+    const val BIT2_LAYER_CLIP: Int = 1 shl 16
+    const val BIT2_LAYER_SHADOW: Int = 1 shl 17
+    const val BIT2_LAYER_TRANSLATION: Int = 1 shl 18
+    const val BIT2_LAYER_SCALE: Int = 1 shl 19
+    const val BIT2_LAYER_DRAWBEHIND: Int = 1 shl 20
+    const val BIT2_PULSE_SIDE_EFFECT_ONLY: Int = 1 shl 21
+    const val BIT2_PULSE_DISPOSABLE_ONLY: Int = 1 shl 22
+    const val BIT2_PULSE_CLOSEZONE_ONLY: Int = 1 shl 23
+    const val BIT2_PULSE_VISIBLE_ONLY: Int = 1 shl 24
+    const val BIT2_PULSE_NO_SIDE_EFFECT: Int = 1 shl 25
+    const val BIT2_PULSE_NO_CLOSEZONE: Int = 1 shl 26
+    const val BIT2_PULSE_NO_VISIBLE: Int = 1 shl 27
+    const val BIT2_SIBLING_BOX_EMPTY: Int = 1 shl 28
+    const val BIT2_SIBLING_BOX_LAYER: Int = 1 shl 29
+    const val BIT2_SIBLING_BOX_DRAW: Int = 1 shl 30
 
     /** Second masque effectif (0 diagnostic coupé), lu en composition. */
     fun bisectCuts2(): Int {

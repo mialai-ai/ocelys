@@ -11,6 +11,8 @@ import android.graphics.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -142,8 +144,21 @@ internal fun Modifier.islandPillSurface(
     val cutShellLayer = bisectCuts and
         com.agupta07505.smartisland.util.BatteryDiagnostics.BIT_SHELL_LAYER != 0
     if (cutShellEmpty || cutShellLayer) return sized
+    // BUG-020 (1.11.55) : dessin vide à la place de la couche,
+    // diagnostic seulement (présence de nœud sans graphicsLayer).
+    val layerDrawBehind =
+        bisectCuts2 and diag2.BIT2_LAYER_DRAWBEHIND != 0
     return sized
-        .graphicsLayer { applyShellLayerDiag(layer, bisectCuts2) }
+        .then(
+            if (layerDrawBehind) Modifier.drawBehind {
+                com.agupta07505.smartisland.util.BatteryDiagnostics
+                    .onLayerFrame(
+                        com.agupta07505.smartisland.util.IslandLayer.Shell
+                    )
+            } else Modifier.graphicsLayer {
+                applyShellLayerDiag(layer, bisectCuts2)
+            }
+        )
         .then(
             if (!cutShadow && settings.enableShadow && settings.shadowElevation > 0f && !layout.isHiding && !twoIslandsDrawn) {
                 Modifier.shellShadow(
@@ -416,6 +431,34 @@ private fun GraphicsLayerScope.applyShellLayerDiag(l: ShellLayer, cuts2: Int) {
     val diag = com.agupta07505.smartisland.util.BatteryDiagnostics
     val inputs = l.inputs
     when {
+        // BUG-020 (1.11.55) : type de couche, valeurs constantes,
+        // aucune lecture d'état (voir BatteryDiagnostics).
+        cuts2 and diag.BIT2_LAYER_EMPTY != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+        }
+        cuts2 and diag.BIT2_LAYER_ALPHA99 != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            alpha = 0.99f
+        }
+        cuts2 and diag.BIT2_LAYER_CLIP != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            shape = diagClipShape
+            clip = true
+        }
+        cuts2 and diag.BIT2_LAYER_SHADOW != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            shadowElevation = 8.dp.toPx()
+            shape = diagClipShape
+        }
+        cuts2 and diag.BIT2_LAYER_TRANSLATION != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            translationX = 1f
+        }
+        cuts2 and diag.BIT2_LAYER_SCALE != 0 -> {
+            diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
+            scaleX = 1.01f
+            scaleY = 1.01f
+        }
         cuts2 and diag.BIT2_LAYER_CONSTANT != 0 -> {
             diag.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.Shell)
             alpha = 1f
@@ -654,3 +697,6 @@ private fun Modifier.reportShellBounds(wiring: IslandWiring, ui: IslandInteracti
 /** The swap's width spring: the plain collapse's, except on the edge pill whose width is its thickness. */
 internal fun swapWidthDamping(edgeLayout: Boolean): Float =
     if (edgeLayout) CollapseMotion.SETTLE_DAMPING else CollapseMotion.WIDTH_DAMPING
+
+/** Forme constante du segment clip/ombre diagnostic (1.11.55). */
+private val diagClipShape = RoundedCornerShape(16.dp)

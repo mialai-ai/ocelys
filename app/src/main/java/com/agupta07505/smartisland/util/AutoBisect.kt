@@ -49,120 +49,129 @@ object AutoBisectPlan {
         val b = BatteryDiagnostics
         fun cross(label: String, mask: Int, mask2: Int = 0) =
             Segment(label, null, mask = mask, mask2 = mask2, crossed = true)
-        // Ancres 1.11.53, masques inchangés pour comparabilité.
+        // Ancres 1.11.53/1.11.54, masques inchangés pour comparabilité.
         val dMask = BisectCut.OutsideShell.bit or
             BisectCut.InnerContent.bit or BisectCut.ShellSurface.bit or
             BisectCut.Shadow.bit or BisectCut.Clip.bit
         val jMask = BisectCut.ShellOnlyEmpty.bit or
             BisectCut.Secondary.bit or b.BIT_CUT_WIDGET_ISLAND
         val squelette = jMask or b.BIT_CUT_PULSE_FACE_EDGE
-        val ancestors2 = b.BIT2_CUT_HIDE_SINK or
+        // BUG-020 (1.11.55) : mesure 1.11.54, pulse seul composé
+        // sans dessin (retour anticipé) et couche coque constante
+        // sans lecture d'état tiennent chacun ~60 surface/s,
+        // écritures ~1/s, taille coque exécutée 60/s des deux
+        // côtés ; squelette, Face ID et bord seuls chutent.
+        // Mécanisme non nommé : on subdivise la composition du
+        // pulse pièce par pièce (SideEffect, DisposableEffect,
+        // zone de fermeture, visible dérivé), la présence d'un
+        // nœud frère, et le type de couche en contexte D minimal
+        // combiné (gestes, cibles, couches repliées et ancêtres
+        // coupés ensemble, taille constante).
+        val dMinimal = b.BIT2_SIZE_CONSTANT or
+            b.BIT2_CUT_MAIN_GESTURES or b.BIT2_CUT_TOUCH_TARGETS or
+            b.BIT2_CUT_COLLAPSED_LAYERS or b.BIT2_CUT_HIDE_SINK or
             b.BIT2_CUT_OUTER_ALPHA or b.BIT2_CUT_BURN_IN
+        val jPulse = b.BIT2_CUT_FACE_ID or b.BIT2_CUT_EDGE
+        val jSibling = b.BIT2_CUT_PULSE or b.BIT2_CUT_FACE_ID or
+            b.BIT2_CUT_EDGE
         return listOf(
             Segment("Référence (aucune coupure)", null),
             cross(
-                "D : couche graphique coque seule, aucun dessin " +
-                    "(ancre 1.11.53, intérieur et hors-coque coupés)",
-                dMask
-            ),
-            cross(
-                "J : pulse/Face ID/bord/fantôme seuls " +
-                    "(ancre 1.11.53, coque vide, île-widget coupée)",
-                jMask
-            ),
-            // Squelette commun D/J : taille animée, gestes, cibles
-            // invisibles, ancêtres, couches repliées vides. S'il
-            // tient, D et J sont victimes ; s'il chute, pulse/Face
-            // ID/bord sont nécessaires en contexte J.
-            cross(
-                "Squelette seul : taille/gestes/cibles/ancêtres " +
-                    "(coque vide, tout le reste coupé)",
-                squelette
-            ),
-            cross(
-                "J pulse seul (Face ID et bord coupés)",
-                jMask, b.BIT2_CUT_FACE_ID or b.BIT2_CUT_EDGE
-            ),
-            cross(
-                "J Face ID seul (pulse et bord coupés)",
-                jMask, b.BIT2_CUT_PULSE or b.BIT2_CUT_EDGE
-            ),
-            cross(
-                "J bord seul (pulse et Face ID coupés, fantôme " +
-                    "seulement pendant un échange)",
-                jMask, b.BIT2_CUT_PULSE or b.BIT2_CUT_FACE_ID
-            ),
-            // Subdivision D : couche constante (aucune lecture
-            // d'état dans la lambda), taille constante (aucune
-            // lecture en layout), puis groupes d'entrées de couche.
-            cross(
-                "D couche constante (valeurs figées, aucune " +
-                    "lecture d'état en couche)",
-                dMask, b.BIT2_LAYER_CONSTANT
-            ),
-            cross(
-                "D taille constante (aucune lecture d'état en layout)",
-                dMask, b.BIT2_SIZE_CONSTANT
-            ),
-            cross(
-                "D couche et taille constantes",
+                "D : couche et taille constantes (ancre 1.11.54)",
                 dMask, b.BIT2_LAYER_CONSTANT or b.BIT2_SIZE_CONSTANT
             ),
             cross(
-                "D couche entrées origine/taille/alpha seulement",
-                dMask, b.BIT2_LAYER_ORIGIN_ONLY
+                "J : pulse seul (ancre 1.11.54, Face ID et bord coupés)",
+                jMask, jPulse
             ),
             cross(
-                "D couche entrées secondaire seulement " +
-                    "(fusion/décalage/largeur/échelle échange)",
-                dMask, b.BIT2_LAYER_SECONDARY_ONLY
+                "Squelette seul : taille/gestes/cibles/ancêtres " +
+                    "(ancre chute 1.11.54)",
+                squelette
+            ),
+            // D minimal combiné : il ne reste que taille constante
+            // et couche constante, tout le squelette coupé ensemble.
+            cross(
+                "D minimal combiné (couche et taille constantes, " +
+                    "gestes/cibles/couches repliées/ancêtres coupés)",
+                dMask, dMinimal or b.BIT2_LAYER_CONSTANT
             ),
             cross(
-                "D couche entrées gestes seulement " +
-                    "(armement/tirages/poignée/carte/échange)",
-                dMask, b.BIT2_LAYER_GESTURE_ONLY
+                "D minimal sans couche (taille constante seule, " +
+                    "même squelette coupé)",
+                dMask or b.BIT_SHELL_LAYER, dMinimal
             ),
-            // Squelette, un morceau coupé à la fois, en contexte D
-            // puis J : le segment qui chute nomme le morceau
-            // nécessaire à la boucle.
+            // Type de couche, même contexte D minimal.
             cross(
-                "D sans gestes principaux (tactile île coupé le " +
-                    "temps du segment, retour automatique)",
-                dMask, b.BIT2_CUT_MAIN_GESTURES
+                "D couche vide (graphicsLayer sans propriété)",
+                dMask, dMinimal or b.BIT2_LAYER_EMPTY
             ),
             cross(
-                "D sans cibles tactiles invisibles",
-                dMask, b.BIT2_CUT_TOUCH_TARGETS
+                "D couche alpha 0,99 constante",
+                dMask, dMinimal or b.BIT2_LAYER_ALPHA99
             ),
             cross(
-                "D sans couches repliées composées",
-                dMask, b.BIT2_CUT_COLLAPSED_LAYERS
-            ),
-            cross("D sans sink de masquage", dMask, b.BIT2_CUT_HIDE_SINK),
-            cross(
-                "D sans alpha externe coque",
-                dMask, b.BIT2_CUT_OUTER_ALPHA
+                "D couche clip forme constante",
+                dMask, dMinimal or b.BIT2_LAYER_CLIP
             ),
             cross(
-                "D sans anti-marquage/voile racine",
-                dMask, b.BIT2_CUT_BURN_IN
+                "D couche ombre constante",
+                dMask, dMinimal or b.BIT2_LAYER_SHADOW
             ),
             cross(
-                "J sans gestes principaux (tactile île coupé le " +
-                    "temps du segment, retour automatique)",
-                jMask, b.BIT2_CUT_MAIN_GESTURES
+                "D couche translation constante",
+                dMask, dMinimal or b.BIT2_LAYER_TRANSLATION
             ),
             cross(
-                "J sans cibles tactiles invisibles",
-                jMask, b.BIT2_CUT_TOUCH_TARGETS
+                "D couche échelle constante",
+                dMask, dMinimal or b.BIT2_LAYER_SCALE
             ),
             cross(
-                "J taille constante (aucune lecture d'état en layout)",
-                jMask, b.BIT2_SIZE_CONSTANT
+                "D dessin vide à la place de la couche (drawBehind)",
+                dMask, dMinimal or b.BIT2_LAYER_DRAWBEHIND
+            ),
+            // Pulse subdivisé, même contexte J pulse seul.
+            cross(
+                "J pulse SideEffect seul (affectation pulseCoverOf)",
+                jMask, jPulse or b.BIT2_PULSE_SIDE_EFFECT_ONLY
             ),
             cross(
-                "J sans ancêtres (sink, alpha externe, anti-marquage)",
-                jMask, ancestors2
+                "J pulse DisposableEffect seul",
+                jMask, jPulse or b.BIT2_PULSE_DISPOSABLE_ONLY
+            ),
+            cross(
+                "J pulse zone de fermeture seule " +
+                    "(rememberExpandedCloseZone)",
+                jMask, jPulse or b.BIT2_PULSE_CLOSEZONE_ONLY
+            ),
+            cross(
+                "J pulse visible dérivé seul (alpha > 0 lu)",
+                jMask, jPulse or b.BIT2_PULSE_VISIBLE_ONLY
+            ),
+            cross(
+                "J pulse sans SideEffect (reste de la composition)",
+                jMask, jPulse or b.BIT2_PULSE_NO_SIDE_EFFECT
+            ),
+            cross(
+                "J pulse sans zone de fermeture",
+                jMask, jPulse or b.BIT2_PULSE_NO_CLOSEZONE
+            ),
+            cross(
+                "J pulse sans visible dérivé",
+                jMask, jPulse or b.BIT2_PULSE_NO_VISIBLE
+            ),
+            // Présence d'un nœud frère à la place du pulse.
+            cross(
+                "J boîte sœur vide seule (taille pilule, aucun dessin)",
+                jMask, jSibling or b.BIT2_SIBLING_BOX_EMPTY
+            ),
+            cross(
+                "J boîte sœur couche alpha constante seule",
+                jMask, jSibling or b.BIT2_SIBLING_BOX_LAYER
+            ),
+            cross(
+                "J boîte sœur dessin vide seul (drawBehind)",
+                jMask, jSibling or b.BIT2_SIBLING_BOX_DRAW
             ),
             Segment(
                 "Référence sans écouteur de dessin du diagnostic",
@@ -305,13 +314,16 @@ object AutoBisectReport {
             "${AutoBisectPlan.SETTLE_SECONDS} s de stabilisation exclues " +
             "+ ${AutoBisectPlan.MEASURE_SECONDS} s mesurées chacun " +
             "(~${AutoBisectPlan.totalSeconds() / 60} min écran allumé), " +
-            "référence, ancres D et J de la mesure croisée " +
-            "1.11.53, squelette seul, J subdivisé " +
-            "(pulse/Face ID/bord), D subdivisé (couche/taille " +
-            "constantes, groupes d'entrées), squelette coupé un " +
-            "morceau à la fois en contexte D puis J, référence sans " +
-            "écouteur de dessin, référence finale ; retour automatique " +
-            "au normal, pause écran éteint, arrêt propre sur urgence"
+            "référence, ancres D couche+taille constantes et J pulse " +
+            "seul de la mesure 1.11.54, squelette seul, D minimal " +
+            "combiné avec et sans couche, type de couche (vide, " +
+            "alpha, clip, ombre, translation, échelle, drawBehind), " +
+            "pulse subdivisé pièce par pièce (SideEffect, " +
+            "DisposableEffect, zone de fermeture, visible dérivé, " +
+            "puis chacun retiré), boîte sœur vide/couche/dessin, " +
+            "référence sans écouteur de dessin, référence finale ; " +
+            "retour automatique au normal, pause écran éteint, " +
+            "arrêt propre sur urgence"
         if (runningLabel != null) {
             out += "- EN COURS : $runningLabel" +
                 (pausedReason?.let { " (en pause : $it)" } ?: "")
@@ -426,53 +438,71 @@ object AutoBisectReport {
                 "fait chuter la boucle)"
             null -> "non testée (segment absent ou référence basse)"
         }
-        out += "- hypothèses D/J (prouvée / écartée / non testée) :"
+        out += "- hypothèses pulse/couche (prouvée / écartée / non testée) :"
         hyp("squelette commun seul", aloneVerdict("Squelette seul"))
-        hyp("pulse seul", aloneVerdict("J pulse seul"))
-        hyp("Face ID seul", aloneVerdict("J Face ID seul"))
-        hyp("bord seul", aloneVerdict("J bord seul"))
+        hyp("pulse seul composé sans dessin", aloneVerdict("J : pulse seul"))
         hyp(
-            "lectures d'état de la couche coque",
-            cutVerdict("D couche constante")
+            "couche et taille constantes",
+            aloneVerdict("D : couche et taille constantes")
         )
         hyp(
-            "lectures d'état de la taille animée (contexte D)",
-            cutVerdict("D taille constante")
+            "D minimal combiné (couche constante, squelette coupé)",
+            aloneVerdict("D minimal combiné")
         )
         hyp(
-            "lectures d'état de la taille animée (contexte J)",
-            cutVerdict("J taille constante")
+            "taille constante seule sans couche (D minimal)",
+            aloneVerdict("D minimal sans couche")
+        )
+        hyp("couche vide sans propriété", aloneVerdict("D couche vide"))
+        hyp("couche alpha 0,99", aloneVerdict("D couche alpha"))
+        hyp("couche clip forme constante", aloneVerdict("D couche clip"))
+        hyp("couche ombre constante", aloneVerdict("D couche ombre"))
+        hyp(
+            "couche translation constante",
+            aloneVerdict("D couche translation")
+        )
+        hyp("couche échelle constante", aloneVerdict("D couche échelle"))
+        hyp(
+            "dessin vide à la place de la couche",
+            aloneVerdict("D dessin vide")
         )
         hyp(
-            "entrées couche origine/taille/alpha",
-            aloneVerdict("D couche entrées origine")
+            "pulse SideEffect seul",
+            aloneVerdict("J pulse SideEffect seul")
         )
         hyp(
-            "entrées couche secondaire",
-            aloneVerdict("D couche entrées secondaire")
+            "pulse DisposableEffect seul",
+            aloneVerdict("J pulse DisposableEffect seul")
         )
         hyp(
-            "entrées couche gestes",
-            aloneVerdict("D couche entrées gestes")
-        )
-        hyp("gestes principaux (contexte D)", cutVerdict("D sans gestes"))
-        hyp("gestes principaux (contexte J)", cutVerdict("J sans gestes"))
-        hyp(
-            "cibles tactiles invisibles (contexte D)",
-            cutVerdict("D sans cibles")
+            "pulse zone de fermeture seule",
+            aloneVerdict("J pulse zone de fermeture seule")
         )
         hyp(
-            "cibles tactiles invisibles (contexte J)",
-            cutVerdict("J sans cibles")
+            "pulse visible dérivé seul",
+            aloneVerdict("J pulse visible dérivé seul")
         )
         hyp(
-            "couches repliées composées vides",
-            cutVerdict("D sans couches repliées")
+            "SideEffect du pulse nécessaire",
+            cutVerdict("J pulse sans SideEffect")
         )
-        hyp("sink de masquage", cutVerdict("D sans sink"))
-        hyp("alpha externe coque", cutVerdict("D sans alpha externe"))
-        hyp("anti-marquage/voile racine", cutVerdict("D sans anti-marquage"))
-        hyp("ancêtres en contexte J", cutVerdict("J sans ancêtres"))
+        hyp(
+            "zone de fermeture du pulse nécessaire",
+            cutVerdict("J pulse sans zone de fermeture")
+        )
+        hyp(
+            "visible dérivé du pulse nécessaire",
+            cutVerdict("J pulse sans visible dérivé")
+        )
+        hyp("boîte sœur vide", aloneVerdict("J boîte sœur vide"))
+        hyp(
+            "boîte sœur couche alpha constante",
+            aloneVerdict("J boîte sœur couche")
+        )
+        hyp(
+            "boîte sœur dessin vide",
+            aloneVerdict("J boîte sœur dessin")
+        )
         out += "- CSV des segments (séparateur ;) :"
         out += "segment;surface_par_s;cpu_pct_coeur;racine_ile_par_s;" +
             "coque_par_s;secondaire_par_s;ecritures_par_s;verdict"

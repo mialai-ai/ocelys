@@ -23,11 +23,11 @@ class AutoBisectTest {
     @Test
     fun planCoversBaselineAllCutsAndControls() {
         val segments = AutoBisectPlan.segments()
-        // Référence + subdivision D/J (1.11.54) + 2 contrôles.
-        assertEquals(25, segments.size)
+        // Référence + subdivision pulse/couche (1.11.55) + 2 contrôles.
+        assertEquals(26, segments.size)
         assertEquals(null, segments.first().cut)
         val crossed = segments.filter { it.crossed }
-        assertEquals(22, crossed.size)
+        assertEquals(23, crossed.size)
         assertTrue(crossed.all { it.mask != 0 })
         // Chaque segment est unique par (masque, masque fin).
         assertEquals(
@@ -37,6 +37,9 @@ class AutoBisectTest {
         // Ancres D/J et squelette présents.
         assertTrue(segments.any { it.label.startsWith("D : couche") })
         assertTrue(segments.any { it.label.startsWith("J : pulse") })
+        assertTrue(segments.any { it.label.startsWith("D minimal") })
+        assertTrue(segments.any { it.label.startsWith("J pulse SideEffect") })
+        assertTrue(segments.any { it.label.startsWith("J boîte sœur") })
         assertTrue(segments.any { it.label.startsWith("Squelette") })
         assertTrue(segments.any { it.withoutDrawListener })
         assertEquals(null, segments.last().cut)
@@ -105,6 +108,7 @@ class AutoBisectTest {
         assertTrue(lines.any { it.contains("top écrivains") })
         assertTrue(lines.any { it.contains("morceaux seuls qui tiennent") })
         assertTrue(lines.any { it.contains("hypothèse squelette") })
+        assertTrue(lines.any { it.contains("hypothèse pulse SideEffect") })
         assertTrue(lines.any { it.contains("non testée") })
         assertTrue(lines.any { it.startsWith("segment;surface_par_s") })
     }
