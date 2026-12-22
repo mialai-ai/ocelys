@@ -895,10 +895,6 @@ object BatteryDiagnostics {
                 // diagnostic) et on garde les autres, obfusqués
                 // mais comptés et corrélables au mapping R8 du run.
                 val caller = sampledCaller()
-                    .joinToString(" ← ") { frame ->
-                        frame.className.substringAfterLast('.') +
-                            "." + frame.methodName
-                    }
                 stateWriteTrace.recordCaller(key, caller)
             }
         }
