@@ -322,6 +322,7 @@ private fun Modifier.pillContentSize(shell: IslandLayout, settings: SmartIslandS
         val settled = settings.width.dp.roundToPx()
         val follow = shell.expandProgress <= 0.001f && !shell.isHiding
         val w = if (follow) shell.width.roundToPx().coerceAtLeast(0) else settled
+        if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillContentWidthPx, w.toFloat())
         val h = settings.height.dp.roundToPx()
         val placeable = measurable.measure(Constraints.fixed(w, h))
         this.layout(w, h) { placeable.place(0, 0) }
@@ -334,6 +335,7 @@ private fun Modifier.cameraHoleMask(
     pillWidthDp: Float
 ): Modifier = drawWithContent {
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.CameraHoleMask)
+    if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.CameraMaskWidthPx, size.width)
     if (zone == null) {
         drawContent()
     } else {
@@ -454,7 +456,7 @@ private fun CollapsedSettledSwap(
         val outgoingVisible by remember(swap) {
             derivedStateOf { swapOutgoingAlpha(swap.progress()) > 0.001f }
         }
-        Box(Modifier.fillMaxSize().graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SwapFaceAlpha); alpha = swapOutgoingAlpha(swap.progress()) }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SwapFaceAlpha); alpha = swapOutgoingAlpha(swap.progress()).also { if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwapFaceAlphaValue, it) } }) {
             AmbientGate(enabled = outgoingVisible) {
             IslandCollapsedContent(
                 mode = outgoing.mode,
@@ -474,7 +476,7 @@ private fun CollapsedSettledSwap(
     }
     if (!CollapsedPulse.drawsSettled(fade.notification, layout.pulses)) return
     Box(
-        Modifier.fillMaxSize().graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SwapFaceAlpha); alpha = if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f }
+        Modifier.fillMaxSize().graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.SwapFaceAlpha); alpha = (if (swap.crossing) swapIncomingAlpha(swap.progress()) else 1f).also { if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SwapFaceAlphaValue, it) } }
     ) {
         IslandCollapsedContent(
             mode = shownMode,

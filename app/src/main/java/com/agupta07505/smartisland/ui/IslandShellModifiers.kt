@@ -67,6 +67,10 @@ internal fun Modifier.islandAnimatedSize(width: () -> Dp, height: () ->
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellAnimatedSize)
     val w = width().roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
     val h = height().roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+    if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) {
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellLayoutWidthPx, w.toFloat())
+        com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellLayoutHeightPx, h.toFloat())
+    }
     val placeable = measurable.measure(Constraints.fixed(w, h))
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }

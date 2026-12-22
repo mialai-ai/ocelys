@@ -181,7 +181,20 @@ enum class LayerInput(val label: String) {
     CardPop("Entrée ressort échange carte (coque)"),
     PillExitAlpha("Entrée alpha sortie pilule (coque)"),
     HoldGlowInput("Entrée contour appui maintenu"),
-    LockCueInput("Entrée contour verrouillage geste")
+    LockCueInput("Entrée contour verrouillage geste"),
+    // BUG-020 (1.11.44) : valeurs de taille réellement relues par
+    // les layouts/dessins, comptées seulement si elles changent.
+    // Mesure 1.11.43 sans coupure : taille coque/contenu, masque
+    // caméra et alpha échange à ~40 700 exécutions, largeur coque
+    // changée 740 fois seulement. Ces entrées tranchent entre
+    // animation de taille qui ne se stabilise pas (changements à
+    // ~60/s) et layout qui suit une invalidation venue d'ailleurs
+    // (exécutions à ~60/s, changements rares).
+    ShellLayoutWidthPx("Entrée largeur layout coque (px)"),
+    ShellLayoutHeightPx("Entrée hauteur layout coque (px)"),
+    PillContentWidthPx("Entrée largeur layout contenu replié (px)"),
+    CameraMaskWidthPx("Entrée largeur masque trou caméra (px)"),
+    SwapFaceAlphaValue("Entrée alpha face échange (valeur)")
 }
 
 /**

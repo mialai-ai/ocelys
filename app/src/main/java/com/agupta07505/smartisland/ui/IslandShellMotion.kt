@@ -335,14 +335,14 @@ internal fun animateShell(
     }
 
     val contentScaleState = transition.animateFloat(
-        transitionSpec = { sizeSpecFloat },
+        transitionSpec = { if (initialState == targetState) snap() else sizeSpecFloat },
         label = "contentScale"
     ) {
         if (it) 1f else 0.95f
     }
 
     val contentSlideYState = transition.animateDp(
-        transitionSpec = { sizeSpec },
+        transitionSpec = { if (initialState == targetState) snap() else sizeSpec },
         label = "contentSlideY"
     ) {
         if (it) 0.dp else (-6).dp
