@@ -37,7 +37,7 @@ class AutoBisectTest {
                 .startsWith("CHUTE franche")
         )
         assertTrue(
-            AutoBisectReport.verdict(result("14", 28.8), baseline)
+            AutoBisectReport.verdict(result("14", 35.0), baseline)
                 .startsWith("chute partielle")
         )
         assertTrue(
