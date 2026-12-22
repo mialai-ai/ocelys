@@ -35,6 +35,7 @@ import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.LandscapeClassicPulse
 import com.agupta07505.smartisland.model.PulsePeak
 import com.agupta07505.smartisland.model.PulseWidth
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.model.SLOT_PAIR_GAP_DP
 import com.agupta07505.smartisland.util.AnimationSpeed
 import com.agupta07505.smartisland.util.FiniteAnimationName
@@ -292,5 +293,10 @@ internal fun rememberPulsePeakFade(
         label = "pulsePeakFade"
     )
     val shown = card ?: last
-    return PulsePeakFade(shown, alpha, PulsePeak.keepsSettledLook(shown, redacted))
+    // BUG-020 garde anti-réarmement : alpha pulse quantifié,
+    // repos exact 0/1, la face stabilisée ne relit plus le brut.
+    val alphaQ = remember(alpha) {
+        derivedStateOf { ShellLayerQuantize.fraction(alpha.value) }
+    }
+    return PulsePeakFade(shown, alphaQ, PulsePeak.keepsSettledLook(shown, redacted))
 }

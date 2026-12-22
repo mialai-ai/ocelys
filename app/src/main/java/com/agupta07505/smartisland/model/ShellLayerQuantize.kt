@@ -44,4 +44,14 @@ object ShellLayerQuantize {
 
     /** Vrai seulement si la fusion peut encore gonfler la coque. */
     fun mergeActive(merge: Float): Boolean = fraction(merge) > 0f
+
+    /**
+     * Fusion au repos exact (0 = bulle sortie, 1 = fusionnée) :
+     * le gonflement de la coque y vaut exactement 1, donc la
+     * couche ne doit plus lire décalage/largeur de la bulle.
+     * BUG-020 mesure longue 1.11.47 : après une fusion au repos,
+     * ces lectures restaient armées à chaque frame de la coque.
+     */
+    fun mergeAtRest(merge: Float): Boolean =
+        fraction(merge) <= 0f || fraction(merge) >= 1f
 }

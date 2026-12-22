@@ -69,7 +69,7 @@ internal fun MergeBubbleBackdrop(
                 }
                 .islandAnimatedSize({ secondary.anims.bubbleWidth.value }, { layout.circleSize })
                 .graphicsLayer {
-                    val merge = secondary.merge.anim.value
+                    val merge = secondary.merge.progress.value
                     val distDp = (layout.animatedXOffset - secondary.offsets.state.value).value
                     val contact = mergeContactFraction(distDp, layout.safeWidth.value,
                         secondary.anims.bubbleWidth.value.value)
@@ -86,7 +86,7 @@ internal fun MergeBubbleBackdrop(
                 }
                 .drawBehind {
                     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.MergeBackdrop)
-                    val merge = secondary.merge.anim.value
+                    val merge = secondary.merge.progress.value
                     val distDp = (layout.animatedXOffset - secondary.offsets.state.value).value
                     val pillWidthDp = layout.safeWidth.value
                     val bubbleWidthDp = secondary.anims.bubbleWidth.value.value

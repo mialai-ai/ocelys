@@ -65,7 +65,7 @@ private fun GraphicsLayerScope.applySecondaryBubbleLayer(
     screenWidthDp: Float
 ) {
     // Merge = 0 normal bubble, 1 fused into the primary cutout
-    val merge = if (wiring.view.expanded) 0f else secondary.merge.anim.value
+    val merge = if (wiring.view.expanded) 0f else secondary.merge.progress.value
     val dist = (layout.animatedXOffset - secondary.offsets.state.value).toPx()
     val distDp = (layout.animatedXOffset - secondary.offsets.state.value).value
     val contact = mergeContactFraction(distDp, layout.safeWidth.value, secondary.anims.bubbleWidth.value.value)
@@ -140,7 +140,7 @@ private fun onSecondaryBubbleTap(
     if (!wiring.view.expanded) {
         if (landscape && BubbleOrigin.startsFromBubble(
                 expanded = false,
-                onBubble = secondary.merge.anim.value < BUBBLE_ORIGIN_MERGE_MAX,
+                onBubble = secondary.merge.progress.value < BUBBLE_ORIGIN_MERGE_MAX,
                 selectsBubbleEvent = secondary.cards.secondaryIndex >= 0 &&
                     nextSameAppIndex(wiring.view.notifications, secondary.cards.secondaryIndex) < 0
             )
@@ -283,24 +283,47 @@ internal fun SecondaryBubble(
         val sideCamera = layout.cameraSide != CameraSide.Centre && layout.sideZone != null
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         // The outline is built where it is drawn (graphicsLayer blocks below)
+        // BUG-020 garde anti-réarmement : même instance de forme à
+        // géométrie quantifiée inchangée (ombre + clip), sinon
+        // chaque exécution de couche réassignait un contour neuf.
+        val bubbleShapeCache = remember { arrayOfNulls<Any>(2) }
         val bubbleShape: () -> Shape = {
+            val shapeKey = listOf(
+                bubbleMerge, wiring.view.expanded, settings.enableNotchMode,
+                com.agupta07505.smartisland.model.ShellLayerQuantize.fraction(secondary.merge.progress.value),
+                com.agupta07505.smartisland.model.ShellLayerQuantize.dp((layout.animatedXOffset - secondary.offsets.state.value).value),
+                com.agupta07505.smartisland.model.ShellLayerQuantize.dp(layout.safeWidth.value),
+                com.agupta07505.smartisland.model.ShellLayerQuantize.dp(secondary.anims.bubbleWidth.value.value),
+                com.agupta07505.smartisland.model.ShellLayerQuantize.dp(secondary.anims.bubbleCorner.value.value),
+                com.agupta07505.smartisland.model.ShellLayerQuantize.fraction(secondary.secondaryPillProgress)
+            )
+            val cachedShape = bubbleShapeCache[1] as? Shape
+            if (cachedShape != null && bubbleShapeCache[0] == shapeKey) {
+                cachedShape
+            } else {
+            val builtShape: Shape = run {
             val merging = bubbleMerge && !wiring.view.expanded
             if (settings.enableNotchMode && !merging) {
                 notchCutoutShape(secondary.anims.bubbleCorner.value, layout.circleSize, secondary.secondaryPillProgress)
             } else bubbleMergeShape(
                 bubbleMerge = merging,
-                merge = secondary.merge.anim.value,
+                merge = secondary.merge.progress.value,
                 distDp = (layout.animatedXOffset - secondary.offsets.state.value).value,
                 pillWidthDp = layout.safeWidth.value,
                 bubbleWidthDp = secondary.anims.bubbleWidth.value.value,
                 cornerDp = secondary.anims.bubbleCorner.value
             )
+            }
+            bubbleShapeCache[0] = shapeKey
+            bubbleShapeCache[1] = builtShape
+            builtShape
+            }
         }
         val bubbleIconAlpha: () -> Float = {
             if (bubbleMerge && !wiring.view.expanded) {
                 val distDp = (layout.animatedXOffset - secondary.offsets.state.value).value
                 mergeIconAlpha(
-                    secondary.merge.anim.value,
+                    secondary.merge.progress.value,
                     mergeContactFraction(distDp, layout.safeWidth.value, secondary.anims.bubbleWidth.value.value)
                 )
             } else 1f
@@ -309,7 +332,7 @@ internal fun SecondaryBubble(
         // masquage, sortie paysage, swap), le contenu ne boucle plus.
         val secondaryGlobalVisible by remember(secondary, layout, ui, pillExit) {
             derivedStateOf {
-                val merge = if (wiring.view.expanded) 0f else secondary.merge.anim.value
+                val merge = if (wiring.view.expanded) 0f else secondary.merge.progress.value
                 secondary.anims.secondaryAlpha.value * mergeBubbleAlpha(merge) *
                     pillExit.pillAlpha() * layout.hidingFade *
                     ui.cutoutSwapAlpha(secondary.cutoutId) *
@@ -336,7 +359,7 @@ internal fun SecondaryBubble(
                     if (settings.enableShadow && settings.shadowElevation > 0f) {
                         Modifier.graphicsLayer {
                             shadowElevation =
-                                (settings.shadowElevation * 0.85f * (1f - secondary.merge.anim.value)).dp.toPx()
+                                (settings.shadowElevation * 0.85f * (1f - secondary.merge.progress.value)).dp.toPx()
                             shape = bubbleShape()
                             clip = false
                             ambientShadowColor = Color.Black

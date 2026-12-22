@@ -58,6 +58,7 @@ import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.PILL_SPRING_STIFFNESS
 import com.agupta07505.smartisland.model.PulseBubble
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.model.TapSwap
 import com.agupta07505.smartisland.model.nextSameAppIndex
 import com.agupta07505.smartisland.model.pillOnIsland
@@ -408,14 +409,38 @@ private fun rememberSecondaryAnimations(
         },
         label = "tertiaryScale"
     )
+    // BUG-020 garde anti-réarmement (hypothèse mesure longue
+    // 1.11.47, à re-mesurer) : les couches bulle/backdrop/coin
+    // lisaient ces ressorts bruts ; un micro-reste sous le seuil
+    // visible les réinvalidait à chaque vsync après une
+    // notification/fusion. États dérivés quantifiés, repos exact,
+    // pas par frame en plein mouvement très supérieur au quantum.
     return SecondaryAnimations(
-        cornerPillAlpha = cornerPillAlphaState,
-        secondaryAlpha = secondaryAlphaState,
-        secondaryScale = secondaryScaleState,
-        bubbleWidth = secondaryBubbleWidthState,
-        bubbleCorner = secondaryBubbleCornerState,
-        tertiaryAlpha = tertiaryAlphaState,
-        tertiaryScale = tertiaryScaleState
+        cornerPillAlpha = remember(cornerPillAlphaState) {
+            derivedStateOf { ShellLayerQuantize.fraction(cornerPillAlphaState.value) }
+        },
+        secondaryAlpha = remember(secondaryAlphaState) {
+            derivedStateOf { ShellLayerQuantize.fraction(secondaryAlphaState.value) }
+        },
+        secondaryScale = remember(secondaryScaleState) {
+            derivedStateOf { ShellLayerQuantize.scale(secondaryScaleState.value) }
+        },
+        bubbleWidth = remember(secondaryBubbleWidthState) {
+            derivedStateOf {
+                ShellLayerQuantize.dp(secondaryBubbleWidthState.value.value).dp
+            }
+        },
+        bubbleCorner = remember(secondaryBubbleCornerState) {
+            derivedStateOf {
+                ShellLayerQuantize.dp(secondaryBubbleCornerState.value.value).dp
+            }
+        },
+        tertiaryAlpha = remember(tertiaryAlphaState) {
+            derivedStateOf { ShellLayerQuantize.fraction(tertiaryAlphaState.value) }
+        },
+        tertiaryScale = remember(tertiaryScaleState) {
+            derivedStateOf { ShellLayerQuantize.scale(tertiaryScaleState.value) }
+        }
     )
 }
 
@@ -493,12 +518,17 @@ private fun rememberSecondaryOffsets(
         },
         label = "secondaryOffset"
     )
-    return SecondaryOffsets(expandedCompactX, collapsedSecondaryOffset, secondaryExpandedOffset, secondaryOffsetState)
+    val quantizedOffsetState = remember(secondaryOffsetState) {
+        derivedStateOf { ShellLayerQuantize.dp(secondaryOffsetState.value.value).dp }
+    }
+    return SecondaryOffsets(expandedCompactX, collapsedSecondaryOffset, secondaryExpandedOffset, quantizedOffsetState)
 }
 
 internal class SecondaryMerge(
     val anim: Animatable<Float, AnimationVector1D>,
-    val idleCloseMerge: Boolean
+    val idleCloseMerge: Boolean,
+    /** Fusion quantifiée, repos exact 0/1 : à lire en couche/dessin. */
+    val progress: State<Float>
 )
 
 @Composable
@@ -560,7 +590,10 @@ private fun rememberSecondaryMerge(
                 easing = MERGE_OUT_EASING))
         }
     }
-    return SecondaryMerge(secondaryMergeAnim, idleCloseMerge)
+    val progress = remember(secondaryMergeAnim) {
+        derivedStateOf { ShellLayerQuantize.fraction(secondaryMergeAnim.value) }
+    }
+    return SecondaryMerge(secondaryMergeAnim, idleCloseMerge, progress)
 }
 
 /** The sibling picker takes the bubble's spot while the bubble glides to the cutout. */
@@ -675,12 +708,12 @@ internal fun rememberIslandSecondary(
     val shown = ShownFlags(
         cornerPill = remember(anims.cornerPillAlpha) { derivedStateOf { anims.cornerPillAlpha.value > 0.01f } },
         secondary = remember(anims.secondaryAlpha, merge.anim) {
-            derivedStateOf { anims.secondaryAlpha.value > 0f && merge.anim.value < 0.999f }
+            derivedStateOf { anims.secondaryAlpha.value > 0f && merge.progress.value < 0.999f }
         },
         tertiary = remember(anims.tertiaryAlpha) { derivedStateOf { anims.tertiaryAlpha.value > 0f } },
         mergeBackdrop = remember(anims.secondaryAlpha, merge.anim) {
             derivedStateOf {
-                anims.secondaryAlpha.value > 0f && merge.anim.value > 0f && merge.anim.value < 0.999f
+                anims.secondaryAlpha.value > 0f && merge.progress.value > 0f && merge.progress.value < 0.999f
             }
         }
     )

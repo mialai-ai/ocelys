@@ -304,7 +304,7 @@ private fun rememberShellInputs(
                 val v = ui.stepDrag.heightDp
                 if (v < 0f) -1f else ShellLayerQuantize.dp(v)
             },
-            merge = derived { ShellLayerQuantize.fraction(secondaryNow.merge.anim.value) },
+            merge = derived { ShellLayerQuantize.fraction(secondaryNow.merge.progress.value) },
             idleCloseMerge = derived { secondaryNow.merge.idleCloseMerge },
             bubbleMergeStyle = derived {
                 settingsNow.mergeStyleKind() == MergeStyle.BUBBLE
@@ -471,7 +471,7 @@ private fun GraphicsLayerScope.swellForSecondary(l: ShellLayer) {
     // le gonflement vaut exactement 1 dans les deux styles ; le
     // décalage et la largeur de la bulle ne sont lus que pendant
     // une fusion réelle, jamais à chaque frame au repos.
-    if (inputs.idleCloseMerge.value || !ShellLayerQuantize.mergeActive(mergeNow)) {
+    if (inputs.idleCloseMerge.value || ShellLayerQuantize.mergeAtRest(mergeNow)) {
         scaleX = 1f
         scaleY = inputs.switchScale.value
         return

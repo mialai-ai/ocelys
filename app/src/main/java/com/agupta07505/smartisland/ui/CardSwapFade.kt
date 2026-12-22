@@ -17,8 +17,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.agupta07505.smartisland.model.IslandNotification
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.util.FiniteAnimationName
 
 internal const val CARD_SWAP_FADE_MS = 220
@@ -72,5 +74,15 @@ internal fun rememberCardSwap(
     val crossing = remember(key) {
         derivedStateOf { fades[0] && (startedKey != key || anim.value < 1f) }
     }
-    return CardSwap(last[0], crossing) { if (startedKey != key) 0f else anim.value }
+    // BUG-020 garde anti-réarmement : progression quantifiée en
+    // état dérivé, repos exact 0/1 ; les couches face échange
+    // (coque + bulle) ne lisent plus l'Animatable brut, un
+    // micro-reste après notification ne les réinvalide plus.
+    val keyNow by rememberUpdatedState(key)
+    val progressQ = remember {
+        derivedStateOf {
+            ShellLayerQuantize.fraction(if (startedKey != keyNow) 0f else anim.value)
+        }
+    }
+    return CardSwap(last[0], crossing) { progressQ.value }
 }

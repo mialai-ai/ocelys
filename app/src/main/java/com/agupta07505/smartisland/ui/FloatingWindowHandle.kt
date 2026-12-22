@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.model.SwipeDownPull
 import com.agupta07505.smartisland.util.HapticKind
 import com.agupta07505.smartisland.util.HapticStrength
@@ -82,6 +85,14 @@ internal fun BoxScope.FloatingWindowHandle(
         tinted = paused
         pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
     }
+    // BUG-020 garde anti-réarmement : la poignée est composée
+    // même repliée ; sa couche lisait fade/tirage/pulse bruts.
+    // États dérivés quantifiés, repos exact (alpha 0/1, tirage 0,
+    // pulse 1), visible inchangé en plein mouvement.
+    val fadeNow by rememberUpdatedState(fade)
+    val handleAlpha = remember { derivedStateOf { ShellLayerQuantize.fraction(fadeNow()) } }
+    val handlePullQ = remember { derivedStateOf { ShellLayerQuantize.fraction(ui.handlePull) } }
+    val handlePulseQ = remember { derivedStateOf { ShellLayerQuantize.scale(pulse.value) } }
     val pillColor by animateColorAsState(
         if (tinted) HANDLE_PAUSED_COLOR else Color.White.copy(alpha = 0.45f),
         tween(140),
@@ -160,13 +171,13 @@ internal fun BoxScope.FloatingWindowHandle(
                 .padding(bottom = PILL_BOTTOM_INSET_DP.dp)
                 .graphicsLayer {
                     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.HandleLayer)
-                    alpha = if (visible) fade().coerceIn(0f, 1f) else 0f
+                    alpha = if (visible) handleAlpha.value else 0f
                     // The pill has no travel of its own
-                    val pull = ui.handlePull
+                    val pull = handlePullQ.value
                     val sx = SwipeDownPull.handleScaleX(pull)
                     val sy = SwipeDownPull.handleScaleY(pull)
-                    scaleX = pulse.value / sx
-                    scaleY = pulse.value / sy
+                    scaleX = handlePulseQ.value / sx
+                    scaleY = handlePulseQ.value / sy
                     translationY = -PILL_BOTTOM_INSET_DP * density * (sy - 1f)
                 }
                 .size(width = 60.dp, height = 4.dp)

@@ -28,6 +28,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -56,6 +57,7 @@ import com.agupta07505.smartisland.model.PulseCamera
 import com.agupta07505.smartisland.model.PulsePeak
 import com.agupta07505.smartisland.model.PulsePeakPlacement
 import com.agupta07505.smartisland.model.PulseWidth
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.model.SideCamera
 import com.agupta07505.smartisland.model.SideCameraZone
 import com.agupta07505.smartisland.model.SlotSide
@@ -219,24 +221,54 @@ internal fun CollapsedContentLayer(
             follow + ui.pillEnter.value
         }
     }
+    // BUG-020 garde anti-réarmement : glissé + alpha du contenu
+    // replié en état dérivé quantifié (repos exact 0 px / alpha
+    // 0-1) ; la couche ne lit plus drag/enter/chime/fade bruts,
+    // un micro-reste après pulse/notification ne la réarme plus.
+    val layerNow by rememberUpdatedState(Triple(layout, fade, deadZone))
+    val maxSlideNow by rememberUpdatedState(maxSlidePx)
+    val entersNowState by rememberUpdatedState(entersNow)
+    val densityNow = density
+    val collapsedLayerQ = remember {
+        derivedStateOf {
+            val (layoutNow, fadeNow, deadZoneNow) = layerNow
+            val slide = if (entersNowState()) {
+                ui.pendingEnterSign * maxSlideNow * PILL_ENTER_DISTANCE_FRACTION
+            } else {
+                val follow = if (deadZoneNow == null) ui.pillContentDragX else {
+                    val limitPx = with(densityNow) { deadZoneNow.slideLimitDp.dp.toPx() }
+                    ui.pillContentDragX.coerceIn(-limitPx, limitPx)
+                }
+                follow + ui.pillEnter.value
+            }
+            val enterShare = if (maxSlideNow > 0f) {
+                val enterPx = if (entersNowState()) {
+                    maxSlideNow * PILL_ENTER_DISTANCE_FRACTION
+                } else abs(ui.pillEnter.value)
+                (enterPx / (maxSlideNow * PILL_ENTER_DISTANCE_FRACTION)).coerceIn(0f, 1f)
+            } else 0f
+            Pair(
+                ShellLayerQuantize.px(slide),
+                ShellLayerQuantize.fraction(
+                    layoutNow.collapsedAlpha * fadeNow.factor *
+                        (1f - PILL_ENTER_FADE * enterShare) * (1f - ui.chimeShow.value)
+                )
+            )
+        }
+    }
     Box(
         modifier = modifier
             .pillContentSize(layout, settings)
             .cameraHoleMask(deadZone, cameraCentreInPillDp, cameraGapDp, settings.width)
             .graphicsLayer {
                 com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.CollapsedContent)
-                val slide = layerSlidePx(this)
+                val (slide, layerAlpha) = collapsedLayerQ.value
                 translationX = slide
-                val enterShare = if (maxSlidePx > 0f) {
-                    // A swipe's new card, in the frame before its slide starts, counts as the start of the slide
-                    val enterPx = if (entersNow()) maxSlidePx * PILL_ENTER_DISTANCE_FRACTION else abs(ui.pillEnter.value)
-                    (enterPx / (maxSlidePx * PILL_ENTER_DISTANCE_FRACTION)).coerceIn(0f, 1f)
-                } else 0f
-                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.CollapsedAlpha, layout.collapsedAlpha)
-                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.FadePresence, fade.factor)
-                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Chime, ui.chimeShow.value)
-                com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillEnter, ui.pillEnter.value)
-                alpha = layout.collapsedAlpha * fade.factor * (1f - PILL_ENTER_FADE * enterShare) * (1f - ui.chimeShow.value)
+                if (com.agupta07505.smartisland.util.BatteryDiagnostics.enabled) {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.CollapsedAlpha, layerAlpha)
+                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.PillEnter, slide)
+                }
+                alpha = layerAlpha
             }
     ) {
         CollapsedCardSwap(layout, fade, shownMode, idleFrame, settings, ui, animSpeed, cameraGapDp,

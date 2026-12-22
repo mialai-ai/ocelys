@@ -50,4 +50,15 @@ class ShellLayerQuantizeTest {
         assertTrue(ShellLayerQuantize.mergeActive(0.01f))
         assertTrue(ShellLayerQuantize.mergeActive(1f))
     }
+
+    @Test
+    fun `fusion au repos exact aux deux bouts`() {
+        assertTrue(ShellLayerQuantize.mergeAtRest(0f))
+        assertTrue(ShellLayerQuantize.mergeAtRest(0.0004f))
+        assertTrue(ShellLayerQuantize.mergeAtRest(1f))
+        assertTrue(ShellLayerQuantize.mergeAtRest(0.9996f))
+        assertFalse(ShellLayerQuantize.mergeAtRest(0.5f))
+        assertFalse(ShellLayerQuantize.mergeAtRest(0.01f))
+        assertFalse(ShellLayerQuantize.mergeAtRest(0.99f))
+    }
 }
