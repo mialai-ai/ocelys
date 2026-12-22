@@ -17,6 +17,7 @@ import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Collections
@@ -677,6 +678,7 @@ object BatteryDiagnostics {
         enabled = true
         reset()
         loadCounters(context)
+        startWriteTrace()
         startScreenTracking(context)
         startPeriodicSave(context)
     }
@@ -777,6 +779,42 @@ object BatteryDiagnostics {
     private val procCaptures = AtomicLong(0)
     private val drawListenerCalls = AtomicLong(0)
 
+    // BUG-020 outil de trace (demande Miai) : timeline par
+    // seconde + écritures d'état Compose échantillonnées,
+    // diagnostic activé seulement, anneaux bornés, aucun réseau.
+    private val frameTrace = FrameTrace()
+    private val stateWriteTrace = StateWriteTrace()
+    private var writeObserverDispose: (() -> Unit)? = null
+
+    private fun startWriteTrace() {
+        if (writeObserverDispose != null) return
+        val handle = Snapshot.registerGlobalWriteObserver { state ->
+            if (!enabled) return@registerGlobalWriteObserver
+            val now = SystemClock.elapsedRealtime()
+            frameTrace.onStateWrite(now)
+            val cls = state.javaClass.name
+            if (stateWriteTrace.onWrite(cls)) {
+                val caller = Throwable().stackTrace
+                    .firstOrNull { frame ->
+                        val c = frame.className
+                        c.startsWith("com.agupta07505") &&
+                            !c.contains("BatteryDiagnostics") &&
+                            !c.contains("FrameTrace")
+                    }
+                    ?.let { frame ->
+                        frame.className.substringAfterLast('.') + "." + frame.methodName
+                    } ?: ""
+                stateWriteTrace.recordCaller(cls, caller)
+            }
+        }
+        writeObserverDispose = { handle.dispose() }
+    }
+
+    private fun stopWriteTrace() {
+        writeObserverDispose?.invoke()
+        writeObserverDispose = null
+    }
+
     fun updateEnabled(context: Context, value: Boolean,
                       durationMinutes: Int = plannedDurationMinutes) {
         loadBisectCuts(context)
@@ -797,12 +835,14 @@ object BatteryDiagnostics {
             countersSavedAtMs = 0L
                 screenPartialOldSave = false
             reset()
+            startWriteTrace()
             startScreenTracking(context)
             saveCounters(context)
             startPeriodicSave(context)
         } else if (!value && enabled) {
             saveCounters(context)
             enabled = false
+            stopWriteTrace()
             stopScreenTracking()
             stopPeriodicSave()
             detachDrawListeners()
@@ -840,6 +880,8 @@ object BatteryDiagnostics {
         // instances courantes toujours comptées, durées reparties.
         ambientRegistry.reset(SystemClock.elapsedRealtime())
         finiteRegistry.reset()
+        frameTrace.reset()
+        stateWriteTrace.reset()
         instanceRegistry.reset()
         ambientInstanceIds.clear()
         // Segments repartis à zéro ; si le watcher tourne déjà (reset
@@ -938,6 +980,7 @@ object BatteryDiagnostics {
 
     fun onNotificationPost(packageName: String? = null, repost: Boolean = false) {
         if (!enabled) return
+        frameTrace.onNotification(SystemClock.elapsedRealtime())
         notificationPosts.incrementAndGet()
         if (repost) notificationReposts.incrementAndGet()
         if (!packageName.isNullOrBlank()) synchronized(topPackages) {
@@ -959,7 +1002,16 @@ object BatteryDiagnostics {
     fun onIslandDraw() { if (enabled) islandDraws.incrementAndGet() }
     /** Exécution d'une lambda de couche nommée, phase dessin seulement. */
     fun onLayerFrame(layer: IslandLayer) {
-        if (enabled) layerFrames[layer.ordinal].incrementAndGet()
+        if (!enabled) return
+        layerFrames[layer.ordinal].incrementAndGet()
+        when (layer) {
+            IslandLayer.Shell -> frameTrace.onShellExec(SystemClock.elapsedRealtime())
+            IslandLayer.ValueDraw -> frameTrace.onValueDraw(SystemClock.elapsedRealtime())
+            IslandLayer.Secondary -> frameTrace.onSecondaryExec(SystemClock.elapsedRealtime())
+            IslandLayer.ShellAnimatedSize ->
+                frameTrace.onAnimatedSizeExec(SystemClock.elapsedRealtime())
+            else -> Unit
+        }
     }
 
     /**
@@ -973,6 +1025,9 @@ object BatteryDiagnostics {
         if (CpuCostReport.inputChanged(last, value, 0.0001f)) {
             layerInputLast[input.ordinal] = value
             layerInputChanges[input.ordinal].incrementAndGet()
+            if (input == LayerInput.ShellLayoutWidthPx) {
+                frameTrace.onWidthChange(SystemClock.elapsedRealtime())
+            }
         }
     }
     fun onSettingsRecomposition() { if (enabled) settingsRecompositions.incrementAndGet() }
@@ -1419,6 +1474,9 @@ object BatteryDiagnostics {
                 stats.drawsScreenOff.incrementAndGet()
             }
             stats.recordDraw(nowNs, last)
+            if (entry.surface == BatterySurface.Island) {
+                frameTrace.onIslandDraw(SystemClock.elapsedRealtime())
+            }
         }
         entry.listener = listener
         runCatching { view.viewTreeObserver.addOnDrawListener(listener) }
@@ -1633,6 +1691,8 @@ object BatteryDiagnostics {
             appendWindowSection()
             appendLine()
             appendJournalSection()
+            appendLine()
+            appendFrameTraceSection()
             appendLine()
             appendCpuCostSection(threadNow, cpuDeltaMs, captureMs)
             appendLine()
@@ -2342,6 +2402,80 @@ object BatteryDiagnostics {
             "${BatteryReportFormat.ms(disk.totalNs)}, moyenne " +
             "${BatteryReportFormat.ms(disk.averageNs)}, max " +
             BatteryReportFormat.ms(disk.maxNs))
+    }
+
+
+    /**
+     * BUG-020 outil de trace (demande Miai) : timeline par
+     * seconde, transition vers la boucle pleine et écritures
+     * d'état Compose échantillonnées avec fonction écrivante.
+     * Les compteurs agrégés ne disent pas quand la boucle
+     * s'arme ; cette section corrèle dessins/s, couches,
+     * largeur, notifications et écritures d'état dans le temps.
+     */
+    private fun StringBuilder.appendFrameTraceSection() {
+        appendLine("Trace frames et écritures d'état (diagnostic seulement) :")
+        val buckets = frameTrace.snapshot()
+        if (buckets.isEmpty()) {
+            appendLine("- aucune trace : diagnostic activé trop récemment ou " +
+                "processus redémarré depuis la dernière mesure")
+        } else {
+            val first = buckets.first().startElapsedMs
+            fun rel(bucket: FrameTrace.Bucket): Long =
+                (bucket.startElapsedMs - first) / 1000L
+            val peak = buckets.maxByOrNull { it.islandDraws }
+            appendLine("- secondes tracées : ${buckets.size} " +
+                "(anneau borné 30 min, seau d'1 s)")
+            if (peak != null) {
+                appendLine("- pic dessins île : ${peak.islandDraws}/s à " +
+                    "t+${rel(peak)} s (coque ${peak.shellExec}/s, " +
+                    "valeur ${peak.valueDraw}/s, secondaire " +
+                    "${peak.secondaryExec}/s, taille ${peak.animatedSizeExec}/s, " +
+                    "largeur ${peak.widthChanges} changements/s, " +
+                    "écritures d'état ${peak.stateWrites}/s)")
+            }
+            val loopAt = FrameTrace.firstSustainedLoopSecond(buckets)
+            if (loopAt >= 0L) {
+                val loopRel = (loopAt - first) / 1000L
+                appendLine("- première boucle soutenue (>30 dessins/s, 5 s) : " +
+                    "t+$loopRel s")
+                buckets.filter {
+                    it.startElapsedMs in (loopAt - 10_000L) until (loopAt + 5_000L)
+                }.forEach { b ->
+                    appendLine("- t+${rel(b)} s : dessins ${b.islandDraws}/s, " +
+                        "coque ${b.shellExec}/s, valeur ${b.valueDraw}/s, " +
+                        "secondaire ${b.secondaryExec}/s, taille " +
+                        "${b.animatedSizeExec}/s, largeur ${b.widthChanges}/s, " +
+                        "notifications ${b.notifications}, écritures " +
+                        "d'état ${b.stateWrites}/s")
+                }
+            } else {
+                appendLine("- aucune boucle soutenue (>30 dessins/s, 5 s) " +
+                    "dans la trace")
+            }
+            // Timeline par minute : moyenne dessins/s et max.
+            val byMinute = buckets.groupBy { rel(it) / 60L }
+            byMinute.entries.sortedBy { it.key }.forEach { (minute, list) ->
+                val avg = list.sumOf { it.islandDraws }.toDouble() / list.size
+                val max = list.maxOf { it.islandDraws }
+                val notif = list.sumOf { it.notifications }
+                val writes = list.sumOf { it.stateWrites }
+                appendLine("- minute ${minute + 1} : dessins île " +
+                    String.format(Locale.FRANCE, "%.1f", avg) +
+                    "/s en moyenne, max $max/s, notifications $notif, " +
+                    "écritures d'état $writes")
+            }
+        }
+        val (totalWrites, writeEntries) = stateWriteTrace.snapshot()
+        appendLine("- écritures d'état Compose observées : $totalWrites " +
+            "(observateur global, diagnostic seulement ; pile " +
+            "échantillonnée, fonction écrivante indicative)")
+        writeEntries.take(20).forEach { (name, entry) ->
+            appendLine("- écritures $name : ${entry.writes}" +
+                if (entry.sampledCaller.isNotBlank()) {
+                    ", écrivain échantillonné ${entry.sampledCaller}"
+                } else "")
+        }
     }
 
     private fun StringBuilder.appendDiagnosticCostSection(captureMs: Long) {
