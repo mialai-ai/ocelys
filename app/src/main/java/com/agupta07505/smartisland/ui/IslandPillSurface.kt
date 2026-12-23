@@ -10,6 +10,7 @@ package com.agupta07505.smartisland.ui
 import android.graphics.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.drawBehind
@@ -88,8 +89,39 @@ internal fun Modifier.islandPillSurface(
     /** Shell's corner radius, the edge pill's swap runs it down to the pill's own corner. */
     shellRadius: () -> Dp = { layout.safeRadius },
     /** BUG-020 bissection : coupures diagnostic effectives (0 = normal). */
-    bisectCuts: Int = 0
+    bisectCuts: Int = 0,
+    /**
+     * BUG-020 (1.11.56) : contexte éligible au coupe-circuit de
+     * coque, lu en phase couche (carte fermée, alpha externe 1,
+     * aucun swap, île-widget fermée, pas de pilule de bord).
+     */
+    governorEligible: () -> Boolean = { false }
 ): Modifier {
+    // BUG-020 (1.11.56) : gel du coupe-circuit. La boucle prouvée
+    // ~60/s à entrées constantes devient inoffensive : taille fixe
+    // (pas de nœud layout permanent), aucun graphicsLayer (ni
+    // coque, ni ombre, ni clip), fond dessiné à valeurs figées,
+    // contenu et gestes de l'appelant inchangés. C'est la
+    // configuration proche du « squelette » mesuré en chute
+    // (1,3/s) en 1.11.55. Jamais pendant une carte développée,
+    // un bord ou un côte-à-côte : garde immédiate, le dégel suit
+    // par l'événement réel.
+    val frozen = com.agupta07505.smartisland.util.ShellGovernor.frozen
+    if (frozen != null && !wiring.view.expanded && edgeMotion == null &&
+        !pickerSideBySide && bisectCuts == 0
+    ) {
+        return this
+            .offset(x = frozen.offsetXDp.dp, y = frozen.offsetYDp.dp)
+            .size(frozen.widthDp.dp, frozen.heightDp.dp)
+            .islandShellSurface(
+                radius = { frozen.radiusDp.dp },
+                topRoundness = { frozen.topRoundness },
+                brush = null,
+                color = layout.pillBackgroundColor,
+                alpha = { frozen.surfaceAlpha },
+                side = edgeSide
+            )
+    }
     val inputs = rememberShellInputs(
         settings, layout, secondary, pillExit, switchScaleAnim, wiring, ui,
         topRoundness, pickerSideBySide, shellOpacity, shellHidden, shellRadius,
@@ -100,8 +132,10 @@ internal fun Modifier.islandPillSurface(
     val cutShadow = bisectCuts and com.agupta07505.smartisland.util.BisectCut.Shadow.bit != 0
     val cutClip = bisectCuts and com.agupta07505.smartisland.util.BisectCut.Clip.bit != 0
     val cutSurface = bisectCuts and com.agupta07505.smartisland.util.BisectCut.ShellSurface.bit != 0
+    val governorEligibleNow by rememberUpdatedState(governorEligible)
     val layer = ShellLayer(
-        inputs, edgeCentreDp, edgeMotion != null, screenWidthDp
+        inputs, edgeCentreDp, edgeMotion != null, screenWidthDp,
+        governorEligible = { governorEligibleNow() }
     )
     // BUG-020 bissection coupure 9 : coque vide à la même taille
     // animée, sans couche/fond/ombre/clip/contours ; les gestes
@@ -418,7 +452,8 @@ private class ShellLayer(
     val inputs: ShellInputs,
     val edgeCentreDp: ((Float) -> Float)?,
     val edgeLayout: Boolean,
-    val screenWidthDp: Float
+    val screenWidthDp: Float,
+    val governorEligible: () -> Boolean = { false }
 )
 
 /**
@@ -560,6 +595,48 @@ private fun GraphicsLayerScope.applyShellLayer(l: ShellLayer) {
     translationY += SwipeDownPull.topAnchorShiftPx(pullScaleY, size.height)
     // Only the pill exit fades the layer
     alpha = if (inputs.shellHidden.value) 0f else inputs.layerAlpha.value
+    // BUG-020 (1.11.56) : coupe-circuit. Compté seulement au repos
+    // strict et hors bissection diagnostic (les segments doivent
+    // mesurer la boucle, pas la geler). Toute animation légitime
+    // change la signature ou sort du repos et réinitialise la
+    // fenêtre ; visualiseur et textes défilants restent sous le
+    // seuil. Voir ShellFrameGovernorRules.
+    val diag = com.agupta07505.smartisland.util.BatteryDiagnostics
+    val bisecting = diag.enabled &&
+        (diag.bisectCuts() != 0 || diag.bisectCuts2() != 0)
+    val atRest = !bisecting && l.governorEligible() &&
+        com.agupta07505.smartisland.model.ShellFrameGovernorRules.atRest(
+            expanded = inputs.expanded.value,
+            swapActive = inputs.swap.value != null,
+            edgeLayout = l.edgeLayout,
+            alpha = alpha,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            pull = inputs.swipePull.value,
+            mergeAtRest = inputs.idleCloseMerge.value ||
+                ShellLayerQuantize.mergeAtRest(inputs.merge.value),
+            holdGlow = inputs.holdGlow.value,
+            lockCue = inputs.lockCue.value,
+            dragXPx = inputs.pillDragXPx.value,
+            dragYPx = inputs.dragOffsetPx.value,
+            slideXDp = inputs.slideXDp.value,
+            slideYDp = inputs.slideYDp.value
+        )
+    com.agupta07505.smartisland.util.ShellGovernor.onShellFrame(
+        eligible = atRest,
+        signature = com.agupta07505.smartisland.model.ShellRestSignature.of(
+            size.width, size.height, translationX, translationY,
+            alpha, scaleX, scaleY
+        ),
+        contextLabel = "carte fermée, repos strict",
+        widthDp = size.width / density,
+        heightDp = size.height / density,
+        offsetXDp = translationX / density,
+        offsetYDp = translationY / density,
+        radiusDp = inputs.shellRadius.value.value,
+        topRoundness = inputs.topRoundness.value,
+        surfaceAlpha = inputs.surfaceAlpha.value
+    )
 }
 
 private fun GraphicsLayerScope.placeShell(

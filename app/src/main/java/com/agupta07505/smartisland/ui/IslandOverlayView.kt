@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -299,6 +300,32 @@ fun IslandOverlayView(
     // a card that is pre-composed while collapsed reports its real height itself
     val animSpeedNow = settings.animationSpeed(isLandscape)
     val screenOn = rememberScreenInteractive()
+    // BUG-020 (1.11.56) : coupe-circuit de coque. La clé de
+    // contexte regroupe les événements réels qui dégèlent :
+    // expansion, notifications, sélection, île-widget,
+    // orientation, réglages, touche, écran. Le gel expire aussi
+    // tout seul (réessai borné, jamais un état figé définitif).
+    val governorContextKey = listOf(
+        expanded, notifications.map { it.key }, selectedIndex,
+        widgetIslandOpen, isLandscape, settings.hashCode(),
+        ui.userInteractionTimestamp, screenOn, appsLauncherOpen
+    ).toString()
+    LaunchedEffect(governorContextKey) {
+        com.agupta07505.smartisland.util.ShellGovernor
+            .bind(context, governorContextKey)
+    }
+    val shellFrozen =
+        com.agupta07505.smartisland.util.ShellGovernor.frozen != null
+    LaunchedEffect(shellFrozen) {
+        if (shellFrozen) {
+            kotlinx.coroutines.delay(
+                com.agupta07505.smartisland.model
+                    .ShellFrameGovernorRules.MAX_FREEZE_MS
+            )
+            com.agupta07505.smartisland.util.ShellGovernor
+                .unfreeze("expiration du gel, réessai automatique")
+        }
+    }
     val prewarmWanted = notifications.isNotEmpty() &&
         CardPrewarm.shouldPrewarm(activeMode, screenOn, fullscreenHidden || pillHidden)
     var expandedHeight by rememberExpandedHeight(activeMode, notifications.isEmpty(), expanded, prewarmWanted)
@@ -628,13 +655,23 @@ fun IslandOverlayView(
             )
             Box(
                 modifier = Modifier
-                    .then(if (cutOuterAlpha) Modifier else Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellOuterAlpha); alpha = shellOuterAlpha.value })
+                    // BUG-020 (1.11.56) : pendant un gel du
+                    // coupe-circuit, l'alpha externe (valait 1,
+                    // condition d'éligibilité) n'a plus de nœud.
+                    .then(if (cutOuterAlpha || shellFrozen) Modifier else Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellOuterAlpha); alpha = shellOuterAlpha.value })
                     .islandPillSurface(layoutSettings.forCard(mediaShell), layout, secondary, pillExit, switchScaleAnim,
                         wiring, ui, topRoundness, pickerSideBySide, twoIslandsDrawn, { mediaShellOpacity.value },
                         reportBounds = surfaceBack, shellHidden = { closingOntoIdle() || FaceIdShell.covering },
                         palette = palette, edgeSide = edgeShellSide, edgeCentreDp = edgeCentreDp,
                         edgeMotion = edgeShellMotion, screenWidthDp = screenWidth.value,
-                        shellRadius = { swapShellRadius(ui.swapRealOpenOrNull(wiring.view.expanded) ?: 1f) }, bisectCuts = bisectCuts)
+                        shellRadius = { swapShellRadius(ui.swapRealOpenOrNull(wiring.view.expanded) ?: 1f) }, bisectCuts = bisectCuts,
+                        governorEligible = {
+                            !expanded && !ui.tapSwapActive &&
+                                !widgetIslandOpen && !edgeLayoutOn &&
+                                !pickerSideBySide && screenOn &&
+                                shellOuterAlpha.value >= 0.999f &&
+                                !closingOntoIdle() && !FaceIdShell.covering
+                        })
                     .then(if (cutMainGestures) Modifier else Modifier.islandMainGestures(
                         settings = settings,
                         isInputActive = isInputActive,

@@ -1624,6 +1624,77 @@ object BatteryDiagnostics {
     }
 
     /**
+     * BUG-020 (1.11.56) : base du coupe-circuit de coque, capturée
+     * au début de sa fenêtre d'observation, diagnostic activé
+     * seulement. Au déclenchement, le delta nomme les couches et
+     * écrivains actifs pendant la boucle prouvée.
+     */
+    class GovernorBaseline internal constructor(
+        internal val layers: LongArray,
+        internal val totalWrites: Long,
+        internal val writers: Map<String, Long>
+    )
+
+    fun captureGovernorBaseline(): GovernorBaseline? {
+        if (!enabled) return null
+        val (total, entries) = stateWriteTrace.snapshot()
+        return GovernorBaseline(
+            LongArray(layerFrames.size) { layerFrames[it].get() },
+            total,
+            entries.associate { (key, entry) -> key to entry.writes }
+        )
+    }
+
+    fun formatGovernorDelta(
+        baseline: GovernorBaseline?,
+        seconds: Float
+    ): String {
+        if (baseline == null) {
+            return "diagnostic coupé pendant la fenêtre, " +
+                "couches/écrivains non nommés"
+        }
+        val span = seconds.coerceAtLeast(0.1f)
+        fun rate(delta: Long): String = String.format(
+            java.util.Locale.FRANCE, "%.1f/s", delta / span
+        )
+        val topLayers = IslandLayer.entries
+            .map { it to (layerFrames[it.ordinal].get() -
+                baseline.layers[it.ordinal]) }
+            .filter { it.second > 0L }
+            .sortedByDescending { it.second }
+            .take(5)
+            .joinToString(", ") { "${it.first.label} ${rate(it.second)}" }
+        val (total, entries) = stateWriteTrace.snapshot()
+        val topWriters = entries
+            .map { (key, entry) ->
+                key to (entry.writes - (baseline.writers[key] ?: 0L))
+            }
+            .filter { it.second > 0L }
+            .sortedByDescending { it.second }
+            .take(5)
+            .joinToString(", ") { "${it.first} ${rate(it.second)}" }
+        return "top couches : ${topLayers.ifEmpty { "aucune" }} ; " +
+            "écritures d'état ${rate(total - baseline.totalWrites)}" +
+            " (top écrivains : ${topWriters.ifEmpty { "aucun" }})"
+    }
+
+    /** BUG-020 (1.11.56) : traces du coupe-circuit de coque. */
+    private fun StringBuilder.appendGovernorSection() {
+        appendLine("Coupe-circuit de coque (gouverneur d'images) :")
+        val traces = ShellGovernor.tracesSnapshot()
+        if (traces.isEmpty()) {
+            appendLine("- aucun déclenchement enregistré " +
+                "(seuil 38 dessins/s soutenus 3 s à entrées " +
+                "constantes, carte fermée, hors animation légitime)")
+        }
+        traces.forEach { appendLine("- $it") }
+        appendLine("- état actuel : " +
+            if (ShellGovernor.frozen != null) {
+                "coque figée en état statique"
+            } else "enveloppe normale")
+    }
+
+    /**
      * BUG-020 : valeur d'entrée lue par une lambda de couche ; comptée
      * seulement si elle a changé au-delà d'un epsilon invisible.
      * Diagnostic coupé : un booléen lu, rien d'autre.
@@ -2308,6 +2379,8 @@ object BatteryDiagnostics {
             appendThreadCpuSection(threadNow, cpuDeltaMs, mainDeltaMs)
             appendLine()
             appendSurfaceSection(elapsed)
+            appendLine()
+            appendGovernorSection()
             appendLine()
             appendIslandWindowDrawSection(elapsed)
             appendLine()

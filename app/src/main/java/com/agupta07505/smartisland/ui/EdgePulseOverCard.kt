@@ -54,16 +54,21 @@ internal fun EdgeOverCardPill(
     val shape = rememberEdgePulseShape(card, layout, redacted)
     val growth = rememberEdgePulseGrowth(shape, animSpeed)
     val fade = rememberPulsePeakFade(card, animSpeed, fadeInMs = OVER_CARD_FADE_IN_MS, fadeOutMs = OVER_CARD_FADE_OUT_MS)
+    // Thicker by the line's height too; drawn over the strip, so the card beside it stays where it is
+    val lineExtra = rememberPulseLineExtra(card, animSpeed)
+    val growthShape = growth.shape
+    val drawCard = fade.card
+    // BUG-020 (1.11.56) : même durcissement que le pulse principal,
+    // aucun nœud d'effet ni borne composé au repos.
+    if (growthShape == null || drawCard == null || fade.alphaNow <= 0f) {
+        if (ui.pulseCoverOf !== NoPulseCover) ui.pulseCoverOf = NoPulseCover
+        return
+    }
     SideEffect {
         ui.pulseCoverOf = { id -> if (id == TapSwap.CUTOUT_EDGE_PILL) pulseCoverCurve(fade.alphaNow) else 0f }
     }
     DisposableEffect(ui) { onDispose { ui.pulseCoverOf = NoPulseCover } }
     val bounds = remember { arrayOfNulls<Rect>(1) }
-    // Thicker by the line's height too; drawn over the strip, so the card beside it stays where it is
-    val lineExtra = rememberPulseLineExtra(card, animSpeed)
-    val growthShape = growth.shape
-    val drawCard = fade.card
-    if (growthShape == null || drawCard == null || fade.alphaNow <= 0f) return
     val grown = growth.grownLayout(layout, EdgePillLayoutMath.holeCentreYDp(layout), hasSecondary = false)
         ?: return
     val drawLayout = EdgePillLayoutMath.thickened(grown, lineExtra.value)

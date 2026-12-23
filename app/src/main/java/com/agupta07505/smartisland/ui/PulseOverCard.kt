@@ -150,6 +150,21 @@ internal fun PulseOverCardPill(
 ) {
     // the edge layout has no such pill: its own over-card pulse sets the cover then
     val over = layout.overCard ?: return
+    // BUG-020 (1.11.56) : durcissement pulse. Mesure 1.11.55 : le
+    // pulse composé sans dessiner tient seul la boucle ~60/s, et
+    // retirer n'importe quelle pièce (SideEffect, DisposableEffect,
+    // zone de fermeture, visible dérivé) la fait chuter. Au repos,
+    // il ne reste donc que le visible dérivé, seule lecture
+    // nécessaire pour se réveiller ; zone de fermeture, bornes,
+    // décalage caméra et lectures d'état ne sont composés que
+    // pendant un pulse visible, comportement alors identique.
+    val visible by remember(over) { derivedStateOf { over.fade.alphaNow > 0f } }
+    if (!visible) {
+        // Couverture remise à zéro une fois, sans nœud d'effet :
+        // affectation d'un champ simple, idempotente.
+        if (ui.pulseCoverOf !== NoPulseCover) ui.pulseCoverOf = NoPulseCover
+        return
+    }
     SideEffect {
         ui.pulseCoverOf = { id -> if (id == TapSwap.CUTOUT_PILL_SPOT) pulseCoverCurve(over.fade.alphaNow) else 0f }
     }
@@ -160,8 +175,6 @@ internal fun PulseOverCardPill(
     val closeZone = rememberExpandedCloseZone(settings, isLandscape, layout.cameraBand, layout.collapsedMainOffset.value)
     val density = LocalDensity.current.density
     val cameraShiftDp = PulseWidth.cameraShiftDp(layout.pulseCamera.centreInPillDp, settings.width) - over.centreShiftNow
-    val visible by remember(over) { derivedStateOf { over.fade.alphaNow > 0f } }
-    if (!visible) return
     val notch = settings.enableNotchMode
     val radius = settings.cornerRadius.dp.coerceAtMost((settings.height / 2f).dp)
     val shape = if (notch) RoundedCornerShape(bottomStart = radius, bottomEnd = radius) else RoundedCornerShape(radius)
