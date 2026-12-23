@@ -24,6 +24,8 @@ l'appareil de test Android 13 ne l'a pas confirmé.
 - `BATTERIE.md` — méthode de diagnostic, mesures, hypothèses
   prouvées / écartées / provisoires. Le problème batterie écran
   allumé n'est pas déclaré réglé.
+- `batterie/` — conclusions argumentées transmissibles à un
+  relecteur externe, index dans `batterie/README.md`.
 - `BUGS-CONNUS.md` — familles de bugs ouvertes ou livrées à tester,
   avec le détail, pas seulement des numéros.
 - `HISTORIQUE.md` — grandes étapes, décisions et abandons.
