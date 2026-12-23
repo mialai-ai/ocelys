@@ -142,3 +142,34 @@ chiffres viennent des rapports diagnostic du mainteneur.
   couches nommées pendant le gel désigneront le sous-arbre.
 - Aucune déclaration « réglé » avant une mesure longue basse du
   mainteneur en configuration réelle.
+
+
+## Suite 1.11.58 → 1.11.59 (mesure du mainteneur)
+
+- Rapport 1.11.58 : écran allumé 4 min 10, CPU 67,2 % d'un cœur,
+  île principale 59,4 dessins/s, gels répétés à 57-64 dessins/s
+  de coque, dégels par contexte changé (champ nommé) ou
+  expiration 120 s, écritures d'état 0,3/s au déclenchement.
+- Pendant le gel étendu : dessins île 59,3-60,1/s, CPU processus
+  63,4-71,3 % d'un cœur, top couches = « Surface coque
+  (dessin) » seule à ~60/s ; coque principale, boîtes
+  glyphe/valeur et anti-marquage à 0,0-0,1/s. Les traces
+  anciennes persistées (avant 14 h 23) sont distinguées : elles
+  n'ont ni contexte figé ni mesures pendant le gel.
+- Lecture : le gel étendu a bien arrêté l'intérieur compté, mais
+  un sous-arbre non compté invalide encore la fenêtre à ~60/s,
+  la surface de coque suivant chaque redessin. Candidat nommé par
+  les mesures antérieures : le pulse composé sans dessiner
+  tenait seul la boucle en 1.11.54 et restait composé pendant le
+  gel (visible dérivé seulement, `ui/PulseOverCard.kt`).
+- Durcissement 1.11.59 : pendant un gel, pulse, Face ID,
+  île-widget fermée, bulle de glissement, poignée fenêtre
+  flottante et carillon/moments/météo ne sont plus composés ;
+  compagnons visibles (secondaire, tertiaire, pastilles, coin,
+  fond de fusion), contenu statique et gestes inchangés ; tout
+  événement réel dégèle par le contexte. Hors gel, visible
+  intact, visualiseur ~18 images/s, textes fluides.
+- Cause précise toujours non nommée ; si la boucle survit, la
+  trace de dégel (dessins/CPU/couches pendant le gel) désignera
+  le sous-arbre restant. Aucune déclaration « réglé » avant une
+  mesure longue basse du mainteneur, aucun nouveau test imposé.

@@ -156,8 +156,10 @@ object ShellGovernor {
                     "Coque et contenu replié figés en état statique " +
                     "(taille fixe, sans couche/ombre/clip/taille " +
                     "animée ni pile animée du contenu, gate ambiant " +
-                    "fermé sur le contenu, préchauffage et sink " +
-                    "coupés, gestes inchangés) jusqu'au prochain " +
+                    "fermé sur le contenu, préchauffage, sink, " +
+                    "pulse, Face ID, île-widget fermée, poignée et " +
+                    "carillon/moments/météo non composés, gestes " +
+                    "inchangés) jusqu'au prochain " +
                     "événement réel ou " +
                     "${ShellFrameGovernorRules.MAX_FREEZE_MS / 1000} s."
             )

@@ -1700,13 +1700,35 @@ object BatteryDiagnostics {
     /** BUG-020 (1.11.56) : traces du coupe-circuit de coque. */
     private fun StringBuilder.appendGovernorSection() {
         appendLine("Coupe-circuit de coque (gouverneur d'images) :")
-        val traces = ShellGovernor.tracesSnapshot()
+        // BUG-020 (1.11.59) : rapport nettoyé à la demande du
+        // mainteneur — anciennes traces persistées hors fenêtre
+        // des compteurs exclues, doublons supprimés, contexte figé
+        // raccourci ; chiffres, cause de dégel et couches pendant
+        // le gel conservés, lisibles et récupérables.
+        val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.FRANCE)
+        val all = ShellGovernor.tracesSnapshot()
+        val inWindow = all.filter { trace ->
+            val stamp = trace.substringAfter(" ", "")
+                .substringBefore(" :")
+            val at = runCatching { fmt.parse(stamp)?.time }.getOrNull()
+            at == null || startedAtMs <= 0L || at >= startedAtMs - 1000L
+        }.distinct()
+        val traces = inWindow.takeLast(12)
         if (traces.isEmpty()) {
             appendLine("- aucun déclenchement enregistré " +
                 "(seuil 38 dessins/s soutenus 3 s à entrées " +
                 "constantes, carte fermée, hors animation légitime)")
         }
-        traces.forEach { appendLine("- $it") }
+        if (all.size > traces.size) {
+            appendLine("- traces anciennes/hors fenêtre exclues : " +
+                "${all.size - traces.size}")
+        }
+        traces.forEach { trace ->
+            val short = trace
+                .replace(Regex(" ; contexte figé : .*?\. Coque et contenu.*?jusqu'au prochain événement réel ou 120 s\."), ".")
+                .replace(Regex(", signature .*? millièmes"), "")
+            appendLine("- $short")
+        }
         appendLine("- état actuel : " +
             if (ShellGovernor.frozen != null) {
                 "coque figée en état statique"
@@ -2412,27 +2434,17 @@ object BatteryDiagnostics {
             appendLine()
             appendAmbientSection()
             appendLine()
-            appendFiniteSection()
-            appendLine()
             appendLayerSection()
             appendLine()
             appendAutoBisectSection()
             appendLine()
             appendHypothesesSection(elapsed)
-            appendInstanceSection()
-            appendLine()
-            appendDurationSection()
-            appendLine()
-            appendWindowSection()
-            appendLine()
-            appendJournalSection()
-            appendLine()
             appendFrameTraceSection()
             appendLine()
             appendCpuCostSection(threadNow, cpuDeltaMs, captureMs)
             appendLine()
             appendLine("Compteurs (total et par minute) :")
-            snapshot().forEach { (label, value) ->
+            snapshot().filter { it.second > 0L }.forEach { (label, value) ->
                 appendLine(BatteryReportFormat.line(label, value, elapsed))
             }
             appendLine()
@@ -2456,8 +2468,6 @@ object BatteryDiagnostics {
             tops.forEach { (pkg, count) ->
                 appendLine(BatteryReportFormat.line(pkg, count, elapsed))
             }
-            appendLine()
-            appendDiagnosticCostSection(captureMs)
             appendLine()
             appendLimitsSection()
         }.trimEnd()

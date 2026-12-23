@@ -15,8 +15,13 @@ replié continuait à ~60/s (~29 200 exécutions par couche
 intérieure), sans écriture d'état ni recomposition au même
 rythme. La 1.11.58 étend le gel à l'intérieur et nomme dans les
 traces cause de dégel champ par champ, dessins/CPU/couches
-pendant le gel ; livrée à tester en usage normal, seul un usage
-long bas confirmera.
+pendant le gel. Mesure 1.11.58 (4 min 10 écran allumé) : toujours
+67,2 % d'un cœur et 59,4 dessins/s ; pendant le gel, seule
+« Surface coque (dessin) » restait à ~60/s, toutes les autres
+couches comptées à 0. La 1.11.59 retire pendant le gel les
+sous-arbres invisibles au repos encore composés (pulse, Face ID,
+île-widget fermée, poignée, carillon/moments/météo) ; seul un
+usage long bas confirmera.
 
 ## Principes (voir aussi `PRINCIPES.md` et `REGLES-PROJET.md`)
 
@@ -142,3 +147,14 @@ Verdicts argumentés sur les pistes externes (Mistral), preuves
 mesurées, durcissement et logs : dossier
 [`batterie/`](batterie/README.md), fichier transmissible
 [`batterie/conclusions-mistral-2026-12-23.md`](batterie/conclusions-mistral-2026-12-23.md).
+
+- 2026-12-23, 1.11.59 : mesure 1.11.58, gel étendu encore
+  inefficace (67,2 % d'un cœur, 59,4 dessins/s, gels 57-64/s,
+  écritures 0,3/s) ; pendant le gel, seule la surface de coque
+  (dessin) exécutait ~60/s, les autres couches comptées à 0.
+  Le pulse composé sans dessiner, qui tenait seul la boucle en
+  1.11.54, restait composé pendant le gel : gel minimal retirant
+  pulse, Face ID, île-widget fermée, bulle de glissement,
+  poignée et carillon/moments/météo pendant le gel, compagnons
+  visibles et gestes inchangés. Cause précise toujours non
+  nommée, non déclaré réglé avant usage long bas.

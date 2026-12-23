@@ -337,6 +337,18 @@ fun IslandOverlayView(
     }
     val shellFrozen =
         com.agupta07505.smartisland.util.ShellGovernor.frozen != null
+    // BUG-020 (1.11.59) : gel minimal. Rapport 1.11.58 : pendant
+    // le gel, seule « Surface coque (dessin) » restait à ~60/s,
+    // toutes les autres couches comptées à 0, CPU 67,2 % d'un
+    // cœur. Le pulse composé sans dessiner tenait seul la boucle
+    // en 1.11.54 et restait composé pendant le gel (visible
+    // dérivé seulement) : les sous-arbres invisibles au repos
+    // (pulse, Face ID, île-widget fermée, bulle de glissement,
+    // poignée, carillon/moments/météo) ne sont plus composés
+    // pendant un gel. Compagnons visibles et gestes inchangés ;
+    // tout événement réel dégèle par le contexte avant leur retour.
+    val frozenMinimal = shellFrozen && !expanded &&
+        !widgetIslandOpen && !edgeLayoutOn && !pickerSideBySide
     LaunchedEffect(shellFrozen) {
         if (shellFrozen) {
             kotlinx.coroutines.delay(
@@ -764,9 +776,7 @@ fun IslandOverlayView(
                         edgeLayoutOn = edgeLayoutOn,
                         bubbleShell = bubbleShell,
                         isLandscape = isLandscape,
-                        shellFrozen = shellFrozen && !expanded &&
-                            !widgetIslandOpen && !edgeLayoutOn &&
-                            !pickerSideBySide
+                        shellFrozen = frozenMinimal
                     )
                 }
 
@@ -775,7 +785,7 @@ fun IslandOverlayView(
                 // (sous-arbre composé invisible de plus) ; l'ouverture
                 // dégèle par le contexte et compose la carte alors.
                 if (!cutShellEmpty && (!cutCardHost || expanded) &&
-                    !(shellFrozen && !expanded)) ExpandedCardHost(
+                    !frozenMinimal) ExpandedCardHost(
                     expanded = expanded,
                     layout = layout,
                     settings = settings,
@@ -810,7 +820,7 @@ fun IslandOverlayView(
                     animSpeed = animSpeedNow
                 )
 
-                if (!cutShellEmpty && (!cutCardHost || expanded)) FloatingWindowHandle(
+                if (!cutShellEmpty && (!cutCardHost || expanded) && !frozenMinimal) FloatingWindowHandle(
                     enabled = expanded && !pickerSideBySide && !isInputActive && activeMode == IslandMode.Notification,
                     pullEnabled = settings.floatingWindowEnabled,
                     visible = !pickerSideBySide && !isInputActive && activeMode == IslandMode.Notification,
@@ -832,7 +842,7 @@ fun IslandOverlayView(
                 SecondaryBubble(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
                     cutoutNotifications, selectFromPill, wiring, ui, screenWidth.value)
             }
-            if (!cutShellEmpty && !cutOutsideShell && !cutWidgetIsland) WidgetIslandLayer(
+            if (!cutShellEmpty && !cutOutsideShell && !cutWidgetIsland && !frozenMinimal) WidgetIslandLayer(
                 open = widgetIslandOpen,
                 expanded = expanded,
                 hasCards = notifications.isNotEmpty(),
@@ -848,7 +858,7 @@ fun IslandOverlayView(
                 onShownChange = onWidgetIslandShownChange,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
-            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) PickerGlideBubble(settings, layout, secondary, cornerLockY)
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty && !frozenMinimal) PickerGlideBubble(settings, layout, secondary, cornerLockY)
             if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
                 selectFromPill, wiring, ui)
 
@@ -892,7 +902,7 @@ fun IslandOverlayView(
                             }
                         )
                 )
-            } else if (!cutShellEmpty && !cutOutsideShell && !cutPulse) PulseOverCardPill(
+            } else if (!cutShellEmpty && !cutOutsideShell && !cutPulse && !frozenMinimal) PulseOverCardPill(
                 layout, settings, animSpeedNow, ui, Modifier.align(Alignment.TopCenter),
                 // the camera band keeps what it does on the open island: tap puts it away, hold runs the long press
                 bandActive = portraitCenterTapIsIdleControl(isLandscape, settings.enableNotchMode,
@@ -914,7 +924,7 @@ fun IslandOverlayView(
             )
 
             // face ID scan (ui/FaceIdLayer.kt): drawn last, above the pill and every cutout
-            if (!cutShellEmpty && !cutOutsideShell && !cutFaceId) FaceIdLayer(
+            if (!cutShellEmpty && !cutOutsideShell && !cutFaceId && !frozenMinimal) FaceIdLayer(
                 settings = settings,
                 pillColor = layout.pillBackgroundColor,
                 centerOffsetX = layout.collapsedMainOffset,

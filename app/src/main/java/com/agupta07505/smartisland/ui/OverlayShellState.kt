@@ -267,7 +267,7 @@ internal fun BoxScope.CollapsedShellLayers(
         val tickCanHold = isLandscape && !settings.enableNotchMode
         // Batterie : carillon/moments/météo ne tournent pas sous une carte.
         val tickSuppressed = idleSuppressed || activeNotification != null
-        if (!cutTicks) {
+        if (!cutTicks && !shellFrozen) {
             HourChimeLayer(settings, ui, animSpeedNow, Modifier.align(Alignment.TopCenter).then(pillContentFade),
                 cameraBand = layout.cameraBand, slotSide = layout.slotSide, canHold = tickCanHold,
                 suppressed = tickSuppressed)
