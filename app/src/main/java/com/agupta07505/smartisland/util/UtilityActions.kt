@@ -329,14 +329,12 @@ object UtilityActions {
     fun wifiEnabled(context: Context): Boolean =
         (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
 
-    @Suppress("DEPRECATION")
     private fun toggleWifi(context: Context) {
-        val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
-        val enable = !wm.isWifiEnabled
-        when {
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> runCatchingLogged(TAG, "Could not toggle Wi-Fi") { wm.isWifiEnabled = enable }
-            else -> openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
-        }
+        // Audit : avant Android 10, setWifiEnabled exigait CHANGE_WIFI_STATE,
+        // permission non déclarée (règle projet : pas de nouvelle autorisation
+        // sans arbitrage) ; on ouvre les Réglages Wi-Fi, le repli de openPanel
+        // prend le relais là où le panneau n'existe pas.
+        openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
     }
 
     fun mobileDataEnabled(context: Context): Boolean {
@@ -387,7 +385,13 @@ object UtilityActions {
                 }
             }
             runCatchingLogged(TAG, "Could not clear the app cache") {
-                context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                context.cacheDir.listFiles()?.forEach { file ->
+                    // Audit : cache-path/exports (res/xml/file_paths.xml) contient
+                    // les exports CSV partagés via FileProvider, pas du cache
+                    // jetable — les supprimer invalide l'URI déjà partagée.
+                    if (file.isDirectory && file.name == "exports") return@forEach
+                    file.deleteRecursively()
+                }
             }
             main.post { toast(context, R.string.utility_cache_cleared) }
         }
