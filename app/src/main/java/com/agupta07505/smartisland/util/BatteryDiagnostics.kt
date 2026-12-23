@@ -1725,7 +1725,7 @@ object BatteryDiagnostics {
         }
         traces.forEach { trace ->
             val short = trace
-                .replace(Regex(" ; contexte figé : .*?\. Coque et contenu.*?jusqu'au prochain événement réel ou 120 s\."), ".")
+                .replace(Regex(" ; contexte figé : .*?[.] Coque et contenu.*?jusqu'au prochain événement réel ou 120 s[.]"), ".")
                 .replace(Regex(", signature .*? millièmes"), "")
             appendLine("- $short")
         }

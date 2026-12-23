@@ -173,3 +173,31 @@ chiffres viennent des rapports diagnostic du mainteneur.
   trace de dégel (dessins/CPU/couches pendant le gel) désignera
   le sous-arbre restant. Aucune déclaration « réglé » avant une
   mesure longue basse du mainteneur, aucun nouveau test imposé.
+
+
+## Dossier Mistral 1.11.58, verdicts vérifiés code + rapport
+
+- « Gel efficace sauf Surface coque (dessin) ~60/s pendant le
+  gel, CPU 63-68 % » : **prouvée** par les traces de dégel
+  1.11.58 (dessins île 59,3-60,1/s, CPU processus 63,4-71,3 %,
+  surface seule à ~60/s, autres couches comptées à 0,0-0,1/s).
+- « Branche gelée `IslandPillSurface` en retour anticipé
+  offset/size/`islandShellSurface` drawBehind sans
+  graphicsLayer » : **prouvée** dans le code
+  (`ui/IslandPillSurface.kt`, branche `frozen`) ; la surface
+  suit chaque redessin de la fenêtre, elle ne prouve pas à elle
+  seule la source.
+- « Coupable : animation Compose non stabilisée demandant le
+  vsync, test ressort non exécuté » : **partielle**. Compatible
+  avec l'invalidation sans écriture mesurée, mais aucun ressort
+  ni Animatable non stabilisé nommé dans la branche gelée, et
+  les écritures restent ~0,3/s au déclenchement ; candidat
+  mesuré antérieur : pulse composé sans dessiner tenant seul la
+  boucle en 1.11.54, encore composé pendant le gel 1.11.58,
+  retiré pendant le gel en 1.11.59.
+- « Ancêtres de la branche gelée à instrumenter » : **déjà
+  instrumentés** (racine fenêtre, anti-marquage/voile, sink,
+  alpha externe) et à 0,0-0,1/s pendant le gel 1.11.58 ; le
+  rapport nettoyé 1.11.59 garde chiffres, causes de dégel,
+  couches pendant le gel et verdicts, sans anciennes traces ni
+  doublons.
