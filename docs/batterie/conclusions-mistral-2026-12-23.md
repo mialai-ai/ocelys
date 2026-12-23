@@ -201,3 +201,51 @@ chiffres viennent des rapports diagnostic du mainteneur.
   rapport nettoyé 1.11.59 garde chiffres, causes de dégel,
   couches pendant le gel et verdicts, sans anciennes traces ni
   doublons.
+
+## Suite 1.11.59 → 1.11.60 (mesure du mainteneur, rapport mixte)
+
+- Rapport 1.11.59 : écran allumé 1 min 23, CPU écran allumé
+  62,3 % d'un cœur, île principale ~57 dessins/s ; écran éteint
+  2 min 28, CPU 0,2 % d'un cœur. Écran éteint toujours propre,
+  écran allumé toujours pas réglé.
+- Trois gels à comparer : (a) 24,3 s, notifications 3, mode
+  Notification : dessins île 59,6/s, CPU 61,4 %, seule
+  « Surface coque (dessin) » à 59,6/s, autres couches ~0,
+  écritures 0,8/s. (b) 154,1 s, notifications 3 → 0, mode
+  Notification → Empty au dégel : 1,9 dessin/s, CPU 2,2 %.
+  (c) gel en cours 22,9 s, notifications 0, mode Empty :
+  58,2 dessins/s, CPU 50,0 %, surface seule à 58,3/s.
+- Différence gel « efficace » / inefficace, nommée : ce n'est ni
+  les notifications ni le mode. (a) et (b) partagent le même
+  contexte de départ (3 notifications, carte fermée) et (c)
+  boucle aussi à 0 notification en mode Empty. Le gel (b)
+  incluait l'essentiel des 2 min 28 d'écran éteint de la
+  session : ses taux étaient divisés par le temps mural total,
+  écran éteint compris, d'où 1,9/s et 2,2 % trompeurs. Écran
+  allumé, aucun gel mesuré n'a fait chuter la boucle ; la
+  surface de coque dessinée sans couche suivait chaque
+  redessin de la fenêtre, toutes les autres couches comptées
+  à ~0 et les écritures d'état à 0,8-6,6/s.
+- Durcissement 1.11.60 : coque gelée et contenu statique
+  derrière une couche graphique constante unique (alpha 1,
+  aucune lecture d'état, ni ombre ni clip, comptée
+  « Gel statique coque+contenu ») pour isoler le dessin
+  statique des invalidations venues d'ailleurs dans la fenêtre
+  (compagnons, ancêtres) ; gate ambiant fermé pendant le gel
+  sur les compagnons visibles (secondaire, tertiaire, coin,
+  fond de fusion, doublon bulle d'origine), qui restent
+  dessinés à la même place ; pastilles empilées non composées
+  pendant un gel (visibles seulement carte développée, hors
+  gel). Gestes et tactile inchangés, hors gel visible intact,
+  visualiseur ~18 images/s, textes défilants fluides.
+- Logs : les traces de gel/dégel rapportent dessins, couches,
+  écritures et CPU aux secondes écran allumé de la fenêtre
+  (CPU ventilé écran allumé), nomment écran allumé/éteint
+  pendant le gel, top couches élargi à 8, et le rapport
+  nettoyé conserve le contexte court du gel (notifications,
+  mode actif, écran, carte développée). Si la boucle survit,
+  la trace nommera si la couche de gel réexécute, si la surface
+  suit encore, et dans quel contexte.
+- Cause précise toujours non nommée ; aucune déclaration
+  « réglé » avant une mesure longue basse du mainteneur en
+  configuration réelle, aucun nouveau test imposé.

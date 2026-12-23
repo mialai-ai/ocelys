@@ -226,7 +226,11 @@ internal fun BoxScope.CollapsedShellLayers(
                 },
             contentAlignment = Alignment.Center
         ) {
-            SecondaryBubbleContent(notification = activeNotification, settings = settings)
+            // BUG-020 (1.11.60) : pendant un gel, ce doublon
+            // replié suit le contenu statique, gate ambiant fermé.
+            AmbientGate(enabled = !shellFrozen) {
+                SecondaryBubbleContent(notification = activeNotification, settings = settings)
+            }
         }
     }
     // BUG-020 : instance de composition des couches repliées suivie

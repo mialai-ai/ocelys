@@ -155,7 +155,10 @@ enum class IslandLayer(val label: String) {
     SecondaryAnimatedSize("Taille animée bulle secondaire (layout)"),
     BackdropAnimatedSize("Taille animée fond de fusion (layout)"),
     EdgeAnimatedSize("Taille animée compagnon de bord (layout)"),
-    PulseAnimatedSize("Taille animée pulse sur carte (layout)")
+    PulseAnimatedSize("Taille animée pulse sur carte (layout)"),
+    // BUG-020 (1.11.60) : couche constante unique du gel statique
+    // (coque + contenu), comptée pour nommer si elle réexécute.
+    FrozenShell("Gel statique coque+contenu (graphicsLayer)")
 }
 
 /**
@@ -1635,19 +1638,26 @@ object BatteryDiagnostics {
         internal val writers: Map<String, Long>,
         internal val islandDraws: Long,
         internal val cpuMs: Long,
-        internal val atMs: Long
+        internal val atMs: Long,
+        internal val screenOnMs: Long,
+        internal val screenOffMs: Long,
+        internal val cpuOnMs: Long
     )
 
     fun captureGovernorBaseline(): GovernorBaseline? {
         if (!enabled) return null
         val (total, entries) = stateWriteTrace.snapshot()
+        val seg = screenSnapshot()
         return GovernorBaseline(
             LongArray(layerFrames.size) { layerFrames[it].get() },
             total,
             entries.associate { (key, entry) -> key to entry.writes },
             islandDraws.get(),
             Process.getElapsedCpuTime(),
-            SystemClock.elapsedRealtime()
+            SystemClock.elapsedRealtime(),
+            seg.screenOnMs,
+            seg.screenOffMs,
+            seg.cpuOnMs
         )
     }
 
@@ -1659,7 +1669,19 @@ object BatteryDiagnostics {
             return "diagnostic coupé pendant la fenêtre, " +
                 "couches/écrivains non nommés"
         }
-        val span = seconds.coerceAtLeast(0.1f)
+        // BUG-020 (1.11.60) : taux rapportés aux secondes écran
+        // ALLUMÉ de la fenêtre, pas au temps mural. Rapport
+        // 1.11.59 : un gel de 154 s incluant ~148 s d'écran
+        // éteint affichait 1,9 dessin/s et CPU 2,2 %, lu à tort
+        // comme un gel efficace selon le contexte ; écran
+        // allumé, tous les gels mesurés tournaient à ~58-60/s.
+        val seg = screenSnapshot()
+        val onSeconds = ((seg.screenOnMs - baseline.screenOnMs)
+            .coerceAtLeast(0L)) / 1000f
+        val offSeconds = ((seg.screenOffMs - baseline.screenOffMs)
+            .coerceAtLeast(0L)) / 1000f
+        val span = if (onSeconds >= 0.5f) onSeconds
+            else seconds.coerceAtLeast(0.1f)
         fun rate(delta: Long): String = String.format(
             java.util.Locale.FRANCE, "%.1f/s", delta / span
         )
@@ -1668,7 +1690,7 @@ object BatteryDiagnostics {
                 baseline.layers[it.ordinal]) }
             .filter { it.second > 0L }
             .sortedByDescending { it.second }
-            .take(5)
+            .take(8)
             .joinToString(", ") { "${it.first.label} ${rate(it.second)}" }
         val (total, entries) = stateWriteTrace.snapshot()
         val topWriters = entries
@@ -1686,12 +1708,23 @@ object BatteryDiagnostics {
             java.util.Locale.FRANCE, "%.1f/s",
             (islandDraws.get() - baseline.islandDraws) / span
         )
+        val cpuDeltaMs = if (onSeconds >= 0.5f) {
+            (seg.cpuOnMs - baseline.cpuOnMs).coerceAtLeast(0L)
+        } else {
+            Process.getElapsedCpuTime() - baseline.cpuMs
+        }
         val cpuShare = String.format(
             java.util.Locale.FRANCE, "%.1f %% d'un cœur",
-            (Process.getElapsedCpuTime() - baseline.cpuMs) /
-                (span * 10f)
+            cpuDeltaMs / (span * 10f)
         )
-        return "dessins île $drawsRate, CPU processus $cpuShare ; " +
+        val screenLine = String.format(
+            java.util.Locale.FRANCE,
+            "écran allumé %.1f s, éteint %.1f s, taux par " +
+                "seconde écran allumé ; ",
+            onSeconds, offSeconds
+        )
+        return screenLine +
+            "dessins île $drawsRate, CPU processus $cpuShare ; " +
             "top couches : ${topLayers.ifEmpty { "aucune" }} ; " +
             "écritures d'état ${rate(total - baseline.totalWrites)}" +
             " (top écrivains : ${topWriters.ifEmpty { "aucun" }})"
@@ -1724,8 +1757,25 @@ object BatteryDiagnostics {
                 "${all.size - traces.size}")
         }
         traces.forEach { trace ->
+            // BUG-020 (1.11.60) : contexte court conservé
+            // (notifications, mode actif, écran) — le rapport
+            // 1.11.59 le supprimait, impossible de nommer le
+            // contexte d'un gel efficace ou non.
+            val context = Regex(
+                "contexte figé : (.*?)[.] Coque et contenu"
+            ).find(trace)?.groupValues?.get(1)
+            val shortContext = context?.split(", ")
+                ?.filter { field ->
+                    field.startsWith("notifications=") ||
+                        field.startsWith("mode actif=") ||
+                        field.startsWith("écran allumé=") ||
+                        field.startsWith("carte développée=")
+                }
+                ?.joinToString(", ")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { " ; contexte figé : $it" } ?: ""
             val short = trace
-                .replace(Regex(" ; contexte figé : .*?[.] Coque et contenu.*?jusqu'au prochain événement réel ou 120 s[.]"), ".")
+                .replace(Regex(" ; contexte figé : .*?[.] Coque et contenu.*?jusqu'au prochain événement réel ou 120 s[.]"), "$shortContext.")
                 .replace(Regex(", signature .*? millièmes"), "")
             appendLine("- $short")
         }

@@ -622,14 +622,23 @@ fun IslandOverlayView(
             val edgeShellSide = shellEdge.side
             val edgeShellMotion = shellEdge.motion
 
-            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) CornerPill(settings, layout, secondary, wiring, ui, runner, scope, context)
+            // BUG-020 (1.11.60) : pendant un gel, les compagnons
+            // visibles restent dessinés à la même place mais leurs
+            // animations ambiantes sont en pause (gate fermé, comme
+            // le contenu statique depuis 1.11.58) ; reprise au
+            // dégel, au premier événement réel ou à expiration.
+            AmbientGate(enabled = !frozenMinimal) {
+                if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) CornerPill(settings, layout, secondary, wiring, ui, runner, scope, context)
+            }
 
             // landscape: the collapsed cutout lives in the top corner nearest the camera
             val cornerLockY: () -> Dp =
                 { if (isLandscape && !settings.enableNotchMode) layout.collapsedTopShift - layout.topShift else 0.dp }
 
-            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) MergeBubbleBackdrop(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
-                wiring, ui, screenWidth.value)
+            AmbientGate(enabled = !frozenMinimal) {
+                if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) MergeBubbleBackdrop(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
+                    wiring, ui, screenWidth.value)
+            }
 
             val palette = LocalIslandPalette.current
             val shellOpacity = rememberShellOpacity(
@@ -834,13 +843,19 @@ fun IslandOverlayView(
             // BUG-049 : pastilles rondes empilées des cartes au-delà
             // des trois emplacements dessinés, sous la bulle
             // secondaire qui reste au premier plan.
-            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) {
+            // BUG-020 (1.11.60) : pastilles visibles seulement carte
+            // développée, donc invisibles pendant un gel carte
+            // fermée : non composées pendant le gel (leur
+            // animateFloatAsState ne vit plus au repos gelé).
+            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty && !frozenMinimal) {
                 StackPastilles(settings, layout, secondary, cutoutNotifications, cutoutIndex,
                     expanded, cornerLockY, screenWidth, screenCenter, selectFromPill, wiring, ui)
             }
-            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryBubble && !cutShellEmpty) {
-                SecondaryBubble(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
-                    cutoutNotifications, selectFromPill, wiring, ui, screenWidth.value)
+            AmbientGate(enabled = !frozenMinimal) {
+                if (!edgeLayoutOn && !cutSecondary && !cutSecondaryBubble && !cutShellEmpty) {
+                    SecondaryBubble(settings, layout, secondary, pillExit, switchScaleAnim, cornerLockY,
+                        cutoutNotifications, selectFromPill, wiring, ui, screenWidth.value)
+                }
             }
             if (!cutShellEmpty && !cutOutsideShell && !cutWidgetIsland && !frozenMinimal) WidgetIslandLayer(
                 open = widgetIslandOpen,
@@ -859,8 +874,10 @@ fun IslandOverlayView(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
             if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty && !frozenMinimal) PickerGlideBubble(settings, layout, secondary, cornerLockY)
-            if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
-                selectFromPill, wiring, ui)
+            AmbientGate(enabled = !frozenMinimal) {
+                if (!edgeLayoutOn && !cutSecondary && !cutSecondaryExtras && !cutShellEmpty) TertiaryPill(settings, layout, secondary, switchScaleAnim, cornerLockY, screenCenter,
+                    selectFromPill, wiring, ui)
+            }
 
             if (!cutTouchTargets) IdleTouchTargets(
                 settings, layout, expanded, isLandscape, notifications.isNotEmpty(), pickerSideBySide,

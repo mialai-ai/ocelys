@@ -110,9 +110,33 @@ internal fun Modifier.islandPillSurface(
     if (frozen != null && !wiring.view.expanded && edgeMotion == null &&
         !pickerSideBySide && bisectCuts == 0
     ) {
+        // BUG-020 (1.11.60) : rapport 1.11.59, gels écran allumé
+        // toujours inefficaces (24,3 s : surface 59,6/s, CPU
+        // 61,4 % ; gel en cours 22,9 s mode Empty : 58,3/s, CPU
+        // 50 %) alors que toutes les autres couches comptées
+        // étaient à ~0 ; le seul gel « efficace » (154 s,
+        // 1,9/s, CPU 2,2 %) incluait ~148 s d'écran éteint dans
+        // sa moyenne, ce n'était pas un contexte favorable. La
+        // surface drawBehind sans couche suivait chaque
+        // redessin de la fenêtre. Coque gelée et contenu
+        // statique passent donc derrière UNE couche graphique
+        // constante (alpha 1, aucune lecture d'état, ni ombre
+        // ni clip) : le RenderNode mis en cache isole le dessin
+        // statique des invalidations venues d'ailleurs dans la
+        // fenêtre (compagnons, ancêtres), visible identique,
+        // gestes de l'appelant inchangés. La couche est comptée
+        // (FrozenShell) : si elle réexécute à ~60/s, la trace
+        // de dégel le nommera.
         return this
             .offset(x = frozen.offsetXDp.dp, y = frozen.offsetYDp.dp)
             .size(frozen.widthDp.dp, frozen.heightDp.dp)
+            .graphicsLayer {
+                com.agupta07505.smartisland.util.BatteryDiagnostics
+                    .onLayerFrame(
+                        com.agupta07505.smartisland.util.IslandLayer.FrozenShell
+                    )
+                alpha = 1f
+            }
             .islandShellSurface(
                 radius = { frozen.radiusDp.dp },
                 topRoundness = { frozen.topRoundness },

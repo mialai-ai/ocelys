@@ -158,3 +158,18 @@ mesurées, durcissement et logs : dossier
   poignée et carillon/moments/météo pendant le gel, compagnons
   visibles et gestes inchangés. Cause précise toujours non
   nommée, non déclaré réglé avant usage long bas.
+- 2026-12-23, 1.11.60 : mesure 1.11.59 mixte (écran allumé
+  1 min 23, CPU 62,3 % d'un cœur, île ~57 dessins/s, écran
+  éteint 0,2 %). Gels écran allumé inefficaces en mode
+  Notification (3 notifications, 24,3 s, surface 59,6/s, CPU
+  61,4 %) comme en mode Empty (0 notification, gel en cours
+  22,9 s, surface 58,3/s, CPU 50,0 %) ; le gel « efficace »
+  de 154 s (1,9/s, CPU 2,2 %) incluait l'essentiel des
+  2 min 28 d'écran éteint dans sa moyenne murale — différence
+  nommée : artefact de dénominateur, pas un contexte
+  favorable. Durcissement : couche graphique constante unique
+  coque gelée + contenu statique (comptée), gate ambiant fermé
+  sur les compagnons visibles pendant le gel, pastilles non
+  composées pendant un gel, traces rapportées aux secondes
+  écran allumé avec contexte court conservé. Cause toujours
+  non nommée, non déclaré réglé avant usage long bas.

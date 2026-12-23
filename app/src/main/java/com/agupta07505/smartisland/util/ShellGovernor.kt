@@ -154,10 +154,12 @@ object ShellGovernor {
                     "${trip.signature.scaleYMilli} millièmes ; $delta ; " +
                     "contexte figé : $contextLine. " +
                     "Coque et contenu replié figés en état statique " +
-                    "(taille fixe, sans couche/ombre/clip/taille " +
+                    "(taille fixe, une couche graphique constante " +
+                    "unique coque+contenu, sans ombre/clip/taille " +
                     "animée ni pile animée du contenu, gate ambiant " +
-                    "fermé sur le contenu, préchauffage, sink, " +
-                    "pulse, Face ID, île-widget fermée, poignée et " +
+                    "fermé sur le contenu et les compagnons visibles, " +
+                    "préchauffage, sink, pulse, Face ID, île-widget " +
+                    "fermée, poignée, pastilles et " +
                     "carillon/moments/météo non composés, gestes " +
                     "inchangés) jusqu'au prochain " +
                     "événement réel ou " +
