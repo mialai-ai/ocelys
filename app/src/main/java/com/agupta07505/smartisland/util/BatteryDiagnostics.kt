@@ -1632,7 +1632,10 @@ object BatteryDiagnostics {
     class GovernorBaseline internal constructor(
         internal val layers: LongArray,
         internal val totalWrites: Long,
-        internal val writers: Map<String, Long>
+        internal val writers: Map<String, Long>,
+        internal val islandDraws: Long,
+        internal val cpuMs: Long,
+        internal val atMs: Long
     )
 
     fun captureGovernorBaseline(): GovernorBaseline? {
@@ -1641,7 +1644,10 @@ object BatteryDiagnostics {
         return GovernorBaseline(
             LongArray(layerFrames.size) { layerFrames[it].get() },
             total,
-            entries.associate { (key, entry) -> key to entry.writes }
+            entries.associate { (key, entry) -> key to entry.writes },
+            islandDraws.get(),
+            Process.getElapsedCpuTime(),
+            SystemClock.elapsedRealtime()
         )
     }
 
@@ -1673,7 +1679,20 @@ object BatteryDiagnostics {
             .sortedByDescending { it.second }
             .take(5)
             .joinToString(", ") { "${it.first} ${rate(it.second)}" }
-        return "top couches : ${topLayers.ifEmpty { "aucune" }} ; " +
+        // BUG-020 (1.11.58) : dessins de l'île et CPU processus sur
+        // la même fenêtre, pour juger le gel lui-même (avant/après)
+        // sans nouveau test demandé à Miai.
+        val drawsRate = String.format(
+            java.util.Locale.FRANCE, "%.1f/s",
+            (islandDraws.get() - baseline.islandDraws) / span
+        )
+        val cpuShare = String.format(
+            java.util.Locale.FRANCE, "%.1f %% d'un cœur",
+            (Process.getElapsedCpuTime() - baseline.cpuMs) /
+                (span * 10f)
+        )
+        return "dessins île $drawsRate, CPU processus $cpuShare ; " +
+            "top couches : ${topLayers.ifEmpty { "aucune" }} ; " +
             "écritures d'état ${rate(total - baseline.totalWrites)}" +
             " (top écrivains : ${topWriters.ifEmpty { "aucun" }})"
     }
@@ -1692,6 +1711,11 @@ object BatteryDiagnostics {
             if (ShellGovernor.frozen != null) {
                 "coque figée en état statique"
             } else "enveloppe normale")
+        // BUG-020 (1.11.58) : gel en cours mesuré en direct
+        // (dessins/CPU/couches depuis le gel), diagnostic seulement.
+        ShellGovernor.freezeStatsLine()?.let {
+            appendLine("- gel en cours : $it")
+        }
     }
 
     /**

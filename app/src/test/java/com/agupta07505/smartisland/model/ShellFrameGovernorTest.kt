@@ -134,6 +134,25 @@ class ShellFrameGovernorTest {
     }
 
     @Test
+    fun `diff de contexte nomme le champ change`() {
+        val frozen = listOf(
+            "carte développée" to "non",
+            "pulse" to "aucun",
+            "mode actif" to "Empty"
+        )
+        val current = listOf(
+            "carte développée" to "oui",
+            "pulse" to "aucun",
+            "mode actif" to "Music"
+        )
+        assertEquals(
+            "carte développée : non → oui ; mode actif : Empty → Music",
+            GovernorContextDiff.format(frozen, current)
+        )
+        assertEquals("", GovernorContextDiff.format(frozen, frozen))
+    }
+
+    @Test
     fun `signature quantifiee stable au sous-pixel`() {
         val a = ShellRestSignature.of(300.2f, 90.1f, 12.2f, 0f, 1f, 1f, 1f)
         val b = ShellRestSignature.of(300.4f, 90.4f, 12.4f, 0f, 1f, 1f, 1f)

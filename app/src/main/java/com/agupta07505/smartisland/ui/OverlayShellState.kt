@@ -206,7 +206,9 @@ internal fun BoxScope.CollapsedShellLayers(
     pillContentFade: Modifier,
     edgeLayoutOn: Boolean,
     bubbleShell: Boolean,
-    isLandscape: Boolean
+    isLandscape: Boolean,
+    /** BUG-020 (1.11.58) : gel du coupe-circuit, contenu statique. */
+    shellFrozen: Boolean = false
 ) {
     // BUG-020 coupures cumulatives 11/13 : le contenu « bulle
     // d'origine » n'était couvert ni par la coupure 1 ni par la
@@ -252,7 +254,14 @@ internal fun BoxScope.CollapsedShellLayers(
             ui = ui,
             animSpeed = animSpeedNow,
             idleSuppressed = idleSuppressed,
-            modifier = Modifier.align(Alignment.TopCenter).then(pillContentFade)
+            // Pendant un gel, le fondu de contenu vaut 1
+            // (éligibilité) : pas de nœud de couche en plus.
+            modifier = if (shellFrozen) {
+                Modifier.align(Alignment.TopCenter)
+            } else {
+                Modifier.align(Alignment.TopCenter).then(pillContentFade)
+            },
+            shellFrozen = shellFrozen
         )
         // the clock widget's tick on the full hour
         val tickCanHold = isLandscape && !settings.enableNotchMode

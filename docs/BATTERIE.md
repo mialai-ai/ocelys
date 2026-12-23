@@ -7,8 +7,15 @@ déclaré réglé.** Écran éteint, la quiescence est mesurée propre
 (~0,1-0,2 % d'un cœur). Écran allumé, une boucle de dessin de
 l'île au repos a été réduite mais pas prouvée éteinte en usage
 long : dernière mesure avant durcissement 1.11.56, 41 % d'un cœur
-et ~35 dessins/s en 1.11.55. La 1.11.56 (plafond/coupe-circuit et
-traces persistées, ci-dessous) est livrée à tester ; seul un usage
+et ~35 dessins/s en 1.11.55. Mesure 1.11.57 (8 min 18 écran
+allumé) : coupe-circuit déclenché mais CPU toujours à 63,6 %
+d'un cœur et île à 58,9 dessins/s — le gel coupait l'enveloppe
+(coque/ombre/clip ~2 100 exécutions) pendant que l'intérieur
+replié continuait à ~60/s (~29 200 exécutions par couche
+intérieure), sans écriture d'état ni recomposition au même
+rythme. La 1.11.58 étend le gel à l'intérieur et nomme dans les
+traces cause de dégel champ par champ, dessins/CPU/couches
+pendant le gel ; livrée à tester en usage normal, seul un usage
 long bas confirmera.
 
 ## Principes (voir aussi `PRINCIPES.md` et `REGLES-PROJET.md`)
@@ -98,6 +105,22 @@ plusieurs mises à jour de retard.
   réel ou 120 s ; traces bornées persistées relues par le rapport.
   Limite : pendant un gel, ombre et clip sont absents ; le gel ne
   couvre que la coque repliée au repos strict.
+- 2026-12-23, 1.11.57 : mesure du mainteneur, gel déclenché mais
+  inefficace (63,6 % d'un cœur, 58,9 dessins/s) : l'intérieur
+  replié (taille du contenu, masque caméra, face stabilisée,
+  alpha d'échange, boîtes glyphe/valeur, surface, sink ancêtre)
+  tournait à ~60/s pendant le gel. Bug de trace au passage : la
+  base du delta était recapturée au cadre du déclenchement,
+  d'où « top couches : aucune ».
+- 2026-12-23, 1.11.58 : gel étendu à l'intérieur (contenu direct
+  sans pile animée, gate ambiant fermé sur le contenu,
+  préchauffage et sink coupés, gestes inchangés), éligibilité
+  excluant musique en lecture et modes à compteur visible,
+  traces détaillées (contexte figé, dégel champ par champ,
+  dessins/CPU/couches/écrivains de la fenêtre et du gel, gel en
+  cours dans le rapport), diagnostic seulement pour les mesures,
+  coût nul diagnostic coupé. Non déclaré réglé avant usage long
+  bas du mainteneur, aucun nouveau test imposé.
 
 ## Hypothèses écartées ou corrigées en route
 

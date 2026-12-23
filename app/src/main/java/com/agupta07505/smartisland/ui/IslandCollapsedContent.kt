@@ -75,7 +75,14 @@ fun IslandCollapsedContent(
     cameraSide: CameraSide = CameraSide.Centre,
     /** Side camera's slot plan (model/SideCamera.kt) */
     sidePlan: CollapsedSlotPlan? = null,
-    pulse: () -> Float = { 0f }
+    pulse: () -> Float = { 0f },
+    /**
+     * BUG-020 (1.11.58) : gel du coupe-circuit. Boîtes glyphe et
+     * valeur sans couche graphique ni lecture pulse (elles
+     * exécutaient ~29 200 fois pendant le gel 1.11.57) ; même
+     * contenu, même place, translation nulle au repos strict.
+     */
+    static: Boolean = false
 ) {
     val density = LocalDensity.current
     val maxTranslationPx = with(density) { COLLAPSED_TRANSLATION_MAX_DP.toPx() }
@@ -112,13 +119,16 @@ fun IslandCollapsedContent(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = (plan.glyphStartDp + startShift + followSign * glyphFollow).coerceAtLeast(0f).dp)
-                .graphicsLayer {
-                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.GlyphSlotBox)
-                    val p = if (pulsing) pulse().coerceIn(0f, 1f) else 0f
-                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Pulse, p)
-                    translationX = translationXLeft + glyphPulseSign * pulseHalfPx * p
-                }
-                .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.GlyphDraw) },
+                .then(
+                    if (static) Modifier else Modifier
+                        .graphicsLayer {
+                            com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.GlyphSlotBox)
+                            val p = if (pulsing) pulse().coerceIn(0f, 1f) else 0f
+                            com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Pulse, p)
+                            translationX = translationXLeft + glyphPulseSign * pulseHalfPx * p
+                        }
+                        .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.GlyphDraw) }
+                ),
             contentAlignment = Alignment.Center
         ) {
             GlyphSlot(mode) { CollapsedGlyphContent(mode, notification, settings, idleWidget) }
@@ -136,14 +146,17 @@ fun IslandCollapsedContent(
                     plan.valueMaxWidthDp?.let { if (valueSlotFixed) Modifier.width(it.dp) else Modifier.widthIn(max =
                         it.dp) } ?: Modifier
                 )
-                .graphicsLayer {
-                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ValueSlotBox)
-                    val p = if (pulsing) pulse().coerceIn(0f, 1f) else 0f
-                    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Pulse, p)
-                    // a swipe slides the whole layer, so the value moves with the glyph
-                    translationX = translationXRight + valuePulseSign * pulseHalfPx * p
-                }
-                .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ValueDraw) },
+                .then(
+                    if (static) Modifier else Modifier
+                        .graphicsLayer {
+                            com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ValueSlotBox)
+                            val p = if (pulsing) pulse().coerceIn(0f, 1f) else 0f
+                            com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.Pulse, p)
+                            // a swipe slides the whole layer, so the value moves with the glyph
+                            translationX = translationXRight + valuePulseSign * pulseHalfPx * p
+                        }
+                        .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ValueDraw) }
+                ),
             horizontalArrangement = if (valueToFarEnd && !cameraOnRight) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {

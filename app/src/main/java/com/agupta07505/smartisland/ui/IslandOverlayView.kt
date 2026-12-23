@@ -300,22 +300,40 @@ fun IslandOverlayView(
     // a card that is pre-composed while collapsed reports its real height itself
     val animSpeedNow = settings.animationSpeed(isLandscape)
     val screenOn = rememberScreenInteractive()
-    // BUG-020 (1.11.56) : coupe-circuit de coque. La clé de
-    // contexte regroupe les événements réels qui dégèlent :
-    // expansion, notifications, sélection, île-widget,
-    // orientation, réglages, touche, écran, pulse (1.11.57 :
-    // début/fin de pulse dégèle, la coque ne reste jamais figée
-    // à la largeur du pulse). Le gel expire aussi tout seul
-    // (réessai borné, jamais un état figé définitif).
-    val governorContextKey = listOf(
-        expanded, notifications.map { it.key }, selectedIndex,
-        widgetIslandOpen, isLandscape, settings.hashCode(),
-        ui.userInteractionTimestamp, screenOn, appsLauncherOpen,
-        collapsedPulse.pulsing?.id
-    ).toString()
+    // BUG-020 (1.11.56) : coupe-circuit de coque. Le contexte
+    // regroupe les événements réels qui dégèlent : expansion,
+    // notifications, sélection, île-widget, orientation, réglages,
+    // touche, écran, pulse (1.11.57 : début/fin de pulse dégèle,
+    // la coque ne reste jamais figée à la largeur du pulse),
+    // plein écran, pilule masquée, mode et lecture média
+    // (1.11.58). Champ par champ en valeurs lisibles bornées :
+    // la trace de dégel nomme exactement ce qui a changé, sans
+    // titre ni texte de notification. Le gel expire aussi tout
+    // seul (réessai borné, jamais un état figé définitif).
+    fun ouiNon(value: Boolean) = if (value) "oui" else "non"
+    val governorContextFields = listOf(
+        "carte développée" to ouiNon(expanded),
+        "notifications" to "${notifications.size} carte(s), " +
+            "empreinte ${notifications.map { it.key }.hashCode()}",
+        "sélection" to selectedIndex.toString(),
+        "île-widget ouverte" to ouiNon(widgetIslandOpen),
+        "paysage" to ouiNon(isLandscape),
+        "réglages" to "empreinte ${settings.hashCode()}",
+        "dernière touche" to ui.userInteractionTimestamp.toString(),
+        "écran allumé" to ouiNon(screenOn),
+        "lanceur d'applications" to ouiNon(appsLauncherOpen),
+        "pulse" to (collapsedPulse.pulsing?.id?.toString() ?: "aucun"),
+        "plein écran" to ouiNon(fullscreenHidden),
+        "pilule masquée" to ouiNon(pillHidden),
+        "mode actif" to activeMode.name,
+        "lecture média" to ouiNon(
+            activeNotification?.mediaIsPlaying == true
+        )
+    )
+    val governorContextKey = governorContextFields.toString()
     LaunchedEffect(governorContextKey) {
         com.agupta07505.smartisland.util.ShellGovernor
-            .bind(context, governorContextKey)
+            .bind(context, governorContextFields)
     }
     val shellFrozen =
         com.agupta07505.smartisland.util.ShellGovernor.frozen != null
@@ -562,7 +580,13 @@ fun IslandOverlayView(
             .drawBehind { com.agupta07505.smartisland.util.BatteryDiagnostics.onIslandDraw() }
             // Edge layout keeps the lens clear for the shell too (only while the edge layout is on)
             .edgeLensClear(if (edgeStyle && (edgeLayoutOn || edgeAlive)) edgeCamera else null)
-            .then(if (cutHideSink) Modifier else Modifier.hideSink(sinkPivot, hidePresence))
+            // BUG-020 (1.11.58) : pendant un gel, présence sink à 1
+            // (condition d'éligibilité) : le drawWithContent ancêtre
+            // suivait chaque redessin de l'intérieur (27 470
+            // exécutions dans le rapport 1.11.57), il n'a plus de
+            // nœud. Plein écran / pilule masquée dégèlent par le
+            // contexte avant tout sink réel.
+            .then(if (cutHideSink || shellFrozen) Modifier else Modifier.hideSink(sinkPivot, hidePresence))
             // Typing in the app below should leave an auto-opened card alone.
             .islandOutsideTap(expanded && !autoExpanded, wiring, isInputActive, autoCollapsePinned, onReplyStateChanged)
             .widgetIslandOutsideTap(widgetIslandOpen && !expanded) { ui.onWidgetGlyphTap?.invoke() },
@@ -675,10 +699,26 @@ fun IslandOverlayView(
                             // défilement) ne doit jamais déclencher
                             // le gel, ni laisser la coque figée à la
                             // largeur du pulse après sa fin.
+                            // 1.11.58 : le gel couvre aussi le
+                            // contenu (gate ambiant fermé), donc
+                            // jamais pendant une animation visible
+                            // légitime : musique en lecture
+                            // (visualiseur ~18 img/s), modes à
+                            // compteur (minuteur, chrono,
+                            // enregistrement, appel). Plein écran,
+                            // pilule masquée et sink en cours sont
+                            // aussi hors comptage : présence à 1
+                            // exigée, le sink ancêtre est coupé
+                            // pendant le gel.
                             !expanded && !ui.tapSwapActive &&
                                 pulsingId == null &&
                                 !widgetIslandOpen && !edgeLayoutOn &&
                                 !pickerSideBySide && screenOn &&
+                                !fullscreenHidden && !pillHidden &&
+                                hidePresence() >= 0.999f &&
+                                activeMode !in GOVERNOR_EXCLUDED_MODES &&
+                                !(activeMode == IslandMode.Music &&
+                                    activeNotification?.mediaIsPlaying == true) &&
                                 shellOuterAlpha.value >= 0.999f &&
                                 !closingOntoIdle() && !FaceIdShell.covering
                         })
@@ -723,11 +763,19 @@ fun IslandOverlayView(
                         pillContentFade = pillContentFade,
                         edgeLayoutOn = edgeLayoutOn,
                         bubbleShell = bubbleShell,
-                        isLandscape = isLandscape
+                        isLandscape = isLandscape,
+                        shellFrozen = shellFrozen && !expanded &&
+                            !widgetIslandOpen && !edgeLayoutOn &&
+                            !pickerSideBySide
                     )
                 }
 
-                if (!cutShellEmpty && (!cutCardHost || expanded)) ExpandedCardHost(
+                // BUG-020 (1.11.58) : pendant un gel carte fermée, le
+                // préchauffage de la carte développée est coupé
+                // (sous-arbre composé invisible de plus) ; l'ouverture
+                // dégèle par le contexte et compose la carte alors.
+                if (!cutShellEmpty && (!cutCardHost || expanded) &&
+                    !(shellFrozen && !expanded)) ExpandedCardHost(
                     expanded = expanded,
                     layout = layout,
                     settings = settings,
@@ -892,3 +940,17 @@ fun IslandOverlayView(
         }
     }
 }
+
+/**
+ * BUG-020 (1.11.58) : modes à compteur/pulsation visible que le
+ * gel du coupe-circuit ne doit jamais figer (gate ambiant fermé
+ * sur le contenu pendant le gel). La musique en lecture est
+ * exclue à part : en pause, ses barres sont statiques.
+ */
+private val GOVERNOR_EXCLUDED_MODES = setOf(
+    IslandMode.Timer,
+    IslandMode.Stopwatch,
+    IslandMode.ScreenRecording,
+    IslandMode.AudioRecording,
+    IslandMode.IncomingCall
+)

@@ -21,11 +21,26 @@ import kotlin.math.roundToInt
  * visualiseur (~18 img/s) reste sous le seuil ; le texte
  * défilant du pulse, fluide au vsync à taille constante, est
  * exclu du comptage par l'éligibilité (1.11.57), comme la carte
- * développée et ses défilements. Au-delà du seuil soutenu, la
- * coque passe en état statique
- * (taille fixe, aucun nœud de couche/ombre/clip/taille animée :
- * la configuration « squelette » mesurée en chute) jusqu'au
+ * développée et ses défilements, la musique en lecture
+ * (visualiseur ~18 img/s) et les modes à compteur visible
+ * (minuteur, chrono, enregistrement, appel, 1.11.58). Au-delà du
+ * seuil soutenu, la coque passe en état statique jusqu'au
  * prochain événement réel ou l'expiration du gel, avec trace.
+ *
+ * Rapport 1.11.57 de Miai (8 min 18 écran allumé, CPU 63,6 %
+ * d'un cœur, île 58,9 dessins/s) : le gel coupait bien
+ * l'enveloppe (coque/ombre/clip ~2 100 exécutions) mais
+ * l'intérieur replié continuait à ~60/s (boîtes glyphe/valeur,
+ * face stabilisée, alpha d'échange, masque caméra, taille du
+ * contenu, surface, sink ancêtre : ~29 200 chacun), sans
+ * écriture d'état proportionnelle (minutes 2-8 : 0 à 90
+ * écritures/min) ni recomposition (11). Le gel 1.11.58 couvre
+ * donc aussi l'intérieur : contenu replié direct sans pile
+ * animée (ni taille layout, ni masque, ni face/échange, ni
+ * boîtes à lecture pulse), gate ambiant fermé sur le contenu,
+ * préchauffage de carte et sink ancêtre coupés, gestes et
+ * visible inchangés. Si la boucle survit malgré tout, la trace
+ * de dégel nomme dessins/CPU/couches pendant le gel.
  */
 object ShellFrameGovernorRules {
     /** Fenêtre d'observation avant verdict (ms). */
@@ -118,6 +133,37 @@ data class ShellRestSignature(
             (scaleX * 1000f).roundToInt(),
             (scaleY * 1000f).roundToInt()
         )
+    }
+}
+
+/**
+ * BUG-020 (1.11.58) : contexte du gel champ par champ, pour que
+ * la trace de dégel nomme exactement ce qui a changé (avant :
+ * « contexte changé » sans dire quoi, impossible de distinguer un
+ * vrai événement d'un champ qui bouge tout seul). Pur et testable ;
+ * les valeurs sont déjà des chaînes lisibles bornées par
+ * l'appelant, aucune donnée de notification n'y entre (clés
+ * comptées, jamais titre ni texte).
+ */
+object GovernorContextDiff {
+    /**
+     * Diff lisible entre le contexte figé au gel et le contexte
+     * courant : « carte développée : non → oui ; pulse : aucun →
+     * abc ». Chaîne vide si rien n'a changé.
+     */
+    fun format(
+        frozen: List<Pair<String, String>>,
+        current: List<Pair<String, String>>
+    ): String {
+        val now = current.toMap()
+        val parts = frozen.mapNotNull { (name, before) ->
+            val after = now[name] ?: return@mapNotNull "$name : $before → (absent)"
+            if (after == before) null else "$name : $before → $after"
+        }
+        val frozenNames = frozen.map { it.first }.toSet()
+        val added = current.filter { it.first !in frozenNames }
+            .map { (name, value) -> "$name : (absent) → $value" }
+        return (parts + added).joinToString(" ; ")
     }
 }
 

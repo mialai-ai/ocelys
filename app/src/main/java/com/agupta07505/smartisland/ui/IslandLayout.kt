@@ -188,7 +188,9 @@ internal fun CollapsedContentLayer(
     ui: IslandInteractionState,
     animSpeed: AnimationSpeed,
     idleSuppressed: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** BUG-020 (1.11.58) : gel du coupe-circuit, contenu statique. */
+    shellFrozen: Boolean = false
 ) {
     val density = LocalDensity.current
     val maxSlidePx = with(density) { pillContentMaxSlideDp(settings.width).dp.toPx() }
@@ -206,6 +208,41 @@ internal fun CollapsedContentLayer(
     val deadZone = collapsedDeadZone(layout, settings)
 
     PillEnterSlide(shownKey, maxSlidePx, ui, animSpeed) { seenKey = shownKey }
+    if (shellFrozen) {
+        // BUG-020 (1.11.58) : gel du coupe-circuit. Le rapport
+        // 1.11.57 prouve que l'enveloppe gelée ne suffisait pas :
+        // taille du contenu (layout lisant la largeur), masque
+        // caméra, face stabilisée, alpha d'échange et boîtes
+        // glyphe/valeur continuaient à ~60/s pendant le gel, sans
+        // écriture d'état proportionnelle. Pendant le gel, le
+        // contenu replié est donc composé directement, sans pile
+        // animée, gate ambiant fermé sur le contenu seul (les
+        // données et la rotation des widgets, au-dessus,
+        // continuent ; musique en lecture et modes à compteur
+        // sont exclus de l'éligibilité, rien de visible ne se
+        // fige). Même glyphe, même valeur, même géométrie figée
+        // par la coque ; tout événement réel dégèle par le
+        // contexte et rend la pile normale.
+        Box(modifier = modifier.fillMaxSize()) {
+            AmbientGate(enabled = false) {
+                IslandCollapsedContent(
+                    mode = shownMode,
+                    notification = fade.notification,
+                    collapsedAlpha = 1f,
+                    settings = settings,
+                    idleWidget = idleFrame,
+                    cameraGapDp = cameraGapDp,
+                    pillWidthDp = settings.width,
+                    cameraCentreInPillDp = cameraCentreInPillDp,
+                    cameraSide = layout.cameraSide,
+                    sidePlan = layout.sideZone?.plan,
+                    pulse = { 0f },
+                    static = true
+                )
+            }
+        }
+        return
+    }
     val entersNow: () -> Boolean = { ui.pendingEnterSign != 0 && seenKey != shownKey }
     // Slide (px) the layer carries: finger drag plus the incoming card's offset. A side camera keeps the finger's
     // follow to the same short travel both ways, and the incoming card slides in from the side opposite the swipe
