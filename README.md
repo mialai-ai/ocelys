@@ -16,9 +16,11 @@ Principes techniques : fluidité, sécurité et batterie
 
 **Ocelys est un projet indépendant, développé par Miai avec l'aide
 d'une IA. Il n'est ni affilié à Smart Island, Aura Island ou Side Dock,
-ni approuvé ou soutenu par ces projets ou leurs auteurs.** Les noms de
-ces projets ne sont cités que pour les crédits et l'attribution des
-licences ci-dessous.
+ni approuvé ou soutenu par ces projets ou leurs auteurs ; même
+indépendance vis-à-vis de Breezy Weather, Tasks.org, Kvaesitso et
+Cuscon.** Les noms de ces projets ne sont cités qu'à titre de crédit
+et de référence factuelle : aucune marque, aucun logo, aucune
+capture ni aucun texte propriétaire n'est repris.
 
 Le code dérivé de **Smart Island** (© Animesh Gupta, agupta07505) est
 utilisé sous licence **GPL-3.0**

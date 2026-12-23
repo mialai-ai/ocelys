@@ -83,3 +83,25 @@ refusées sans modifier les réglages. Les consentements sensibles
 - Ocelys Downloader : modèles OCR/traduction transmis en local,
   voir `EXTENSION-DOWNLOADER.md`.
 - Minuteur : horloge système, aucun minuteur interne concurrent.
+
+## Crédits : ce qui est repris, ce qui ne l'est pas
+
+- **Code repris sous licence** : Smart Island 7.9.2, GPL-3.0,
+  en-têtes d'origine conservés, modifications marquées, licence
+  complète dans `LICENSE`, source complète dans ce dépôt. Ocelys
+  est distribué sous GPL-3.0, compatible avec cette reprise.
+- **Idées et inspiration, aucun code repris** : Aura Island (MIT),
+  Side Dock / Arc, Kvaesitso, Morphix et Freefall (MIT).
+- **Intégrations locales via interfaces publiques** : Breezy
+  Weather (LGPL-3.0, partage local Gadgetbridge) et Tasks.org
+  (GPL-3.0, fournisseur de contenu OpenTasks, carte île en lecture
+  seule ; panneau et écriture abandonnés). Aucun code de ces
+  projets n'est inclus dans Ocelys.
+- **Dépendances** : AndroidX/Compose/Hilt/DataStore et Tesseract
+  (Apache-2.0), polices Inter/Lora/Poppins (SIL OFL 1.1) ; détail
+  dans `DEPENDENCIES.md` et `THIRD_PARTY_NOTICES.md`.
+- **Indépendance** : Ocelys est indépendant, non affilié, non
+  approuvé et non soutenu par ces projets ni leurs auteurs. Leurs
+  noms ne sont cités qu'à titre de crédit et de référence
+  factuelle ; aucune marque, aucun logo, aucune capture ni aucun
+  texte propriétaire n'est repris.
