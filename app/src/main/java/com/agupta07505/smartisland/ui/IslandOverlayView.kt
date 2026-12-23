@@ -303,12 +303,15 @@ fun IslandOverlayView(
     // BUG-020 (1.11.56) : coupe-circuit de coque. La clé de
     // contexte regroupe les événements réels qui dégèlent :
     // expansion, notifications, sélection, île-widget,
-    // orientation, réglages, touche, écran. Le gel expire aussi
-    // tout seul (réessai borné, jamais un état figé définitif).
+    // orientation, réglages, touche, écran, pulse (1.11.57 :
+    // début/fin de pulse dégèle, la coque ne reste jamais figée
+    // à la largeur du pulse). Le gel expire aussi tout seul
+    // (réessai borné, jamais un état figé définitif).
     val governorContextKey = listOf(
         expanded, notifications.map { it.key }, selectedIndex,
         widgetIslandOpen, isLandscape, settings.hashCode(),
-        ui.userInteractionTimestamp, screenOn, appsLauncherOpen
+        ui.userInteractionTimestamp, screenOn, appsLauncherOpen,
+        collapsedPulse.pulsing?.id
     ).toString()
     LaunchedEffect(governorContextKey) {
         com.agupta07505.smartisland.util.ShellGovernor
@@ -666,7 +669,14 @@ fun IslandOverlayView(
                         edgeMotion = edgeShellMotion, screenWidthDp = screenWidth.value,
                         shellRadius = { swapShellRadius(ui.swapRealOpenOrNull(wiring.view.expanded) ?: 1f) }, bisectCuts = bisectCuts,
                         governorEligible = {
+                            // 1.11.57 : pulse exclu du comptage — son
+                            // texte défilant fluide (vsync légitime,
+                            // taille de coque constante pendant le
+                            // défilement) ne doit jamais déclencher
+                            // le gel, ni laisser la coque figée à la
+                            // largeur du pulse après sa fin.
                             !expanded && !ui.tapSwapActive &&
+                                pulsingId == null &&
                                 !widgetIslandOpen && !edgeLayoutOn &&
                                 !pickerSideBySide && screenOn &&
                                 shellOuterAlpha.value >= 0.999f &&

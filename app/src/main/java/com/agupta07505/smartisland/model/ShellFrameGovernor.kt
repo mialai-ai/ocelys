@@ -18,8 +18,11 @@ import kotlin.math.roundToInt
  * aucun pulse, carte fermée). Une animation légitime change la
  * signature (taille, position, échelle, alpha) ou sort du repos :
  * elle réinitialise la fenêtre et n'est jamais gelée. Le
- * visualiseur (~18 img/s) et les textes défilants restent sous le
- * seuil. Au-delà du seuil soutenu, la coque passe en état statique
+ * visualiseur (~18 img/s) reste sous le seuil ; le texte
+ * défilant du pulse, fluide au vsync à taille constante, est
+ * exclu du comptage par l'éligibilité (1.11.57), comme la carte
+ * développée et ses défilements. Au-delà du seuil soutenu, la
+ * coque passe en état statique
  * (taille fixe, aucun nœud de couche/ombre/clip/taille animée :
  * la configuration « squelette » mesurée en chute) jusqu'au
  * prochain événement réel ou l'expiration du gel, avec trace.
