@@ -2,7 +2,7 @@
 
 Attention : Code généré par IA
 
-Index des documents du dépôt. État au 2026-12-23, version 1.11.56
+Index des documents du dépôt. État au 2026-12-23, version 1.11.57
 livrée à tester (pré-release Obtainium), stable v1.10.0. Un correctif
 « livré, à tester » n'est pas « corrigé » tant que le test sur
 l'appareil de test Android 13 ne l'a pas confirmé.
