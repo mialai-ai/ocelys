@@ -28,7 +28,11 @@ object ShellFrameGovernorRules {
     /** Fenêtre d'observation avant verdict (ms). */
     const val WINDOW_MS: Long = 3_000L
 
-    /** Seuil : dessins/s soutenus à entrées constantes. */
+    /**
+     * Seuil : dessins/s soutenus à entrées constantes, au-dessus
+     * du visualiseur (~18/s) et des textes défilants, très en
+     * dessous de la boucle mesurée (~60/s).
+     */
     const val THRESHOLD_PER_SEC: Float = 38f
 
     /** Gel maximal avant réessai automatique (ms). */
