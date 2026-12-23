@@ -397,3 +397,108 @@ Verdicts, code et mesure à l'appui :
 - Aucune déclaration « réglé » avant une mesure longue
   basse du mainteneur en configuration réelle ; BUG-020 et
   BUG-083 restent ouverts.
+
+## Suite 1.11.62 → 1.11.63 (cinq animations candidates)
+
+Affirmation transmise : cinq animations oscilleraient pendant
+un gel et entretiendraient la boucle — `mediaShellOpacity`,
+`pillContentAlpha`, `edgeShellAlpha`, `edgePresence`,
+`shellOuterAlpha`. Vérifiée sceptiquement dans le code, pas
+crue : verdict par candidate, puis instrumentation pour
+trancher par la mesure. Un seul test autorisé par le
+mainteneur : diagnostic activé, 5 min écran allumé au repos,
+configuration habituelle, sans toucher l'île, rapport
+Markdown.
+
+Audit (fichier/ligne, version 1.11.63) :
+
+- `mediaShellOpacity` (`ui/OverlayShellState.kt:141`) :
+  `animateFloatAsState`, cible opacité média (carte musique
+  développée) ou opacité de disposition, tween fini 200 ms
+  (snap en sortie de pilule paysage). Au repos carte fermée,
+  cible constante sauf émission de réglages : aucune
+  oscillation autonome possible, il faudrait une cible qui
+  bascule (développé/mode/réglages). Lue par la surface de
+  coque via un état dérivé quantifié 0,001
+  (`ui/IslandPillSurface.kt`, alpha de surface) et, pendant
+  un gel, remplacée par l'alpha figée : un micro-reste ne
+  redessine ni hors gel ni pendant gel. **Non testée** comme
+  oscillation de valeur ; écartée comme lecture de dessin
+  pendant gel.
+- `pillContentAlpha` (`ui/OverlayShellState.kt:183`) :
+  `animateFloatAsState` 0/1 selon île-widget affichée carte
+  fermée, snap vers 0, tween 120 ms vers 1. Oscillation
+  seulement si `widgetIslandShown` bascule. C'était la seule
+  des cinq lue **brute** par sa couche `graphicsLayer` hors
+  gel ; pendant un gel, le nœud est retiré du contenu replié
+  et les couches carillon/moments/météo ne sont pas
+  composées. **Non testée** comme oscillation ; durcie en
+  1.11.63 (voir ci-dessous).
+- `edgeShellAlpha` (`ui/OverlayShellState.kt:198`) :
+  `animateFloatAsState` 0/1, snap presque toujours (tween
+  120 ms seulement bord actif sans surface de coque).
+  Un snap ne peut pas osciller seul : il faudrait la cible
+  qui bascule. Consommée uniquement dans `shellOuterAlpha`,
+  déjà quantifiée. **Non testée** comme oscillation ;
+  écartée comme mécanisme autonome.
+- `edgePresence` (`ui/OverlayEdgePillState.kt:256`) :
+  `Animatable` ressort, relancé seulement quand la
+  disposition de bord bascule (`LaunchedEffect(edgeLayoutOn,
+  edgeStyle)`), snap dans les cas de masquage. Un ressort
+  fini se stabilise ; oscillation soutenue seulement si la
+  disposition bascule sans cesse. Lue via `exitAlpha` dans
+  `shellOuterAlpha` quantifiée et via le mouvement de bord
+  (quantifié px, nul au repos éligible au gel, qui exige
+  disposition de bord inactive). **Non testée** comme
+  oscillation ; écartée comme lecture de dessin pendant gel.
+- `shellOuterAlpha` (`ui/IslandOverlayView.kt:680`) : état
+  dérivé déjà quantifié 0,001 (repos exact 0/1) de
+  `edgeShellAlpha × exitAlpha(edgePresence)` ; nœud de
+  couche retiré pendant un gel depuis 1.11.56. Elle ne peut
+  changer que si ses entrées changent au-delà du quantum.
+  **Non testée** comme oscillation ; écartée comme source
+  autonome et comme lecture pendant gel.
+
+Point commun prouvé dans le code : **aucune des cinq n'est
+lue en dessin pendant un gel** (nœuds retirés, alpha de
+surface figée, mouvement de bord nul). Elles ne peuvent donc
+pas expliquer à elles seules la surface de coque à 56,5/s
+pendant gel mesurée en 1.11.61 ; elles ne peuvent entretenir
+que la boucle **hors gel**, si leur cible bascule sans cesse
+(tween/ressort relancé = horloge d'animation entretenue,
+invalidations entre gels et après expiration du gel).
+
+Instrumentation 1.11.63 (diagnostic seulement pour les
+compteurs) : compteurs nommés par candidate dans le rapport
+Markdown — dernière valeur, min/max, changements exacts,
+taux par seconde écran allumé, part pendant gel / hors gel,
+8 exemples horodatés bornés — et taux par candidate dans
+chaque trace de gel/dégel. Sondes `snapshotFlow` permanentes
+(même patron que 1.11.61 : observation sans demande de frame,
+réveil seulement sur changement réel ; permanents pour ne pas
+rater l'activation du diagnostic, qui ne recompose pas
+forcément l'île au repos) ; hors diagnostic, seule la
+dernière valeur est retenue. Limite dite dans le rapport :
+`snapshotFlow` peut fusionner des changements dans une même
+frame, le taux est une borne basse ; un taux élevé pendant
+gel nomme une oscillation, pas un dessin de coque. Lecture :
+~60 changements/s soutenus au repos = oscillation prouvée ;
+0 ou rare = écartée dans cette mesure ; jamais observée =
+non testée. Aucun verdict automatique dans le rapport,
+chiffres bruts seulement.
+
+Durcissement prouvé dans le code, sans dégrader le visible :
+`pillContentAlpha`, seule lecture brute de couche hors gel,
+est quantifiée 0,001 en état dérivé (repos exact 0/1, même
+patron que `shellOuterAlpha`) ; fondu 120 ms inchangé au
+visible (pas par frame très supérieur au quantum), contenu
+statique de gel, gestes, visualiseur ~18 images/s et textes
+défilants inchangés. Les quatre autres étaient déjà
+quantifiées ou figées en aval : aucun durcissement ajouté,
+pour garder la mesure discriminante. Zéro réseau, aucune
+permission nouvelle.
+
+BUG-020 (consommation batterie élevée) et BUG-083 (batterie
+toujours pas réglée) restent ouverts, jamais « corrigé »
+avant mesure longue basse du mainteneur en configuration
+réelle.

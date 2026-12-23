@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -39,6 +42,7 @@ import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.NotchTopEdge
 import com.agupta07505.smartisland.model.PillPhase
+import com.agupta07505.smartisland.model.ShellLayerQuantize
 import com.agupta07505.smartisland.util.AnimationSpeed
 import kotlin.math.abs
 
@@ -160,7 +164,12 @@ internal fun rememberShellOpacity(
     return ShellOpacity(mediaShell, mediaShellOpacity)
 }
 
-internal class PillFades(val contentFade: Modifier, val edgeShellAlpha: State<Float>)
+internal class PillFades(
+    val contentFade: Modifier,
+    val edgeShellAlpha: State<Float>,
+    /** BUG-020 (1.11.63) : valeur brute, sonde diagnostic. */
+    val contentAlpha: State<Float>
+)
 
 @Composable
 internal fun rememberPillFades(
@@ -176,7 +185,15 @@ internal fun rememberPillFades(
         animationSpec = if (pillHiddenByIsland) snap() else tween(120),
         label = "pillContentAlpha"
     )
-    val pillContentFade = Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.PillContentFade); alpha = pillContentAlpha.value }
+    // BUG-020 (1.11.63) : seule des cinq candidates encore lue
+    // brute par une couche hors gel. Alpha quantifiée (0,001,
+    // repos exact 0/1, même patron que shellOuterAlpha) : un
+    // micro-reste du tween ne réexécute plus la couche ; fondu
+    // 120 ms inchangé au visible (pas par frame >> quantum).
+    val pillContentAlphaQ = remember {
+        derivedStateOf { ShellLayerQuantize.fraction(pillContentAlpha.value) }
+    }
+    val pillContentFade = Modifier.graphicsLayer { com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.PillContentFade); alpha = pillContentAlphaQ.value }
     // Edge layout: the shell is the visible island while cards are on it
     val edgeShellAlpha = animateFloatAsState(
         targetValue = if (edgeExiting || (edgeActive && !edgeShellSurface)) 0f else 1f,
@@ -189,7 +206,72 @@ internal fun rememberPillFades(
         },
         label = "edgeShellAlpha"
     )
-    return PillFades(pillContentFade, edgeShellAlpha)
+    return PillFades(pillContentFade, edgeShellAlpha, pillContentAlpha)
+}
+
+/**
+ * BUG-020 (1.11.63) : sondes des cinq animations candidates.
+ * Collecteurs snapshotFlow permanents comme les sondes 1.11.61 :
+ * ils observent sans demander de frame et ne se réveillent que
+ * sur changement réel ; compteurs/exemples diagnostic seulement
+ * (voir BatteryDiagnostics.onAnimCandidate). Permanents pour ne
+ * pas rater l'activation du diagnostic, qui ne recompose pas
+ * forcément l'île au repos.
+ */
+@NonRestartableComposable
+@Composable
+internal fun AnimCandidateProbes(
+    mediaShellOpacity: State<Float>,
+    pillContentAlpha: State<Float>,
+    edgeShellAlpha: State<Float>,
+    edgePresence: State<Float>,
+    shellOuterAlpha: State<Float>
+) {
+    LaunchedEffect(mediaShellOpacity) {
+        snapshotFlow { mediaShellOpacity.value }.collect {
+            com.agupta07505.smartisland.util.BatteryDiagnostics
+                .onAnimCandidate(
+                    com.agupta07505.smartisland.util
+                        .AnimCandidate.MediaShellOpacity, it
+                )
+        }
+    }
+    LaunchedEffect(pillContentAlpha) {
+        snapshotFlow { pillContentAlpha.value }.collect {
+            com.agupta07505.smartisland.util.BatteryDiagnostics
+                .onAnimCandidate(
+                    com.agupta07505.smartisland.util
+                        .AnimCandidate.PillContentAlpha, it
+                )
+        }
+    }
+    LaunchedEffect(edgeShellAlpha) {
+        snapshotFlow { edgeShellAlpha.value }.collect {
+            com.agupta07505.smartisland.util.BatteryDiagnostics
+                .onAnimCandidate(
+                    com.agupta07505.smartisland.util
+                        .AnimCandidate.EdgeShellAlpha, it
+                )
+        }
+    }
+    LaunchedEffect(edgePresence) {
+        snapshotFlow { edgePresence.value }.collect {
+            com.agupta07505.smartisland.util.BatteryDiagnostics
+                .onAnimCandidate(
+                    com.agupta07505.smartisland.util
+                        .AnimCandidate.EdgePresence, it
+                )
+        }
+    }
+    LaunchedEffect(shellOuterAlpha) {
+        snapshotFlow { shellOuterAlpha.value }.collect {
+            com.agupta07505.smartisland.util.BatteryDiagnostics
+                .onAnimCandidate(
+                    com.agupta07505.smartisland.util
+                        .AnimCandidate.ShellOuterAlpha, it
+                )
+        }
+    }
 }
 
 @NonRestartableComposable

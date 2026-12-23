@@ -117,6 +117,26 @@ enum class SnapshotFlowProbe(val label: String) {
     MergeHaptic("fusion haptique")
 }
 
+/**
+ * BUG-020 (1.11.63) : animations candidates transmises par un
+ * relecteur externe (oscillation pendant/hors gel). Audit code :
+ * aucune n'est lue en dessin pendant un gel (alpha externe et
+ * fondu contenu retirés, alpha surface figée, mouvement de bord
+ * nul au repos éligible) ; elles ne peuvent entretenir que la
+ * boucle hors gel si leur cible bascule sans cesse (tween/ressort
+ * relancé = horloge d'animation entretenue). Compteurs nommés,
+ * diagnostic seulement, pour trancher par la mesure : changements
+ * ~60/s = oscillation prouvée, 0/rare = écartée dans la mesure,
+ * jamais observée = non testée.
+ */
+enum class AnimCandidate(val label: String) {
+    MediaShellOpacity("mediaShellOpacity (opacité coque média)"),
+    PillContentAlpha("pillContentAlpha (fondu contenu pilule)"),
+    EdgeShellAlpha("edgeShellAlpha (alpha coque de bord)"),
+    EdgePresence("edgePresence (présence pilule de bord)"),
+    ShellOuterAlpha("shellOuterAlpha (alpha externe quantifiée)")
+}
+
 enum class IslandLayer(val label: String) {
     Shell("Coque principale (graphicsLayer)"),
     CollapsedContent("Contenu replié (graphicsLayer)"),
@@ -603,6 +623,14 @@ object BatteryDiagnostics {
         "drawListenerCalls" to drawListenerCalls
     ) + IslandLayer.entries.map { layer ->
         "layer_${layer.name}" to layerFrames[layer.ordinal]
+    } + AnimCandidate.entries.flatMap { candidate ->
+        listOf(
+            "anim_${candidate.name}" to animChanges[candidate.ordinal],
+            "animFrozen_${candidate.name}" to
+                animChangesFrozen[candidate.ordinal],
+            "animUnfrozen_${candidate.name}" to
+                animChangesUnfrozen[candidate.ordinal]
+        )
     } + LayerInput.entries.map { input ->
         // Ancienne sauvegarde sans ces clés : défaut 0, compatible.
         "layerInput_${input.name}" to layerInputChanges[input.ordinal]
@@ -869,6 +897,22 @@ object BatteryDiagnostics {
     // (onComputeInternalInsets), exemples horodatés bornés.
     private val snapshotFlowEmissions =
         Array(SnapshotFlowProbe.entries.size) { AtomicLong(0) }
+    // BUG-020 (1.11.63) : candidats animation, changements exacts
+    // de valeur, ventilés gel/hors gel, exemples bornés.
+    private val animChanges =
+        Array(AnimCandidate.entries.size) { AtomicLong(0) }
+    private val animChangesFrozen =
+        Array(AnimCandidate.entries.size) { AtomicLong(0) }
+    private val animChangesUnfrozen =
+        Array(AnimCandidate.entries.size) { AtomicLong(0) }
+    private val animLast =
+        FloatArray(AnimCandidate.entries.size) { Float.NaN }
+    private val animMin =
+        FloatArray(AnimCandidate.entries.size) { Float.NaN }
+    private val animMax =
+        FloatArray(AnimCandidate.entries.size) { Float.NaN }
+    private val animExamples =
+        Array(AnimCandidate.entries.size) { ArrayDeque<String>() }
     private val insetsApplied = AtomicLong(0)
     private val touchRelayComputes = AtomicLong(0)
 
@@ -1467,6 +1511,16 @@ object BatteryDiagnostics {
             touchRelayComputes, procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
         layerFrames.forEach { it.set(0) }
+        animChanges.forEach { it.set(0) }
+        animChangesFrozen.forEach { it.set(0) }
+        animChangesUnfrozen.forEach { it.set(0) }
+        // Dernière valeur conservée : 0 changement avec une valeur
+        // connue écarte le candidat, sans exiger une émission.
+        for (i in animLast.indices) {
+            animMin[i] = animLast[i]
+            animMax[i] = animLast[i]
+            synchronized(animExamples[i]) { animExamples[i].clear() }
+        }
         layerInputChanges.forEach { it.set(0) }
         layerInputLast.fill(Float.NaN)
         layerInputMin.fill(Float.NaN)
@@ -1608,6 +1662,46 @@ object BatteryDiagnostics {
     fun onSnapshotFlowEmission(probe: SnapshotFlowProbe) {
         if (enabled) snapshotFlowEmissions[probe.ordinal].incrementAndGet()
     }
+    /**
+     * BUG-020 (1.11.63) : valeur courante d'une animation candidate,
+     * émise par snapshotFlow (observe, ne demande aucune frame).
+     * Compteurs et exemples diagnostic seulement ; hors diagnostic,
+     * seule la dernière valeur est retenue (une écriture par
+     * changement réel, collecteurs permanents comme les sondes
+     * 1.11.61, pour ne pas rater l'activation du diagnostic).
+     * Première observation = base, pas un changement.
+     */
+    fun onAnimCandidate(candidate: AnimCandidate, value: Float) {
+        val ord = candidate.ordinal
+        val previous = animLast[ord]
+        animLast[ord] = value
+        if (!enabled) return
+        if (animMin[ord].isNaN() || value < animMin[ord]) {
+            animMin[ord] = value
+        }
+        if (animMax[ord].isNaN() || value > animMax[ord]) {
+            animMax[ord] = value
+        }
+        if (previous.isNaN() || value == previous) return
+        val frozenNow = ShellGovernor.frozen != null
+        animChanges[ord].incrementAndGet()
+        if (frozenNow) animChangesFrozen[ord].incrementAndGet()
+        else animChangesUnfrozen[ord].incrementAndGet()
+        synchronized(animExamples[ord]) {
+            if (animExamples[ord].size >= 8) {
+                animExamples[ord].removeFirst()
+            }
+            val atSeconds = if (startedElapsedMs > 0L) {
+                (SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L
+            } else 0L
+            animExamples[ord].addLast(
+                "t+${atSeconds}s valeur=" +
+                    String.format(java.util.Locale.FRANCE, "%.4f", value) +
+                    if (frozenNow) " (gel)" else " (hors gel)"
+            )
+        }
+    }
+
     /** Phase dessin seulement : incrément, aucune lecture d'état. */
     fun onIslandDraw() { if (enabled) islandDraws.incrementAndGet() }
     // BUG-020 (1.11.52) : exécutions de la couche secondaire par
@@ -1660,7 +1754,8 @@ object BatteryDiagnostics {
         internal val screenOnMs: Long,
         internal val screenOffMs: Long,
         internal val cpuOnMs: Long,
-        internal val snapshotFlow: LongArray
+        internal val snapshotFlow: LongArray,
+        internal val animCandidates: LongArray
     )
 
     fun captureGovernorBaseline(): GovernorBaseline? {
@@ -1679,7 +1774,8 @@ object BatteryDiagnostics {
             seg.cpuOnMs,
             LongArray(snapshotFlowEmissions.size) {
                 snapshotFlowEmissions[it].get()
-            }
+            },
+            LongArray(animChanges.size) { animChanges[it].get() }
         )
     }
 
@@ -1757,7 +1853,14 @@ object BatteryDiagnostics {
             "top couches : ${topLayers.ifEmpty { "aucune" }} ; " +
             "écritures d'état ${rate(total - baseline.totalWrites)}" +
             " (top écrivains : ${topWriters.ifEmpty { "aucun" }}) ; " +
-            "émissions snapshotFlow : $snapshotFlowLine"
+            "émissions snapshotFlow : $snapshotFlowLine ; " +
+            "animations candidates (changements) : " +
+            AnimCandidate.entries.joinToString(", ") { candidate ->
+                "${candidate.name} " + rate(
+                    animChanges[candidate.ordinal].get() -
+                        baseline.animCandidates[candidate.ordinal]
+                )
+            }
     }
 
     /** BUG-020 (1.11.56) : traces du coupe-circuit de coque. */
@@ -2508,6 +2611,8 @@ object BatteryDiagnostics {
             appendLine()
             appendGovernorSection()
             appendLine()
+            appendAnimCandidateSection(elapsed)
+            appendLine()
             appendIslandWindowDrawSection(elapsed)
             appendLine()
             appendWindowInstanceSection()
@@ -2627,6 +2732,59 @@ object BatteryDiagnostics {
             "suivies par instance plus haut ; tickers hors registre " +
             "ambient (bande de statistiques, rotation widgets) non " +
             "suivis ici, leurs compteurs sont plus haut")
+    }
+
+    /**
+     * BUG-020 (1.11.63) : verdict par animation candidate, chiffres
+     * bruts seulement (pas de verdict automatique mensonger) :
+     * changements exacts, taux par seconde écran allumé, part
+     * pendant gel / hors gel, valeurs et exemples bornés.
+     */
+    private fun StringBuilder.appendAnimCandidateSection(elapsed: Long) {
+        val seg = screenSnapshot()
+        val span = if (seg.screenOnMs >= 500L) {
+            seg.screenOnMs / 1000f
+        } else elapsed.coerceAtLeast(1L).toFloat()
+        appendLine("Animations candidates batterie (changements de " +
+            "valeur, diagnostic seulement) :")
+        AnimCandidate.entries.forEach { candidate ->
+            val ord = candidate.ordinal
+            val changes = animChanges[ord].get()
+            val rateText = String.format(
+                java.util.Locale.FRANCE, "%.2f/s", changes / span
+            )
+            val valueText = if (animLast[ord].isNaN()) {
+                "valeur jamais observée (non testée)"
+            } else {
+                "dernière valeur " + String.format(
+                    java.util.Locale.FRANCE, "%.4f", animLast[ord]
+                ) + ", min " + String.format(
+                    java.util.Locale.FRANCE, "%.4f", animMin[ord]
+                ) + ", max " + String.format(
+                    java.util.Locale.FRANCE, "%.4f", animMax[ord]
+                )
+            }
+            appendLine("- ${candidate.label} : $changes " +
+                "changement(s), $rateText écran allumé, pendant gel " +
+                "${animChangesFrozen[ord].get()}, hors gel " +
+                "${animChangesUnfrozen[ord].get()} ; $valueText")
+            val examples = synchronized(animExamples[ord]) {
+                animExamples[ord].toList()
+            }
+            if (examples.isNotEmpty()) {
+                appendLine("  exemples (8 derniers max) : " +
+                    examples.joinToString(" ; "))
+            }
+        }
+        appendLine("- lecture : ~60 changements/s soutenus = " +
+            "oscillation prouvée (cible qui bascule, horloge " +
+            "d'animation entretenue) ; 0 ou rare au repos = écartée " +
+            "dans cette mesure ; jamais observée = non testée. " +
+            "snapshotFlow peut fusionner des changements dans une " +
+            "même frame : taux = borne basse. Aucune de ces valeurs " +
+            "n'est lue en dessin pendant un gel (nœuds retirés ou " +
+            "alpha figée) : un taux élevé pendant gel nomme une " +
+            "oscillation, pas un dessin de coque.")
     }
 
     private fun StringBuilder.appendLayerSection() {

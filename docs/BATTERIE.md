@@ -206,3 +206,19 @@ mesurées, durcissement et logs : dossier
   = visible dégradé) ; cause racine toujours non nommée,
   compteurs de trace de dégel discriminants, non déclaré
   réglé avant usage long bas.
+- 2026-12-23, 1.11.63 : cinq animations candidates transmises
+  (mediaShellOpacity, pillContentAlpha, edgeShellAlpha,
+  edgePresence, shellOuterAlpha) auditées sceptiquement,
+  détail dans `batterie/conclusions-mistral-2026-12-23.md`.
+  Aucune n'est lue en dessin pendant un gel (nœuds retirés,
+  alpha figée, mouvement de bord nul) ; oscillation possible
+  seulement hors gel si leur cible bascule. Compteurs nommés
+  par candidate dans le rapport diagnostic (valeur,
+  changements, taux écran allumé, gel/hors gel, exemples
+  bornés) et dans les traces de gel/dégel, sondes
+  snapshotFlow sans demande de frame. Durcissement :
+  pillContentAlpha, seule lecture brute de couche hors gel,
+  quantifiée 0,001 (fondu inchangé au visible). Verdicts en
+  attente du test unique autorisé (diagnostic, 5 min écran
+  allumé au repos, sans toucher l'île) ; non déclaré réglé
+  avant usage long bas.

@@ -680,6 +680,12 @@ fun IslandOverlayView(
             val shellOuterAlpha = remember {
                 derivedStateOf { ShellLayerQuantize.fraction(shellOuterAlphaRawNow()) }
             }
+            // BUG-020 (1.11.63) : sondes diagnostic des cinq
+            // animations candidates (voir OverlayShellState).
+            AnimCandidateProbes(
+                mediaShellOpacity, pillFades.contentAlpha,
+                edgeShellAlpha, edgePresence, shellOuterAlpha
+            )
             // edge pill: both swap shells meet the pill's own corner radius, as the plain collapse does
             val swapShellRadius: (Float) -> Dp = { open ->
                 val pillRadius = edgeCamera?.tuning?.cornerRadiusDp
