@@ -502,3 +502,10 @@ BUG-020 (consommation batterie élevée) et BUG-083 (batterie
 toujours pas réglée) restent ouverts, jamais « corrigé »
 avant mesure longue basse du mainteneur en configuration
 réelle.
+
+Première CI 1.11.63 en échec de compilation (type de la sonde
+`edgePresence` : `Animatable` n'est pas un `State` dans cette
+version de Compose), corrigée sans changement de comportement ;
+deuxième CI en échec sur `processDebugNavigationResources`
+(ressources navigation, aucun rapport avec ce changement, la
+première CI avait passé cette tâche), relance par ce commit.
