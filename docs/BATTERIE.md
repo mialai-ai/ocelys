@@ -188,3 +188,21 @@ mesurées, durcissement et logs : dossier
   trois collecteurs snapshotFlow comptées et nommées dans les
   traces de gel/dégel du rapport nettoyé. Cause toujours non
   nommée, non déclaré réglé avant usage long bas.
+- 2026-12-23, 1.11.62 : mesure 1.11.61, pendant un gel
+  drawBehind racine ~0/s mais surface de coque 56,5/s :
+  invalidation locale à la branche coque, pas un redessin de
+  fenêtre. Verdict détaillé dans
+  `batterie/conclusions-mistral-2026-12-23.md` : la couche
+  constante 1.11.60 (`alpha = 1` seul, propriétés par
+  défaut) ne garantissait aucun RenderNode, Compose pouvant
+  élider la couche ; un vrai graphicsLayer isole bien son
+  dessin enregistré. Durcissement : couche gelée forcée
+  (`compositingStrategy = Offscreen`) + clip à la forme
+  figée de la coque (instance stable, clip d'hors gel
+  restauré pendant le gel, ombre toujours absente), fond
+  inchangé enregistré une fois dans la couche, contenu
+  statique et gestes inchangés, hors gel intact.
+  Non-composition de la surface écartée (pilule transparente
+  = visible dégradé) ; cause racine toujours non nommée,
+  compteurs de trace de dégel discriminants, non déclaré
+  réglé avant usage long bas.

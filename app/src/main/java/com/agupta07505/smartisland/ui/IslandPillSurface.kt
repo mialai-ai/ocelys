@@ -24,11 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.agupta07505.smartisland.data.SmartIslandSettings
@@ -110,23 +112,41 @@ internal fun Modifier.islandPillSurface(
     if (frozen != null && !wiring.view.expanded && edgeMotion == null &&
         !pickerSideBySide && bisectCuts == 0
     ) {
-        // BUG-020 (1.11.60) : rapport 1.11.59, gels écran allumé
-        // toujours inefficaces (24,3 s : surface 59,6/s, CPU
-        // 61,4 % ; gel en cours 22,9 s mode Empty : 58,3/s, CPU
-        // 50 %) alors que toutes les autres couches comptées
-        // étaient à ~0 ; le seul gel « efficace » (154 s,
-        // 1,9/s, CPU 2,2 %) incluait ~148 s d'écran éteint dans
-        // sa moyenne, ce n'était pas un contexte favorable. La
-        // surface drawBehind sans couche suivait chaque
-        // redessin de la fenêtre. Coque gelée et contenu
-        // statique passent donc derrière UNE couche graphique
-        // constante (alpha 1, aucune lecture d'état, ni ombre
-        // ni clip) : le RenderNode mis en cache isole le dessin
-        // statique des invalidations venues d'ailleurs dans la
-        // fenêtre (compagnons, ancêtres), visible identique,
-        // gestes de l'appelant inchangés. La couche est comptée
-        // (FrozenShell) : si elle réexécute à ~60/s, la trace
-        // de dégel le nommera.
+        // BUG-020 (1.11.62) : mesure 1.11.61, pendant un gel le
+        // drawBehind racine de la fenêtre est à ~0/s mais la
+        // surface de coque (drawBehind enfant) reste à 56,5/s :
+        // l'invalidation est locale à la branche coque, pas un
+        // redessin de fenêtre. La couche constante 1.11.60
+        // (alpha = 1, aucune autre propriété) ne garantissait
+        // aucun RenderNode : à propriétés par défaut, Compose
+        // peut élider la couche, et le drawBehind enfant suit
+        // alors chaque invalidation de la branche. Un vrai
+        // graphicsLayer
+        // isole bien son dessin enregistré (le fond n'a pas de
+        // propriété de couche, il reste dessiné par
+        // islandShellSurface, mais enregistré une fois dans la
+        // couche) ; il faut donc forcer la couche :
+        // compositingStrategy Offscreen la crée à coup sûr, et
+        // le clip à la forme figée de la coque (celui d'hors
+        // gel, absent depuis 1.11.56) la rend aussi nécessaire.
+        // Forme créée en composition à valeurs figées, instance
+        // stable pendant tout le gel (une forme neuve par
+        // exécution de couche réinvaliderait, voir
+        // ShellShapeCache) ; aucune lecture d'état dans la
+        // couche, contenu statique et gestes inchangés, ombre
+        // toujours absente pendant le gel. Ne pas composer la
+        // surface rendrait la pilule transparente : écarté,
+        // visible dégradé. La couche reste comptée
+        // (FrozenShell) : couche et surface à ~0 pendant le gel
+        // = isolation prouvée ; surface encore à ~60/s =
+        // invalidation née dans la couche (contenu), nommée
+        // par la trace de dégel.
+        val frozenShape = if (edgeSide == null) {
+            islandShellShape(
+                with(LocalDensity.current) { frozen.radiusDp.dp.toPx() },
+                frozen.topRoundness
+            )
+        } else null
         return this
             .offset(x = frozen.offsetXDp.dp, y = frozen.offsetYDp.dp)
             .size(frozen.widthDp.dp, frozen.heightDp.dp)
@@ -135,7 +155,12 @@ internal fun Modifier.islandPillSurface(
                     .onLayerFrame(
                         com.agupta07505.smartisland.util.IslandLayer.FrozenShell
                     )
+                compositingStrategy = CompositingStrategy.Offscreen
                 alpha = 1f
+                if (frozenShape != null) {
+                    shape = frozenShape
+                    clip = true
+                }
             }
             .islandShellSurface(
                 radius = { frozen.radiusDp.dp },

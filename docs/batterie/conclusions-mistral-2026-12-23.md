@@ -317,3 +317,83 @@ Verdicts, code et rapports existants à l'appui :
   devient candidate sérieuse. Aucun nouveau test demandé au
   mainteneur, aucune déclaration « réglé » avant mesure longue
   basse en configuration réelle.
+
+## Suite 1.11.61 → 1.11.62 (mesure du mainteneur, branche coque)
+
+Affirmations transmises : pendant un gel, `islandDraws`
+(drawBehind racine, `ui/IslandOverlayView.kt`) à ~0/s mais
+« Surface coque » (drawBehind `islandShellSurface`,
+`ui/IslandShellModifiers.kt`) à 56,5/s ; un `graphicsLayer`
+parent constant n'isolerait pas le `drawBehind` enfant, donc
+le correctif 1.11.60 serait structurellement impossible ;
+solutions proposées : fond dans le `graphicsLayer` gelé, ne
+pas composer la surface pendant le gel, ou cause racine de
+l'invalidation de branche.
+
+Verdicts, code et mesure à l'appui :
+
+- Mesure racine ~0/s, surface 56,5/s pendant le gel :
+  **prouvée** (rapport 1.11.61) et décisive : l'invalidation
+  est locale à la branche coque, ce n'est pas un redessin de
+  fenêtre entière suivant un vsync global. Les ancêtres et
+  compagnons comptés restent à ~0, les écritures d'état
+  rares : aucun écrivain à 60/s nommé, mécanisme précis
+  toujours non nommé.
+- « Un graphicsLayer parent n'isole pas le drawBehind
+  enfant, 1.11.60 structurellement impossible » :
+  **partielle, mécanisme corrigé**. Un vrai `graphicsLayer`
+  isole bien le dessin enregistré de ses enfants des
+  invalidations extérieures à la couche. Le défaut réel de
+  la 1.11.60 : la couche gelée ne posait que `alpha = 1f`,
+  soit les propriétés par défaut, cas où Compose peut
+  élider la couche (aucun RenderNode garanti) ; le
+  `drawBehind` enfant suivait alors chaque invalidation de
+  la branche, exactement la mesure 56,5/s. Pas une
+  impossibilité structurelle : une couche non forcée.
+- « Fond dans le graphicsLayer gelé » : **appliquée sous sa
+  forme correcte**. Une couleur de fond n'est pas une
+  propriété de `GraphicsLayerScope` ; l'équivalent exact est
+  le fond dessiné (`islandShellSurface`, même forme, même
+  alpha figée) enregistré une fois dans une couche forcée.
+  Livré en 1.11.62 (`ui/IslandPillSurface.kt`, branche
+  gelée) : `compositingStrategy = Offscreen` (couche créée
+  à coup sûr) + clip à la forme figée de la coque, instance
+  stable pendant tout le gel (une forme neuve par exécution
+  réinvaliderait, voir `ShellShapeCache`), aucune lecture
+  d'état dans la couche. Le clip est celui d'hors gel,
+  absent pendant le gel depuis 1.11.56 : visible au plus
+  proche de l'hors-gel, ombre toujours absente pendant le
+  gel (acceptée), contenu statique et gestes inchangés,
+  hors gel intact, visualiseur ~18 images/s et textes
+  défilants fluides inchangés, zéro réseau, aucune
+  permission.
+- « Ne pas composer la surface pendant le gel » :
+  **écartée telle quelle, dégradante**. La surface est le
+  fond visible de la pilule ; la retirer laisserait le
+  contenu flotter sur fond transparent jusqu'à 120 s. La
+  non-composition reste appliquée là où elle est correcte :
+  sous-arbres invisibles au repos déjà retirés pendant le
+  gel en 1.11.58/59/60 (pulse, Face ID, préchauffage,
+  pastilles, etc.). Le contenu visible statique, lui, est
+  maintenant enregistré dans la couche forcée : équivalent
+  non dégradant.
+- Cause racine de l'invalidation de branche : **toujours
+  non nommée, candidats de branche vérifiés**. Dans la
+  branche gelée, aucune lecture d'état en dessin/layout :
+  offset/taille constants, fond à valeurs figées, contenu
+  statique sans pile animée (`static = true`, gate ambiant
+  fermé), doublon bulle d'origine non composé carte fermée
+  (`BubbleOrigin.blends` exige la carte développée),
+  `PillEnterSlide` borné (effet sur changement de clé,
+  ressort fini, snap à 0), rotation des widgets au repos à
+  l'échelle des secondes (voulue, visible). Si la surface
+  reste à ~60/s malgré la couche forcée, l'invalidation
+  naît dans la couche (contenu) ; si couche et surface
+  tombent à ~0 pendant le gel, l'isolation est prouvée et
+  la boucle devient inoffensive pendant les gels. Les
+  compteurs existants (« Gel statique coque+contenu »,
+  « Surface coque », dessins île, CPU) dans la trace de
+  dégel discriminent les deux cas ; aucun log ajouté.
+- Aucune déclaration « réglé » avant une mesure longue
+  basse du mainteneur en configuration réelle ; BUG-020 et
+  BUG-083 restent ouverts.
