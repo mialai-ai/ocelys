@@ -173,3 +173,18 @@ mesurées, durcissement et logs : dossier
   composées pendant un gel, traces rapportées aux secondes
   écran allumé avec contexte court conservé. Cause toujours
   non nommée, non déclaré réglé avant usage long bas.
+- 2026-12-23, 1.11.61 : piste externe snapshotFlow/graphicsLayer
+  vérifiée sceptiquement (détail dans
+  `batterie/conclusions-mistral-2026-12-23.md`). Le ~58/s cité
+  date de la 1.11.59, avant la couche constante 1.11.60, dont
+  aucune mesure n'existe encore ; les pics d'écritures
+  (~337-350/s) sont transitoires (démarrage/transitions), avec
+  0 écriture/s à t+4 s pour 60 dessins/s et 0,8-6,6/s pendant
+  les gels ; un `snapshotFlow` observe sans demander de frame,
+  donc n'entretient pas le vsync. Durcissement discriminant :
+  les deux collecteurs permanents de `OverlayEffects.kt`
+  suspendus pendant un gel au repos strict (valeur courante
+  réémise au dégel, fusion/expansion inchangées), émissions des
+  trois collecteurs snapshotFlow comptées et nommées dans les
+  traces de gel/dégel du rapport nettoyé. Cause toujours non
+  nommée, non déclaré réglé avant usage long bas.

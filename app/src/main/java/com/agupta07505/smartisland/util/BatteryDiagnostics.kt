@@ -105,6 +105,18 @@ class TimedCounter {
  * 39 au total — l'invalidation vit dans une couche enfant, ces
  * compteurs nomment laquelle. Diagnostic coupé : un booléen lu.
  */
+/** BUG-020 (1.11.61) : émissions des collecteurs snapshotFlow
+ * permanents de l'île, comptées en diagnostic seulement pour
+ * vérifier la piste externe « snapshotFlow entretient le vsync » :
+ * un snapshotFlow observe, il ne demande pas de frame ; si ses
+ * émissions restent rares pendant un gel à ~60 dessins/s, il est
+ * écarté par la mesure, pas par opinion. */
+enum class SnapshotFlowProbe(val label: String) {
+    BubbleOrigin("origine bulle"),
+    SecondaryApart("secondaire à part"),
+    MergeHaptic("fusion haptique")
+}
+
 enum class IslandLayer(val label: String) {
     Shell("Coque principale (graphicsLayer)"),
     CollapsedContent("Contenu replié (graphicsLayer)"),
@@ -855,6 +867,8 @@ object BatteryDiagnostics {
     private val rootRequestLayouts = AtomicLong(0)
     // BUG-020 (1.11.52) : insets fenêtre et relais tactile
     // (onComputeInternalInsets), exemples horodatés bornés.
+    private val snapshotFlowEmissions =
+        Array(SnapshotFlowProbe.entries.size) { AtomicLong(0) }
     private val insetsApplied = AtomicLong(0)
     private val touchRelayComputes = AtomicLong(0)
 
@@ -1449,6 +1463,7 @@ object BatteryDiagnostics {
             gestureRebuilds, settingsEmissions, settingsParses, monitorWakeups,
             automationScans, automationNodes, feedbackFrames, windowLayoutApplies,
             rootInvalidations, rootRequestLayouts, insetsApplied,
+            *snapshotFlowEmissions,
             touchRelayComputes, procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
         layerFrames.forEach { it.set(0) }
@@ -1590,6 +1605,9 @@ object BatteryDiagnostics {
     fun onShadeCancel() { if (enabled) shadeCancels.incrementAndGet() }
     fun onShadeRetry() { if (enabled) shadeRetries.incrementAndGet() }
     fun onIslandRecomposition() { if (enabled) islandRecompositions.incrementAndGet() }
+    fun onSnapshotFlowEmission(probe: SnapshotFlowProbe) {
+        if (enabled) snapshotFlowEmissions[probe.ordinal].incrementAndGet()
+    }
     /** Phase dessin seulement : incrément, aucune lecture d'état. */
     fun onIslandDraw() { if (enabled) islandDraws.incrementAndGet() }
     // BUG-020 (1.11.52) : exécutions de la couche secondaire par
@@ -1641,7 +1659,8 @@ object BatteryDiagnostics {
         internal val atMs: Long,
         internal val screenOnMs: Long,
         internal val screenOffMs: Long,
-        internal val cpuOnMs: Long
+        internal val cpuOnMs: Long,
+        internal val snapshotFlow: LongArray
     )
 
     fun captureGovernorBaseline(): GovernorBaseline? {
@@ -1657,7 +1676,10 @@ object BatteryDiagnostics {
             SystemClock.elapsedRealtime(),
             seg.screenOnMs,
             seg.screenOffMs,
-            seg.cpuOnMs
+            seg.cpuOnMs,
+            LongArray(snapshotFlowEmissions.size) {
+                snapshotFlowEmissions[it].get()
+            }
         )
     }
 
@@ -1723,11 +1745,19 @@ object BatteryDiagnostics {
                 "seconde écran allumé ; ",
             onSeconds, offSeconds
         )
+        val snapshotFlowLine = SnapshotFlowProbe.entries
+            .joinToString(", ") { probe ->
+                "${probe.label} " + rate(
+                    snapshotFlowEmissions[probe.ordinal].get() -
+                        baseline.snapshotFlow[probe.ordinal]
+                )
+            }
         return screenLine +
             "dessins île $drawsRate, CPU processus $cpuShare ; " +
             "top couches : ${topLayers.ifEmpty { "aucune" }} ; " +
             "écritures d'état ${rate(total - baseline.totalWrites)}" +
-            " (top écrivains : ${topWriters.ifEmpty { "aucun" }})"
+            " (top écrivains : ${topWriters.ifEmpty { "aucun" }}) ; " +
+            "émissions snapshotFlow : $snapshotFlowLine"
     }
 
     /** BUG-020 (1.11.56) : traces du coupe-circuit de coque. */

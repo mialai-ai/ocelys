@@ -249,3 +249,71 @@ chiffres viennent des rapports diagnostic du mainteneur.
 - Cause précise toujours non nommée ; aucune déclaration
   « réglé » avant une mesure longue basse du mainteneur en
   configuration réelle, aucun nouveau test imposé.
+
+
+## Piste snapshotFlow / graphicsLayer (vérifiée, 1.11.61)
+
+Affirmations transmises : (a) la couche graphique constante de
+la 1.11.60 n'isolerait pas le `drawBehind` enfant, surface à
+~58/s pendant le gel ; (b) pics d'écritures ~345/s (Float
+~266/s) au déclenchement du gel ; (c) les `snapshotFlow` en
+`LaunchedEffect(Unit)` de `ui/OverlayEffects.kt` (lignes 38 et
+119 en 1.11.60) lisant `expandProgress`, `secondaryAlpha` et
+`merge.anim` maintiendraient le `MonotonicFrameClock` à 60 Hz ;
+(d) les gater pendant le gel corrigerait.
+
+Verdicts, code et rapports existants à l'appui :
+
+- (a) **Écartée telle quelle, partielle sur un point.** Le
+  ~58/s cité est la mesure 1.11.59 (gel en cours 22,9 s, mode
+  Empty, surface 58,3/s), donc **avant** la couche constante
+  livrée en 1.11.60 (`ui/IslandPillSurface.kt`, branche gelée :
+  `graphicsLayer { alpha = 1f }` puis `islandShellSurface`,
+  `drawBehind` dans `ui/IslandShellModifiers.kt`). Aucun rapport
+  1.11.60 n'existe encore : rien ne prouve que la couche a
+  échoué. En sémantique Compose, une couche graphique isole
+  justement le dessin enregistré des invalidations extérieures
+  à la couche ; elle n'isole pas d'une invalidation née
+  **dans** la couche (contenu statique enfant). La trace de
+  dégel nommera le cas : « Gel statique coque+contenu » et
+  « Surface coque » tous deux à ~60/s = source dans la couche ;
+  couche à ~0 et surface à ~60/s = couche non créée/optimisée ;
+  les deux à ~0 et dessins île à ~60/s = source ailleurs dans
+  la fenêtre.
+- (b) **Partielle : pics réels, cause soutenue écartée.** Le
+  rapport 1.11.59 montre 337 écritures/s à t+1 s et 350/s à
+  t+2 s (démarrage/transitions), une fenêtre de déclenchement à
+  257,5/s (Float 213,9/s), mais **0 écriture/s à t+4 s avec
+  60 dessins/s**, et pendant les gels 0,8/s puis 6,6/s. Un pic
+  de transition ne tient pas une boucle de plusieurs dizaines
+  de secondes sans écriture. Les chiffres 345/266 ne figurent
+  pas tels quels dans le rapport ; l'ordre de grandeur des pics
+  transitoires, oui.
+- (c) **Existence prouvée, mécanisme écarté.** Les deux
+  collecteurs existent et restaient actifs pendant le gel
+  (`BubbleOriginEffects`, `SecondaryApartEffect`, appelés dans
+  `ui/IslandOverlayView.kt`). Mais un `snapshotFlow` observe les
+  snapshots : il ne demande aucune frame et n'entretient pas le
+  `MonotonicFrameClock` ; seuls un écrivain à 60/s ou une
+  animation en cours le font, et les écritures pendant le gel
+  sont mesurées rares. De plus `expandProgress` lu est quantifié
+  à 0,001 (`ui/IslandShownStates.kt`), `secondaryAlpha` est un
+  tween fini de 260 ms quantifié (`ui/IslandSecondary.kt`), la
+  fusion un tween fini, et le second collecteur n'émet qu'un
+  booléen distinct. Un troisième lecteur de `merge.anim`
+  (haptique de fusion, `ui/IslandHapticEffects.kt`) existe aussi.
+- (d) **Non prouvée, durcissement discriminant livré en
+  1.11.61.** Les deux collecteurs nommés sont suspendus pendant
+  un gel au repos strict et réémettent la valeur courante au
+  dégel (`snapshotFlow` émet sa valeur initiale) : fusion,
+  origine de bulle et expansion inchangées, visible intact. Le
+  collecteur haptique n'est pas gaté (tick de fusion conservé).
+  Les émissions des trois collecteurs sont comptées en
+  diagnostic et nommées dans chaque trace de gel/dégel
+  (« émissions snapshotFlow : origine bulle …, secondaire à
+  part …, fusion haptique … », taux par seconde écran allumé) :
+  si la boucle survit avec des émissions ~0, la piste est
+  écartée par la mesure ; si le gel devient efficace, elle
+  devient candidate sérieuse. Aucun nouveau test demandé au
+  mainteneur, aucune déclaration « réglé » avant mesure longue
+  basse en configuration réelle.

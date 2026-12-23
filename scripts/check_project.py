@@ -610,6 +610,17 @@ for _token in ["BUG-082", "setViewTreeLifecycleOwner(owners)",
 if "bubbleView.setViewTreeLifecycleOwner" in _edge:
     errors.append("Propriétaire seulement sur la bulle enfant revenu (BUG-082)")
 
+# BUG-020 (1.11.61) : collecteurs snapshotFlow permanents gatés
+# pendant un gel au repos strict, émissions comptées en
+# diagnostic (piste externe vérifiée, pas crue).
+_effects=(ROOT/"app/src/main/java/com/agupta07505/smartisland/ui/OverlayEffects.kt").read_text()
+if _effects.count("if (!frozenMinimal) LaunchedEffect(Unit)") != 2:
+    errors.append("Collecteurs snapshotFlow non gatés pendant le gel (BUG-020)")
+for _token in ["SnapshotFlowProbe", "onSnapshotFlowEmission",
+               "émissions snapshotFlow"]:
+    if _token not in _diag:
+        errors.append(f"Compteur émissions snapshotFlow absent : {_token} (BUG-020)")
+
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)
 print("Contrôles : OK")

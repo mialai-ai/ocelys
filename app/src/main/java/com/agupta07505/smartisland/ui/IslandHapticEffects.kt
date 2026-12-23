@@ -61,6 +61,14 @@ internal fun MergeTouchHapticEffect(layout: IslandLayout, secondary: IslandSecon
     LaunchedEffect(Unit) {
         var previous = 0f
         snapshotFlow { mergeSecondary.merge.anim.value }.collect { now ->
+            // BUG-020 (1.11.61) : non gaté pendant un gel (le tick
+            // de fusion doit rester), émissions comptées en
+            // diagnostic pour l'écarter ou le nommer proprement.
+            com.agupta07505.smartisland.util.BatteryDiagnostics
+                .onSnapshotFlowEmission(
+                    com.agupta07505.smartisland.util
+                        .SnapshotFlowProbe.MergeHaptic
+                )
             val contact = mergeContactFraction(
                 (mergeLayout.animatedXOffset - mergeSecondary.offsets.state.value).value,
                 mergeLayout.safeWidth.value,

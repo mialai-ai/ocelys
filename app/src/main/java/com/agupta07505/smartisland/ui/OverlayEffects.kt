@@ -31,13 +31,32 @@ internal fun BubbleOriginEffects(
     ui: IslandInteractionState,
     layoutState: State<IslandLayout>,
     expandedNowState: State<Boolean>,
-    isLandscape: Boolean
+    isLandscape: Boolean,
+    frozenMinimal: Boolean = false
 ) {
     val layoutForSurface by layoutState
     SideEffect { ui.expandProgressNow = { layoutForSurface.expandProgress } }
-    LaunchedEffect(Unit) {
+    // BUG-020 (1.11.61) : piste externe snapshotFlow vérifiée.
+    // Un snapshotFlow observe les snapshots, il ne demande aucune
+    // frame (pas de MonotonicFrameClock entretenu) ; la
+    // progression lue est quantifiée (0,001) et les écritures
+    // pendant les gels mesurés sont de 0,8 à 6,6/s, pas 60/s.
+    // Durcissement discriminant quand même, sans risque visible :
+    // collecteur suspendu pendant un gel au repos strict, il
+    // réémet la valeur courante dès le dégel (snapshotFlow émet
+    // sa valeur initiale), donc origine de bulle et expansion
+    // inchangées ; émissions comptées en diagnostic pour nommer
+    // si ce collecteur émettait au rythme des dessins.
+    if (!frozenMinimal) LaunchedEffect(Unit) {
         snapshotFlow { layoutForSurface.expandProgress to expandedNowState.value }
-            .collect { (progress, open) -> ui.settleBubbleOrigin(open, progress) }
+            .collect { (progress, open) ->
+                com.agupta07505.smartisland.util.BatteryDiagnostics
+                    .onSnapshotFlowEmission(
+                        com.agupta07505.smartisland.util
+                            .SnapshotFlowProbe.BubbleOrigin
+                    )
+                ui.settleBubbleOrigin(open, progress)
+            }
     }
     LaunchedEffect(isLandscape) { ui.clearBubbleOrigin() }
 }
@@ -111,15 +130,29 @@ internal fun SecondaryApartEffect(
     secondary: IslandSecondary,
     ui: IslandInteractionState,
     wiring: IslandWiring,
-    onSecondaryApartChange: (Boolean) -> Unit
+    onSecondaryApartChange: (Boolean) -> Unit,
+    frozenMinimal: Boolean = false
 ) {
     val onSecondaryApartNow = rememberUpdatedState(onSecondaryApartChange)
     val secondaryNow = rememberUpdatedState(secondary)
-    LaunchedEffect(Unit) {
+    // BUG-020 (1.11.61) : même verdict que BubbleOriginEffects —
+    // alpha secondaire quantifié (tween fini 260 ms), fusion en
+    // tween fini, résultat booléen distinct ; aucun vsync
+    // entretenu par l'observation. Collecteur suspendu pendant
+    // un gel au repos strict, valeur courante réémise au dégel
+    // avant tout usage (fusion/expansion), émissions comptées.
+    if (!frozenMinimal) LaunchedEffect(Unit) {
         snapshotFlow {
             val sec = secondaryNow.value
             !wiring.view.expanded && sec.anims.secondaryAlpha.value > 0.5f && sec.merge.anim.value < 0.1f
                 || ui.edgeBubbleApart
-        }.collect { onSecondaryApartNow.value(it) }
+        }.collect {
+            com.agupta07505.smartisland.util.BatteryDiagnostics
+                .onSnapshotFlowEmission(
+                    com.agupta07505.smartisland.util
+                        .SnapshotFlowProbe.SecondaryApart
+                )
+            onSecondaryApartNow.value(it)
+        }
     }
 }

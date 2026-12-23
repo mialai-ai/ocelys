@@ -439,7 +439,7 @@ fun IslandOverlayView(
     val pickerOnLeftState = rememberUpdatedState(pickerOnLeft)
     val layoutState = rememberUpdatedState(layout)
     val layoutForSurface by layoutState
-    BubbleOriginEffects(ui, layoutState, expandedNowState, isLandscape)
+    BubbleOriginEffects(ui, layoutState, expandedNowState, isLandscape, frozenMinimal)
     val surfaceBack by remember { derivedStateOf { layoutForSurface.singleSurfaceAlpha >= 0.98f } }
     val edgeSurface = rememberEdgeSurface(layoutState, edge, edgeCamera, expanded, pillHidden, notifications)
     val edgeActive = edgeSurface.active
@@ -487,7 +487,7 @@ fun IslandOverlayView(
     BubbleSwellEffect(bubbleSwell, swellPulsingId, secondary.cards.secondaryNotification?.key, animSpeedNow, collapsedPulse.morphedFromId)
     AnimScaleProbeEffect()
     MergeTouchHapticEffect(layout, secondary, wiring)
-    SecondaryApartEffect(secondary, ui, wiring, onSecondaryApartChange)
+    SecondaryApartEffect(secondary, ui, wiring, onSecondaryApartChange, frozenMinimal)
 
     // Hiding sinks the island into the camera (model/HideSink.kt): auto-hide, hide when idle, the edge pill's hold, and
     // a fullscreen app all move 1 presence value, 1 shown to 0 hidden. Landscape classic keeps its fade
