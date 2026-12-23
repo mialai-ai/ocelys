@@ -134,3 +134,146 @@ plusieurs mises à jour de retard.
 - Déconnexions Bluetooth imputées à l'app sur la seule
   coïncidence : non prouvé ; surfaces armées île coupée réduites
   en 1.11.1, verdict en attente.
+
+## Conclusions argumentées pour relecture externe (2026-12-23)
+
+Section destinée à être transmise telle quelle à un relecteur
+externe (Mistral) : verdicts sur ses pistes, preuves mesurées,
+limites honnêtes. Aucun secret, aucune donnée personnelle ; les
+chiffres viennent des rapports diagnostic du mainteneur.
+
+### Preuves mesurées (rapport 1.11.57, 8 min 18 écran allumé)
+
+- CPU écran allumé 63,6 % d'un cœur ; île principale 1080×597 px
+  à 58,9 dessins/s (29 349 dessins) ; écran éteint 0.
+- Coupe-circuit déclenché à répétition : 54-64 dessins/s de coque
+  pendant 3 s à entrées constantes (signature 339×94 px, alpha et
+  échelle 1), dégels par « contexte changé » ou expiration 120 s.
+- Le gel coupait l'enveloppe : coque principale 2 288 exécutions,
+  ombre/clip 2 097, bulle secondaire 1 994, taille coque 1 994,
+  alpha externe 113, contenu replié (couche) 88, sink (couche) 30,
+  anti-marquage 22.
+- L'intérieur replié continuait pendant le gel à ~60/s : surface
+  coque (dessin) 29 347, face repliée stabilisée 29 246, alpha
+  face échange 29 252, boîtes glyphe/valeur 29 218 chacune,
+  taille contenu replié (layout) 29 152, masque trou caméra
+  29 152, sink masquage (dessin) 27 470.
+- Aucune écriture d'état au même rythme : minutes 2-8 entre 0 et
+  90 écritures/min, recompositions de l'île 11, invalidate racine
+  0, requestLayout racine 12, entrées de couche changées ≤ 149
+  (largeur) sur toute la session.
+- Lecture : invalidation sans trace d'écriture dans le sous-arbre
+  du contenu replié ; le mécanisme précis reste non nommé. Le gel
+  1.11.56/57 ne couvrait que l'enveloppe, d'où son inefficacité
+  mesurée. Bug de trace corrigé en 1.11.58 : la base du delta du
+  gouverneur était recapturée au cadre du déclenchement, d'où
+  « top couches : aucune » dans les traces 1.11.57.
+
+### Pistes externes, première série (vérifiées dans le code)
+
+- « Visualiseur musique sans gate » : écartée. Le visualiseur est
+  gaté par la visibilité et l'état de lecture, cadencé en escalier
+  ~18 images/s visible, barres statiques en pause
+  (`ui/CollapsedNotificationAudio.kt`, `ui/SteppedPulse.kt`).
+- « Boucle de sortie paysage » : écartée comme boucle permanente ;
+  transitions bornées avec snap exact en fin de ressort
+  (`ui/LandscapePillExit.kt`).
+- « Tickers en cumul » : écartée ; tickers coalescés sur grille
+  commune, gatés par visibilité, aucun ne tourne écran éteint
+  (mesuré ~0,1 % d'un cœur écran éteint).
+- « LED » : partielle. Les rafales LED sont bornées dans le temps
+  (`withFrameNanos` de `ui/LedTickSlot.kt`, fin de rafale puis
+  repos), pas une boucle au repos ; elles restent une surface à
+  surveiller, pas la source mesurée au repos strict.
+- « Coupe-circuit = pansement » : partielle et assumée. C'est la
+  stratégie du mainteneur (rendre un bug caché inoffensif ou
+  traçable sans imposer de nouveaux tests), pas une correction de
+  cause racine ; la mesure 1.11.57 a montré sa limite (enveloppe
+  seule), corrigée en 1.11.58 ci-dessous.
+- Vrai trou trouvé par cette relecture : le pulse large à texte
+  défilant fluide (vsync légitime, taille constante) pouvait être
+  compté comme boucle et geler la coque à la largeur du pulse.
+  Corrigé en 1.11.57 : pulse exclu du comptage, début/fin de pulse
+  dégèlent.
+
+### Pistes externes, deuxième série (vérifiées dans le code)
+
+1. `drawBehind` racine `onIslandDraw` ~60 Hz : **écartée comme
+   source**. `ui/IslandOverlayView.kt` (ligne 580 en 1.11.58) :
+   le bloc ne lit aucun état et ne dessine rien ; il incrémente un
+   compteur diagnostic si activé
+   (`util/BatteryDiagnostics.kt` : `onIslandDraw()`). Un
+   `drawBehind` ne s'auto-invalide pas : il suit le redessin de la
+   racine, il le compte, il ne le crée pas. Diagnostic coupé, il
+   reste un booléen lu par redessin.
+2. Animatable/transition orpheline dans la hiérarchie racine, au-
+   dessus du pulse et de la couche : **écartée par les compteurs**.
+   Les ancêtres racine (voile/anti-marquage, sink, alpha externe,
+   contenu replié) exécutent 22 à 113 fois sur la session et
+   s'arrêtent pendant le gel ; aucune écriture d'état à 60/s
+   (minutes 2-8 : 0 à 90/min), recompositions 11. Un Animatable
+   orphelin qui écrirait à chaque vsync laisserait des écritures
+   au même rythme. Limite honnête : cela écarte un écrivain
+   d'état, pas une invalidation de dessin/layout sans écriture
+   dans le contenu, qui reste le mécanisme non nommé.
+3. `LocalCardShown` défaut `true` (`ui/PrewarmedCard.kt:39`),
+   `pulseScrollOnce` hériterait `true` : **partielle en théorie,
+   écartée comme cause mesurée**. L'unique usage de
+   `PrewarmedCard` (`ui/IslandCardHost.kt:527`) fournit
+   explicitement `LocalCardShown provides cardLive` (ligne 538) :
+   la carte préchauffée a le gate fermé. `pulseScrollOnce`
+   (`ui/PulseScrollOnce.kt:58`) est hors carte développée, sur la
+   pilule repliée visible : hériter « montré » y est voulu, le
+   défilement est une passe bornée (tween, puis repos), composé
+   seulement pendant un pulse — rapport 1.11.57 : 1 démarrage,
+   10 s actives, 0 en cours ; et le pulse est exclu du comptage
+   du coupe-circuit depuis 1.11.57. Nuance gardée : le défaut
+   `true` fait hériter « montré » à tout futur usage hors
+   provider ; les surfaces repliées visibles en dépendent
+   aujourd'hui (visualiseur, LED, phases en escalier), donc pas
+   de changement de défaut sans provider explicite à la racine.
+
+### Durcissement livré en 1.11.58
+
+- Gel étendu à l'intérieur : contenu replié composé directement
+  sans pile animée (ni taille layout lisant la largeur, ni masque
+  caméra, ni face stabilisée/échange, ni boîtes glyphe/valeur à
+  lecture pulse), gate ambiant fermé sur le contenu seul
+  (données et rotation des widgets au-dessus continuent),
+  préchauffage de carte et sink ancêtre coupés pendant le gel,
+  gestes inchangés, même glyphe/valeur/géométrie.
+- Éligibilité resserrée pour ne rien figer de visible : jamais
+  pendant un pulse, la musique en lecture (visualiseur ~18
+  images/s), un minuteur/chrono/enregistrement/appel, le plein
+  écran, la pilule masquée ou un sink en cours.
+- Limites pendant un gel (≤ 120 s, reprise automatique ou au
+  premier événement réel) : ombre et clip absents, animations
+  ambiantes du contenu en pause ; hors gel, visible inchangé,
+  textes défilants fluides.
+
+### Logs ajoutés (autorisés par le mainteneur)
+
+- Trace de gel : contexte figé champ par champ (carte développée,
+  notifications comptées avec empreinte des clés, sélection,
+  île-widget, paysage, empreinte des réglages, dernière touche,
+  écran, lanceur, pulse, plein écran, pilule masquée, mode actif,
+  lecture média), signature, dessins de l'île, CPU processus, top
+  couches et top écrivains de la fenêtre de déclenchement.
+- Trace de dégel : cause exacte, champ de contexte changé valeur
+  avant → après, durée du gel, dessins/CPU/couches/écrivains
+  pendant tout le gel.
+- Rapport diagnostic : gel en cours mesuré en direct.
+- Bornes : traces persistées plafonnées (32), mesures seulement
+  diagnostic activé, coût nul diagnostic coupé, aucun titre ni
+  texte de notification dans les traces, aucun réseau.
+
+### Ce qui reste à prouver
+
+- Que le gel étendu fait chuter dessins/s et CPU pendant le gel :
+  la trace de dégel le dira sans nouveau test imposé (usage
+  normal, rapport seulement si le mainteneur en envoie un).
+- Le mécanisme d'invalidation sans écriture dans le contenu
+  reste non nommé ; si la boucle survit au gel étendu, les
+  couches nommées pendant le gel désigneront le sous-arbre.
+- Aucune déclaration « réglé » avant une mesure longue basse du
+  mainteneur en configuration réelle.
