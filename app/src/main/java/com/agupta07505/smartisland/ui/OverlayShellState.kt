@@ -224,7 +224,7 @@ internal fun AnimCandidateProbes(
     mediaShellOpacity: State<Float>,
     pillContentAlpha: State<Float>,
     edgeShellAlpha: State<Float>,
-    edgePresence: State<Float>,
+    edgePresence: Animatable<Float, AnimationVector1D>,
     shellOuterAlpha: State<Float>
 ) {
     LaunchedEffect(mediaShellOpacity) {
