@@ -222,3 +222,23 @@ mesurées, durcissement et logs : dossier
   attente du test unique autorisé (diagnostic, 5 min écran
   allumé au repos, sans toucher l'île) ; non déclaré réglé
   avant usage long bas.
+- 2026-12-23, 1.11.64 : mesure 1.11.63 transmise (surface
+  coque ~60/s pendant gel, racine 0/s, couche gel statique
+  ~0, snapshotFlow 0, candidates 0 changement pendant gel),
+  sondes A-J de la branche gelée instrumentées (appels,
+  changements, taux gel/hors gel, exemples bornés, taux par
+  gel dans les traces) plus buffer horodaté corrélant
+  chaque D à son amont ≤ 50 ms (J/G/A/B/C/I/écritures/
+  transitions) avec auteurs échantillonnés ; détail et
+  tableau de lecture dans
+  `batterie/conclusions-mistral-2026-12-23.md`. Audit :
+  A/B/E/F/H primitifs figés, auto-invalidation impossible ;
+  C ~0 neutre (enfant invalidé réenregistre sans réexécuter
+  le bloc de couche) ; I seul lecteur d'état possible en
+  dessin gelé ; forme de clip gelée recréée à chaque
+  recomposition malgré le commentaire, stabilisée par
+  remember. Sections atrace préparées si D seule active,
+  capture Perfetto impossible depuis l'app sans shell
+  (ordinateur/Studio, hors protocole). Même protocole
+  unique 5 min, aucun test supplémentaire ; non déclaré
+  réglé avant usage long bas.

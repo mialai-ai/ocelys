@@ -509,3 +509,94 @@ version de Compose), corrigée sans changement de comportement ;
 deuxième CI en échec sur `processDebugNavigationResources`
 (ressources navigation, aucun rapport avec ce changement, la
 première CI avait passé cette tâche), relance par ce commit.
+
+## Suite 1.11.63 → 1.11.64 (sondes A-J, buffer corrélé)
+
+Mesure transmise : pendant les gels, surface coque
+(`drawBehind` `islandShellSurface`) ~60/s, racine dessins île
+0/s, couche gel statique ~0, émissions snapshotFlow 0,
+animations candidates 0 changement pendant gel. Protocole
+unique autorisé, inchangé : diagnostic activé, 5 min écran
+allumé au repos, configuration habituelle, sans toucher
+l'île, rapport Markdown. Aucun test supplémentaire.
+
+Audit sceptique de la branche gelée
+(`ui/IslandPillSurface.kt`, `ui/IslandShellModifiers.kt`) :
+
+- A offset / B taille / E radius / F topRoundness / H alpha :
+  **écartés comme source autonome, prouvé dans le code**.
+  Tous lisent des primitifs de `FrozenShell`, construit une
+  fois au déclenchement et jamais muté
+  (`util/ShellGovernor.kt`) ; aucune lecture d'état en
+  layout/dessin, donc aucune auto-invalidation possible.
+  E/F/H appels au rythme de D seront une conséquence du
+  `drawBehind`, pas une cause ; seuls des changements de
+  valeur compteraient (nouveau gel ou bug de figeage).
+- C couche gel statique ~0 : **interprétation corrigée**. Le
+  bloc `graphicsLayer` pose les propriétés ; un enfant
+  invalidé réenregistre son dessin dans la couche sans
+  réexécuter le bloc. C ~0 ne prouve donc ni « RenderNode
+  caché » ni « RenderNode non caché » : D ~60/s avec C ~0
+  est exactement la signature d'une invalidation née dans la
+  couche (contenu enfant ou modificateur de dessin), pas
+  d'une couche élidée (l'élision a été traitée en 1.11.62
+  par Offscreen + clip).
+- G couleur `pillBackgroundColor` : recalculée à chaque
+  construction du layout depuis les réglages ; un changement
+  pendant gel impliquerait une émission de réglages sans
+  dégel par le contexte. Comptée.
+- I côté `edgeSide`/`flat()` : **seul lecteur d'état
+  possible en dessin de la branche**. `flat()` lit la
+  progression d'ouverture (`ui/OverlayShellState.kt`) ;
+  côté non nul seulement en disposition de bord à caméra
+  plate, alors que l'éligibilité au gel exige la disposition
+  de bord inactive. Si I est non nul pendant un gel, c'est
+  un suspect nommé ; sinon écarté par la mesure.
+- J recompositions `islandPillSurface` : paramètres
+  instables (layout, ui, wiring), fonction non sautable, J
+  suit l'appelant. J au rythme de D = remonter l'appelant.
+- Vrai écart trouvé : la forme de clip gelée était recréée
+  à chaque recomposition malgré le commentaire « instance
+  stable » (égalité de valeur, instance neuve). Durci en
+  1.11.64 : `remember` sur les primitifs figés, visible
+  identique.
+
+Instrumentation 1.11.64 (diagnostic seulement) :
+
+- Sondes A-J nommées dans le rapport Markdown : appels,
+  changements de valeur exacts, taux par seconde écran
+  allumé, pendant gel / hors gel, dernière valeur et
+  min/max, 8 exemples de changements bornés ; taux A-J
+  pendant chaque gel dans les traces de gel/dégel.
+- Buffer d'événements horodatés corrélés à D : chaque D
+  gelée classée par l'amont le plus proche dans les 50 ms
+  (J, G, A, B, C, I, écriture d'état pendant gel,
+  transition de gel, ou aucun), parts en % dans le rapport
+  et dans les traces de dégel ; anneau borné de séquences
+  amont → D horodatées (amonts fréquents échantillonnés 8
+  puis 1/64) ; auteurs des recompositions, changements et
+  écritures par pile échantillonnée bornée (noms obfusqués
+  en release, décodables via le mapping R8 du run CI).
+- Tableau de lecture dans le rapport : A/B changements =
+  valeurs figées qui bougent ; C ~0 neutre (voir ci-dessus) ;
+  E/F/H au rythme de D sans changement = conséquence ; G
+  changements = couleur ; I non nul/flat = côté suspect ;
+  J au rythme de D = recomposition, remonter l'appelant ;
+  D seul à ~60/s, A-C et E-J ~0, corrélation « aucun amont »
+  majoritaire = invalidation du contenu enfant de la couche
+  ou raison système.
+- Trace système préparée pour ce seul cas : diagnostic
+  activé, sections atrace « Ocelys surface coque gelée » et
+  « Ocelys couche gelée » émises (aucun réseau, aucune
+  permission). Impossibilité honnête : l'app ne peut pas
+  démarrer une capture Perfetto/Systrace seule sans shell ni
+  privilège ; la capture courte (10 s, catégories
+  gfx/view/sched) se ferait depuis un ordinateur
+  (`adb shell perfetto`) ou Android Studio, hors protocole
+  unique, seulement si l'interprétation est « D seule ».
+  Aucune permission ne sera demandée pour cela.
+
+BUG-020 (consommation batterie élevée) et BUG-083 (batterie
+toujours pas réglée) restent ouverts, jamais « corrigé »
+avant mesure longue basse du mainteneur en configuration
+réelle.

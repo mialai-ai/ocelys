@@ -137,6 +137,38 @@ enum class AnimCandidate(val label: String) {
     ShellOuterAlpha("shellOuterAlpha (alpha externe quantifiée)")
 }
 
+/**
+ * BUG-020 (1.11.64) : sondes A-J de la branche gelée
+ * islandPillSurface, protocole transmis après mesure 1.11.63
+ * (surface coque ~60/s pendant gel, racine ~0/s, couche gel
+ * statique ~0, snapshotFlow 0, animations candidates 0
+ * changement pendant gel). C et D sont les compteurs de couche
+ * existants (FrozenShell, ShellSurface) ; cette énumération
+ * couvre A, B, E, F, G, H, I, J. Audit code : A/B/E/F/H lisent
+ * des primitifs figés (FrozenShell construit une fois au
+ * déclenchement, jamais muté), ils ne peuvent pas
+ * s'auto-invalider ; E/F/H appels au rythme de D = conséquence
+ * du drawBehind, pas cause. G ne change que si les réglages
+ * changent (contexte de gel, dégel attendu). I est le seul
+ * lecteur d'état possible en dessin de la branche (flat() lit
+ * la progression d'ouverture) si le côté est non nul. J suit
+ * les recompositions de l'appelant (paramètres instables,
+ * fonction non sautable). C ~0 ne prouve ni RenderNode caché
+ * ni non caché : le bloc graphicsLayer pose les propriétés,
+ * une invalidation d'enfant réenregistre le dessin sans le
+ * réexécuter.
+ */
+enum class FrozenProbe(val letter: String, val label: String) {
+    AOffset("A", "offset figé (composition branche gelée)"),
+    BSize("B", "taille figée (composition branche gelée)"),
+    ERadius("E", "lambda radius (appels en dessin gelé)"),
+    FTopRoundness("F", "lambda topRoundness (appels en dessin gelé)"),
+    GColor("G", "couleur pillBackgroundColor (composition)"),
+    HAlpha("H", "lambda alpha (appels en dessin gelé)"),
+    ISide("I", "côté edgeSide / flat() (dessin gelé)"),
+    JRecomposition("J", "recompositions islandPillSurface")
+}
+
 enum class IslandLayer(val label: String) {
     Shell("Coque principale (graphicsLayer)"),
     CollapsedContent("Contenu replié (graphicsLayer)"),
@@ -631,7 +663,21 @@ object BatteryDiagnostics {
             "animUnfrozen_${candidate.name}" to
                 animChangesUnfrozen[candidate.ordinal]
         )
-    } + LayerInput.entries.map { input ->
+    } + FrozenProbe.entries.flatMap { probe ->
+        listOf(
+            "probeCallsFrozen_${probe.name}" to
+                probeCallsFrozen[probe.ordinal],
+            "probeCallsUnfrozen_${probe.name}" to
+                probeCallsUnfrozen[probe.ordinal],
+            "probeChangesFrozen_${probe.name}" to
+                probeChangesFrozen[probe.ordinal],
+            "probeChangesUnfrozen_${probe.name}" to
+                probeChangesUnfrozen[probe.ordinal]
+        )
+    } + listOf(
+        "probeSideSeenFrozen" to probeSideSeenFrozen,
+        "probeSideSeenUnfrozen" to probeSideSeenUnfrozen
+    ) + LayerInput.entries.map { input ->
         // Ancienne sauvegarde sans ces clés : défaut 0, compatible.
         "layerInput_${input.name}" to layerInputChanges[input.ordinal]
     }
@@ -913,6 +959,124 @@ object BatteryDiagnostics {
         FloatArray(AnimCandidate.entries.size) { Float.NaN }
     private val animExamples =
         Array(AnimCandidate.entries.size) { ArrayDeque<String>() }
+    // BUG-020 (1.11.64) : sondes A-J branche gelée (voir
+    // FrozenProbe), diagnostic seulement.
+    private val probeCallsFrozen =
+        Array(FrozenProbe.entries.size) { AtomicLong(0) }
+    private val probeCallsUnfrozen =
+        Array(FrozenProbe.entries.size) { AtomicLong(0) }
+    private val probeChangesFrozen =
+        Array(FrozenProbe.entries.size) { AtomicLong(0) }
+    private val probeChangesUnfrozen =
+        Array(FrozenProbe.entries.size) { AtomicLong(0) }
+    private val probeLast =
+        FloatArray(FrozenProbe.entries.size) { Float.NaN }
+    private val probeLast2 =
+        FloatArray(FrozenProbe.entries.size) { Float.NaN }
+    private val probeMin =
+        FloatArray(FrozenProbe.entries.size) { Float.NaN }
+    private val probeMax =
+        FloatArray(FrozenProbe.entries.size) { Float.NaN }
+    private var probeColorLast: Long = Long.MIN_VALUE
+    private val probeSideSeenFrozen = AtomicLong(0)
+    private val probeSideSeenUnfrozen = AtomicLong(0)
+    private val probeExamples =
+        Array(FrozenProbe.entries.size) { ArrayDeque<String>() }
+    // BUG-020 (1.11.64, phase 2) : buffer d'événements
+    // horodatés corrélés à D (ShellSurface gelée). Amonts
+    // suivis : J recomposition gelée, G/A/B changements, C
+    // couche gelée, I changement flat/côté, écritures d'état
+    // pendant gel, transitions de gel. Chaque D gelée est
+    // classée par l'amont le plus proche dans les 50 ms
+    // précédentes (ou aucun) ; anneau borné de séquences
+    // amont → D, auteurs par pile échantillonnée bornée.
+    // Diagnostic seulement, aucun réseau.
+    private val corrKinds = listOf(
+        "J recomposition", "G couleur", "A offset", "B taille",
+        "C couche gelée", "I côté/flat", "écriture d'état",
+        "transition de gel"
+    )
+    private val corrCounts = LongArray(corrKinds.size)
+    private var corrNone = 0L
+    private var corrTotalD = 0L
+    private var corrLastAtMs = -1L
+    private var corrLastKind = -1
+    private var corrLastDetail = ""
+    private var corrLastConsumed = true
+    private var corrLastFrozenBranch: Boolean? = null
+    private var corrWritesFrozen = 0L
+    private val corrEvents = ArrayDeque<String>()
+    private val corrAuthors = HashMap<String, Long>()
+
+    private fun corrStamp(nowMs: Long): String {
+        val rel = if (startedElapsedMs > 0L) {
+            nowMs - startedElapsedMs
+        } else nowMs
+        return String.format(
+            java.util.Locale.FRANCE, "t+%.3fs", rel / 1000f
+        )
+    }
+
+    @Synchronized
+    private fun corrPush(line: String) {
+        corrEvents.addLast(line)
+        while (corrEvents.size > 120) corrEvents.removeFirst()
+    }
+
+    @Synchronized
+    private fun corrAuthor(kind: String, caller: String) {
+        if (caller.isBlank()) return
+        val key = kind + " ← " + caller
+        val known = corrAuthors[key]
+        if (known != null) corrAuthors[key] = known + 1
+        else if (corrAuthors.size < 32) corrAuthors[key] = 1
+    }
+
+    /**
+     * Amont horodaté. [record] faux = mise à jour de
+     * corrélation seulement (événement fréquent type J ou
+     * écriture, anneau échantillonné par l'appelant).
+     */
+    @Synchronized
+    private fun corrUpstream(
+        kindIndex: Int, detail: String, record: Boolean
+    ) {
+        if (!enabled) return
+        val now = SystemClock.elapsedRealtime()
+        corrLastAtMs = now
+        corrLastKind = kindIndex
+        corrLastDetail = detail
+        corrLastConsumed = false
+        if (record) {
+            corrPush(corrStamp(now) + " amont " +
+                corrKinds[kindIndex] + " : " + detail)
+        }
+    }
+
+    /** D gelée : classe par amont le plus proche ≤ 50 ms. */
+    @Synchronized
+    private fun corrOnSurfaceDraw() {
+        if (!enabled) return
+        val now = SystemClock.elapsedRealtime()
+        corrTotalD++
+        val dt = if (corrLastAtMs >= 0L) now - corrLastAtMs else -1L
+        if (corrLastKind >= 0 && dt in 0..50L) {
+            corrCounts[corrLastKind]++
+            if (!corrLastConsumed) {
+                corrLastConsumed = true
+                corrPush(corrStamp(now) + " D surface coque " +
+                    "corrélée +" + dt + " ms après " +
+                    corrKinds[corrLastKind] + " (" +
+                    corrLastDetail + ")")
+            }
+        } else {
+            corrNone++
+        }
+    }
+
+    private fun corrSnapshot(): LongArray =
+        corrCounts.copyOf() + longArrayOf(corrNone, corrTotalD)
+
     private val insetsApplied = AtomicLong(0)
     private val touchRelayComputes = AtomicLong(0)
 
@@ -1016,7 +1180,20 @@ object BatteryDiagnostics {
             val now = SystemClock.elapsedRealtime()
             frameTrace.onStateWrite(now)
             val key = stateWriteKey(state)
-            if (stateWriteTrace.onWrite(key, System.identityHashCode(state))) {
+            val sampledWrite = stateWriteTrace.onWrite(
+                key, System.identityHashCode(state)
+            )
+            if (ShellGovernor.frozen != null) {
+                // Phase 2 : écriture pendant gel = amont
+                // candidat de D. Anneau échantillonné (8
+                // premières puis 1/64), corrélation à chaque
+                // écriture, auteur si pile échantillonnée.
+                corrWritesFrozen++
+                val record = corrWritesFrozen <= 8L ||
+                    corrWritesFrozen % 64L == 0L
+                corrUpstream(6, key, record)
+            }
+            if (sampledWrite) {
                 // Pile profonde : jusqu'à 5 cadres de l'app, pour
                 // nommer la vraie fonction écrivante, pas le
                 // cadre englobant de composition.
@@ -1029,6 +1206,9 @@ object BatteryDiagnostics {
                 // mais comptés et corrélables au mapping R8 du run.
                 val caller = sampledCaller()
                 stateWriteTrace.recordCaller(key, caller)
+                if (ShellGovernor.frozen != null) {
+                    corrAuthor("écriture d'état " + key, caller)
+                }
             }
         }
         writeObserverDispose = { handle.dispose() }
@@ -1521,6 +1701,31 @@ object BatteryDiagnostics {
             animMax[i] = animLast[i]
             synchronized(animExamples[i]) { animExamples[i].clear() }
         }
+        probeCallsFrozen.forEach { it.set(0) }
+        probeCallsUnfrozen.forEach { it.set(0) }
+        probeChangesFrozen.forEach { it.set(0) }
+        probeChangesUnfrozen.forEach { it.set(0) }
+        probeLast.fill(Float.NaN)
+        probeLast2.fill(Float.NaN)
+        probeMin.fill(Float.NaN)
+        probeMax.fill(Float.NaN)
+        probeColorLast = Long.MIN_VALUE
+        probeSideSeenFrozen.set(0)
+        probeSideSeenUnfrozen.set(0)
+        probeExamples.forEach { synchronized(it) { it.clear() } }
+        synchronized(this) {
+            corrCounts.fill(0L)
+            corrNone = 0L
+            corrTotalD = 0L
+            corrLastAtMs = -1L
+            corrLastKind = -1
+            corrLastDetail = ""
+            corrLastConsumed = true
+            corrLastFrozenBranch = null
+            corrWritesFrozen = 0L
+            corrEvents.clear()
+            corrAuthors.clear()
+        }
         layerInputChanges.forEach { it.set(0) }
         layerInputLast.fill(Float.NaN)
         layerInputMin.fill(Float.NaN)
@@ -1702,6 +1907,190 @@ object BatteryDiagnostics {
         }
     }
 
+    /**
+     * BUG-020 (1.11.64) : observation composition des sondes
+     * A/B/G/I/J. Appelée à chaque exécution de
+     * islandPillSurface ; diagnostic coupé, un booléen lu.
+     * A/B seulement en branche gelée (NaN hors gel). Une
+     * composition abandonnée peut compter : J mesure des
+     * exécutions de fonction, pas des frames présentées.
+     */
+    fun onPillSurfaceComposition(
+        frozenBranch: Boolean,
+        offsetXDp: Float,
+        offsetYDp: Float,
+        widthDp: Float,
+        heightDp: Float,
+        colorBits: Long,
+        sideNonNull: Boolean
+    ) {
+        if (!enabled) return
+        probeCall(FrozenProbe.JRecomposition, frozenBranch)
+        if (corrLastFrozenBranch != frozenBranch) {
+            val first = corrLastFrozenBranch == null
+            corrLastFrozenBranch = frozenBranch
+            if (!first) {
+                corrUpstream(7,
+                    if (frozenBranch) "entrée en gel"
+                    else "sortie de gel", true)
+            }
+        }
+        if (frozenBranch) {
+            // J amont : corrélation à chaque recomposition,
+            // anneau et pile échantillonnés (8 premières puis
+            // 1/64) pour ne pas noyer ni coûter à 60/s.
+            val jCount = probeCallsFrozen[
+                FrozenProbe.JRecomposition.ordinal].get()
+            val sampleJ = jCount <= 8L || jCount % 64L == 0L
+            corrUpstream(0, "recomposition n°" + jCount, sampleJ)
+            if (sampleJ) {
+                corrAuthor("J recomposition", sampledCaller())
+            }
+        }
+        if (sideNonNull) {
+            if (frozenBranch) {
+                if (probeSideSeenFrozen.get() == 0L) {
+                    corrUpstream(5, "côté non nul vu en gel", true)
+                }
+                probeSideSeenFrozen.incrementAndGet()
+            } else probeSideSeenUnfrozen.incrementAndGet()
+        }
+        // G : couleur de fond, changements exacts.
+        probeCall(FrozenProbe.GColor, frozenBranch)
+        if (probeColorLast == Long.MIN_VALUE) {
+            probeColorLast = colorBits
+        } else if (colorBits != probeColorLast) {
+            probeColorLast = colorBits
+            probeChange(FrozenProbe.GColor, frozenBranch,
+                "couleur=" + java.lang.Long.toHexString(colorBits))
+            if (frozenBranch) {
+                corrUpstream(1,
+                    "couleur=" +
+                        java.lang.Long.toHexString(colorBits), true)
+                corrAuthor("G couleur", sampledCaller())
+            }
+        }
+        if (frozenBranch) {
+            observeProbe(FrozenProbe.AOffset, true,
+                offsetXDp, offsetYDp,
+                "offset=" + fmtProbe(offsetXDp) + "," +
+                    fmtProbe(offsetYDp) + " dp")
+            observeProbe(FrozenProbe.BSize, true,
+                widthDp, heightDp,
+                "taille=" + fmtProbe(widthDp) + "x" +
+                    fmtProbe(heightDp) + " dp")
+        }
+    }
+
+    /**
+     * BUG-020 (1.11.64) : valeurs déjà calculées par le
+     * drawBehind gelé (aucune lecture d'état ajoutée : flat()
+     * est la valeur déjà lue pour la forme de côté). E/F/H/I
+     * appels au rythme de D = conséquence, changements de
+     * valeur = suspect.
+     */
+    fun onFrozenSurfaceDraw(
+        radiusDp: Float,
+        topRoundness: Float,
+        alpha: Float,
+        sideFlat: Float?
+    ) {
+        if (!enabled) return
+        corrOnSurfaceDraw()
+        observeProbe(FrozenProbe.ERadius, true, radiusDp, 0f,
+            "radius=" + fmtProbe(radiusDp) + " dp")
+        observeProbe(FrozenProbe.FTopRoundness, true,
+            topRoundness, 0f,
+            "topRoundness=" + fmtProbe(topRoundness))
+        observeProbe(FrozenProbe.HAlpha, true, alpha, 0f,
+            "alpha=" + fmtProbe(alpha))
+        if (sideFlat != null) {
+            observeProbe(FrozenProbe.ISide, true, sideFlat, 0f,
+                "flat=" + fmtProbe(sideFlat))
+        }
+    }
+
+    private fun fmtProbe(value: Float): String =
+        String.format(java.util.Locale.FRANCE, "%.4f", value)
+
+    private fun probeCall(probe: FrozenProbe, frozen: Boolean) {
+        if (frozen) probeCallsFrozen[probe.ordinal].incrementAndGet()
+        else probeCallsUnfrozen[probe.ordinal].incrementAndGet()
+    }
+
+    private fun probeChange(
+        probe: FrozenProbe, frozen: Boolean, display: String
+    ) {
+        if (frozen) {
+            probeChangesFrozen[probe.ordinal].incrementAndGet()
+        } else {
+            probeChangesUnfrozen[probe.ordinal].incrementAndGet()
+        }
+        synchronized(probeExamples[probe.ordinal]) {
+            val examples = probeExamples[probe.ordinal]
+            if (examples.size >= 8) examples.removeFirst()
+            val atSeconds = if (startedElapsedMs > 0L) {
+                (SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L
+            } else 0L
+            examples.addLast("t+" + atSeconds + "s " + display +
+                if (frozen) " (gel)" else " (hors gel)")
+        }
+    }
+
+    private fun observeProbe(
+        probe: FrozenProbe,
+        frozen: Boolean,
+        value: Float,
+        value2: Float,
+        display: String
+    ) {
+        val ord = probe.ordinal
+        probeCall(probe, frozen)
+        val previous = probeLast[ord]
+        val previous2 = probeLast2[ord]
+        probeLast[ord] = value
+        probeLast2[ord] = value2
+        if (probeMin[ord].isNaN() || value < probeMin[ord]) {
+            probeMin[ord] = value
+        }
+        if (probeMax[ord].isNaN() || value > probeMax[ord]) {
+            probeMax[ord] = value
+        }
+        if (previous.isNaN()) return
+        if (value != previous || value2 != previous2) {
+            probeChange(probe, frozen, display)
+            // Phase 2 : A/B/I changements = amonts de D, auteur
+            // échantillonné borné par le compteur d'auteurs.
+            val kindIndex = when (probe) {
+                FrozenProbe.AOffset -> 2
+                FrozenProbe.BSize -> 3
+                FrozenProbe.ISide -> 5
+                else -> -1
+            }
+            if (kindIndex >= 0 && frozen) {
+                corrUpstream(kindIndex, display, true)
+                val changes = probeChangesFrozen[ord].get()
+                if (changes <= 8L || changes % 64L == 0L) {
+                    corrAuthor(corrKinds[kindIndex], sampledCaller())
+                }
+            }
+        }
+    }
+
+    private fun probeSnapshot(): LongArray {
+        val out = LongArray(FrozenProbe.entries.size * 4 + 2)
+        FrozenProbe.entries.forEach { probe ->
+            val ord = probe.ordinal
+            out[ord * 4] = probeCallsFrozen[ord].get()
+            out[ord * 4 + 1] = probeCallsUnfrozen[ord].get()
+            out[ord * 4 + 2] = probeChangesFrozen[ord].get()
+            out[ord * 4 + 3] = probeChangesUnfrozen[ord].get()
+        }
+        out[out.size - 2] = probeSideSeenFrozen.get()
+        out[out.size - 1] = probeSideSeenUnfrozen.get()
+        return out
+    }
+
     /** Phase dessin seulement : incrément, aucune lecture d'état. */
     fun onIslandDraw() { if (enabled) islandDraws.incrementAndGet() }
     // BUG-020 (1.11.52) : exécutions de la couche secondaire par
@@ -1728,6 +2117,16 @@ object BatteryDiagnostics {
     fun onLayerFrame(layer: IslandLayer) {
         if (!enabled) return
         layerFrames[layer.ordinal].incrementAndGet()
+        if (layer == IslandLayer.FrozenShell) {
+            // C amont : corrélation à chaque exécution, anneau
+            // et pile échantillonnés.
+            val cCount = layerFrames[layer.ordinal].get()
+            val sampleC = cCount <= 8L || cCount % 64L == 0L
+            corrUpstream(4, "exécution n°" + cCount, sampleC)
+            if (sampleC) {
+                corrAuthor("C couche gelée", sampledCaller())
+            }
+        }
         when (layer) {
             IslandLayer.Shell -> frameTrace.onShellExec(SystemClock.elapsedRealtime())
             IslandLayer.ValueDraw -> frameTrace.onValueDraw(SystemClock.elapsedRealtime())
@@ -1755,7 +2154,9 @@ object BatteryDiagnostics {
         internal val screenOffMs: Long,
         internal val cpuOnMs: Long,
         internal val snapshotFlow: LongArray,
-        internal val animCandidates: LongArray
+        internal val animCandidates: LongArray,
+        internal val frozenProbes: LongArray,
+        internal val correlation: LongArray
     )
 
     fun captureGovernorBaseline(): GovernorBaseline? {
@@ -1775,7 +2176,9 @@ object BatteryDiagnostics {
             LongArray(snapshotFlowEmissions.size) {
                 snapshotFlowEmissions[it].get()
             },
-            LongArray(animChanges.size) { animChanges[it].get() }
+            LongArray(animChanges.size) { animChanges[it].get() },
+            probeSnapshot(),
+            synchronized(this) { corrSnapshot() }
         )
     }
 
@@ -1860,7 +2263,88 @@ object BatteryDiagnostics {
                     animChanges[candidate.ordinal].get() -
                         baseline.animCandidates[candidate.ordinal]
                 )
-            }
+            } + " ; " + frozenProbeDeltaLine(baseline, span)
+    }
+
+    /**
+     * BUG-020 (1.11.64) : taux A-J de la fenêtre (gel ou
+     * déclenchement), appels/changements par seconde écran
+     * allumé. C/D = couches existantes. Lecture : A/B
+     * changements pendant gel = valeurs figées qui bougent ;
+     * E/F/H au rythme de D sans changement = conséquence du
+     * drawBehind ; G changements = couleur ; I flat appels ou
+     * changements = côté ; J au rythme de D = recomposition,
+     * remonter l'appelant ; D seul à ~60/s, A-J ~0 =
+     * invalidation d'enfant dans la couche ou système.
+     */
+    private fun frozenProbeDeltaLine(
+        baseline: GovernorBaseline, span: Float
+    ): String {
+        fun rate(delta: Long): String = String.format(
+            java.util.Locale.FRANCE, "%.1f/s", delta / span
+        )
+        val now = probeSnapshot()
+        fun probeRate(probe: FrozenProbe, slot: Int): String {
+            val index = probe.ordinal * 4 + slot
+            return rate(now[index] - baseline.frozenProbes[index])
+        }
+        fun pair(probe: FrozenProbe): String =
+            "${probe.letter} appels gel " + probeRate(probe, 0) +
+                "/changements gel " + probeRate(probe, 2)
+        val layerC = rate(
+            layerFrames[IslandLayer.FrozenShell.ordinal].get() -
+                baseline.layers[IslandLayer.FrozenShell.ordinal]
+        )
+        val layerD = rate(
+            layerFrames[IslandLayer.ShellSurface.ordinal].get() -
+                baseline.layers[IslandLayer.ShellSurface.ordinal]
+        )
+        val sideSeen = rate(
+            now[now.size - 2] - baseline.frozenProbes[now.size - 2]
+        )
+        return "sondes coque gelée A-J : " +
+            pair(FrozenProbe.AOffset) + ", " +
+            pair(FrozenProbe.BSize) + ", " +
+            "C couche gel statique $layerC, " +
+            "D surface coque $layerD, " +
+            pair(FrozenProbe.ERadius) + ", " +
+            pair(FrozenProbe.FTopRoundness) + ", " +
+            pair(FrozenProbe.GColor) + " (hors gel appels " +
+            probeRate(FrozenProbe.GColor, 1) + "/changements " +
+            probeRate(FrozenProbe.GColor, 3) + "), " +
+            pair(FrozenProbe.HAlpha) + ", " +
+            "I côté non nul vu gel $sideSeen, " +
+            pair(FrozenProbe.ISide) + " (flat), " +
+            "J recompositions gel " +
+            probeRate(FrozenProbe.JRecomposition, 0) +
+            "/hors gel " + probeRate(FrozenProbe.JRecomposition, 1) +
+            " ; " + correlationDeltaLine(baseline)
+    }
+
+    /**
+     * Phase 2 : part des D gelées de la fenêtre précédées
+     * (≤ 50 ms) par chaque amont, ou par aucun amont connu.
+     */
+    private fun correlationDeltaLine(
+        baseline: GovernorBaseline
+    ): String {
+        val now = synchronized(this) { corrSnapshot() }
+        val total = now[now.size - 1] - baseline.correlation[now.size - 1]
+        if (total <= 0L) return "corrélation D : aucune D gelée"
+        fun share(delta: Long): String = String.format(
+            java.util.Locale.FRANCE, "%.0f %%", delta * 100f / total
+        )
+        val parts = corrKinds.indices.mapNotNull { i ->
+            val delta = now[i] - baseline.correlation[i]
+            if (delta > 0L) {
+                corrKinds[i] + " " + share(delta)
+            } else null
+        }
+        val none = now[now.size - 2] - baseline.correlation[now.size - 2]
+        return "corrélation D (amont ≤ 50 ms, " + total +
+            " D gelées) : " +
+            (parts + listOf("aucun amont " + share(none)))
+                .joinToString(", ")
     }
 
     /** BUG-020 (1.11.56) : traces du coupe-circuit de coque. */
@@ -2613,6 +3097,10 @@ object BatteryDiagnostics {
             appendLine()
             appendAnimCandidateSection(elapsed)
             appendLine()
+            appendFrozenProbeSection(elapsed)
+            appendLine()
+            appendFrozenCorrelationSection()
+            appendLine()
             appendIslandWindowDrawSection(elapsed)
             appendLine()
             appendWindowInstanceSection()
@@ -2785,6 +3273,191 @@ object BatteryDiagnostics {
             "n'est lue en dessin pendant un gel (nœuds retirés ou " +
             "alpha figée) : un taux élevé pendant gel nomme une " +
             "oscillation, pas un dessin de coque.")
+    }
+
+    /**
+     * BUG-020 (1.11.64) : sondes A-J de la branche gelée,
+     * chiffres bruts et tableau de lecture, aucun verdict
+     * automatique. Taux pendant gel précis : traces de
+     * gel/dégel ci-dessus (fenêtre du gel, secondes écran
+     * allumé) ; ici totaux de session et taux écran allumé.
+     */
+    private fun StringBuilder.appendFrozenProbeSection(elapsed: Long) {
+        val seg = screenSnapshot()
+        val span = if (seg.screenOnMs >= 500L) {
+            seg.screenOnMs / 1000f
+        } else elapsed.coerceAtLeast(1L).toFloat()
+        fun rateText(count: Long): String = String.format(
+            java.util.Locale.FRANCE, "%.2f/s", count / span
+        )
+        appendLine("Sondes coque gelée A-J (branche gelée " +
+            "islandPillSurface, diagnostic seulement) :")
+        FrozenProbe.entries.forEach { probe ->
+            val ord = probe.ordinal
+            if (probe == FrozenProbe.JRecomposition) {
+                appendLine("- J ${probe.label} : gel " +
+                    "${probeCallsFrozen[ord].get()} (" +
+                    rateText(probeCallsFrozen[ord].get()) +
+                    " écran allumé), hors gel " +
+                    "${probeCallsUnfrozen[ord].get()} (" +
+                    rateText(probeCallsUnfrozen[ord].get()) + ")")
+            } else if (probe == FrozenProbe.GColor) {
+                val colorText = if (
+                    probeColorLast == Long.MIN_VALUE
+                ) {
+                    "jamais observée (non testée)"
+                } else {
+                    "dernière couleur " +
+                        java.lang.Long.toHexString(probeColorLast)
+                }
+                appendLine("- G ${probe.label} : appels gel " +
+                    "${probeCallsFrozen[ord].get()}, hors gel " +
+                    "${probeCallsUnfrozen[ord].get()} ; " +
+                    "changements gel " +
+                    "${probeChangesFrozen[ord].get()}, hors gel " +
+                    "${probeChangesUnfrozen[ord].get()} ; $colorText")
+            } else if (probe == FrozenProbe.ISide) {
+                val valueText = if (probeLast[ord].isNaN()) {
+                    "flat jamais appelé en dessin gelé"
+                } else {
+                    "dernier flat " + fmtProbe(probeLast[ord]) +
+                        ", min " + fmtProbe(probeMin[ord]) +
+                        ", max " + fmtProbe(probeMax[ord])
+                }
+                appendLine("- I ${probe.label} : côté non nul vu " +
+                    "gel ${probeSideSeenFrozen.get()}, hors gel " +
+                    "${probeSideSeenUnfrozen.get()} ; flat appels " +
+                    "gel ${probeCallsFrozen[ord].get()} (" +
+                    rateText(probeCallsFrozen[ord].get()) +
+                    "), changements gel " +
+                    "${probeChangesFrozen[ord].get()} ; $valueText")
+            } else {
+                val valueText = if (probeLast[ord].isNaN()) {
+                    "jamais observée (non testée)"
+                } else if (
+                    probe == FrozenProbe.AOffset ||
+                    probe == FrozenProbe.BSize
+                ) {
+                    "dernière valeur " + fmtProbe(probeLast[ord]) +
+                        "," + fmtProbe(probeLast2[ord]) + " dp"
+                } else {
+                    "dernière valeur " + fmtProbe(probeLast[ord]) +
+                        ", min " + fmtProbe(probeMin[ord]) +
+                        ", max " + fmtProbe(probeMax[ord])
+                }
+                appendLine("- ${probe.letter} ${probe.label} : " +
+                    "appels gel ${probeCallsFrozen[ord].get()} (" +
+                    rateText(probeCallsFrozen[ord].get()) +
+                    "), changements gel " +
+                    "${probeChangesFrozen[ord].get()} ; $valueText")
+            }
+            val examples = synchronized(probeExamples[ord]) {
+                probeExamples[ord].toList()
+            }
+            if (examples.isNotEmpty()) {
+                appendLine("  exemples changements (8 derniers " +
+                    "max) : " + examples.joinToString(" ; "))
+            }
+            // C et D après B, ordre A-J.
+            if (probe == FrozenProbe.BSize) {
+                val c = layerFrames[IslandLayer.FrozenShell.ordinal].get()
+                val d = layerFrames[IslandLayer.ShellSurface.ordinal].get()
+                appendLine("- C Gel statique coque+contenu " +
+                    "(graphicsLayer) : $c exécution(s) (" +
+                    rateText(c) + " écran allumé, session entière ; " +
+                    "taux pendant gel dans les traces de dégel)")
+                appendLine("- D Surface coque (dessin drawBehind) : " +
+                    "$d exécution(s) (" + rateText(d) +
+                    " écran allumé, session entière ; taux pendant " +
+                    "gel dans les traces de dégel)")
+            }
+        }
+        appendLine("- lecture : A/B changements pendant gel = " +
+            "valeurs figées qui bougent (nouveau gel ou bug de " +
+            "figeage) ; C ~0 ne prouve ni RenderNode caché ni " +
+            "non caché (le bloc graphicsLayer pose les " +
+            "propriétés, un enfant invalidé réenregistre le " +
+            "dessin sans le réexécuter) ; E/F/H appels au rythme " +
+            "de D sans changement de valeur = conséquence du " +
+            "drawBehind, pas cause ; G changements pendant gel " +
+            "= couleur qui bouge ; I côté non nul et flat au " +
+            "rythme de D ou qui change = lecture d'état en " +
+            "dessin suspecte ; J au rythme de D pendant gel = " +
+            "recomposition, remonter l'appelant ; D seul à " +
+            "~60/s avec A-C et E-J ~0 = invalidation née dans " +
+            "le contenu enfant de la couche ou raison système, " +
+            "pas dans l'enveloppe gelée. A/B/E/F/H lisent des " +
+            "primitifs figés : aucun ne peut s'auto-invalider.")
+    }
+
+    /**
+     * Phase 2 : buffer horodaté corrélé à D, auteurs
+     * échantillonnés, et préparation trace système si D reste
+     * seule active. Chiffres bruts, aucun verdict automatique.
+     */
+    private fun StringBuilder.appendFrozenCorrelationSection() {
+        val snapshot = synchronized(this) { corrSnapshot() }
+        val events = synchronized(this) { corrEvents.toList() }
+        val authors = synchronized(this) {
+            corrAuthors.entries.sortedByDescending { it.value }
+                .take(12).map { it.key to it.value }
+        }
+        val total = snapshot[snapshot.size - 1]
+        val none = snapshot[snapshot.size - 2]
+        appendLine("Corrélation surface coque gelée D " +
+            "(buffer horodaté, diagnostic seulement) :")
+        if (total <= 0L) {
+            appendLine("- aucune D gelée observée dans la session " +
+                "(non testée)")
+        } else {
+            fun share(delta: Long): String = String.format(
+                java.util.Locale.FRANCE, "%.1f %%",
+                delta * 100f / total
+            )
+            appendLine("- D gelées classées : " + total +
+                " ; amont le plus proche dans les 50 ms " +
+                "précédentes :")
+            corrKinds.indices.forEach { i ->
+                if (snapshot[i] > 0L) {
+                    appendLine("  - " + corrKinds[i] + " : " +
+                        snapshot[i] + " (" + share(snapshot[i]) + ")")
+                }
+            }
+            appendLine("  - aucun amont connu ≤ 50 ms : " + none +
+                " (" + share(none) + ")")
+            appendLine("- écritures d'état pendant gel : " +
+                corrWritesFrozen)
+        }
+        if (authors.isNotEmpty()) {
+            appendLine("- auteurs échantillonnés (pile bornée, " +
+                "noms obfusqués en release, décodables via le " +
+                "mapping R8 du run CI) :")
+            authors.forEach { (author, count) ->
+                appendLine("  - " + author + " : " + count +
+                    " échantillon(s)")
+            }
+        }
+        if (events.isNotEmpty()) {
+            appendLine("- séquences horodatées (anneau borné, " +
+                events.size + " dernières, amonts fréquents " +
+                "échantillonnés 8 puis 1/64) :")
+            events.takeLast(40).forEach { appendLine("  - " + it) }
+        }
+        appendLine("- lecture : D majoritairement précédée de J " +
+            "ou d'écritures dans la même frame = amont nommé, " +
+            "auteur ci-dessus ; D majoritairement sans amont " +
+            "≤ 50 ms avec A-C et E-J ~0 = invalidation née " +
+            "dans le contenu enfant de la couche ou raison " +
+            "système. Dans ce seul cas, trace système courte " +
+            "préparée : diagnostic activé, l'app émet les " +
+            "sections atrace « Ocelys surface coque gelée » et " +
+            "« Ocelys couche gelée » (aucun réseau, aucune " +
+            "permission) ; la capture Perfetto elle-même exige " +
+            "un ordinateur (adb shell perfetto, 10 s, catégories " +
+            "gfx/view/sched) ou Android Studio, l'app ne peut " +
+            "pas la démarrer seule sans shell ni privilège, et " +
+            "aucune permission ne sera demandée pour cela. " +
+            "Hors ce cas, aucune trace système n'est nécessaire.")
     }
 
     private fun StringBuilder.appendLayerSection() {

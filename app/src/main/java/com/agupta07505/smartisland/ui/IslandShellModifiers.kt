@@ -7,6 +7,7 @@
 
 package com.agupta07505.smartisland.ui
 
+import android.os.Trace
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -205,19 +206,32 @@ internal fun Modifier.islandShellSurface(
     expandedColor: Color? = null,
     expandedFraction: () -> Float = { 1f },
     side: ShellSide? = null,
-    squeeze: () -> Offset = NoSqueeze
+    squeeze: () -> Offset = NoSqueeze,
+    /** BUG-020 (1.11.64) : sondes E/F/H/I, branche gelée seule. */
+    frozenProbe: Boolean = false
 ): Modifier = drawBehind {
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerFrame(com.agupta07505.smartisland.util.IslandLayer.ShellSurface)
     val a = alpha()
+    val radiusDp = radius()
+    val topRoundnessValue = topRoundness()
+    val sideFlat = side?.flat()
+    if (frozenProbe) {
+        // Valeurs déjà calculées ci-dessus, aucune lecture
+        // d'état ajoutée (flat déjà lu pour la forme de côté).
+        com.agupta07505.smartisland.util.BatteryDiagnostics
+            .onFrozenSurfaceDraw(
+                radiusDp.value, topRoundnessValue, a, sideFlat
+            )
+    }
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.SingleSurfaceAlpha, a)
-    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellRadius, radius().value)
+    com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ShellRadius, radiusDp.value)
     com.agupta07505.smartisland.util.BatteryDiagnostics.onLayerInput(com.agupta07505.smartisland.util.LayerInput.ExpandProgress, expandedFraction())
-    val r = radius().toPx().coerceAtLeast(0f)
+    val r = radiusDp.toPx().coerceAtLeast(0f)
     val sq = squeeze()
     val squeezedR = squeezedCorner(r, size, sq.x.coerceAtLeast(0.001f), sq.y.coerceAtLeast(0.001f))
     val rx = squeezedR.x
     val ry = squeezedR.y
-    val topR = r * topRoundness().coerceIn(0f, 1f)
+    val topR = r * topRoundnessValue.coerceIn(0f, 1f)
     val roundTop = topR >= r
     val fraction = if (expandedColor != null) expandedFraction().coerceIn(0f, 1f) else 1f
     val base = if (expandedColor != null) lerp(color, expandedColor, fraction) else color
@@ -225,7 +239,7 @@ internal fun Modifier.islandShellSurface(
     val sidePath = if (side != null) {
         val path = squareTopPath.getOrSet { Path() }
         path.rewind()
-        when (val o = islandShellSideShape(r, side.onLeft, side.flat()).createOutline(size, layoutDirection, this)) {
+        when (val o = islandShellSideShape(r, side.onLeft, sideFlat ?: 0f).createOutline(size, layoutDirection, this)) {
             is Outline.Rectangle -> path.addRect(o.rect)
             is Outline.Rounded -> path.addRoundRect(o.roundRect)
             is Outline.Generic -> path.addPath(o.path)
@@ -246,8 +260,20 @@ internal fun Modifier.islandShellSurface(
             else -> drawEasedTopShell(topR, r, sq, fill, shellBrush, shellBrushAlpha)
         }
     }
-    if (brush != null && expandedColor != null) paint(base.copy(alpha = a), null, a)
-    paint(base.copy(alpha = a), brush, brushAlpha)
+    // BUG-020 (1.11.64, phase 2) : section atrace préparée
+    // pour une capture Perfetto courte locale si D reste seule
+    // active ; diagnostic activé et branche gelée seulement,
+    // aucun réseau, aucune permission. L'app ne peut pas
+    // démarrer Perfetto seule (shell/Studio requis).
+    val traceSection = frozenProbe &&
+        com.agupta07505.smartisland.util.BatteryDiagnostics.enabled
+    if (traceSection) Trace.beginSection("Ocelys surface coque gelée")
+    try {
+        if (brush != null && expandedColor != null) paint(base.copy(alpha = a), null, a)
+        paint(base.copy(alpha = a), brush, brushAlpha)
+    } finally {
+        if (traceSection) Trace.endSection()
+    }
 }
 
 private fun DrawScope.drawEasedTopShell(topR: Float, r: Float, sq: Offset, fill: Color, brush: Brush?,

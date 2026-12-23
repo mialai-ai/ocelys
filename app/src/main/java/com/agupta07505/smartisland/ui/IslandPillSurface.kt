@@ -8,6 +8,7 @@
 package com.agupta07505.smartisland.ui
 
 import android.graphics.Rect
+import android.os.Trace
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.offset
@@ -109,9 +110,22 @@ internal fun Modifier.islandPillSurface(
     // un bord ou un côte-à-côte : garde immédiate, le dégel suit
     // par l'événement réel.
     val frozen = com.agupta07505.smartisland.util.ShellGovernor.frozen
-    if (frozen != null && !wiring.view.expanded && edgeMotion == null &&
-        !pickerSideBySide && bisectCuts == 0
-    ) {
+    val frozenBranch = frozen != null && !wiring.view.expanded &&
+        edgeMotion == null && !pickerSideBySide && bisectCuts == 0
+    // BUG-020 (1.11.64) : sondes A/B/G/I/J, diagnostic seulement
+    // (voir BatteryDiagnostics.FrozenProbe). Aucune lecture
+    // d'état ajoutée : valeurs déjà en main.
+    com.agupta07505.smartisland.util.BatteryDiagnostics
+        .onPillSurfaceComposition(
+            frozenBranch = frozenBranch,
+            offsetXDp = frozen?.offsetXDp ?: Float.NaN,
+            offsetYDp = frozen?.offsetYDp ?: Float.NaN,
+            widthDp = frozen?.widthDp ?: Float.NaN,
+            heightDp = frozen?.heightDp ?: Float.NaN,
+            colorBits = layout.pillBackgroundColor.value.toLong(),
+            sideNonNull = edgeSide != null
+        )
+    if (frozenBranch && frozen != null) {
         // BUG-020 (1.11.62) : mesure 1.11.61, pendant un gel le
         // drawBehind racine de la fenêtre est à ~0/s mais la
         // surface de coque (drawBehind enfant) reste à 56,5/s :
@@ -141,25 +155,49 @@ internal fun Modifier.islandPillSurface(
         // = isolation prouvée ; surface encore à ~60/s =
         // invalidation née dans la couche (contenu), nommée
         // par la trace de dégel.
-        val frozenShape = if (edgeSide == null) {
-            islandShellShape(
-                with(LocalDensity.current) { frozen.radiusDp.dp.toPx() },
-                frozen.topRoundness
-            )
-        } else null
+        // BUG-020 (1.11.64) : forme réellement stable pendant
+        // tout le gel. Avant, une instance neuve était créée à
+        // chaque recomposition malgré le commentaire : égalité
+        // de valeur, mais instance différente assignée au clip
+        // si le bloc de couche réexécutait. remember sur les
+        // primitifs figés, visible identique.
+        val frozenDensity = LocalDensity.current.density
+        val frozenShape = remember(
+            frozen.radiusDp, frozen.topRoundness, frozenDensity,
+            edgeSide == null
+        ) {
+            if (edgeSide == null) {
+                islandShellShape(
+                    frozen.radiusDp * frozenDensity,
+                    frozen.topRoundness
+                )
+            } else null
+        }
         return this
             .offset(x = frozen.offsetXDp.dp, y = frozen.offsetYDp.dp)
             .size(frozen.widthDp.dp, frozen.heightDp.dp)
             .graphicsLayer {
-                com.agupta07505.smartisland.util.BatteryDiagnostics
-                    .onLayerFrame(
-                        com.agupta07505.smartisland.util.IslandLayer.FrozenShell
-                    )
-                compositingStrategy = CompositingStrategy.Offscreen
-                alpha = 1f
-                if (frozenShape != null) {
-                    shape = frozenShape
-                    clip = true
+                // Phase 2 : section atrace C, diagnostic seulement.
+                val traceSection =
+                    com.agupta07505.smartisland.util
+                        .BatteryDiagnostics.enabled
+                if (traceSection) {
+                    Trace.beginSection("Ocelys couche gelée")
+                }
+                try {
+                    com.agupta07505.smartisland.util.BatteryDiagnostics
+                        .onLayerFrame(
+                            com.agupta07505.smartisland.util
+                                .IslandLayer.FrozenShell
+                        )
+                    compositingStrategy = CompositingStrategy.Offscreen
+                    alpha = 1f
+                    if (frozenShape != null) {
+                        shape = frozenShape
+                        clip = true
+                    }
+                } finally {
+                    if (traceSection) Trace.endSection()
                 }
             }
             .islandShellSurface(
@@ -168,7 +206,8 @@ internal fun Modifier.islandPillSurface(
                 brush = null,
                 color = layout.pillBackgroundColor,
                 alpha = { frozen.surfaceAlpha },
-                side = edgeSide
+                side = edgeSide,
+                frozenProbe = true
             )
     }
     val inputs = rememberShellInputs(
