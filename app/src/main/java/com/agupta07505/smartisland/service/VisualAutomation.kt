@@ -563,28 +563,28 @@ class VisualAutomationEngine(
         }
         recordingCountView = TextView(service).apply {
             setTextColor(Color.WHITE)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            maxWidth = dp(200)
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            maxLines = 1
+            this.textSize = 13f
+            this.typeface = Typeface.DEFAULT_BOLD
+            this.maxWidth = dp(200)
+            this.ellipsize = android.text.TextUtils.TruncateAt.END
+            this.maxLines = 1
         }
         pill.addView(recordingCountView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         pill.addView(Button(service).apply {
-            text = service.getString(R.string.recorder_stop)
+            this.text = service.getString(R.string.recorder_stop)
             setOnClickListener { stopRecording() }
-            minWidth = dp(0)
-            minHeight = dp(0)
+            this.minWidth = dp(0)
+            this.minHeight = dp(0)
             setPadding(dp(12), dp(4), dp(12), dp(4))
-            textSize = 12f
+            this.textSize = 12f
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         pill.addView(Button(service).apply {
-            text = service.getString(R.string.recorder_cancel)
+            this.text = service.getString(R.string.recorder_cancel)
             setOnClickListener { cancelRecording() }
-            minWidth = dp(0)
-            minHeight = dp(0)
+            this.minWidth = dp(0)
+            this.minHeight = dp(0)
             setPadding(dp(12), dp(4), dp(12), dp(4))
-            textSize = 12f
+            this.textSize = 12f
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         val params = WindowManager.LayoutParams(
             maxWidth,
