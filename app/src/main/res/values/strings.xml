@@ -1215,6 +1215,7 @@
     <string name="gesture_action_open_app">Open an app</string>
     <string name="gesture_action_previous_app">Previous app</string>
     <string name="gesture_action_open_file">File shortcut</string>
+    <string name="gesture_action_open_website">Open website</string>
     <string name="gesture_action_rotation_auto">Auto-rotate</string>
     <string name="gesture_action_do_not_disturb">Do Not Disturb</string>
     <string name="gesture_action_open_setting">Open a specific setting</string>

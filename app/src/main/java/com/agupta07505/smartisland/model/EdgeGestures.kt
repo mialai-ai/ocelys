@@ -109,6 +109,8 @@ enum class GestureAction(val supported: Boolean = true) {
     PIN_SCREEN_TEXT,
     COPY_SCREEN_TEXT,
     TRANSLATE_SCREEN_TEXT,
+    // #53 : ouvrir un site web (navigateur par défaut du système)
+    OPEN_WEBSITE,
     ONE_HAND_TOGGLE,
     GRAVITY_TRIGGER,
     // BUG-033 : raccourci vers un dossier (URI d'arbre SAF choisie

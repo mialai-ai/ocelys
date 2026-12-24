@@ -174,6 +174,7 @@ class EdgeGestureExecutor(
             GestureAction.OPEN_APP -> openApp(choice.target)
             GestureAction.PREVIOUS_APP -> openPreviousApp()
             GestureAction.OPEN_FILE -> openFile(choice)
+            GestureAction.OPEN_WEBSITE -> openWebsite(choice)
             GestureAction.OPEN_FOLDER -> openFolder(choice)
             GestureAction.ROTATION_AUTO -> toggleRotation()
             GestureAction.DO_NOT_DISTURB -> toggleDoNotDisturb()
@@ -796,6 +797,17 @@ class EdgeGestureExecutor(
         }
         runCatching { service.startActivity(intent) }
             .onFailure { toast(service.getString(R.string.gesture_file_unavailable)) }
+    }
+
+    // #53 : ouvrir un site web dans le navigateur par défaut du système
+    private fun openWebsite(choice: GestureActionChoice) {
+        val url = choice.target.takeIf { it.isNotBlank() }
+            ?: "https://www.google.com"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { service.startActivity(intent) }
+            .onFailure { toast(service.getString(R.string.gesture_action_unavailable)) }
     }
 
     private fun toggleRotation() {

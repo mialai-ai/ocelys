@@ -159,6 +159,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.OPEN_APP -> R.string.gesture_action_open_app
     GestureAction.PREVIOUS_APP -> R.string.gesture_action_previous_app
     GestureAction.OPEN_FILE -> R.string.gesture_action_open_file
+    GestureAction.OPEN_WEBSITE -> R.string.gesture_action_open_website
     GestureAction.OPEN_FOLDER -> R.string.gesture_action_open_folder
     GestureAction.ROTATION_AUTO -> R.string.gesture_action_rotation_auto
     GestureAction.DO_NOT_DISTURB -> R.string.gesture_action_do_not_disturb

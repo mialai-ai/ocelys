@@ -88,6 +88,7 @@ object ActionCatalog {
         gesture(GestureAction.OPEN_APP_FLOATING, ActionCategory.Open),
         gesture(GestureAction.OPEN_SPLIT_PAIR, ActionCategory.Open),
         gesture(GestureAction.OPEN_FILE, ActionCategory.Open),
+        gesture(GestureAction.OPEN_WEBSITE, ActionCategory.Open),
         gesture(GestureAction.OPEN_FOLDER, ActionCategory.Open),
         gesture(GestureAction.OPEN_SETTING, ActionCategory.Open),
         gesture(GestureAction.RUN_MACRO, ActionCategory.Tools),
