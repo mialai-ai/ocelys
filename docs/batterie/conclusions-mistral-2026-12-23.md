@@ -662,3 +662,32 @@ BUG-020 (consommation batterie élevée) et BUG-083 (batterie
 toujours pas réglée) restent ouverts : cause code nommée et
 corrigée, jamais « corrigé » avant mesure longue basse du
 mainteneur en configuration réelle.
+
+## Mesure de confirmation 1.11.65 (2026-12-24)
+
+Rapport du mainteneur, session 29 min 36 s, usage réel avec
+notifications et activité, pas un repos pur :
+
+- Écran allumé 19 min 17 s : CPU **2,3 % d'un cœur**
+  (contre 50 à 75 % avant le correctif).
+- Écran éteint 10 min 18 s : CPU **0,1 % d'un cœur**.
+- Île principale : **0,8 dessin/s** sur l'union allumée
+  (contre ~57 à 60/s).
+- « Surface coque (dessin) » : **147 exécutions au total**,
+  0,13/s écran allumé (contre ~56 à 60/s pendant les gels).
+- Recompositions `islandPillSurface` : 57 hors gel,
+  0,05/s ; aucun gel du coupe-circuit déclenché dans la
+  fenêtre (traces anciennes exclues).
+- Animations candidates : 0 changement, sauf
+  `pillContentAlpha` 22 changements ponctuels hors gel.
+- Aucune boucle soutenue dans la trace ; les pics brefs
+  coïncident avec notifications et activité.
+
+Conclusion : la cause par auto-invalidation d'identité
+d'objet, prouvée dans le code et corrigée en 1.11.65, est
+confirmée sur appareil par cette mesure longue basse en
+configuration réelle. BUG-020 (consommation batterie
+élevée) et BUG-083 (batterie toujours pas réglée) peuvent
+être clos sur cette mesure ; le coupe-circuit et les sondes
+diagnostic restent en place, à coût nul diagnostic coupé,
+comme garde et trace si une boucle réapparaissait.
