@@ -35,7 +35,7 @@ La refonte est devenue la branche principale (`main`) le 17 décembre
 2026, à la version 1.0.0-refonte.16 ; les développements suivants
 partent de `main`. Base sur un clone réel de Smart Island, purgé : aucune permission `INTERNET`, pas de météo/géolocalisation
 réseau, pas de vérification de mise à jour, pas de paroles en ligne,
-Shizuku et HiddenApiBypass entièrement retirés (pas seulement désactivés
+Shiuku et HiddenApiBypass entièrement retirés (pas seulement désactivés
 ou en stub), pas de localisation, pas d'usage-stats (applications
 récentes abandonnées), pas de `WRITE_SECURE_SETTINGS`.
 
