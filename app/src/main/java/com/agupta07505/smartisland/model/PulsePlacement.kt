@@ -7,14 +7,14 @@
 
 package com.agupta07505.smartisland.model
 
-internal class PulsePeakPlacement(
+internal data class PulsePeakPlacement(
     val side: CameraSide,
     val glyphFromCameraDp: Float,
     val notch: Boolean = false,
     val classic: Boolean = false
 )
 
-internal class PulseCamera(
+internal data class PulseCamera(
     val side: CameraSide,
     val gapDp: Float,
     val centreInPillDp: Float?,

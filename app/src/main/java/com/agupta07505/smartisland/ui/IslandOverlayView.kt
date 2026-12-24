@@ -438,6 +438,15 @@ fun IslandOverlayView(
     val pickerLeftFraction = rememberUpdatedState(layout.pickerEdgeFraction)
     val pickerOnLeftState = rememberUpdatedState(pickerOnLeft)
     val layoutState = rememberUpdatedState(layout)
+    // BUG-020 : sonde diagnostic, compositions appliquées et
+    // changements d'identité du layout (voir BatteryDiagnostics).
+    val appliedLayout = remember { arrayOfNulls<IslandLayout>(1) }
+    SideEffect {
+        val changed = appliedLayout[0] !== layout
+        appliedLayout[0] = layout
+        com.agupta07505.smartisland.util.BatteryDiagnostics
+            .onOverlayCompositionApplied(changed)
+    }
     val layoutForSurface by layoutState
     BubbleOriginEffects(ui, layoutState, expandedNowState, isLandscape, frozenMinimal)
     val surfaceBack by remember { derivedStateOf { layoutForSurface.singleSurfaceAlpha >= 0.98f } }

@@ -156,11 +156,20 @@ internal fun rememberShownStates(
     com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe échelle contenu", shownContentScaleState)
     com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe progression ouverture", shownExpandProgressState)
     com.agupta07505.smartisland.util.BatteryDiagnostics.labelState("enveloppe progression ouverture Y", shownExpandProgressYState)
-    return ShownStates(
+    // BUG-020 (consommation batterie élevée) : enveloppe stable
+    // tant que ses états le sont, sinon chaque recomposition crée
+    // une identité neuve qui invalide les lecteurs du layout.
+    return remember(
         shownWidthState, shownHeightState, shownRadiusState, shownTopShiftState,
         shownCollapsedAlphaState, shownExpandedAlphaState, shownContentScaleState,
         shownContentSlideYState, shownExpandProgressState, shownExpandProgressYState
-    )
+    ) {
+        ShownStates(
+            shownWidthState, shownHeightState, shownRadiusState, shownTopShiftState,
+            shownCollapsedAlphaState, shownExpandedAlphaState, shownContentScaleState,
+            shownContentSlideYState, shownExpandProgressState, shownExpandProgressYState
+        )
+    }
 }
 
 internal fun bindPillOpenDrag(

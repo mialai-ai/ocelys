@@ -943,6 +943,15 @@ object BatteryDiagnostics {
     // (onComputeInternalInsets), exemples horodatés bornés.
     private val snapshotFlowEmissions =
         Array(SnapshotFlowProbe.entries.size) { AtomicLong(0) }
+    // BUG-020 (1.11.65) : compositions appliquées de l'île et
+    // changements d'identité du layout appliqué. Avant le
+    // correctif d'identité, chaque recomposition créait un layout
+    // neuf écrit pendant la composition : les deux compteurs
+    // montaient au rythme des frames pendant que les écritures
+    // appliquées restaient basses. Après : compositions appliquées
+    // rares au repos, identité seulement sur changement réel.
+    private val overlayAppliedCompositions = AtomicLong(0)
+    private val layoutIdentityChanges = AtomicLong(0)
     // BUG-020 (1.11.63) : candidats animation, changements exacts
     // de valeur, ventilés gel/hors gel, exemples bornés.
     private val animChanges =
@@ -1688,6 +1697,7 @@ object BatteryDiagnostics {
             automationScans, automationNodes, feedbackFrames, windowLayoutApplies,
             rootInvalidations, rootRequestLayouts, insetsApplied,
             *snapshotFlowEmissions,
+            overlayAppliedCompositions, layoutIdentityChanges,
             touchRelayComputes, procCaptures, drawListenerCalls
         ).forEach { it.set(0) }
         layerFrames.forEach { it.set(0) }
@@ -1866,6 +1876,12 @@ object BatteryDiagnostics {
     fun onIslandRecomposition() { if (enabled) islandRecompositions.incrementAndGet() }
     fun onSnapshotFlowEmission(probe: SnapshotFlowProbe) {
         if (enabled) snapshotFlowEmissions[probe.ordinal].incrementAndGet()
+    }
+    /** Composition de l'île appliquée (SideEffect), diagnostic seulement. */
+    fun onOverlayCompositionApplied(layoutIdentityChanged: Boolean) {
+        if (!enabled) return
+        overlayAppliedCompositions.incrementAndGet()
+        if (layoutIdentityChanged) layoutIdentityChanges.incrementAndGet()
     }
     /**
      * BUG-020 (1.11.63) : valeur courante d'une animation candidate,
@@ -2156,7 +2172,9 @@ object BatteryDiagnostics {
         internal val snapshotFlow: LongArray,
         internal val animCandidates: LongArray,
         internal val frozenProbes: LongArray,
-        internal val correlation: LongArray
+        internal val correlation: LongArray,
+        internal val overlayApplied: Long,
+        internal val layoutIdentity: Long
     )
 
     fun captureGovernorBaseline(): GovernorBaseline? {
@@ -2178,7 +2196,9 @@ object BatteryDiagnostics {
             },
             LongArray(animChanges.size) { animChanges[it].get() },
             probeSnapshot(),
-            synchronized(this) { corrSnapshot() }
+            synchronized(this) { corrSnapshot() },
+            overlayAppliedCompositions.get(),
+            layoutIdentityChanges.get()
         )
     }
 
@@ -2257,6 +2277,11 @@ object BatteryDiagnostics {
             "écritures d'état ${rate(total - baseline.totalWrites)}" +
             " (top écrivains : ${topWriters.ifEmpty { "aucun" }}) ; " +
             "émissions snapshotFlow : $snapshotFlowLine ; " +
+            "compositions île appliquées " +
+            rate(overlayAppliedCompositions.get() - baseline.overlayApplied) +
+            ", identité layout " +
+            rate(layoutIdentityChanges.get() - baseline.layoutIdentity) +
+            " ; " +
             "animations candidates (changements) : " +
             AnimCandidate.entries.joinToString(", ") { candidate ->
                 "${candidate.name} " + rate(
@@ -2925,6 +2950,8 @@ object BatteryDiagnostics {
         "Nouveaux essais d'annulation du volet" to shadeRetries.get(),
         "Dessins de l'île" to islandDraws.get(),
         "Recompositions de l'île" to islandRecompositions.get(),
+        "Compositions île appliquées" to overlayAppliedCompositions.get(),
+        "Changements d'identité du layout" to layoutIdentityChanges.get(),
         "Recompositions des réglages" to settingsRecompositions.get(),
         "Constructions de panneaux" to panelBuilds.get(),
         "Battements widgets au repos" to widgetBeats.get(),

@@ -600,3 +600,65 @@ BUG-020 (consommation batterie élevée) et BUG-083 (batterie
 toujours pas réglée) restent ouverts, jamais « corrigé »
 avant mesure longue basse du mainteneur en configuration
 réelle.
+
+## 1.11.65 — auto-invalidation par identité d'objet (cause code)
+
+Chaîne vérifiée dans le code 1.11.64, fichier par fichier :
+
+- `ui/IslandLayoutState.kt` : `rememberIslandLayout` construisait
+  un `IslandLayout` neuf à chaque réexécution, sans `remember` ni
+  égalité structurelle (classe ordinaire, égalité d'identité).
+- `ui/IslandOverlayView.kt` : `rememberUpdatedState(layout)`
+  écrit pendant la composition ; l'appelant relit `layoutState`
+  en composition, `rememberEdgeSurface`
+  (`ui/OverlayEdgePillState.kt`) aussi, ainsi que les effets
+  non redémarrables (`ui/OverlayEffects.kt`). Identité neuve à
+  chaque fois = invalidation de tous ces lecteurs, qui
+  recomposent et recréent un layout : boucle auto-entretenue au
+  rythme des frames, écritures « appliquées » basses puisque
+  l'écriture a lieu pendant la composition. Cohérent avec les
+  mesures : surface coque ~60/s pendant gel, racine ~0/s,
+  recompositions J au rythme de D, snapshotFlow et animations
+  candidates à 0.
+- Même défaut, prouvé de la même façon : `IslandActions` et
+  `IslandViewState` recréés à chaque recomposition et écrits par
+  `rememberUpdatedState` dans `rememberIslandWiring`
+  (`ui/IslandActions.kt`), lus en composition par l'appelant et
+  des enfants non redémarrables.
+- `ui/OverlayShellState.kt` (`shellLayoutNow`), bord
+  (`edgeLayoutNow`), `IslandPillSurface` (`layoutNow`),
+  haptique et sélecteur : lecteurs du même layout, réveillés par
+  la même écriture ; corrigés par la stabilisation amont, sans
+  changement local.
+- `IslandPillSurface.rememberShellInputs` : objets/lambdas
+  réinjectés (secondaire, rondeur, opacité...) recalculent des
+  états dérivés quantifiés ; résultat égal = aucune invalidation
+  de couche. Coût de recalcul seulement quand l'appelant
+  recompose, pas un moteur de boucle : non modifié.
+
+Correctif 1.11.65, structurel, visible intact :
+
+- Instance `IslandLayout` mémorisée sur toutes ses entrées
+  structurelles ; sous-objets stabilisés (états affichés, alpha
+  surface unique, états de pulse, fondu de pulse, pulse sur
+  carte), lambdas d'origine mémorisées sur leurs captures,
+  `PulsePeakPlacement`/`PulseCamera` en classes de données.
+  Les valeurs animées restent derrière des états d'identité
+  stable, lus au dessin : animations inchangées, visualiseur
+  ~18 img/s et textes fluides préservés. `layoutState` ne
+  s'écrit plus que sur changement structurel réel.
+- `IslandViewState` et `MediaExpansion` en classes de données :
+  écriture seulement si un champ change. Actions des gestes :
+  détenteur simple mis à jour après composition appliquée
+  (lues à l'événement seulement, jamais pour dessiner).
+- Sonde diagnostic seulement : compositions île appliquées et
+  changements d'identité du layout, dans le rapport et dans le
+  delta de fenêtre du coupe-circuit, taux par seconde écran
+  allumé. Lecture : au repos écran allumé, les deux doivent
+  tomber à ~0/s ; si D reste à ~60/s avec ces compteurs à 0, la
+  boucle restante est ailleurs (enfant de couche ou système).
+
+BUG-020 (consommation batterie élevée) et BUG-083 (batterie
+toujours pas réglée) restent ouverts : cause code nommée et
+corrigée, jamais « corrigé » avant mesure longue basse du
+mainteneur en configuration réelle.

@@ -298,5 +298,9 @@ internal fun rememberPulsePeakFade(
     val alphaQ = remember(alpha) {
         derivedStateOf { ShellLayerQuantize.fraction(alpha.value) }
     }
-    return PulsePeakFade(shown, alphaQ, PulsePeak.keepsSettledLook(shown, redacted))
+    val keepsSettled = PulsePeak.keepsSettledLook(shown, redacted)
+    // BUG-020 : identité stable tant que carte/alpha le sont.
+    return remember(shown, alphaQ, keepsSettled) {
+        PulsePeakFade(shown, alphaQ, keepsSettled)
+    }
 }

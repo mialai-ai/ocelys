@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import kotlin.math.max
 
-class MediaExpansion(
+data class MediaExpansion(
     val key: String?,
     val index: Int,
     /** Landscape, the picture is its own island so the card keeps its content. */

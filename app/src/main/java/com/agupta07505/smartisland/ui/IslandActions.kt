@@ -9,6 +9,7 @@ package com.agupta07505.smartisland.ui
 
 import android.graphics.Rect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -18,7 +19,7 @@ import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.ui.expanded.MediaExpansion
 
 /** What the island draws from and what gestures look at: plain values, no callbacks. */
-internal class IslandViewState(
+internal data class IslandViewState(
     val settings: SmartIslandSettings,
     val notifications: List<IslandNotification>,
     val selectedIndex: Int,
@@ -97,16 +98,30 @@ internal class IslandActions(
  * was created in. Do not copy `wiring.actions.card.back` into a local val that outlives a gesture
  */
 internal class IslandWiring(
-    private val actionsState: State<IslandActions>,
+    initialActions: IslandActions,
     private val viewState: State<IslandViewState>
 ) {
-    val actions: IslandActions get() = actionsState.value
+    // BUG-020 (consommation batterie élevée) : les actions sont
+    // recréées à chaque recomposition (lambdas neuves) et ne sont
+    // lues qu'au moment d'un geste ou d'un appui, jamais pour
+    // décider quoi dessiner. Les mettre dans un état snapshot
+    // écrivait pendant la composition et invalidait tous les
+    // lecteurs en composition, y compris l'appelant : boucle
+    // d'auto-invalidation à chaque frame. Détenteur simple mis à
+    // jour après composition appliquée ; la vue, elle, reste un
+    // état (égalité structurelle, écriture seulement si un champ
+    // change vraiment) car des enfants décident de leur dessin
+    // d'après elle.
+    @Volatile
+    var actions: IslandActions = initialActions
+        internal set
     val view: IslandViewState get() = viewState.value
 }
 
 @Composable
 internal fun rememberIslandWiring(actions: IslandActions, view: IslandViewState): IslandWiring {
-    val actionsState = rememberUpdatedState(actions)
     val viewState = rememberUpdatedState(view)
-    return remember { IslandWiring(actionsState, viewState) }
+    val wiring = remember { IslandWiring(actions, viewState) }
+    SideEffect { wiring.actions = actions }
+    return wiring
 }

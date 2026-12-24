@@ -253,14 +253,34 @@ internal fun rememberIslandLayout(
         edgePlacement == null && dragProgressNow() < 0f &&
             BubbleOrigin.blends(bubbleOrigin(), expanded, edgeLayout = false, fingerLed = false)
     }
-    val originX = shellOriginX(
-        settings, geometry, anim, expandedWidth, pulseWidthState, pulseCentreShift, edgePlacement,
-        dragProgressNow, blendsNow, bubbleCentreX, bubbleSize, anchorSide
-    )
-    val originY = shellOriginY(
-        anim, expandedHeight, expandedTopOffset, collapsedTopShift,
-        pillHeightNow, edgePlacement, lineExtraState, dragProgressNow, blendsNow
-    )
+    // BUG-020 (consommation batterie élevée) : lambdas d'origine
+    // stables tant que leurs captures structurelles le sont. Les
+    // valeurs animées vivent derrière des états dont l'identité ne
+    // change pas pendant une animation, donc l'origine n'a pas à
+    // être recréée à chaque recomposition. bubbleOrigin n'est pas
+    // une clé : l'unique appelant capture l'état d'interaction
+    // stable et relit son champ courant à chaque appel.
+    val originX = remember(
+        settings, geometry.collapsedMainOffset, geometry.expandedCentreOffsetDp,
+        anim.sizes.width, anim.expandProgress, expandedWidth, pulseWidthState,
+        pulseCentreShift, edgePlacement, drag, expanded, bubbleCentreX, bubbleSize,
+        anchorSide
+    ) {
+        shellOriginX(
+            settings, geometry, anim, expandedWidth, pulseWidthState, pulseCentreShift,
+            edgePlacement, dragProgressNow, blendsNow, bubbleCentreX, bubbleSize, anchorSide
+        )
+    }
+    val originY = remember(
+        anim.sizes.height, anim.sizes.topShift, anim.expandProgressY,
+        anim.sizes.expandedTopShown, expandedHeight, expandedTopOffset,
+        collapsedTopShift, pillHeightNow, edgePlacement, lineExtraState, drag, expanded
+    ) {
+        shellOriginY(
+            anim, expandedHeight, expandedTopOffset, collapsedTopShift,
+            pillHeightNow, edgePlacement, lineExtraState, dragProgressNow, blendsNow
+        )
+    }
     val shown = rememberShownStates(
         settings, expandedWidth, expandedHeight, expanded, isHiding, drag, bubbleSize,
         pillHeightNow, collapsedTopShift, anim, pulseWidthState, lineExtraState, blendsNow
@@ -272,58 +292,95 @@ internal fun rememberIslandLayout(
     val collapsedShownState = remember(shown.collapsedAlpha) { derivedStateOf { shown.collapsedAlpha.value > 0f } }
     val expandedShownState = remember(shown.expandedAlpha) { derivedStateOf { shown.expandedAlpha.value > 0.01f } }
 
-    return IslandLayout(
-        miniPillWidth = geometry.miniPillWidth,
-        circleSize = geometry.circleSize,
-        compactGap = geometry.compactGap,
-        compactShapes = geometry.compactShapes,
-        hasCompanion = geometry.hasCompanion,
-        isCircleLeft = geometry.isCircleLeft,
-        collapsedMainLeft = geometry.collapsedMainLeft,
-        mainCenter = geometry.mainCenter,
-        circleCenter = geometry.circleCenter,
-        groupStart = geometry.groupStart,
-        groupEnd = geometry.groupEnd,
-        groupCenter = geometry.groupCenter,
-        collapsedMainOffset = geometry.collapsedMainOffset,
-        topBarHeight = geometry.topBarHeight,
-        isHiding = isHiding,
-        pillBackgroundColor = pillBackgroundColor,
-        collapsedTopShift = collapsedTopShift,
-        expandedWidth = expandedWidth,
-        singleExpandedWidth = singleExpandedWidth,
-        pickerLeftFraction = pickerLeftFraction,
-        pickerEdgeFraction = pickerEdgeFraction,
-        shown = shown,
-        singleSurface = singleSurface,
-        collapsedShownState = collapsedShownState,
-        expandedShownState = expandedShownState,
-        originX = originX,
-        originY = originY,
-        hidingAlphaState = hidingAlphaState,
-        pulseStates = PulseStates(pulse, pulseCentreShift, lineExtraState),
-        pulses = widePulse || (pulseDriven && edgeCamera != null),
-        peakFade = if (widePulse) peakFade else null,
-        edgePulseCard = if (pulseDriven && edgeCamera != null && !expanded) pulseCard else null,
-        edgeOverCardPulse = if (pulseDriven && edgeCamera != null && expanded) pulseCard else null,
-        peakPlacement = peakPlacement,
-        overCard = overCard,
-        peakRedacted = pulseRedacted,
-        bubbleSwellState = bubbleSwell,
-        cameraCentreInPillDp = geometry.cameraCentreInPillDp,
-        cameraGapDp = geometry.cameraGapDp,
-        cameraBand = geometry.cameraBand,
-        expandedCentreOffsetDp = geometry.expandedCentreOffsetDp,
-        slotSide = geometry.slotSide,
-        cameraSide = geometry.cameraSide,
-        pulseAnchorSide = anchorSide,
-        pulseCamera = geometry.pulseCamera,
-        sideZone = geometry.sideZone,
-        expandStiffness = springs.expandStiffness,
-        expandDamping = springs.expandDamping,
-        orientationSnapping = orientationFlipped,
-        sinks = sinks
-    )
+    val pulseStates = remember(pulse, pulseCentreShift, lineExtraState) {
+        PulseStates(pulse, pulseCentreShift, lineExtraState)
+    }
+    val pulses = widePulse || (pulseDriven && edgeCamera != null)
+    val layoutPeakFade = if (widePulse) peakFade else null
+    val edgePulseCard = if (pulseDriven && edgeCamera != null && !expanded) pulseCard else null
+    val edgeOverCardPulse = if (pulseDriven && edgeCamera != null && expanded) pulseCard else null
+    // BUG-020 (consommation batterie élevée) : instance stable
+    // tant que les entrées structurelles sont inchangées. Avant,
+    // chaque recomposition créait un IslandLayout neuf ;
+    // rememberUpdatedState(layout) écrivait cette identité neuve
+    // pendant la composition et invalidait tous ses lecteurs en
+    // composition ou en couche (appelant, surface de bord, coque),
+    // qui recomposaient et recréaient un layout : auto-
+    // invalidation entretenue à chaque frame, écritures appliquées
+    // basses car l'écriture a lieu pendant la composition. Les
+    // valeurs animées restent derrière des états stables, lues là
+    // où elles sont dessinées ; un vrai changement structurel
+    // (réglages, géométrie, carte de pulse, masquage...) crée une
+    // instance neuve et met layoutState à jour une fois.
+    return remember(
+        geometry.miniPillWidth, geometry.circleSize, geometry.compactGap,
+        geometry.compactShapes, geometry.hasCompanion, geometry.isCircleLeft,
+        geometry.collapsedMainLeft, geometry.mainCenter, geometry.circleCenter,
+        geometry.groupStart, geometry.groupEnd, geometry.groupCenter,
+        geometry.collapsedMainOffset, geometry.topBarHeight, isHiding,
+        pillBackgroundColor, collapsedTopShift, expandedWidth, singleExpandedWidth,
+        pickerLeftFraction, pickerEdgeFraction, shown, singleSurface,
+        collapsedShownState, expandedShownState, originX, originY,
+        hidingAlphaState, pulseStates, pulses, layoutPeakFade, edgePulseCard,
+        edgeOverCardPulse, peakPlacement, overCard, pulseRedacted, bubbleSwell,
+        geometry.cameraCentreInPillDp, geometry.cameraGapDp, geometry.cameraBand,
+        geometry.expandedCentreOffsetDp, geometry.slotSide, geometry.cameraSide,
+        anchorSide, geometry.pulseCamera, geometry.sideZone,
+        springs.expandStiffness, springs.expandDamping, orientationFlipped, sinks
+    ) {
+        IslandLayout(
+            miniPillWidth = geometry.miniPillWidth,
+            circleSize = geometry.circleSize,
+            compactGap = geometry.compactGap,
+            compactShapes = geometry.compactShapes,
+            hasCompanion = geometry.hasCompanion,
+            isCircleLeft = geometry.isCircleLeft,
+            collapsedMainLeft = geometry.collapsedMainLeft,
+            mainCenter = geometry.mainCenter,
+            circleCenter = geometry.circleCenter,
+            groupStart = geometry.groupStart,
+            groupEnd = geometry.groupEnd,
+            groupCenter = geometry.groupCenter,
+            collapsedMainOffset = geometry.collapsedMainOffset,
+            topBarHeight = geometry.topBarHeight,
+            isHiding = isHiding,
+            pillBackgroundColor = pillBackgroundColor,
+            collapsedTopShift = collapsedTopShift,
+            expandedWidth = expandedWidth,
+            singleExpandedWidth = singleExpandedWidth,
+            pickerLeftFraction = pickerLeftFraction,
+            pickerEdgeFraction = pickerEdgeFraction,
+            shown = shown,
+            singleSurface = singleSurface,
+            collapsedShownState = collapsedShownState,
+            expandedShownState = expandedShownState,
+            originX = originX,
+            originY = originY,
+            hidingAlphaState = hidingAlphaState,
+            pulseStates = pulseStates,
+            pulses = pulses,
+            peakFade = layoutPeakFade,
+            edgePulseCard = edgePulseCard,
+            edgeOverCardPulse = edgeOverCardPulse,
+            peakPlacement = peakPlacement,
+            overCard = overCard,
+            peakRedacted = pulseRedacted,
+            bubbleSwellState = bubbleSwell,
+            cameraCentreInPillDp = geometry.cameraCentreInPillDp,
+            cameraGapDp = geometry.cameraGapDp,
+            cameraBand = geometry.cameraBand,
+            expandedCentreOffsetDp = geometry.expandedCentreOffsetDp,
+            slotSide = geometry.slotSide,
+            cameraSide = geometry.cameraSide,
+            pulseAnchorSide = anchorSide,
+            pulseCamera = geometry.pulseCamera,
+            sideZone = geometry.sideZone,
+            expandStiffness = springs.expandStiffness,
+            expandDamping = springs.expandDamping,
+            orientationSnapping = orientationFlipped,
+            sinks = sinks
+        )
+    }
 }
 
 /**
@@ -381,7 +438,8 @@ private fun rememberSingleSurfaceAlpha(surfaceTwoIslands: Boolean, animSpeed: An
         animationSpec = tween(durationMillis = animSpeed.durationMs(if (surfaceTwoIslands) 160 else 60)),
         label = "islandSingleShadow"
     )
-    return SingleSurfaceAlpha(surface, shadow)
+    // BUG-020 : identité stable tant que les alphas le sont.
+    return remember(surface, shadow) { SingleSurfaceAlpha(surface, shadow) }
 }
 
 private fun pillStretchSpec(snapSize: Boolean, animSpeed: AnimationSpeed): FiniteAnimationSpec<Dp> =
@@ -600,7 +658,10 @@ private fun rememberOverCardPulse(
     // The pill over the card gets the line's height too; it is drawn on top, so the card stays where it is
     val lineExtra = rememberPulseLineExtra(card, animSpeed)
     val peakPulse = rememberPeakPulse(peakFit, settings.width, animSpeed)
-    return OverCardPulse(fade, peakPulse.pulse, peakPulse.centreShiftDp, lineExtra)
+    // BUG-020 : identité stable tant que ses états le sont.
+    return remember(fade, peakPulse.pulse, peakPulse.centreShiftDp, lineExtra) {
+        OverCardPulse(fade, peakPulse.pulse, peakPulse.centreShiftDp, lineExtra)
+    }
 }
 
 /**
