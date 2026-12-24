@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/icon.png" width="108" height="108" alt="Ocelys Logo" />
+  <img src="icon.png" width="108" height="108" alt="Ocelys Logo" />
 </p>
 
 <h1 align="center">Ocelys</h1>
@@ -28,7 +28,7 @@
 
 > **⚠️ Attention : Code généré par IA**
 >
-> Ocelys est un projet indépendant développé par Miai **avec l'aide d'une IA**. Tout le code a été généré ou assisté par IA.
+> Ocelys est un projet indépendant. Tout ou partie du code a été généré ou assisté par IA.
 
 ---
 
@@ -173,4 +173,4 @@ Ocelys est licencié sous **GNU General Public License v3.0** (voir [LICENSE](LI
 
 Le code dérivé de **Smart Island** (© Animesh Gupta, agupta07505) est utilisé sous GPL-3.0, avec les en-têtes d'origine conservés et les modifications marquées.
 
-Copyright (C) 2026 **Miai**. Basé sur Smart Island © 2026 Animesh Gupta.
+Copyright (C) 2026 **Mialai-ai**. Basé sur Smart Island © 2026 Animesh Gupta.
