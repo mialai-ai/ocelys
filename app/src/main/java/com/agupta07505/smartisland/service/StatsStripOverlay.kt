@@ -195,6 +195,8 @@ class StatsStripOverlayController(private val context: Context) {
         }
         refreshText()
         val freePosition = strip.positionFor(foregroundPackage)
+        // #42 : diagnostic position par application
+        android.util.Log.d("StatsStrip", "update: fgPkg=$foregroundPackage, perApp=${strip.perAppPosition}, freePos=$freePosition, hasFree=${strip.hasFreePosition}, appPositionsKeys=${strip.appPositions.keys}")
         if (freePosition != null) {
             // Position posée au doigt : pourcentage du trajet
             // possible, bornée à l'écran quelle que soit la
