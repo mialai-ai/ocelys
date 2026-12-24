@@ -126,16 +126,23 @@ data class StatsStripSettings(
             xPercent.coerceIn(0f, 100f),
             yPercent.coerceIn(0f, 100f)
         )
-        return if (perAppPosition && isValidPackage(packageName)) {
+        if (perAppPosition && isValidPackage(packageName)) {
             val next = LinkedHashMap(appPositions)
             next.remove(packageName)
             next[packageName!!] = position
             while (next.size > MAX_APP_POSITIONS) {
                 next.remove(next.keys.first())
             }
-            copy(appPositions = next)
+            // #42 : aussi sauvegarder comme position globale pour que
+            // les apps sans position personnalisée héritent de cette
+            // position au lieu de retourner à la position par défaut.
+            return copy(
+                appPositions = next,
+                freeXPercent = position.xPercent,
+                freeYPercent = position.yPercent
+            )
         } else {
-            copy(
+            return copy(
                 freeXPercent = position.xPercent,
                 freeYPercent = position.yPercent
             )
