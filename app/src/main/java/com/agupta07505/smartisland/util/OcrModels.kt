@@ -190,10 +190,10 @@ object OcrModels {
         return try {
             val dataPath = File(context.filesDir, "ocr").absolutePath
             if (!api.init(dataPath, languages.joinToString("+"))) return null
-            // PSM_SPARSE_TEXT (11) : trouve du texte même dans des
-            // dispositions complexes (tableaux, colonnes), au lieu de
-            // fusionner tout en une ligne avec PSM_AUTO.
-            api.setPageSegMode(11)
+            // PSM_SINGLE_COLUMN (4) : suppose une seule colonne de
+            // texte et préserve les sauts de ligne. PSM_SPARSE_TEXT
+            // fusionnait tout en une ligne ind digeste.
+            api.setPageSegMode(4)
             api.setImage(bitmap)
             api.utF8Text?.trim()?.ifBlank { null }
         } catch (e: Exception) {
