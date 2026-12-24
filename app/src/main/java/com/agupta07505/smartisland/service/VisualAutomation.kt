@@ -549,10 +549,12 @@ class VisualAutomationEngine(
         ) as? WindowManager ?: return
         val density = service.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
+        val screenWidth = service.resources.displayMetrics.widthPixels
+        val maxWidth = minOf(dp(340), (screenWidth * 0.88f).toInt())
         val pill = LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(8), dp(8))
+            setPadding(dp(12), dp(6), dp(6), dp(6))
             background = GradientDrawable().apply {
                 cornerRadius = dp(999).toFloat()
                 setColor(Color.rgb(24, 24, 28))
@@ -561,20 +563,31 @@ class VisualAutomationEngine(
         }
         recordingCountView = TextView(service).apply {
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
+            maxWidth = dp(200)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 1
         }
-        pill.addView(recordingCountView)
+        pill.addView(recordingCountView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         pill.addView(Button(service).apply {
             text = service.getString(R.string.recorder_stop)
             setOnClickListener { stopRecording() }
-        })
+            minWidth = dp(0)
+            minHeight = dp(0)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            textSize = 12f
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         pill.addView(Button(service).apply {
             text = service.getString(R.string.recorder_cancel)
             setOnClickListener { cancelRecording() }
-        })
+            minWidth = dp(0)
+            minHeight = dp(0)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            textSize = 12f
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            maxWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
