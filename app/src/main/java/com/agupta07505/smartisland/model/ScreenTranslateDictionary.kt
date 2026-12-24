@@ -188,6 +188,76 @@ mark as read|marquer comme lu
 mark as unread|marquer comme non lu
 delete all|tout supprimer
 select all|tout sélectionner
+accessibility|accessibilité
+notification listener|écoute des notifications
+overlay permission|permission d'affichage superposé
+draw over apps|Dessiner par-dessus les apps
+special app access|accès apps spéciales
+device admin|administrateur de l'appareil
+unknown sources|sources inconnues
+install unknown apps|installer des apps inconnues
+badge app icon|icône avec badge
+notification dots|points de notification
+app shortcuts|raccourcis d'app
+pip picture in picture|image dans l'image
+always on display|toujours affiché
+ambient display|affichage ambiant
+edge lighting|lumière de bord
+always on voice|toujours à l'écoute
+voice match|reconnaissance vocale
+hotword detection|détection de mot-clé
+offline speech|reconnaissance hors ligne
+on-device speech|reconnaissance sur l'appareil
+speech recognition|reconnaissance vocale
+text to speech|synthèse vocale
+text to speech output|sortie synthesis vocale
+language|langue
+languages|langues
+region|région
+region format|format de région
+time zone|fuseau horaire
+24 hour format|format 24 heures
+12 hour format|format 12 heures
+date format|format de date
+number format|format de nombre
+currency|devise
+measurement units|unités de mesure
+metric|metric
+imperial|impérial
+temperature unit|unité de température
+celsius|celsius
+fahrenheit|fahrenheit
+pressure unit|unité de pression
+hPa|hPa
+mmHg|mmHg
+inHg|pouces de mercure
+speed unit|unité de vitesse
+km/h|km/h
+mph|mph
+knots|nœuds
+ distance unit|unité de distance
+kilometers|kilomètres
+miles|miles
+yards|yards
+feet|pieds
+inches|pouces
+meters|mètres
+centimeters|centimètres
+millimeters|millimètres
+weight unit|unité de poids
+kilograms|kilogrammes
+pounds|livres
+ounces|onces
+grams|grammes
+volume unit|unité de volume
+liters|litres
+milliliters|millilitres
+gallons|gallons
+quarts|quarts
+pints|pintes
+cups|tasses
+tablespoons|cuillères à soupe
+teaspoons|cuillères à café
 copy link|copier le lien
 share via|partager via
 open with|ouvrir avec
