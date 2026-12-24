@@ -189,7 +189,6 @@ class ScrollPanelOverlayController(
             height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -199,14 +198,6 @@ class ScrollPanelOverlayController(
             // hors des zones de gestes qui volaient la vraie barre.
             x = (screenWidth - width - dp(56)).coerceAtLeast(0)
             y = (screenHeight * 0.22f).toInt()
-        }
-        root.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                close()
-                true
-            } else {
-                false
-            }
         }
         runCatching { windowManager.addView(root, params) }
             .onSuccess {
