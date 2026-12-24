@@ -193,7 +193,7 @@ object OcrModels {
             // PSM_SPARSE_TEXT (11) : trouve du texte même dans des
             // dispositions complexes (tableaux, colonnes), au lieu de
             // fusionner tout en une ligne avec PSM_AUTO.
-            api.setPageSegMode(TessBaseAPI.PAGE_SEG_MODE_SPARSE_TEXT)
+            api.setPageSegMode(11)
             api.setImage(bitmap)
             api.utF8Text?.trim()?.ifBlank { null }
         } catch (e: Exception) {
