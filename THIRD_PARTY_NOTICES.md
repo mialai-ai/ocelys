@@ -4,7 +4,7 @@
 
 ## Indépendance du projet
 
-**Ocelys est un projet indépendant, développé par Miai avec l'aide
+**Ocelys est un projet indépendant, développé par Mialai avec l'aide
 d'une IA. Il n'est ni affilié à Smart Island, Aura Island, Side Dock,
 Breezy Weather, Tasks.org, Kvaesitso ou Cuscon, ni approuvé ou soutenu
 par ces projets ou leurs auteurs.** Les crédits ci-dessous sont une
