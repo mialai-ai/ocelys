@@ -2150,23 +2150,7 @@
     <string name="pins_source_screenshot">Screenshot</string>
     <string name="pins_image_missing">Image not found on this device.</string>
     <string name="pins_delete_all">Delete all pins</string>
-    <string name="gesture_action_translate_screen_text">Translate screen (local dictionary)</string>
     <!-- Assisted local translation (1.4.0): embedded dictionary, no network, no neural promise. -->
-    <string name="translate_screen_title">Translate screen</string>
-    <string name="translate_screen_enable">Translate screen (local dictionary)</string>
-    <string name="translate_screen_desc">Off by default. Assign the “Translate screen” action to an edge gesture, an element or a macro, trigger it in the other app, then read the panel. Frank limit: no lightweight local neural engine exists without network or a heavy model, so this is assisted translation from an embedded English-French dictionary of common words and interface vocabulary, not full translation. Unknown words stay as they are and coverage is shown. No new permission, no network, password fields are never read, nothing is kept after the panel closes. On explicit tap only, the text can be opened in a translator app already installed; that app then receives the text.</string>
-    <string name="translate_screen_intro">Assisted local translation from the embedded dictionary, not neural translation: unknown words stay unchanged. Nothing is kept: the reading is erased when this panel closes.</string>
-    <string name="translate_screen_hint">No screen text read yet: trigger the “Translate screen” action in another app.</string>
-    <string name="translate_screen_empty">No readable text on this screen. Some apps draw their text without accessibility nodes.</string>
-    <string name="translate_screen_disabled">Translate screen is off: enable it in the Tools section, Clipboard card.</string>
-    <string name="translate_screen_en_fr">English to French</string>
-    <string name="translate_screen_fr_en">French to English</string>
-    <string name="translate_screen_coverage">Dictionary coverage: %1$d%% (%2$d of %3$d words known)</string>
-    <string name="translate_screen_copy">Copy translation</string>
-    <string name="translate_screen_copy_all">Copy all translated</string>
-    <string name="translate_screen_open_external">Open in a translator app</string>
-    <string name="translate_screen_external_note">Only if you tap it: the original text is sent to the translator app you choose. Ocelys itself has no network and sends nothing.</string>
-    <string name="translate_screen_no_external">No translator app found on this device.</string>
     <string name="emergency_banner_title">Overlays stopped by the emergency stop</string>
     <string name="emergency_banner_desc">The island, edge gestures, elements and pins are stopped. Reactivate them here: everything restarts, gestures included.</string>
     <string name="gravity_demo_preview_only">Preview above: no floating element or pin to drop right now.</string>
@@ -2453,8 +2437,6 @@
     <string name="macros_automation_desc">Tout ce qui enchaîne des actions au même endroit : macros manuelles ci-dessous, puis automatisation visuelle et séquences enregistrées. Les panneaux sont dans « Panneaux et actions », avec la configuration des autres actions.</string>
     <string name="demos_enable_first">Cette fonctionnalité est désactivée. Activez-la ici, sans quitter la démo, puis le test part tout de suite.</string>
     <string name="demos_enable_and_test">Activer et tester maintenant</string>
-    <string name="translate_screen_already_french">Ce texte semble déjà en français : il est laissé tel quel, sans fausse traduction. Pour le passer en anglais, choisissez « Français vers anglais ».</string>
-    <string name="translate_screen_already_english">Ce texte semble déjà en anglais : il est laissé tel quel. Pour le passer en français, choisissez « Anglais vers français ».</string>
     <string name="gesture_action_open_app_floating">Ouvrir une app en fenêtre flottante</string>
     <string name="gesture_no_app_floating">Aucune application associée à cette action flottante : choisissez-la dans le réglage de l\'action.</string>
     <string name="gesture_floating_refused">Fenêtre flottante refusée par le système pour cette application. Essayez l\'écran partagé, ou ouvrez-la normalement.</string>

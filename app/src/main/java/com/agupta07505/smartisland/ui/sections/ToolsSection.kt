@@ -482,7 +482,7 @@ private fun ClipboardCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit)
         title = stringResource(R.string.tools_clipboard_title),
         stateKey = "tools.clipboard",
         searchKeyPrefix = "tools.clipboard",
-        searchKeyPrefixes = listOf("tools.copyScreenText", "tools.translateScreen"),
+        searchKeyPrefixes = listOf("tools.copyScreenText"),
         initiallyExpanded = false
     ) {
         Column(
@@ -504,15 +504,6 @@ private fun ClipboardCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit)
                     update(tools.copy(copyScreenTextEnabled = it))
                 },
                 searchKey = "tools.copyScreenText"
-            )
-            AppSwitchRow(
-                title = stringResource(R.string.translate_screen_enable),
-                subtitle = stringResource(R.string.translate_screen_desc),
-                checked = tools.translateScreenEnabled,
-                onCheckedChange = {
-                    update(tools.copy(translateScreenEnabled = it))
-                },
-                searchKey = "tools.translateScreen"
             )
             AppSwitchRow(
                 title = stringResource(R.string.tools_clipboard_history_enable),
@@ -1295,8 +1286,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                     R.string.pins_title,
                 com.agupta07505.smartisland.model.PanelKind.ScreenTextCopy to
                     R.string.copy_screen_title,
-                com.agupta07505.smartisland.model.PanelKind.ScreenTranslate to
-                    R.string.translate_screen_title,
                 com.agupta07505.smartisland.model.PanelKind.Reminder to
                     R.string.tools_reminder_title,
                 com.agupta07505.smartisland.model.PanelKind.History to

@@ -72,7 +72,6 @@ import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -182,7 +181,6 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.PINS_PANEL -> R.string.gesture_action_pins_panel
     GestureAction.PIN_SCREEN_TEXT -> R.string.gesture_action_pin_screen_text
     GestureAction.COPY_SCREEN_TEXT -> R.string.gesture_action_copy_screen_text
-    GestureAction.TRANSLATE_SCREEN_TEXT -> R.string.gesture_action_translate_screen_text
     GestureAction.REMINDER_PANEL -> R.string.gesture_action_reminder_panel
     GestureAction.HISTORY_PANEL -> R.string.gesture_action_history_panel
     GestureAction.ISLAND_CONTROL_PANEL -> R.string.gesture_action_island_control_panel
@@ -242,7 +240,6 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.PINS_PANEL -> Icons.Rounded.PushPin
     GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.Screenshot
     GestureAction.COPY_SCREEN_TEXT -> Icons.Rounded.ContentCopy
-    GestureAction.TRANSLATE_SCREEN_TEXT -> Icons.Rounded.Translate
     GestureAction.REMINDER_PANEL -> Icons.Rounded.PushPin
     GestureAction.HISTORY_PANEL -> Icons.Rounded.History
     GestureAction.ISLAND_CONTROL_PANEL -> Icons.Rounded.Notifications
