@@ -85,6 +85,7 @@ import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.data.LaunchableApp
 import com.agupta07505.smartisland.model.EdgeGestureSettings
+import com.agupta07505.smartisland.model.normalizeWebsiteUrl
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.model.GestureAnimation
@@ -142,6 +143,11 @@ fun EdgeGesturesSection() {
     var showActionPicker by remember { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<GestureAction?>(null) }
     var showResetConfirm by remember { mutableStateOf(false) }
+
+    // #53 : brouillon de l'adresse du site (action « Site web »)
+    var websiteUrlDraft by remember(settings.websiteUrl) {
+        mutableStateOf(settings.websiteUrl)
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -749,6 +755,45 @@ fun EdgeGesturesSection() {
                 }
             }
         )
+    }
+
+    // #53 : action « Site web » — adresse choisie et validée par
+    // l'utilisateur, aucune URL par défaut imposée.
+    SettingsCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CardTitleBlock(
+                title = stringResource(R.string.website_url_card_title),
+                description = stringResource(R.string.website_url_card_desc),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = websiteUrlDraft,
+                onValueChange = { websiteUrlDraft = it.take(2048) },
+                label = { Text(stringResource(R.string.website_url_field_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(onClick = {
+                val normalized = normalizeWebsiteUrl(websiteUrlDraft)
+                if (normalized == null) {
+                    context.showToast(
+                        context.getString(R.string.website_url_invalid)
+                    )
+                } else {
+                    update(settings.copy(websiteUrl = normalized))
+                    context.showToast(
+                        context.getString(R.string.website_url_saved)
+                    )
+                }
+            }) {
+                Text(stringResource(R.string.website_url_save))
+            }
+        }
     }
 
     pendingAction?.let { action ->

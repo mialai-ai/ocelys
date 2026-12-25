@@ -2672,4 +2672,12 @@
     <string name="dialog_vibration_history_empty">Aucune vibration enregistrée.</string>
     <string name="dialog_vibration_history_more">... et %1$d autres</string>
     <string name="vibration_entry_format">%1$s  %2$s  autorisé=%3$b vibré=%4$b</string>
+    <string name="website_url_card_title">Action « Site web »</string>
+    <string name="website_url_card_desc">Adresse ouverte par l\'action « Site web » (gestes, éléments, macros, démos). Aucune URL par défaut : vous choisissez la vôtre. Le navigateur système s\'ouvre seulement sur action explicite ; Ocelys n\'a aucun accès réseau.</string>
+    <string name="website_url_field_label">Adresse du site (https://…)</string>
+    <string name="website_url_save">Enregistrer</string>
+    <string name="website_url_saved">Adresse du site enregistrée.</string>
+    <string name="website_url_invalid">Adresse invalide : http/https avec un hôte valide requis.</string>
+    <string name="website_url_required">Configurez d\'abord l\'adresse du site dans les réglages des gestes.</string>
+    <string name="gesture_action_open_website">Ouvrir un site web</string>
 </resources>
