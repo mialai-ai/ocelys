@@ -96,10 +96,9 @@ object VibrationGate {
     /** Retour haptique d'une vue, coupé selon les deux coches. */
     fun perform(view: View, constant: Int) {
         val allowed = shouldVibrate(view.context)
-        if (allowed) {
-            view.performHapticFeedback(constant)
-        }
-        log("perform($constant)", allowed, allowed)
+        // #44 : journaliser le résultat réel, pas une supposition.
+        val vibrated = allowed && view.performHapticFeedback(constant)
+        log("perform($constant)", allowed, vibrated)
     }
 
     /** Vibration directe (urgence, minuteur), même garde-fou. */
@@ -109,8 +108,12 @@ object VibrationGate {
             log("vibrate", false, false)
             return
         }
+        val vibrator = vibratorOf(context)
+        if (vibrator == null) {
+            log("vibrate", true, false)
+            return
+        }
         runCatching {
-            val vibrator = vibratorOf(context) ?: return
             if (vibrator.hasVibrator()) {
                 vibrator.vibrate(effect)
                 log("vibrate", true, true)

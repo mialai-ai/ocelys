@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import com.agupta07505.smartisland.util.VibrationGate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -214,22 +215,21 @@ fun DeveloperOptionsSection(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CardTitleBlock(
-                title = "Historique des vibrations",
-                description = "Les 100 dernières vibrations enregistrées " +
-                    "(timestamp, source, autorisé, vibré). Utile pour " +
-                    "diagnostiquer les vibrations orphelines. En mémoire " +
-                    "seulement, effacé au redémarrage.",
+                title = stringResource(R.string.dev_vibration_history_title),
+                description = stringResource(R.string.dev_vibration_history_desc),
                 modifier = Modifier.weight(1f)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { showVibrationHistory = true }) {
-                    Text("Afficher")
+                    Text(stringResource(R.string.dev_vibration_history_show))
                 }
                 OutlinedButton(onClick = {
-                    com.agupta07505.smartisland.util.VibrationGate.clearHistory()
-                    context.showToast("Historique effacé")
+                    VibrationGate.clearHistory()
+                    context.showToast(
+                        context.getString(R.string.toast_vibration_history_cleared)
+                    )
                 }) {
-                    Text("Effacer")
+                    Text(stringResource(R.string.dev_vibration_history_clear))
                 }
             }
         }
@@ -922,41 +922,47 @@ private fun BatteryDiagnosticsCard() {
 
 @Composable
 private fun VibrationHistoryDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val entries = remember {
-        com.agupta07505.smartisland.util.VibrationGate.history().reversed()
-    }
-    androidx.compose.material3.AlertDialog(
+    val entries = remember { VibrationGate.history().reversed() }
+    AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Historique des vibrations") },
+        title = { Text(stringResource(R.string.dialog_vibration_history_title)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (entries.isEmpty()) {
-                    Text("Aucune vibration enregistrée.")
+                    Text(stringResource(R.string.dialog_vibration_history_empty))
                 } else {
                     entries.take(50).forEach { entry ->
                         val time = java.text.SimpleDateFormat(
-                            "HH:mm:ss", java.util.Locale.FRENCH
+                            "HH:mm:ss", java.util.Locale.getDefault()
                         ).format(java.util.Date(entry.timestampMs))
                         Text(
-                            text = "$time  ${entry.source}  " +
-                                "allowed=${entry.allowed}  vibrated=${entry.vibrated}",
+                            text = stringResource(
+                                R.string.vibration_entry_format,
+                                time, entry.source, entry.allowed, entry.vibrated
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace
                         )
                     }
                     if (entries.size > 50) {
-                        Text("... et ${entries.size - 50} autres",
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            stringResource(
+                                R.string.dialog_vibration_history_more,
+                                entries.size - 50
+                            ),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Fermer") }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.info_dialog_close))
+            }
         }
     )
 }

@@ -2663,4 +2663,13 @@
     <string name="tools_ocr_model_fetch">Récupérer</string>
     <string name="tools_ocr_model_delete">Supprimer</string>
     <string name="tools_ocr_model_installed">Modèle %1$s installé et vérifié.</string>
+    <string name="dev_vibration_history_title">Historique des vibrations</string>
+    <string name="dev_vibration_history_desc">Les 100 dernières vibrations (heure, source, autorisé, vibré). Diagnostic uniquement, en mémoire seulement, effacé au redémarrage.</string>
+    <string name="dev_vibration_history_show">Afficher</string>
+    <string name="dev_vibration_history_clear">Effacer</string>
+    <string name="toast_vibration_history_cleared">Historique des vibrations effacé.</string>
+    <string name="dialog_vibration_history_title">Historique des vibrations</string>
+    <string name="dialog_vibration_history_empty">Aucune vibration enregistrée.</string>
+    <string name="dialog_vibration_history_more">... et %1$d autres</string>
+    <string name="vibration_entry_format">%1$s  %2$s  autorisé=%3$b vibré=%4$b</string>
 </resources>
