@@ -37,9 +37,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.agupta07505.smartisland.util.OcelysMessage
+import java.io.File
 
 private const val TAG = "UtilityActions"
 private const val TORCH_HOLD_MS = 60_000L
+// #F10 : les exports CSV partagés via FileProvider sont préservés
+// du clear cache, mais les plus anciens de plus de 7 jours sont
+// nettoyés pour borner leur accumulation.
+private const val EXPORTS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000L
 
 object UtilityBridge {
     @Volatile var collapse: (() -> Unit)? = null
@@ -329,14 +334,12 @@ object UtilityActions {
     fun wifiEnabled(context: Context): Boolean =
         (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
 
-    @Suppress("DEPRECATION")
     private fun toggleWifi(context: Context) {
-        val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
-        val enable = !wm.isWifiEnabled
-        when {
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> runCatchingLogged(TAG, "Could not toggle Wi-Fi") { wm.isWifiEnabled = enable }
-            else -> openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
-        }
+        // Audit : avant Android 10, setWifiEnabled exigait CHANGE_WIFI_STATE,
+        // permission non déclarée (règle projet : pas de nouvelle autorisation
+        // sans arbitrage) ; on ouvre les Réglages Wi-Fi, le repli de openPanel
+        // prend le relais là où le panneau n'existe pas.
+        openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
     }
 
     fun mobileDataEnabled(context: Context): Boolean {
@@ -387,7 +390,26 @@ object UtilityActions {
                 }
             }
             runCatchingLogged(TAG, "Could not clear the app cache") {
-                context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                val exports = File(context.cacheDir, "exports")
+                context.cacheDir.listFiles()?.forEach { file ->
+                    // Audit F10 : cache-path/exports (res/xml/file_paths.xml)
+                    // contient les exports CSV partagés via FileProvider,
+                    // pas du cache jetable — les supprimer invaliderait
+                    // l'URI déjà partagée.
+                    if (file == exports) return@forEach
+                    file.deleteRecursively()
+                }
+                // Nettoyage borné des anciens exports CSV : seuls les
+                // fichiers .csv de plus de 7 jours sont supprimés ; les
+                // exports récents (partage en cours) sont préservés.
+                val oldestAllowed = System.currentTimeMillis() - EXPORTS_MAX_AGE_MS
+                exports.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name.endsWith(".csv", ignoreCase = true) &&
+                        file.lastModified() < oldestAllowed
+                    ) {
+                        file.delete()
+                    }
+                }
             }
             main.post { toast(context, R.string.utility_cache_cleared) }
         }
