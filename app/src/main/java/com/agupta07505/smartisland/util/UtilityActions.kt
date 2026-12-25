@@ -37,9 +37,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.agupta07505.smartisland.util.OcelysMessage
+import java.io.File
 
 private const val TAG = "UtilityActions"
 private const val TORCH_HOLD_MS = 60_000L
+// #F10 : les exports CSV partagés via FileProvider sont préservés
+// du clear cache, mais les plus anciens de plus de 7 jours sont
+// nettoyés pour borner leur accumulation.
+private const val EXPORTS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000L
 
 object UtilityBridge {
     @Volatile var collapse: (() -> Unit)? = null
@@ -385,12 +390,25 @@ object UtilityActions {
                 }
             }
             runCatchingLogged(TAG, "Could not clear the app cache") {
+                val exports = File(context.cacheDir, "exports")
                 context.cacheDir.listFiles()?.forEach { file ->
-                    // Audit : cache-path/exports (res/xml/file_paths.xml) contient
-                    // les exports CSV partagés via FileProvider, pas du cache
-                    // jetable — les supprimer invalide l'URI déjà partagée.
-                    if (file.isDirectory && file.name == "exports") return@forEach
+                    // Audit F10 : cache-path/exports (res/xml/file_paths.xml)
+                    // contient les exports CSV partagés via FileProvider,
+                    // pas du cache jetable — les supprimer invaliderait
+                    // l'URI déjà partagée.
+                    if (file == exports) return@forEach
                     file.deleteRecursively()
+                }
+                // Nettoyage borné des anciens exports CSV : seuls les
+                // fichiers .csv de plus de 7 jours sont supprimés ; les
+                // exports récents (partage en cours) sont préservés.
+                val oldestAllowed = System.currentTimeMillis() - EXPORTS_MAX_AGE_MS
+                exports.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name.endsWith(".csv", ignoreCase = true) &&
+                        file.lastModified() < oldestAllowed
+                    ) {
+                        file.delete()
+                    }
                 }
             }
             main.post { toast(context, R.string.utility_cache_cleared) }
