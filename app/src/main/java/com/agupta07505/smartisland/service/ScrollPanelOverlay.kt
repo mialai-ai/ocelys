@@ -162,7 +162,10 @@ class ScrollPanelOverlayController(
             setTextColor(Color.WHITE)
             textSize = 16f
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            // #25 : zone tactile bornée à 48dp pour que la croix
+            // soit cliquable sans agrandir le panneau.
+            minWidth = dp(48)
+            minHeight = dp(48)
             setOnClickListener { close() }
         }
         val root = LinearLayout(service).apply {
@@ -189,6 +192,7 @@ class ScrollPanelOverlayController(
             height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -198,6 +202,14 @@ class ScrollPanelOverlayController(
             // hors des zones de gestes qui volaient la vraie barre.
             x = (screenWidth - width - dp(56)).coerceAtLeast(0)
             y = (screenHeight * 0.22f).toInt()
+        }
+        root.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                close()
+                true
+            } else {
+                false
+            }
         }
         runCatching { windowManager.addView(root, params) }
             .onSuccess {
