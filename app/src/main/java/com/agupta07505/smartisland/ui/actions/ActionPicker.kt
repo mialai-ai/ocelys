@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DoNotDisturb
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
@@ -221,6 +222,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.PREVIOUS_APP -> Icons.Rounded.SwapHoriz
     GestureAction.OPEN_FILE -> Icons.Rounded.FolderOpen
     GestureAction.OPEN_FOLDER -> Icons.Rounded.Folder
+    GestureAction.OPEN_WEBSITE -> Icons.Rounded.Language
     GestureAction.ROTATION_AUTO -> Icons.Rounded.ScreenRotation
     GestureAction.DO_NOT_DISTURB -> Icons.Rounded.DoNotDisturb
     GestureAction.OPEN_SETTING -> Icons.Rounded.Settings
