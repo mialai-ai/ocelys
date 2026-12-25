@@ -2663,4 +2663,12 @@
     <string name="tools_ocr_model_fetch">Récupérer</string>
     <string name="tools_ocr_model_delete">Supprimer</string>
     <string name="tools_ocr_model_installed">Modèle %1$s installé et vérifié.</string>
+    <string name="website_url_card_title">Action « Site web »</string>
+    <string name="website_url_card_desc">Adresse ouverte par l\'action « Site web » (gestes, éléments, macros, démos). Aucune URL par défaut : vous choisissez la vôtre. Le navigateur système s\'ouvre seulement sur action explicite ; Ocelys n\'a aucun accès réseau.</string>
+    <string name="website_url_field_label">Adresse du site (https://…)</string>
+    <string name="website_url_save">Enregistrer</string>
+    <string name="website_url_saved">Adresse du site enregistrée.</string>
+    <string name="website_url_invalid">Adresse invalide : http/https avec un hôte valide requis.</string>
+    <string name="website_url_required">Configurez d\'abord l\'adresse du site dans les réglages des gestes.</string>
+    <string name="gesture_action_open_website">Ouvrir un site web</string>
 </resources>
