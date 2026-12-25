@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -794,12 +793,6 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.copy_screen_desc),
         listOf("copier", "copy", "texte ecran", "screen text", "copier texte"), "tools.copyScreenText"
-    )
-    add(
-        "tools.translateScreen", str(R.string.translate_screen_title),
-        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
-        Icons.Rounded.Translate, str(R.string.translate_screen_desc),
-        listOf("traduire", "translate", "traduction", "translation", "dictionnaire", "dictionary", "anglais", "english", "francais", "french"), "tools.translateScreen"
     )
     add(
         "tools.oneHand", str(R.string.one_hand_title),

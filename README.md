@@ -59,9 +59,6 @@ Un seul catalogue partagé par gestes, île, éléments, macros et démos : rech
 ### OCR local (Tesseract)
 Reconnaissance de texte **100% locale** via Tesseract 5. Capture d'écran au premier plan sur action explicite, résultat en mémoire dans un panneau borné. Modèles anglais/français téléchargeables via **Ocelys Downloader** (extension séparée avec permission réseau).
 
-### Traduction assistée locale
-Dictionnaire embarqué anglais-français (mots et expressions courantes). Couverture affichée, mots inconnus inchangés. Ouverture dans une app de traduction installée sur appui explicite.
-
 ### Épingles par capture d'écran
 Épingler une zone de l'écran au premier plan avec annotations. **Consentement explicite, désactivé par défaut, révocable.**
 

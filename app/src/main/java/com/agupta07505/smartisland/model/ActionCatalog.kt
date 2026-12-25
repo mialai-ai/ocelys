@@ -110,7 +110,6 @@ object ActionCatalog {
         gesture(GestureAction.PINS_PANEL, ActionCategory.Tools),
         gesture(GestureAction.PIN_SCREEN_TEXT, ActionCategory.Tools),
         gesture(GestureAction.COPY_SCREEN_TEXT, ActionCategory.Tools),
-        gesture(GestureAction.TRANSLATE_SCREEN_TEXT, ActionCategory.Tools),
         gesture(GestureAction.REMINDER_PANEL, ActionCategory.Tools),
         gesture(GestureAction.HISTORY_PANEL, ActionCategory.Tools),
         gesture(GestureAction.ISLAND_CONTROL_PANEL, ActionCategory.Island),

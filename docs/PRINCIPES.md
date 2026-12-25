@@ -56,9 +56,8 @@ sous ces contraintes :
 - Apertium (GPL, règles) : paquets de données et intégration
   lourde pour une qualité limitée.
 
-Variante livrée en 1.4.0, nommée honnêtement dans l'app :
+Variante livrée en 1.4.0 puis retirée du code (PR #55, suppression
+de l'action « traduire » soumise à l'arbitrage produit de Miai) :
 traduction assistée locale par dictionnaire embarqué
-anglais-français (mots et expressions courantes, vocabulaire
-d'interface), couverture affichée, mots inconnus inchangés, plus
-l'ouverture du texte dans une app de traduction déjà installée
-sur appui explicite seulement.
+anglais-français. L'analyse des moteurs ci-dessus reste le
+référentiel si une traduction locale est réétudiée.

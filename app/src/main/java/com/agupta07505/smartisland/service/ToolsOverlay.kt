@@ -72,8 +72,6 @@ import com.agupta07505.smartisland.model.PinsSettings
 import com.agupta07505.smartisland.model.GravityStyle
 import com.agupta07505.smartisland.model.PanelKind
 import com.agupta07505.smartisland.model.SavedText
-import com.agupta07505.smartisland.model.ScreenTranslator
-import com.agupta07505.smartisland.model.TranslateDirection
 import com.agupta07505.smartisland.model.TaskItem
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.util.BatteryDiagnostics
@@ -273,7 +271,7 @@ class ToolsPanelController(
             PanelKind.Volume, PanelKind.Brightness -> 320
             PanelKind.Breezy, PanelKind.Agenda -> 340
             PanelKind.Clipboard, PanelKind.Tasks, PanelKind.Notes, PanelKind.Pins,
-            PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
+            PanelKind.ScreenTextCopy,
             PanelKind.Reminder, PanelKind.History,
             PanelKind.IslandControl, PanelKind.Recents,
             PanelKind.InternalShortcuts, PanelKind.UtilityTools, PanelKind.Ocr,
@@ -434,9 +432,7 @@ class ToolsPanelController(
         }
         // Copier le texte de l'écran : la lecture ne survit pas au
         // panneau (fermeture manuelle, automatique ou d'urgence).
-        if (currentKind == PanelKind.ScreenTextCopy ||
-            currentKind == PanelKind.ScreenTranslate
-        ) {
+        if (currentKind == PanelKind.ScreenTextCopy) {
             ScreenTextCaptureStore.clear()
         }
         if (currentKind == PanelKind.AppDrawer) {
@@ -593,8 +589,6 @@ class ToolsPanelController(
             context.getString(R.string.pins_panel_intro)
         PanelKind.ScreenTextCopy ->
             context.getString(R.string.copy_screen_intro)
-        PanelKind.ScreenTranslate ->
-            context.getString(R.string.translate_screen_intro)
         PanelKind.InternalShortcuts ->
             context.getString(R.string.internal_shortcuts_dynamic_note)
         PanelKind.UtilityTools ->
@@ -639,7 +633,6 @@ class ToolsPanelController(
             PanelKind.Breezy -> R.drawable.ic_integration_breezy
             PanelKind.Pins -> R.drawable.ic_pin
             PanelKind.ScreenTextCopy -> R.drawable.ic_copy_text
-            PanelKind.ScreenTranslate -> R.drawable.ic_translate
             PanelKind.Reminder -> R.drawable.ic_reminder
             PanelKind.History -> R.drawable.ic_history
             PanelKind.AppDrawer -> R.drawable.ic_app_drawer
@@ -670,7 +663,7 @@ class ToolsPanelController(
                         PanelKind.Agenda -> "◷"
                         PanelKind.Recents -> ""
                         PanelKind.Breezy, PanelKind.Pins,
-                        PanelKind.ScreenTextCopy, PanelKind.ScreenTranslate,
+                        PanelKind.ScreenTextCopy,
                         PanelKind.Reminder, PanelKind.History,
                         PanelKind.AppDrawer -> ""
                         PanelKind.IslandControl -> "◉"
@@ -703,7 +696,6 @@ class ToolsPanelController(
                         PanelKind.Breezy -> R.string.tools_panel_breezy
                         PanelKind.Pins -> R.string.pins_title
                         PanelKind.ScreenTextCopy -> R.string.copy_screen_title
-                        PanelKind.ScreenTranslate -> R.string.translate_screen_title
                         PanelKind.Reminder -> R.string.tools_reminder_title
                         PanelKind.History -> R.string.tools_history_title
                         PanelKind.IslandControl -> R.string.island_control_title
@@ -767,7 +759,6 @@ class ToolsPanelController(
             PanelKind.Breezy -> buildBreezy(content)
             PanelKind.Pins -> buildPins(content)
             PanelKind.ScreenTextCopy -> buildScreenTextCopy(content)
-            PanelKind.ScreenTranslate -> buildScreenTranslate(content)
             PanelKind.Reminder -> buildRemindersSection(
                 content, withInput = true, standalone = true
             )
@@ -2907,178 +2898,6 @@ class ToolsPanelController(
             )
         )
         content.addView(footer)
-    }
-
-    /**
-     * Traduction assistée locale (1.4.0) : dictionnaire embarqué
-     * anglais <-> français, nommé honnêtement, pas de traduction
-     * neuronale promise. Lecture en mémoire seulement, effacée à
-     * la fermeture ; couverture du dictionnaire affichée ; ouverture
-     * dans une app de traduction installée seulement sur appui
-     * explicite, avec l'avertissement que le texte lui sera envoyé.
-     * Fluidité : listes bornées par la lecture (50 textes max),
-     * dictionnaire analysé une fois. Batterie : aucun polling,
-     * aucun capteur. Sécurité : mots de passe jamais lus (lecture
-     * partagée), rien sur disque, rien exporté.
-     */
-    private fun buildScreenTranslate(content: LinearLayout) {
-        // DEMANDE-009 : nature de la traduction derrière « i ».
-        val settings = ToolsStore.load(context)
-        val direction = if (settings.translateEnToFr) {
-            TranslateDirection.EnToFr
-        } else {
-            TranslateDirection.FrToEn
-        }
-        val directionRow = row()
-        directionRow.addView(
-            smallButton(
-                R.string.translate_screen_en_fr,
-                primary = direction == TranslateDirection.EnToFr
-            ) {
-                ToolsStore.save(
-                    context,
-                    ToolsStore.load(context).copy(translateEnToFr = true)
-                )
-                refresh()
-            },
-            LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(6) }
-        )
-        directionRow.addView(
-            smallButton(
-                R.string.translate_screen_fr_en,
-                primary = direction == TranslateDirection.FrToEn
-            ) {
-                ToolsStore.save(
-                    context,
-                    ToolsStore.load(context).copy(translateEnToFr = false)
-                )
-                refresh()
-            },
-            LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            )
-        )
-        content.addView(directionRow)
-
-        val capture = ScreenTextCaptureStore.last
-        if (capture == null) {
-            content.addView(label(context.getString(R.string.translate_screen_hint)))
-            return
-        }
-        if (capture.isEmpty) {
-            content.addView(label(context.getString(R.string.translate_screen_empty)))
-            return
-        }
-        val originals = buildList {
-            capture.selection?.takeIf { it.isNotBlank() }?.let { add(it) }
-            addAll(capture.candidates)
-        }
-        val detected = ScreenTranslator.detect(
-            originals.joinToString(" ")
-        )
-        if ((direction == TranslateDirection.EnToFr &&
-                detected == ScreenTranslator.Detected.French) ||
-            (direction == TranslateDirection.FrToEn &&
-                detected == ScreenTranslator.Detected.English)
-        ) {
-            content.addView(label(context.getString(
-                if (detected == ScreenTranslator.Detected.French) {
-                    R.string.translate_screen_already_french
-                } else {
-                    R.string.translate_screen_already_english
-                }
-            )))
-        }
-        val translations = originals.map {
-            ScreenTranslator.translate(it, direction)
-        }
-        val known = translations.sumOf { it.knownWords }
-        val total = translations.sumOf { it.totalWords }
-        if (total > 0) {
-            content.addView(label(context.getString(
-                R.string.translate_screen_coverage,
-                known * 100 / total, known, total
-            )))
-        }
-        originals.forEachIndexed { index, original ->
-            val row = row(card = true)
-            val column = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-            column.addView(label(original).apply {
-                setPadding(0, 0, 0, dp(2))
-                maxLines = 3
-            })
-            column.addView(bodyText(translations[index].text).apply {
-                maxLines = 4
-            })
-            val actions = row()
-            actions.addView(smallButton(R.string.translate_screen_copy, primary = true) {
-                copyToClipboard(translations[index].text)
-                close()
-            })
-            column.addView(actions)
-            row.addView(
-                column,
-                LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                )
-            )
-            content.addView(row)
-        }
-        val allTranslated = translations.joinToString("\n") { it.text }
-            .take(ScreenTextCapture.MAX_COPY_CHARS)
-        val footer = row()
-        footer.addView(
-            smallButton(R.string.translate_screen_copy_all, primary = true) {
-                copyToClipboard(allTranslated)
-                close()
-            },
-            LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(6) }
-        )
-        footer.addView(
-            smallButton(R.string.translate_screen_open_external) {
-                openExternalTranslator(capture.allTextForCopy.ifBlank {
-                    originals.joinToString("\n")
-                })
-            },
-            LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            )
-        )
-        content.addView(footer)
-        content.addView(label(
-            context.getString(R.string.translate_screen_external_note)
-        ))
-    }
-
-    /**
-     * Ouvre le texte dans une app de traduction déjà installée, sur
-     * appui explicite seulement. Ocelys n'a aucun réseau et n'envoie
-     * rien elle-même ; l'app choisie reçoit le texte, ce que le
-     * panneau dit avant l'appui.
-     */
-    private fun openExternalTranslator(text: String) {
-        if (text.isBlank()) return
-        val process = Intent(Intent.ACTION_PROCESS_TEXT).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_PROCESS_TEXT, text.take(4_000))
-            putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
-        }
-        val chooser = Intent.createChooser(
-            process,
-            context.getString(R.string.translate_screen_open_external)
-        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-        val opened = runCatching { context.startActivity(chooser) }.isSuccess
-        if (opened) {
-            close()
-        } else {
-            toast(context.getString(R.string.translate_screen_no_external))
-        }
     }
 
     private fun pinRow(pin: PinItem): View {

@@ -57,8 +57,5 @@ raccourci d'urgence confirmés le 2026-12-17).
   mainteneur.
 - Raccourcis internes dynamiques des apps : réservés par Android
   au lanceur par défaut ; seuls les raccourcis statiques sont lus.
-- Traduction d'écran : dictionnaire local, qualité limitée, le
-  français n'est jamais « traduit » ; abandon possible plutôt
-  qu'un substitut dégradé.
 - F-Droid : Tesseract4Android via JitPack, bloquant probable,
   voir `FDROID.md`.

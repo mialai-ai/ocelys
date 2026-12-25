@@ -398,8 +398,6 @@ object VisualAutomationPolicy {
         // Même raison : copier le texte de l'écran lit l'écran et
         // ouvre un panneau ; jamais depuis une règle automatique.
         GestureAction.COPY_SCREEN_TEXT,
-        // Même raison : traduire lit l'écran et ouvre un panneau.
-        GestureAction.TRANSLATE_SCREEN_TEXT,
         // L'historique des notifications est sensible : son panneau
         // ne s'ouvre que manuellement, jamais par une règle.
         GestureAction.HISTORY_PANEL,
