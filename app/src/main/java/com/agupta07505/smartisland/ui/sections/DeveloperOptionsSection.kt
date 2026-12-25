@@ -44,6 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,6 +99,7 @@ fun DeveloperOptionsSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showClearLogsDialog by remember { mutableStateOf(false) }
+    var showVibrationHistory by remember { mutableStateOf(false) }
     var isExporting by remember { mutableStateOf(false) }
     var logCount by remember { mutableIntStateOf(AppLogRecorder.getLogCount()) }
 
@@ -200,6 +203,42 @@ fun DeveloperOptionsSection(
         SelectionToolbarLogSection()
 
         SystemSnapshotCard(settings)
+    }
+
+    // #44 : historique des vibrations pour diagnostic
+    SettingsCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CardTitleBlock(
+                title = "Historique des vibrations",
+                description = "Les 100 dernières vibrations enregistrées " +
+                    "(timestamp, source, autorisé, vibré). Utile pour " +
+                    "diagnostiquer les vibrations orphelines. En mémoire " +
+                    "seulement, effacé au redémarrage.",
+                modifier = Modifier.weight(1f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showVibrationHistory = true }) {
+                    Text("Afficher")
+                }
+                OutlinedButton(onClick = {
+                    com.agupta07505.smartisland.util.VibrationGate.clearHistory()
+                    context.showToast("Historique effacé")
+                }) {
+                    Text("Effacer")
+                }
+            }
+        }
+    }
+
+    if (showVibrationHistory) {
+        VibrationHistoryDialog(
+            onDismiss = { showVibrationHistory = false }
+        )
     }
 
     if (showClearLogsDialog) {
@@ -879,4 +918,45 @@ private fun BatteryDiagnosticsCard() {
             }
         }
     }
+}
+
+@Composable
+private fun VibrationHistoryDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val entries = remember {
+        com.agupta07505.smartisland.util.VibrationGate.history().reversed()
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Historique des vibrations") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (entries.isEmpty()) {
+                    Text("Aucune vibration enregistrée.")
+                } else {
+                    entries.take(50).forEach { entry ->
+                        val time = java.text.SimpleDateFormat(
+                            "HH:mm:ss", java.util.Locale.FRENCH
+                        ).format(java.util.Date(entry.timestampMs))
+                        Text(
+                            text = "$time  ${entry.source}  " +
+                                "allowed=${entry.allowed}  vibrated=${entry.vibrated}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    if (entries.size > 50) {
+                        Text("... et ${entries.size - 50} autres",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Fermer") }
+        }
+    )
 }
