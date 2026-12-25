@@ -162,7 +162,10 @@ class ScrollPanelOverlayController(
             setTextColor(Color.WHITE)
             textSize = 16f
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            // #25 : zone tactile bornée à 48dp pour que la croix
+            // soit cliquable sans agrandir le panneau.
+            minWidth = dp(48)
+            minHeight = dp(48)
             setOnClickListener { close() }
         }
         val root = LinearLayout(service).apply {
