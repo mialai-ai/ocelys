@@ -44,6 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import com.agupta07505.smartisland.util.VibrationGate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,6 +100,7 @@ fun DeveloperOptionsSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showClearLogsDialog by remember { mutableStateOf(false) }
+    var showVibrationHistory by remember { mutableStateOf(false) }
     var isExporting by remember { mutableStateOf(false) }
     var logCount by remember { mutableIntStateOf(AppLogRecorder.getLogCount()) }
 
@@ -200,6 +204,41 @@ fun DeveloperOptionsSection(
         SelectionToolbarLogSection()
 
         SystemSnapshotCard(settings)
+    }
+
+    // #44 : historique des vibrations pour diagnostic
+    SettingsCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CardTitleBlock(
+                title = stringResource(R.string.dev_vibration_history_title),
+                description = stringResource(R.string.dev_vibration_history_desc),
+                modifier = Modifier.weight(1f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showVibrationHistory = true }) {
+                    Text(stringResource(R.string.dev_vibration_history_show))
+                }
+                OutlinedButton(onClick = {
+                    VibrationGate.clearHistory()
+                    context.showToast(
+                        context.getString(R.string.toast_vibration_history_cleared)
+                    )
+                }) {
+                    Text(stringResource(R.string.dev_vibration_history_clear))
+                }
+            }
+        }
+    }
+
+    if (showVibrationHistory) {
+        VibrationHistoryDialog(
+            onDismiss = { showVibrationHistory = false }
+        )
     }
 
     if (showClearLogsDialog) {
@@ -879,4 +918,51 @@ private fun BatteryDiagnosticsCard() {
             }
         }
     }
+}
+
+@Composable
+private fun VibrationHistoryDialog(onDismiss: () -> Unit) {
+    val entries = remember { VibrationGate.history().reversed() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.dialog_vibration_history_title)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (entries.isEmpty()) {
+                    Text(stringResource(R.string.dialog_vibration_history_empty))
+                } else {
+                    entries.take(50).forEach { entry ->
+                        val time = java.text.SimpleDateFormat(
+                            "HH:mm:ss", java.util.Locale.getDefault()
+                        ).format(java.util.Date(entry.timestampMs))
+                        Text(
+                            text = stringResource(
+                                R.string.vibration_entry_format,
+                                time, entry.source, entry.allowed, entry.vibrated
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    if (entries.size > 50) {
+                        Text(
+                            stringResource(
+                                R.string.dialog_vibration_history_more,
+                                entries.size - 50
+                            ),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.info_dialog_close))
+            }
+        }
+    )
 }

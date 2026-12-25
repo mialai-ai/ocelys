@@ -191,7 +191,23 @@ object OcrModels {
             val dataPath = File(context.filesDir, "ocr").absolutePath
             if (!api.init(dataPath, languages.joinToString("+"))) return null
             api.setImage(bitmap)
-            api.utF8Text?.trim()?.ifBlank { null }
+            // #32 : PSM_SPARSE_TEXT (11) d'abord — il garde les
+            // colonnes et les sauts de ligne des tableaux au lieu de
+            // tout fusionner en une ligne avec PSM_AUTO.
+            api.setPageSegMode(11)
+            val sparse = api.utF8Text?.trim().orEmpty()
+            if (sparse.isNotEmpty()) {
+                sparse
+            } else {
+                // Repli #32 : sur un texte simple, la mode sparse
+                // peut ne rien renvoyer ; on retente en PSM_AUTO (3)
+                // plutôt que de retourner null. Si la mode sparse
+                // dégrade d'autres cas sur appareil, ce repli et le
+                // choix du PSM seront à arbitrer (réglage développeur
+                // ou retour à PSM_AUTO).
+                api.setPageSegMode(3)
+                api.utF8Text?.trim()?.ifBlank { null }
+            }
         } catch (e: Exception) {
             null
         } finally {

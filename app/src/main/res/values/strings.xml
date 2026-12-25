@@ -1215,6 +1215,7 @@
     <string name="gesture_action_open_app">Open an app</string>
     <string name="gesture_action_previous_app">Previous app</string>
     <string name="gesture_action_open_file">File shortcut</string>
+    <string name="gesture_action_open_website">Open website</string>
     <string name="gesture_action_rotation_auto">Auto-rotate</string>
     <string name="gesture_action_do_not_disturb">Do Not Disturb</string>
     <string name="gesture_action_open_setting">Open a specific setting</string>
@@ -2663,4 +2664,20 @@
     <string name="tools_ocr_model_fetch">Fetch</string>
     <string name="tools_ocr_model_delete">Delete</string>
     <string name="tools_ocr_model_installed">Model %1$s installed and verified.</string>
+    <string name="dev_vibration_history_title">Vibration history</string>
+    <string name="dev_vibration_history_desc">Last 100 vibrations (time, source, allowed, vibrated). Diagnostic only, kept in memory, cleared on restart.</string>
+    <string name="dev_vibration_history_show">Show</string>
+    <string name="dev_vibration_history_clear">Clear</string>
+    <string name="toast_vibration_history_cleared">Vibration history cleared.</string>
+    <string name="dialog_vibration_history_title">Vibration history</string>
+    <string name="dialog_vibration_history_empty">No vibration recorded.</string>
+    <string name="dialog_vibration_history_more">... and %1$d others</string>
+    <string name="vibration_entry_format">%1$s  %2$s  allowed=%3$b vibrated=%4$b</string>
+    <string name="website_url_card_title">Website action</string>
+    <string name="website_url_card_desc">Address opened by the Site web action (gestures, elements, macros, demos). No default URL: you choose yours. The system browser opens only on explicit action; Ocelys has no network access.</string>
+    <string name="website_url_field_label">Site address (https://…)</string>
+    <string name="website_url_save">Save</string>
+    <string name="website_url_saved">Site address saved.</string>
+    <string name="website_url_invalid">Invalid address: http/https with a valid host required.</string>
+    <string name="website_url_required">Set the site address first in Gestures settings.</string>
 </resources>

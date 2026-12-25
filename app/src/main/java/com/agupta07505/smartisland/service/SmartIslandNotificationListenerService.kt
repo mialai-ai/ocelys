@@ -1271,11 +1271,22 @@ class SmartIslandNotificationListenerService : NotificationListenerService() {
 
         // BUG-020 : pas d'insertion d'historique par repost de
         // progression même clé non terminée (disque + CPU).
+        // BUG-037 : les pense-bêtes Ocelys (canal ocelys_reminders,
+        // paquet Ocelys uniquement) sont ongoing ; ne les enregistrer
+        // qu'une fois à leur création, pas à chaque repost. Les
+        // notifications des autres applications ne sont jamais
+        // affectées, même si leur canal porte le même nom.
         val progressRepost = !isNewNotif && !isFinishedPost(notification) && mode in setOf(
             IslandMode.DownloadUpload, IslandMode.LiveActivity,
             IslandMode.Timer, IslandMode.Stopwatch, IslandMode.Navigation
         )
-        if (settings.enableNotificationHistory && mode != IslandMode.Music && !progressRepost) {
+        val isReminder = sbn.packageName == packageName &&
+            notification.channelId == ReminderNotifications.CHANNEL_ID
+        val shouldRecord = settings.enableNotificationHistory &&
+            mode != IslandMode.Music &&
+            !progressRepost &&
+            (!isReminder || isNewNotif)
+        if (shouldRecord) {
             historyRecorder.save(
                 sbn, notification, settings, mode, content.appName, content.title, content.text, content.timeMillis,
                 content.actions

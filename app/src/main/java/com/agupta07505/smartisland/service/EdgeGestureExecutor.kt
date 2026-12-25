@@ -19,10 +19,12 @@ import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.agupta07505.smartisland.data.INotificationRepository
+import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.PanelKind
+import com.agupta07505.smartisland.model.normalizeWebsiteUrl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -174,6 +176,7 @@ class EdgeGestureExecutor(
             GestureAction.OPEN_APP -> openApp(choice.target)
             GestureAction.PREVIOUS_APP -> openPreviousApp()
             GestureAction.OPEN_FILE -> openFile(choice)
+            GestureAction.OPEN_WEBSITE -> openWebsite()
             GestureAction.OPEN_FOLDER -> openFolder(choice)
             GestureAction.ROTATION_AUTO -> toggleRotation()
             GestureAction.DO_NOT_DISTURB -> toggleDoNotDisturb()
@@ -796,6 +799,25 @@ class EdgeGestureExecutor(
         }
         runCatching { service.startActivity(intent) }
             .onFailure { toast(service.getString(R.string.gesture_file_unavailable)) }
+    }
+
+    // #53 : ouvrir le site web configuré par l'utilisateur dans le
+    // navigateur système. Aucune URL par défaut imposée ; si
+    // l'adresse est absente ou invalide, un toast invite à la
+    // configurer dans les réglages des gestes. Ocelys n'a aucun
+    // réseau : seul le navigateur s'ouvre, sur action explicite.
+    private fun openWebsite() {
+        val url = normalizeWebsiteUrl(
+            EdgeGestureStore.load(service).websiteUrl
+        ) ?: run {
+            toast(service.getString(R.string.website_url_required))
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { service.startActivity(intent) }
+            .onFailure { toast(service.getString(R.string.gesture_action_unavailable)) }
     }
 
     private fun toggleRotation() {

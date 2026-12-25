@@ -11,6 +11,7 @@
 
 package com.agupta07505.smartisland.model
 
+import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -109,6 +110,8 @@ enum class GestureAction(val supported: Boolean = true) {
     PIN_SCREEN_TEXT,
     COPY_SCREEN_TEXT,
     TRANSLATE_SCREEN_TEXT,
+    // #53 : ouvrir un site web (navigateur par défaut du système)
+    OPEN_WEBSITE,
     ONE_HAND_TOGGLE,
     GRAVITY_TRIGGER,
     // BUG-033 : raccourci vers un dossier (URI d'arbre SAF choisie
@@ -328,6 +331,13 @@ data class EdgeGestureSettings(
     val previewEnabled: Boolean = false,
     /** DEMANDE-022 : contenu de la bulle d'aperçu. */
     val previewDisplay: GesturePreviewDisplay = GesturePreviewDisplay.ICON_TEXT,
+    /**
+     * #53 : adresse du site ouverte par l'action « Site web ».
+     * Vide par défaut : aucune URL n'est imposée, l'utilisateur
+     * choisit la sienne (validée http/https). Normalisée à
+     * l'enregistrement et relue validée à l'exécution.
+     */
+    val websiteUrl: String = "",
     val zones: List<GestureZone> = defaultZones()
 ) {
     fun zone(edge: GestureEdge, segment: Int): GestureZone =
@@ -367,6 +377,7 @@ data class EdgeGestureSettings(
         put("doubleTapAnimation", doubleTapAnimation.name)
         put("previewEnabled", previewEnabled)
         put("previewDisplay", previewDisplay.name)
+        put("websiteUrl", websiteUrl)
         put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
     }
 
@@ -489,6 +500,11 @@ data class EdgeGestureSettings(
                 previewDisplay = GesturePreviewDisplay.fromName(
                     json.optString("previewDisplay", "")
                 ),
+                // #53 : une adresse invalide importée est ignorée,
+                // jamais exécutée telle quelle.
+                websiteUrl = normalizeWebsiteUrl(
+                    json.optString("websiteUrl", "")
+                ) ?: "",
                 zones = defaults.zones.map { zonesByKey[it.key] ?: it }
             )
         }
@@ -510,4 +526,22 @@ data class EdgeGestureSettings(
             return if (value.isFinite()) value.coerceIn(min, max) else default
         }
     }
+}
+
+/**
+ * #53 : normalise et valide une adresse pour l'action « Site web ».
+ * En l'absence de « :// », https:// est ajouté ; seuls http/https
+ * avec un hôte non vide sont acceptés. Retourne null sinon (aucune URL par
+ * défaut, aucune exécution d'une adresse invalide, y compris via
+ * une sauvegarde importée). Borné à 2048 caractères.
+ */
+fun normalizeWebsiteUrl(raw: String): String? {
+    val trimmed = raw.trim().take(2048)
+    if (trimmed.isEmpty()) return null
+    val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+    val uri = Uri.parse(withScheme)
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") return null
+    if (uri.host.isNullOrBlank()) return null
+    return withScheme
 }

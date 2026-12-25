@@ -40,6 +40,29 @@ import com.agupta07505.smartisland.model.DndModes
 
 object VibrationGate {
 
+    /** Historique des dernières vibrations pour diagnostic (#44). */
+    data class VibrationEntry(
+        val timestampMs: Long,
+        val source: String,
+        val allowed: Boolean,
+        val vibrated: Boolean
+    )
+
+    private val history = java.util.Collections.synchronizedList(
+        java.util.ArrayList<VibrationEntry>()
+    )
+    private const val MAX_HISTORY = 100
+
+    fun history(): List<VibrationEntry> = synchronized(history) { history.toList() }
+    fun clearHistory() = synchronized(history) { history.clear() }
+
+    private fun log(source: String, allowed: Boolean, vibrated: Boolean) {
+        synchronized(history) {
+            history.add(VibrationEntry(System.currentTimeMillis(), source, allowed, vibrated))
+            while (history.size > MAX_HISTORY) history.removeAt(0)
+        }
+    }
+
     /**
      * Vrai si Ocelys peut vibrer maintenant. Les deux coches sont
      * indépendantes : chacune ne lit l'état du téléphone que si
@@ -72,17 +95,33 @@ object VibrationGate {
 
     /** Retour haptique d'une vue, coupé selon les deux coches. */
     fun perform(view: View, constant: Int) {
-        if (shouldVibrate(view.context)) {
-            view.performHapticFeedback(constant)
-        }
+        val allowed = shouldVibrate(view.context)
+        // #44 : journaliser le résultat réel, pas une supposition.
+        val vibrated = allowed && view.performHapticFeedback(constant)
+        log("perform($constant)", allowed, vibrated)
     }
 
     /** Vibration directe (urgence, minuteur), même garde-fou. */
     fun vibrate(context: Context, effect: VibrationEffect) {
-        if (!shouldVibrate(context)) return
+        val allowed = shouldVibrate(context)
+        if (!allowed) {
+            log("vibrate", false, false)
+            return
+        }
+        val vibrator = vibratorOf(context)
+        if (vibrator == null) {
+            log("vibrate", true, false)
+            return
+        }
         runCatching {
-            val vibrator = vibratorOf(context) ?: return
-            if (vibrator.hasVibrator()) vibrator.vibrate(effect)
+            if (vibrator.hasVibrator()) {
+                vibrator.vibrate(effect)
+                log("vibrate", true, true)
+            } else {
+                log("vibrate", true, false)
+            }
+        }.onFailure {
+            log("vibrate", true, false)
         }
     }
 
