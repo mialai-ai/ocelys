@@ -2663,4 +2663,13 @@
     <string name="tools_ocr_model_fetch">Fetch</string>
     <string name="tools_ocr_model_delete">Delete</string>
     <string name="tools_ocr_model_installed">Model %1$s installed and verified.</string>
+    <string name="dev_vibration_history_title">Vibration history</string>
+    <string name="dev_vibration_history_desc">Last 100 vibrations (time, source, allowed, vibrated). Diagnostic only, kept in memory, cleared on restart.</string>
+    <string name="dev_vibration_history_show">Show</string>
+    <string name="dev_vibration_history_clear">Clear</string>
+    <string name="toast_vibration_history_cleared">Vibration history cleared.</string>
+    <string name="dialog_vibration_history_title">Vibration history</string>
+    <string name="dialog_vibration_history_empty">No vibration recorded.</string>
+    <string name="dialog_vibration_history_more">... and %1$d others</string>
+    <string name="vibration_entry_format">%1$s  %2$s  allowed=%3$b vibrated=%4$b</string>
 </resources>
