@@ -569,6 +569,12 @@ class SmartIslandOverlayService : AccessibilityService() {
         val next = picked ?: if (locked) null else viewModel.foregroundPackage.value
         if (next != viewModel.foregroundPackage.value) {
             viewModel.foregroundPackage.value = next
+            // Bande de stats (retour Miai 2026-12-27) : pousser le
+            // premier plan résolu par les fenêtres à l'hôte, qui ne
+            // voyait que les événements d'état et plaçait la bande
+            // seulement à la première interaction. Même lecture,
+            // aucun sondage.
+            edgeGestures?.onForegroundPackageResolved(next)
             ForegroundPackageStore.update(next)
             updateForegroundKind(next)
             // Récents locaux opt-in : aucun usage-stats, voir Integrations.kt.

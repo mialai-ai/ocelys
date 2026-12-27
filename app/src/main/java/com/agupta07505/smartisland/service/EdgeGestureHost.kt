@@ -608,6 +608,50 @@ class EdgeGestureHost(
         // rotation son onConfigurationChanged.
     }
 
+    /**
+     * Retour Miai 2026-12-27 : la bande de stats semblait attendre
+     * la première interaction dans l'application ouverte avant de
+     * prendre sa position. Cause : l'hôte ne suivait le premier
+     * plan que sur TYPE_WINDOW_STATE_CHANGED, alors que certaines
+     * transitions (lanceur, récents, retour d'application) ne
+     * livrent d'abord que TYPE_WINDOWS_CHANGED, déjà lu par le
+     * service pour son propre premier plan. Le service pousse ici
+     * le paquet résolu par cette lecture existante : événementiel,
+     * aucun sondage, aucune lecture supplémentaire. La signature
+     * de refresh contient la position effective de la bande, donc
+     * elle se replace dès le changement d'application, sans
+     * toucher à l'écran. Lanceur et applications sans position
+     * propre retombent sur la position globale ou le bord.
+     */
+    fun onForegroundPackageResolved(packageName: String?) {
+        if (packageName.isNullOrBlank() ||
+            packageName == "com.android.systemui"
+        ) {
+            return
+        }
+        if (packageName == service.packageName) {
+            if (!inApp) {
+                inApp = true
+                refresh()
+            }
+            return
+        }
+        val wasInApp = inApp
+        inApp = false
+        if (packageName != foregroundPackage) {
+            val old = foregroundPackage
+            if (!old.isNullOrBlank() && old != service.packageName) {
+                previousPackage = old
+            }
+            foregroundPackage = packageName
+            onEventTypesChanged()
+            executor.onForegroundAppChanged(packageName)
+            refresh()
+        } else if (wasInApp) {
+            refresh()
+        }
+    }
+
     /** Bascule horaire réelle : réveil à la minute suivante, seulement si un profil horaire est actif. */
     private fun restartProfileTimer() {
         profileTimerJob?.cancel()

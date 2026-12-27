@@ -2793,4 +2793,9 @@
     <string name="gestures_strip_accent_pink">Rose</string>
     <string name="gestures_strip_accent_violet">Violet</string>
     <string name="gestures_strip_accent_white">Blanc</string>
+    <string name="stats_strip_per_app_reset_one">Réinitialiser pour %1$s</string>
+    <string name="stats_strip_per_app_reset_title">Réinitialiser cette position ?</string>
+    <string name="stats_strip_per_app_reset_body">La bande repassera à la position globale (ou au bord choisi) dans %1$s seulement. Les positions des autres applications ne changent pas.</string>
+    <string name="stats_strip_per_app_reset_confirm">Réinitialiser</string>
+    <string name="stats_strip_per_app_reset_cancel">Annuler</string>
 </resources>

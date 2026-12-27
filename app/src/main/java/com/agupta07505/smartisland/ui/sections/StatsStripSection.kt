@@ -19,12 +19,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,6 +55,8 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    val context = LocalContext.current
+    var resetCandidate by remember { mutableStateOf<String?>(null) }
     val strip = tools.statsStrip
     val opacityOverride = tools.panelOpacityPercent[ToolsSettings.STATS_STRIP_OPACITY_KEY]
 
@@ -154,6 +162,30 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                         strip.appPositions.size
                     )
                 )
+                // Réinitialisation d'UNE application (Miai
+                // 2026-12-27), avec confirmation ; les autres
+                // positions restent intactes.
+                strip.appPositions.keys.sorted().forEach { pkg ->
+                    val label = remember(pkg) {
+                        runCatching {
+                            val pm = context.packageManager
+                            pm.getApplicationLabel(
+                                pm.getApplicationInfo(pkg, 0)
+                            ).toString()
+                        }.getOrDefault(pkg)
+                    }
+                    OutlinedButton(
+                        onClick = { resetCandidate = pkg },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            stringResource(
+                                R.string.stats_strip_per_app_reset_one,
+                                label
+                            )
+                        )
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         updateStrip(strip.copy(appPositions = emptyMap()))
@@ -163,7 +195,6 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                     Text(stringResource(R.string.stats_strip_per_app_clear))
                 }
             }
-            val context = LocalContext.current
             Button(
                 onClick = {
                     val started = strip.enabled &&
@@ -354,5 +385,49 @@ internal fun StatsStripCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                 )
             }
         }
+    resetCandidate?.let { pkg ->
+        val label = remember(pkg) {
+            runCatching {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))
+                    .toString()
+            }.getOrDefault(pkg)
+        }
+        AlertDialog(
+            onDismissRequest = { resetCandidate = null },
+            title = {
+                Text(stringResource(R.string.stats_strip_per_app_reset_title))
+            },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.stats_strip_per_app_reset_body, label
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    updateStrip(strip.withoutAppPosition(pkg))
+                    resetCandidate = null
+                }) {
+                    Text(
+                        stringResource(
+                            R.string.stats_strip_per_app_reset_confirm
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { resetCandidate = null }) {
+                    Text(
+                        stringResource(
+                            R.string.stats_strip_per_app_reset_cancel
+                        )
+                    )
+                }
+            }
+        )
+    }
+
     }
 }

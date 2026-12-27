@@ -186,6 +186,20 @@ data class StatsStripSettings(
         }
     }
 
+    /**
+     * Réinitialise la position personnalisée d'UNE application
+     * (demande Miai 2026-12-27) : elle repasse à la position
+     * globale ou au bord/alignement, les autres applications et
+     * la position globale sont intactes. Export/import suit
+     * automatiquement (la carte appPositions est la source).
+     */
+    fun withoutAppPosition(packageName: String): StatsStripSettings =
+        if (packageName in appPositions) {
+            copy(appPositions = appPositions - packageName)
+        } else {
+            this
+        }
+
     /** Contenu effectif, dans l'ordre fixe d'affichage, jamais vide. */
     val effectiveItems: List<StatsStripItem>
         get() = StatsStripItem.entries.filter { it in items }
