@@ -16,6 +16,8 @@ import android.provider.Settings
 import android.util.Log
 import com.agupta07505.smartisland.BuildConfig
 import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.data.ToolsStore
+import com.agupta07505.smartisland.service.StepCounterController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -362,6 +364,29 @@ object AppLogRecorder {
             appendLine("Notification Listener Enabled: ${isNotificationListenerEnabled(context)}")
             appendLine("App Usage Access: not used by Ocelys (local recent-apps tracking only)")
             appendLine("Environment now: ${runCatching { EnvironmentDiagnostics.snapshot(context) }.getOrDefault("unavailable")}")
+            // États utiles aux retours pas/paroles/vibrations :
+            // valeurs et compteurs seulement, aucun chemin, titre
+            // ni texte personnel.
+            runCatching {
+                val tools = ToolsStore.load(context)
+                val steps = StepCounterController.state.value
+                appendLine(
+                    "Ocelys features: stepEnabled=${tools.stepCounter.enabled} " +
+                        "stepSensor=${StepCounterController.hasSensor(context)} " +
+                        "stepPermission=${StepCounterController.hasPermission(context)} " +
+                        "stepAvailability=${steps.availability} " +
+                        "stepToday=${steps.todaySteps} " +
+                        "stepSensorTotal=${steps.sensorTotal} " +
+                        "stepLastReadingAt=${steps.lastReadingAt} " +
+                        "stepListening=${steps.listening} " +
+                        "lyricsEnabled=${tools.lyricsEnabled} " +
+                        "lyricsFolderChosen=${tools.lyricsFolderUri.isNotBlank()} " +
+                        "lyricsDiagnostic=${MusicLyricsRepository.lastDiagnostic} " +
+                        "noVibrationInDnd=${tools.noVibrationInDndMode} " +
+                        "noVibrationInSilent=${tools.noVibrationInSilentMode} " +
+                        "vibrationAllowedNow=${VibrationGate.shouldVibrate(context)}"
+                )
+            }
             appendLine()
             appendLine("--- 4. SMART ISLAND SETTINGS SNAPSHOT ---")
             appendLine(settings.toJson(appVersion = BuildConfig.VERSION_NAME))
