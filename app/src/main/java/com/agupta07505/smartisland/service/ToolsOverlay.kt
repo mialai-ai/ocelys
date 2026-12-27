@@ -276,7 +276,7 @@ class ToolsPanelController(
             PanelKind.Reminder, PanelKind.History,
             PanelKind.IslandControl, PanelKind.Recents,
             PanelKind.InternalShortcuts, PanelKind.UtilityTools, PanelKind.Ocr,
-            PanelKind.GestureMemo,
+            PanelKind.GestureMemo, PanelKind.Steps,
             PanelKind.AppDrawer -> 380
         }
         // Marge transparente autour de la carte pour l'ombre portée.
@@ -600,6 +600,8 @@ class ToolsPanelController(
                 context.getString(R.string.tools_ocr_table_note)
         PanelKind.GestureMemo ->
             context.getString(R.string.gesture_memo_desc)
+        PanelKind.Steps ->
+            context.getString(R.string.step_counter_panel_desc)
         else -> null
     }
 
@@ -641,6 +643,7 @@ class ToolsPanelController(
             PanelKind.Reminder -> R.drawable.ic_reminder
             PanelKind.History -> R.drawable.ic_history
             PanelKind.AppDrawer -> R.drawable.ic_app_drawer
+            PanelKind.Steps -> R.drawable.ic_steps
             else -> null
         }
         if (integrationDrawable != null) {
@@ -670,7 +673,7 @@ class ToolsPanelController(
                         PanelKind.Breezy, PanelKind.Pins,
                         PanelKind.ScreenTextCopy,
                         PanelKind.Reminder, PanelKind.History,
-                        PanelKind.AppDrawer -> ""
+                        PanelKind.AppDrawer, PanelKind.Steps -> ""
                         PanelKind.IslandControl -> "◉"
                         PanelKind.InternalShortcuts -> "↗"
                         PanelKind.UtilityTools -> "◎"
@@ -711,6 +714,7 @@ class ToolsPanelController(
                         PanelKind.UtilityTools -> R.string.utility_tools_title
                         PanelKind.Ocr -> R.string.tools_ocr_title
                         PanelKind.GestureMemo -> R.string.gesture_memo_title
+                        PanelKind.Steps -> R.string.step_counter_title
                     }
                 )
                 setTextColor(Color.WHITE)
@@ -776,6 +780,7 @@ class ToolsPanelController(
             PanelKind.UtilityTools -> buildUtilityTools(content)
             PanelKind.Ocr -> buildOcr(content)
             PanelKind.GestureMemo -> buildGestureMemo(content)
+            PanelKind.Steps -> buildSteps(content)
         }
         if (compact) {
             card.addView(content)
@@ -1249,6 +1254,112 @@ class ToolsPanelController(
             content.addView(
                 label(context.getString(R.string.gesture_memo_truncated))
             )
+        }
+    }
+
+
+    // ---------- Compteur de pas (#29) ----------
+
+    /**
+     * Panneau dédié borné habituel : pas du jour, objectif et
+     * progression, historique local, selon les coches de
+     * l'emplacement panneau. Capteur absent ou permission refusée :
+     * message clair, aucune valeur estimée. Lecture déjà armée par
+     * l'hôte écran allumé ; ouvrir le panneau ne sonde rien.
+     */
+    private fun buildSteps(content: LinearLayout) {
+        val tools = ToolsStore.load(context)
+        val settings = tools.stepCounter
+        StepCounterController.update(context, settings, screenOn = true)
+        val state = StepCounterController.state.value
+        val fmt = java.text.NumberFormat.getIntegerInstance(
+            java.util.Locale.getDefault()
+        )
+        when (state.availability) {
+            com.agupta07505.smartisland.model.StepAvailability.NoSensor -> {
+                content.addView(label(context.getString(
+                    R.string.step_counter_no_sensor
+                )))
+                return
+            }
+            com.agupta07505.smartisland.model.StepAvailability
+                .PermissionDenied -> {
+                content.addView(label(context.getString(
+                    R.string.step_counter_permission_denied
+                )))
+                return
+            }
+            com.agupta07505.smartisland.model.StepAvailability.Disabled -> {
+                content.addView(label(context.getString(
+                    R.string.tools_panel_disabled
+                )))
+                return
+            }
+            else -> Unit
+        }
+        if (!state.ready) {
+            content.addView(label(context.getString(
+                R.string.step_counter_waiting
+            )))
+        } else {
+            if (settings.panelToday) {
+                content.addView(sectionLabel(context.getString(
+                    R.string.step_counter_today
+                )))
+                content.addView(bodyText(context.getString(
+                    R.string.step_counter_today_value,
+                    fmt.format(state.todaySteps)
+                )).apply { textSize = 24f })
+            }
+            if (settings.panelGoal) {
+                val percent = (state.progress(settings.effectiveGoal) * 100)
+                    .toInt().coerceIn(0, 100)
+                content.addView(sectionLabel(context.getString(
+                    R.string.step_counter_goal
+                )))
+                content.addView(bodyText(context.getString(
+                    R.string.step_counter_goal_value,
+                    fmt.format(state.todaySteps),
+                    fmt.format(settings.effectiveGoal),
+                    percent
+                )))
+                content.addView(android.widget.ProgressBar(
+                    context, null,
+                    android.R.attr.progressBarStyleHorizontal
+                ).apply {
+                    max = 100
+                    progress = percent
+                    progressTintList =
+                        android.content.res.ColorStateList.valueOf(ACCENT)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(8)
+                    ).apply { topMargin = dp(6) }
+                })
+            }
+        }
+        if (settings.panelHistory) {
+            content.addView(sectionLabel(context.getString(
+                R.string.step_counter_history
+            )))
+            if (state.history.isEmpty()) {
+                content.addView(label(context.getString(
+                    R.string.step_counter_history_empty
+                )))
+            } else {
+                content.addView(bodyText(context.getString(
+                    R.string.step_counter_seven_days,
+                    fmt.format(state.lastSevenDaysTotal())
+                )))
+                state.history.take(14).forEach { day ->
+                    content.addView(bodyText(context.getString(
+                        R.string.step_counter_history_day,
+                        day.date, fmt.format(day.steps)
+                    )).apply {
+                        textSize = 13.5f
+                        setPadding(0, dp(3), 0, dp(3))
+                    })
+                }
+            }
         }
     }
 

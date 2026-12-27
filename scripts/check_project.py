@@ -19,6 +19,8 @@ ALLOWED = {
  "android.permission.BLUETOOTH","android.permission.BLUETOOTH_CONNECT",
  # Tasks.org lecture opt-in (intégration locale, aucun réseau)
  "org.tasks.permission.READ_TASKS",
+ # Compteur de pas (#29) : demandée seulement à l'activation
+ "android.permission.ACTIVITY_RECOGNITION",
 }
 manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
 for p in re.findall(r'uses-permission[^>]*android:name="([^"]+)"',manifest):
@@ -688,13 +690,24 @@ if "setOnTouchListener" in _filter_overlay:
     errors.append("Écouteur tactile sur le voile du filtre d'écran (#13)")
 for _rel in ["app/src/main/AndroidManifest.xml"]:
     _t=(ROOT/_rel).read_text()
-    for _perm in ["ACTIVITY_RECOGNITION", "BODY_SENSORS", "RECORD_AUDIO", "FOREGROUND_SERVICE_MEDIA_PROJECTION"]:
+    for _perm in ["BODY_SENSORS", "RECORD_AUDIO", "FOREGROUND_SERVICE_MEDIA_PROJECTION"]:
         if _perm in _t:
             errors.append(f"Permission {_perm} imposée sans décision (lot E)")
 for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
     _src=_f.read_text(errors="ignore")
     if "android.media.projection" in _src or "createVirtualDisplay" in _src:
         errors.append(f"MediaProjection maison détecté dans {_f.relative_to(ROOT)} (#14)")
+
+# Compteur de pas (#29, décision 2026-12-27) : désactivé par
+# défaut, permission seulement à l'activation, aucune estimation.
+step_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/StepCounter.kt").read_text()
+step_service=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/StepCounter.kt").read_text()
+if "val enabled: Boolean = false" not in step_model:
+    errors.append("Compteur de pas non désactivé par défaut (#29)")
+if "TYPE_ACCELEROMETER" in step_service or "TYPE_STEP_DETECTOR" in step_service:
+    errors.append("Estimation de pas interdite (#29) : capteur cumulé seulement")
+if "ACTIVITY_RECOGNITION" not in manifest:
+    errors.append("Permission compteur de pas absente du manifeste (#29)")
 
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)

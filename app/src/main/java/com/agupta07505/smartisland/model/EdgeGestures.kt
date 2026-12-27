@@ -157,7 +157,9 @@ enum class GestureAction(val supported: Boolean = true) {
     // d'écran du système. Aucun enregistreur maison : Android ne
     // donne pas d'API publique pour démarrer/arrêter celui du système,
     // l'action mène honnêtement à sa tuile.
-    SCREEN_RECORD_SYSTEM;
+    SCREEN_RECORD_SYSTEM,
+    // #29 : panneau compteur de pas, opt-in désactivé par défaut.
+    STEP_COUNTER_PANEL;
 
     companion object {
         fun fromName(name: String?): GestureAction =

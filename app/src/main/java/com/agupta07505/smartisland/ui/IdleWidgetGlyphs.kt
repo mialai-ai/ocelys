@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
@@ -117,6 +118,7 @@ internal fun IdleWidgetIcon(kind: IdleWidgetKind, frame: IdleWidgetFrame, size: 
             if (data.speedIsUpload) Icons.Rounded.ArrowUpward to ORANGE else Icons.Rounded.ArrowDownward to SKY
         IdleWidgetKind.Notifications -> Icons.Rounded.Notifications to SOFT_WHITE
         IdleWidgetKind.Modes -> modeFallbackIcon(data.mode.kind) to SOFT_WHITE
+        IdleWidgetKind.Steps -> Icons.Rounded.DirectionsWalk to GREEN
     }
     val snapshot = data.weather
     if (kind == IdleWidgetKind.Weather && snapshot != null) {
@@ -402,6 +404,7 @@ internal fun IdleWidgetValue(kind: IdleWidgetKind, frame: IdleWidgetFrame, compa
         IdleWidgetKind.Notifications -> text = NotificationCounts.badgeText(data.notificationSummary.total)
         // The small circle has no room for a name, so the mode's glyph is drawn instead ([IdleWidgetCompact])
         IdleWidgetKind.Modes -> text = ""
+        IdleWidgetKind.Steps -> text = stepIslandText(data)
     }
     if (monochrome) color = Color.White
     val size = if (!compact) (11f * frame.glyphScale).sp else when (kind) {
@@ -442,4 +445,34 @@ private fun batteryIcon(percent: Int, charging: Boolean): Pair<ImageVector, Colo
     percent in 0..15 -> Icons.Rounded.BatteryAlert to RED
     percent >= 90 -> Icons.Rounded.BatteryFull to SOFT_WHITE
     else -> Icons.Rounded.Battery5Bar to SOFT_WHITE
+}
+
+/** Texte île au repos selon les coches de l'emplacement île (#29). */
+internal fun stepIslandText(
+    data: com.agupta07505.smartisland.util.IdleWidgetData
+): String {
+    val state = data.stepState
+    val settings = data.stepSettings
+    if (!state.ready) return "--"
+    val parts = mutableListOf<String>()
+    if (settings.islandToday) parts += shortSteps(state.todaySteps)
+    if (settings.islandGoal) {
+        val percent = (state.progress(settings.effectiveGoal) * 100)
+            .toInt().coerceIn(0, 100)
+        parts += percent.toString() + "%"
+    }
+    if (settings.islandHistory && parts.isEmpty()) {
+        parts += "7j " + shortSteps(state.lastSevenDaysTotal())
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" ") ?: "--"
+}
+
+/** Nombre de pas compact pour la pilule : 850, 4,2k, 12k. */
+internal fun shortSteps(steps: Int): String = when {
+    steps < 0 -> "--"
+    steps < 1_000 -> steps.toString()
+    steps < 10_000 -> String.format(
+        Locale.FRENCH, "%.1fk", steps / 1_000f
+    ).replace(",0k", "k")
+    else -> (steps / 1_000).toString() + "k"
 }

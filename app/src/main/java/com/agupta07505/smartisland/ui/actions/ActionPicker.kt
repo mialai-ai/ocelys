@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
@@ -202,6 +203,7 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.GESTURE_MEMO_PANEL -> R.string.gesture_action_gesture_memo_panel
     GestureAction.SCREEN_FILTER_TOGGLE -> R.string.gesture_action_screen_filter
     GestureAction.SCREEN_RECORD_SYSTEM -> R.string.gesture_action_screen_record_system
+    GestureAction.STEP_COUNTER_PANEL -> R.string.gesture_action_step_counter_panel
     else -> R.string.gesture_action_unavailable
 }
 
@@ -265,6 +267,7 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.GESTURE_MEMO_PANEL -> Icons.Rounded.MenuBook
     GestureAction.SCREEN_FILTER_TOGGLE -> Icons.Rounded.BrightnessLow
     GestureAction.SCREEN_RECORD_SYSTEM -> Icons.Rounded.Videocam
+    GestureAction.STEP_COUNTER_PANEL -> Icons.Rounded.DirectionsWalk
     else -> Icons.Rounded.Block
 }
 

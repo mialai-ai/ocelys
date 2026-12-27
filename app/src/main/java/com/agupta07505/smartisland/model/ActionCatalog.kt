@@ -126,7 +126,8 @@ object ActionCatalog {
         gesture(GestureAction.PAUSE_GESTURES_10S, ActionCategory.Tools),
         gesture(GestureAction.GESTURE_MEMO_PANEL, ActionCategory.Tools),
         gesture(GestureAction.SCREEN_FILTER_TOGGLE, ActionCategory.Tools),
-        gesture(GestureAction.SCREEN_RECORD_SYSTEM, ActionCategory.System)
+        gesture(GestureAction.SCREEN_RECORD_SYSTEM, ActionCategory.System),
+        gesture(GestureAction.STEP_COUNTER_PANEL, ActionCategory.Tools)
     ) + SwipeAction.entries
         // BUG-031 : NextPrevious est l'ancien nom de NextNotification
         // (même titre, même description, même effet) — le garder dans

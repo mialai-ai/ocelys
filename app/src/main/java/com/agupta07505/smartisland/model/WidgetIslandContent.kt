@@ -36,6 +36,7 @@ object WidgetIslandContent {
         IdleWidgetKind.NextAlarm -> nextAlarmMs > nowMs
         IdleWidgetKind.Notifications -> notificationCount > 0
         IdleWidgetKind.Modes -> modeActive
+        IdleWidgetKind.Steps -> true
     }
 
     fun alarmInWindow(nextAlarmMs: Long, nowMs: Long): Boolean =

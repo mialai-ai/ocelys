@@ -677,12 +677,47 @@ class StatsStripOverlayController(private val context: Context) {
             tools.statsStrip.orientation == StatsStripOrientation.Column
         // BUG-077 : aucun libellé « Déplacer » dans la bande, il
         // l'élargissait et empêchait de la coller au bord.
-        val text = reader.text(tools.statsStrip.effectiveItems, column)
+        val base = reader.text(tools.statsStrip.effectiveItems, column)
+        // Compteur de pas (#29) : segment ajouté seulement si
+        // l'emplacement bande est coché et la valeur connue ;
+        // capteur absent ou permission refusée = segment masqué.
+        val steps = stepSegment()
+        val text = if (steps == null) base else {
+            base + (if (column) "\n" else " · ") + steps
+        }
         if (band.text?.toString() != text) {
             band.text = text
             return true
         }
         return false
+    }
+
+
+    /** Segment pas de la bande, selon ses coches ; null = masqué. */
+    private fun stepSegment(): String? {
+        val settings = tools.stepCounter
+        if (!settings.surfaceEnabled(
+                com.agupta07505.smartisland.model.StepSurface.StatsStrip
+            )
+        ) {
+            return null
+        }
+        val state = StepCounterController.state.value
+        if (!state.ready) return null
+        val fmt = java.text.NumberFormat.getIntegerInstance(Locale.FRENCH)
+        val parts = mutableListOf<String>()
+        if (settings.statsToday) {
+            parts += fmt.format(state.todaySteps) + " pas"
+        }
+        if (settings.statsGoal) {
+            val percent = (state.progress(settings.effectiveGoal) * 100)
+                .toInt().coerceIn(0, 100)
+            parts += percent.toString() + " %"
+        }
+        if (settings.statsHistory) {
+            parts += "7 j : " + fmt.format(state.lastSevenDaysTotal())
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
     private fun buildView(): TextView = TextView(context).apply {
@@ -709,7 +744,7 @@ class StatsStripOverlayController(private val context: Context) {
         val column =
             settings.statsStrip.orientation == StatsStripOrientation.Column
         band.maxLines = if (column) {
-            settings.statsStrip.effectiveItems.size
+            settings.statsStrip.effectiveItems.size + 1
         } else {
             1
         }

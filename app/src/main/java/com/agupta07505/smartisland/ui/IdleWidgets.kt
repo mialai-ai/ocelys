@@ -159,6 +159,7 @@ internal fun IdleWidgetIslandContent(
                 IdleWidgetKind.NetSpeed -> SpeedIslandBody(shown)
                 IdleWidgetKind.Notifications -> NotificationsIslandBody(shown)
                 IdleWidgetKind.Modes -> ModesIslandBody(shown)
+                IdleWidgetKind.Steps -> StepsIslandBody(shown)
                 IdleWidgetKind.LiveClock -> ClockIslandBody(shown)
                 IdleWidgetKind.Clock, IdleWidgetKind.DayMoments -> Unit
             }
@@ -508,6 +509,11 @@ private fun isAvailable(
     IdleWidgetKind.Clock, IdleWidgetKind.DayMoments -> false
     IdleWidgetKind.Notifications -> data.notificationSummary.total > 0
     IdleWidgetKind.Modes -> data.mode.active
+    // Masqué si fonction coupée, emplacement île décoché, capteur
+    // absent ou permission refusée : aucune valeur estimée.
+    IdleWidgetKind.Steps -> data.stepSettings.surfaceEnabled(
+        com.agupta07505.smartisland.model.StepSurface.Island
+    ) && data.stepState.ready
     IdleWidgetKind.NextAlarm -> System.currentTimeMillis().let { now ->
         if (hideFarAlarm) WidgetIslandContent.alarmInWindow(data.nextAlarmMs, now) else data.nextAlarmMs > now
     }

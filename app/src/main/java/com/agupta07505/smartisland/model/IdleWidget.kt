@@ -25,7 +25,9 @@ enum class IdleWidgetKind(override val id: String) : StableId {
      */
     DayMoments("daymoments"),
     Notifications("notifications"),
-    Modes("modes");
+    Modes("modes"),
+    /** Compteur de pas (#29) : seulement si activé dans les outils. */
+    Steps("steps");
 
     companion object {
         fun fromId(id: String?): IdleWidgetKind? = enumByIdOrNull(id)

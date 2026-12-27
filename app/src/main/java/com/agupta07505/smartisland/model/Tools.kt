@@ -300,7 +300,7 @@ enum class PanelKind {
     Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents,
     Breezy, Pins, ScreenTextCopy, Reminder, History,
     IslandControl, AppDrawer, InternalShortcuts, UtilityTools, Ocr,
-    GestureMemo;
+    GestureMemo, Steps;
 
     /** Panneau réellement affiché : l'alias récentes ouvre Applications. */
     fun canonical(): PanelKind = if (this == Recents) AppDrawer else this
@@ -480,7 +480,14 @@ data class ToolsSettings(
     val caffeineIndicator: Boolean = true,
     /** Filtre d'écran (#13, « encore moins lumineux ») : opt-in
      *  désactivé par défaut, voile non tactile plafonné. */
-    val screenFilter: ScreenFilterSettings = ScreenFilterSettings.Default
+    val screenFilter: ScreenFilterSettings = ScreenFilterSettings.Default,
+    /** Compteur de pas (#29) : opt-in désactivé par défaut,
+     *  permission demandée seulement à l'activation. */
+    val stepCounter: StepCounterSettings = StepCounterSettings.Default,
+    /** Paroles défilantes (#40) : dossier local choisi par SAF
+     *  (.lrc et MP3 à tags embarqués), vide = aucun dossier.
+     *  Le réglage d'affichage existant n'est pas retiré. */
+    val lyricsFolderUri: String = ""
 ) {
     /**
      * DEMANDE-009, migration sans perte : le panneau Applications
@@ -518,6 +525,7 @@ data class ToolsSettings(
         PanelKind.UtilityTools -> utilityToolsPanelEnabled
         PanelKind.Ocr -> ocrEnabled
         PanelKind.GestureMemo -> gestureMemoPanelEnabled
+        PanelKind.Steps -> stepCounter.surfaceEnabled(StepSurface.Panel)
     }
 
     /** Motif effectif : exception d'action, sinon d'événement, sinon global. */
@@ -703,6 +711,8 @@ data class ToolsSettings(
         put("caffeineMinutes", caffeineMinutes.toDouble())
         put("caffeineIndicator", caffeineIndicator)
         put("screenFilter", screenFilter.toJson())
+        put("stepCounter", stepCounter.toJson())
+        put("lyricsFolderUri", lyricsFolderUri)
     }
 
     /**
@@ -990,7 +1000,12 @@ data class ToolsSettings(
                 caffeineIndicator = json.boolOr("caffeineIndicator", true),
                 screenFilter = ScreenFilterSettings.fromJson(
                     json.optJSONObject("screenFilter")
-                )
+                ),
+                stepCounter = StepCounterSettings.fromJson(
+                    json.optJSONObject("stepCounter")
+                ),
+                lyricsFolderUri = json.optString("lyricsFolderUri", "")
+                    .take(2048)
             )
         }
     }

@@ -32,6 +32,14 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Tasks.org, lecture opt-in : demandée seulement si le panneau est activé. -->
     <uses-permission android:name="org.tasks.permission.READ_TASKS" />
+    <!-- Compteur de pas (#29) : demandée seulement à l'activation,
+         après explication ; fonction désactivée par défaut. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- Capteur de pas optionnel : l'app s'installe sans lui,
+         l'affichage est alors masqué avec message clair. -->
+    <uses-feature
+        android:name="android.hardware.sensor.stepcounter"
+        android:required="false" />
 
     <queries>
         <package android:name="com.android.systemui" />

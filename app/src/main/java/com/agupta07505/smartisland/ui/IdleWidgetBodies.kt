@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Notifications
@@ -549,4 +550,68 @@ private fun sameCalendarDay(a: Long, b: Long): Boolean {
     val second = Calendar.getInstance().apply { timeInMillis = b }
     return first.get(Calendar.YEAR) == second.get(Calendar.YEAR) &&
         first.get(Calendar.DAY_OF_YEAR) == second.get(Calendar.DAY_OF_YEAR)
+}
+
+/**
+ * Compteur de pas (#29) au clic sur l'île au repos : pas du jour
+ * en gros, objectif et historique 7 jours selon les coches île.
+ * Masqué en amont si capteur absent ou permission refusée.
+ */
+@Composable
+internal fun StepsIslandBody(frame: IdleWidgetFrame) {
+    val state = frame.data.stepState
+    val settings = frame.data.stepSettings
+    val fmt = remember {
+        java.text.NumberFormat.getIntegerInstance(Locale.FRENCH)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.DirectionsWalk,
+            contentDescription = null,
+            tint = GREEN,
+            modifier = Modifier.size(28.dp)
+        )
+        Column {
+            Text(
+                text = if (state.ready) {
+                    fmt.format(state.todaySteps) + " pas"
+                } else {
+                    "--"
+                },
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            val details = mutableListOf<String>()
+            if (settings.islandGoal && state.ready) {
+                val percent =
+                    (state.progress(settings.effectiveGoal) * 100)
+                        .toInt().coerceIn(0, 100)
+                details += "Objectif " +
+                    fmt.format(settings.effectiveGoal) +
+                    " · " + percent + " %"
+            }
+            if (settings.islandHistory) {
+                details += "7 j : " +
+                    fmt.format(state.lastSevenDaysTotal()) + " pas"
+                state.history.firstOrNull()?.let { last ->
+                    details += last.date + " : " +
+                        fmt.format(last.steps)
+                }
+            }
+            if (details.isNotEmpty()) {
+                Text(
+                    text = details.joinToString("  ·  "),
+                    color = SOFT_WHITE,
+                    fontSize = 10.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }

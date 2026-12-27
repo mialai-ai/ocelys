@@ -265,6 +265,8 @@ fun ToolsSection() {
         StatsStripCard(tools, ::update)
         CaffeineCard(tools, ::update)
         ScreenFilterCard(tools, ::update)
+        StepCounterCard(tools, ::update)
+        LyricsCard(tools, ::update)
     }
 }
 

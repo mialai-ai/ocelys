@@ -841,6 +841,18 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("filtre ecran", "screen filter", "encore moins lumineux", "extra dim", "luminosite", "brightness", "nuit", "night", "voile", "ambre", "amber"), "tools.screenFilter"
     )
     add(
+        "tools.stepCounter", str(R.string.step_counter_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.VisibilityOff, str(R.string.step_counter_desc),
+        listOf("compteur de pas", "pas", "podometre", "pedometer", "step counter", "objectif pas", "activite physique"), "tools.stepCounter"
+    )
+    add(
+        "tools.lyrics", str(R.string.lyrics_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.VisibilityOff, str(R.string.lyrics_desc),
+        listOf("paroles", "lyrics", "lrc", "paroles defilantes", "mp3", "uslt", "sylt"), "tools.lyrics"
+    )
+    add(
         "tools.compound", str(R.string.compound_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.Gesture, str(R.string.compound_desc),

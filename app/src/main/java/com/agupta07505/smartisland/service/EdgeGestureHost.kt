@@ -246,6 +246,7 @@ class EdgeGestureHost(
             // Le voile du filtre ne doit pas teinter la capture.
             screenFilter.invalidate()
             screenFilter.removeAll()
+        StepCounterController.stop(service)
         },
         // Capture : les surfaces ont été retirées avant la prise,
         // reconstruction forcée (signature effacée).
@@ -538,6 +539,7 @@ class EdgeGestureHost(
         clearGesturePause()
         statsStrip.removeAll()
         screenFilter.removeAll()
+        StepCounterController.stop(service)
         executor.shutdown()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
@@ -652,6 +654,7 @@ class EdgeGestureHost(
         // Urgence Haut-Bas-Haut-Bas : le voile du filtre aussi,
         // même s'il est non tactile (retrait immédiat et visible).
         screenFilter.removeAll()
+        StepCounterController.stop(service)
     }
 
     // BUG-075 : pause transitoire des zones de gestes (10 s),
@@ -815,6 +818,7 @@ class EdgeGestureHost(
         clearGesturePause()
         statsStrip.removeAll()
         screenFilter.removeAll()
+        StepCounterController.stop(service)
         overlay.invalidate()
         elements.invalidate()
         pins.invalidate()
@@ -903,6 +907,7 @@ class EdgeGestureHost(
         // Quiescence : voile du filtre retiré écran éteint/AOD,
         // aucune fenêtre ne reste attachée en veille.
         screenFilter.removeAll()
+        StepCounterController.stop(service)
     }
 
     fun onScreenOn() {
@@ -973,6 +978,7 @@ class EdgeGestureHost(
         clearGesturePause()
             statsStrip.removeAll()
             screenFilter.removeAll()
+        StepCounterController.stop(service)
             return
         }
         val calendar = Calendar.getInstance()
@@ -1127,6 +1133,12 @@ class EdgeGestureHost(
         // l'affichage. Urgence et écran éteint, eux, le retirent
         // (branches ci-dessus et onScreenOff).
         screenFilter.update(toolsSettings.screenFilter)
+        // Compteur de pas (#29) : armé seulement activé, permission
+        // accordée, capteur présent et écran allumé (refresh ne
+        // tourne qu'écran allumé) ; coupé écran éteint/urgence.
+        StepCounterController.update(
+            service, toolsSettings.stepCounter, screenOn = true
+        )
         // Posée seulement après application complète : un échec en
         // cours de route laisse la prochaine demande reconstruire.
         lastRefreshSignature = signature

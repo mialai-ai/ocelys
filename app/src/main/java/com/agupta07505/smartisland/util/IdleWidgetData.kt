@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -137,6 +138,16 @@ class IdleWidgetData internal constructor() {
     var mode by mutableStateOf(ModeStatus.Off)
         internal set
 
+    /** Compteur de pas (#29) : état capteur + réglages emplacement. */
+    var stepState by mutableStateOf(
+        com.agupta07505.smartisland.model.StepCounterState()
+    )
+        internal set
+    var stepSettings by mutableStateOf(
+        com.agupta07505.smartisland.model.StepCounterSettings.Default
+    )
+        internal set
+
     companion object {
         const val NO_TEMPERATURE = Int.MIN_VALUE
     }
@@ -169,9 +180,11 @@ fun rememberIdleWidgetData(
     val wantsWeather = active && (IdleWidgetKind.Weather in kinds || wantsWind)
     val wantsNotifications = active && IdleWidgetKind.Notifications in kinds
     val wantsMode = active && IdleWidgetKind.Modes in kinds
+    val wantsSteps = active && IdleWidgetKind.Steps in kinds
 
     NotificationSummaryEffect(data, wantsNotifications)
     ModeEffects(context, data, wantsMode, live = IdleWidgetKind.Modes in liveKinds)
+    StepEffects(context, data, wantsSteps)
     ClockBatteryAlarmEffect(context, data, wantsTime, wantsBattery, wantsAlarm)
     CalendarEffect(
         context, data,
@@ -608,4 +621,32 @@ object IdleWeather {
     /** City search for the manual source (weather provider's geocoding service, no key). */
     suspend fun searchCities(query: String): List<CityResult> = emptyList() // geocoding network removed
 
+}
+
+/**
+ * Compteur de pas (#29) dans l'île au repos : aucun sondage ici,
+ * on écoute l'état déjà produit par le contrôleur capteur armé par
+ * l'hôte écran allumé, plus les réglages pour les coches île.
+ */
+@Composable
+@NonRestartableComposable
+private fun StepEffects(context: Context, data: IdleWidgetData, wantsSteps: Boolean) {
+    LaunchedEffect(wantsSteps) {
+        if (!wantsSteps) {
+            data.stepState =
+                com.agupta07505.smartisland.model.StepCounterState()
+            data.stepSettings =
+                com.agupta07505.smartisland.model.StepCounterSettings.Default
+            return@LaunchedEffect
+        }
+        ToolsStore.load(context)
+        // Deux flux, une seule tâche : réglages puis état capteur.
+        launch {
+            ToolsStore.settings.collect { tools ->
+                data.stepSettings = tools.stepCounter
+            }
+        }
+        com.agupta07505.smartisland.service.StepCounterController.state
+            .collect { data.stepState = it }
+    }
 }

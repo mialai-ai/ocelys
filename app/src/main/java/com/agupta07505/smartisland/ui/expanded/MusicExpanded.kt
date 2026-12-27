@@ -268,8 +268,7 @@ fun MusicExpanded(
     }
     val syncedLyrics by rememberMusicLyrics(
         query = lyricsQuery,
-        enabled = settings.showMusicLyrics,
-        networkAllowed = settings.allowNetworkChecks
+        enabled = settings.showMusicLyrics
     )
 
     val notchFadeAlpha = LocalExpandedAlpha.current
@@ -324,7 +323,9 @@ fun MusicExpanded(
                     onPlayingChange = { localIsPlaying = it },
                     resetTimer = resetTimer
                 )
-                val lyricsToShow = syncedLyrics?.takeIf { settings.showMusicLyrics && it.isNotEmpty() }
+                val lyricsToShow = syncedLyrics?.takeIf {
+                    settings.showMusicLyrics && it.lines.isNotEmpty()
+                }
                 var renderedLyrics by remember { mutableStateOf(lyricsToShow) }
                 if (lyricsToShow != null) renderedLyrics = lyricsToShow
                 AnimatedVisibility(
@@ -339,7 +340,7 @@ fun MusicExpanded(
                         Column {
                             Spacer(Modifier.height(8.dp))
                             MusicLyricsRow(
-                                lines = activeLines,
+                                content = activeLines,
                                 position = livePosition,
                                 palette = palette,
                                 colors = shadeColors
@@ -473,14 +474,13 @@ private fun resolveLyricsQuery(
 @Composable
 private fun rememberMusicLyrics(
     query: TrackLyricsQuery?,
-    enabled: Boolean,
-    networkAllowed: Boolean
-): State<List<LyricLine>?> {
+    enabled: Boolean
+): State<com.agupta07505.smartisland.model.LyricsContent?> {
+    val context = LocalContext.current
     return produceState(
         initialValue = if (enabled) MusicLyricsRepository.cached(query) else null,
         query?.cacheKey,
-        enabled,
-        networkAllowed
+        enabled
     ) {
         if (!enabled || query == null) {
             value = null
@@ -489,8 +489,10 @@ private fun rememberMusicLyrics(
         val cached = runCatchingLogged(TAG, "Music lyrics cache lookup failed") { MusicLyricsRepository.cached(query) }
         value = cached
         if (cached != null) return@produceState
+        // Sources locales seulement (#40) : import manuel, .lrc du
+        // dossier SAF, tags embarqués. Aucun réseau côté Ocelys.
         value = runSuspendCatchingLogged(TAG, "Music lyrics lookup failed") {
-            MusicLyricsRepository.getSyncedLyrics(query, networkAllowed)
+            MusicLyricsRepository.getLyrics(context, query)
         }
     }
 }
@@ -509,15 +511,28 @@ private val LYRIC_EXIT_SLIDE_SPEC = tween<IntOffset>(
 
 @Composable
 private fun MusicLyricsRow(
-    lines: List<LyricLine>,
+    content: com.agupta07505.smartisland.model.LyricsContent,
     position: LongState,
     palette: IslandPalette,
     colors: MediaShadeColors
 ) {
-    val activeIndex by remember(lines, position) {
-        derivedStateOf { LyricsSync.activeIndex(lines, position.longValue) }
+    val lines = content.lines
+    val activeIndex by remember(lines, position, content.synced) {
+        derivedStateOf {
+            if (content.synced) {
+                LyricsSync.activeIndex(lines, position.longValue)
+            } else {
+                // Texte simple USLT : affiché tel quel, sans
+                // fausse synchronisation inventée.
+                0
+            }
+        }
     }
-    val activeText = lines.getOrNull(activeIndex)?.text.orEmpty()
+    val activeText = if (content.synced) {
+        lines.getOrNull(activeIndex)?.text.orEmpty()
+    } else {
+        lines.take(2).joinToString(" · ") { it.text }
+    }
     val isInterlude = activeText.isBlank()
     val shade = animatedShadeColors(colors)
     val iconTint by animateColorAsState(

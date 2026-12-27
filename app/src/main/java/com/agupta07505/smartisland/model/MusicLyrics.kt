@@ -275,3 +275,193 @@ object LyricsSync {
         return ans
     }
 }
+
+/**
+ * Paroles trouvées localement (#40). [synced] vrai seulement avec
+ * de vrais horodatages (.lrc ou SYLT) ; un texte simple USLT est
+ * affiché tel quel, sans fausse synchronisation inventée.
+ */
+data class LyricsContent(
+    val lines: List<LyricLine>,
+    val synced: Boolean,
+    val source: LyricsSource
+)
+
+enum class LyricsSource { ManualImport, LocalLrc, EmbeddedTags }
+
+object PlainLyrics {
+    /** Texte simple : lignes non vides bornées, aucun horodatage. */
+    fun parse(raw: String): List<LyricLine> =
+        raw.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(400)
+            .map { LyricLine(0L, it.take(300)) }
+            .toList()
+
+    /** .lrc horodaté si possible, sinon texte simple honnête. */
+    fun content(raw: String, source: LyricsSource): LyricsContent? {
+        val synced = LrcParser.parse(raw)
+        if (synced.isNotEmpty()) return LyricsContent(synced, true, source)
+        val plain = parse(raw)
+        return if (plain.isEmpty()) null
+        else LyricsContent(plain, false, source)
+    }
+}
+
+/**
+ * Lecture bornée des paroles embarquées ID3v2 des MP3 (#40,
+ * priorité de Miai : ses MP3 ont leurs paroles intégrées).
+ * SYLT = synchronisé, USLT = texte simple (ou .lrc embarqué).
+ * Aucun décodeur externe, aucune estimation.
+ */
+object Id3LyricsParser {
+
+    fun parse(bytes: ByteArray): LyricsContent? {
+        if (bytes.size < 10) return null
+        if (bytes[0] != 'I'.code.toByte() ||
+            bytes[1] != 'D'.code.toByte() ||
+            bytes[2] != '3'.code.toByte()
+        ) {
+            return null
+        }
+        val major = bytes[3].toInt() and 0xFF
+        if (major !in 2..4) return null
+        val tagSize = synchsafe(bytes, 6) ?: return null
+        val end = minOf(bytes.size, 10 + tagSize)
+        var pos = 10
+        // En-tête étendu éventuel (v2.3/v2.4) : sauté proprement.
+        if (bytes[5].toInt() and 0x40 != 0 && pos + 4 <= end) {
+            val extSize = if (major == 4) {
+                synchsafe(bytes, pos) ?: return null
+            } else {
+                int32(bytes, pos) + 4
+            }
+            if (extSize < 0) return null
+            pos += extSize
+        }
+        var plain: String? = null
+        while (pos + 10 <= end) {
+            val id = String(bytes, pos, 4, Charsets.ISO_8859_1)
+            if (id.any { it.code == 0 }) break
+            val frameSize = if (major == 4) {
+                synchsafe(bytes, pos + 4) ?: break
+            } else {
+                int32(bytes, pos + 4)
+            }
+            if (frameSize <= 0 || pos + 10 + frameSize > end) break
+            val frame = bytes.copyOfRange(pos + 10, pos + 10 + frameSize)
+            when (id) {
+                "SYLT" -> parseSylt(frame)?.let {
+                    return LyricsContent(
+                        it, true, LyricsSource.EmbeddedTags
+                    )
+                }
+                "USLT" -> if (plain == null) plain = parseUslt(frame)
+            }
+            pos += 10 + frameSize
+        }
+        val text = plain?.takeIf { it.isNotBlank() } ?: return null
+        return PlainLyrics.content(text, LyricsSource.EmbeddedTags)
+    }
+
+    private fun synchsafe(bytes: ByteArray, offset: Int): Int? {
+        if (offset + 4 > bytes.size) return null
+        var value = 0
+        for (i in 0 until 4) {
+            val b = bytes[offset + i].toInt() and 0xFF
+            if (b and 0x80 != 0) return null
+            value = (value shl 7) or b
+        }
+        return value
+    }
+
+    private fun int32(bytes: ByteArray, offset: Int): Int {
+        if (offset + 4 > bytes.size) return -1
+        return ((bytes[offset].toInt() and 0xFF) shl 24) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+            (bytes[offset + 3].toInt() and 0xFF)
+    }
+
+    private fun charset(encoding: Int): java.nio.charset.Charset =
+        when (encoding) {
+            1 -> Charsets.UTF_16
+            2 -> Charsets.UTF_16BE
+            3 -> Charsets.UTF_8
+            else -> Charsets.ISO_8859_1
+        }
+
+    /** USLT : encodage, langue (3), description terminée, texte. */
+    private fun parseUslt(frame: ByteArray): String? {
+        if (frame.size < 5) return null
+        val encoding = frame[0].toInt() and 0xFF
+        val start = skipTerminated(frame, 4, encoding) ?: return null
+        if (start >= frame.size) return null
+        return String(
+            frame, start, frame.size - start, charset(encoding)
+        ).trim().trim('\u0000').takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * SYLT : encodage, langue (3), format d'horodatage (1 = ms),
+     * type de contenu, description terminée, puis paires
+     * texte terminé + horodatage 32 bits.
+     */
+    private fun parseSylt(frame: ByteArray): List<LyricLine>? {
+        if (frame.size < 7) return null
+        val encoding = frame[0].toInt() and 0xFF
+        val timestampFormat = frame[4].toInt() and 0xFF
+        if (timestampFormat != 2) return null // 2 = millisecondes
+        var pos = skipTerminated(frame, 6, encoding) ?: return null
+        val lines = mutableListOf<LyricLine>()
+        while (pos < frame.size && lines.size < 600) {
+            val textEnd = terminatedEnd(frame, pos, encoding) ?: break
+            val text = String(
+                frame, pos, textEnd - pos, charset(encoding)
+            ).trim().trim('\u0000')
+            pos = textEnd + terminatorSize(encoding)
+            if (pos + 4 > frame.size) break
+            val timeMs = int32(frame, pos).toLong() and 0xFFFFFFFFL
+            pos += 4
+            if (text.isNotBlank()) {
+                lines += LyricLine(timeMs, text.take(300))
+            }
+        }
+        return lines.sortedBy { it.timeMs }.takeIf { it.isNotEmpty() }
+    }
+
+    private fun terminatorSize(encoding: Int): Int =
+        if (encoding == 1 || encoding == 2) 2 else 1
+
+    private fun terminatedEnd(
+        frame: ByteArray,
+        start: Int,
+        encoding: Int
+    ): Int? {
+        var i = start
+        if (encoding == 1 || encoding == 2) {
+            while (i + 1 < frame.size) {
+                if (frame[i].toInt() == 0 && frame[i + 1].toInt() == 0) {
+                    return i
+                }
+                i += 2
+            }
+            return null
+        }
+        while (i < frame.size) {
+            if (frame[i].toInt() == 0) return i
+            i++
+        }
+        return null
+    }
+
+    private fun skipTerminated(
+        frame: ByteArray,
+        start: Int,
+        encoding: Int
+    ): Int? {
+        val end = terminatedEnd(frame, start, encoding) ?: return null
+        return end + terminatorSize(encoding)
+    }
+}

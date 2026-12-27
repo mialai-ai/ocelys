@@ -220,6 +220,8 @@ class EdgeGestureExecutor(
                 panels.toggle(PanelKind.GestureMemo)
             GestureAction.SCREEN_FILTER_TOGGLE -> toggleScreenFilter()
             GestureAction.SCREEN_RECORD_SYSTEM -> openSystemScreenRecorder()
+            GestureAction.STEP_COUNTER_PANEL ->
+                panels.toggle(PanelKind.Steps)
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }
