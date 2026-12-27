@@ -183,20 +183,6 @@ fun IdleWidgetsSection(
                 }
 
                 if (IdleWidgetKind.Weather in selected || IdleWidgetKind.Wind in selected) {
-                    ChoiceBlock(title = stringResource(R.string.idle_widgets_unit_title)) {
-                        listOf(
-                            IdleWidgets.UNIT_AUTO to stringResource(R.string.idle_widgets_unit_auto),
-                            IdleWidgets.UNIT_CELSIUS to stringResource(R.string.idle_widgets_unit_c),
-                            IdleWidgets.UNIT_FAHRENHEIT to stringResource(R.string.idle_widgets_unit_f)
-                        ).forEach { (id, label) ->
-                            ChoiceChip(
-                                label = label,
-                                selected = settings.idleWidgetTempUnit == id,
-                                modifier = Modifier.weight(1f),
-                                onClick = { scope.launch { repository.setIdleWidgetTempUnit(id) } }
-                            )
-                        }
-                    }
                     // BUG-008 : source locale Breezy Weather, aucun réseau.
                     val breezyTools = remember { ToolsStore.load(context) }
                     when {

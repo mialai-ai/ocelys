@@ -725,7 +725,7 @@ private fun SearchIndexBuilder.addScreenEntries() {
 
     val devScreen = str(R.string.card_developer_options_title)
     add(
-        "dev.screen", devScreen, detail(FeatureDetailSection.DeveloperOptions), devScreen, Icons.Rounded.Code,
+        "dev.screen", devScreen, detail(FeatureDetailSection.Diagnostics), devScreen, Icons.Rounded.Code,
         str(R.string.card_developer_options_desc),
         listOf("developer", "debug", "dev", "logs", "options", "mock", "test")
     )
@@ -733,7 +733,7 @@ private fun SearchIndexBuilder.addScreenEntries() {
     // (options de développement, après le mode éco).
     add(
         BATTERY_DIAGNOSTIC_SEARCH_ID, "Rapport diagnostic batterie",
-        detail(FeatureDetailSection.DeveloperOptions), devScreen, Icons.Rounded.Bolt,
+        detail(FeatureDetailSection.Diagnostics), devScreen, Icons.Rounded.Bolt,
         "Mesurer la consommation et le temps CPU pour comparer avant/après",
         BATTERY_DIAGNOSTIC_KEYWORDS, BATTERY_DIAGNOSTIC_ROW_KEY
     )

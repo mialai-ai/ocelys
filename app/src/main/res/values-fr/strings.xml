@@ -2806,4 +2806,5 @@
     <string name="step_counter_diag_waiting">Diagnostic : capteur présent et autorisation accordée, en attente de la première lecture. Marchez quelques pas écran allumé.</string>
     <string name="step_counter_diag_zero">Diagnostic : capteur lu à %1$s, base posée. 0 est normal juste après l’activation : les pas d’avant ne sont pas inventés. Marchez une vingtaine de pas, attendez jusqu’à 15 secondes, ou éteignez puis rallumez l’écran pour rafraîchir.</string>
     <string name="step_counter_diag_ok">Diagnostic : capteur présent, autorisation accordée, dernière lecture à %1$s. Mises à jour groupées jusqu’à 15 secondes écran allumé ; les pas écran éteint sont récupérés au réveil.</string>
+    <string name="extras_integrations_home_note">Breezy Weather et Tasks.org se règlent uniquement dans Intégrations locales.</string>
 </resources>

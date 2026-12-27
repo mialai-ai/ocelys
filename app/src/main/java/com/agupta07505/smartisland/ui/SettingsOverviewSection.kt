@@ -99,17 +99,21 @@ internal fun SettingsOverviewSection(
             GesturesActionsGroup(
                 onNavigateTo = onNavigateTo
             )
-            AppearanceGroup(
-                settings = settings,
-                onThemeModeChange = onThemeModeChange,
-                onLiquidGlassChange = onLiquidGlassChange,
-                onOledOptionsChange = onOledOptionsChange,
-                onMaterialYouChange = onMaterialYouChange,
-                onAccentChange = onAccentChange,
-                onIslandFontChange = onIslandFontChange,
-                onFontMixChange = onFontMixChange,
-                onNavigateTo = onNavigateTo
-            )
+            SettingsCategoryGroup(
+                title = stringResource(R.string.category_appearance_controls)
+            ) {
+                ClickableRowItem(
+                    label = stringResource(R.string.detail_title_appearance),
+                    infoDescription = stringResource(
+                        R.string.card_color_studio_desc
+                    ),
+                    icon = Icons.Rounded.Palette,
+                    iconTint = MaterialTheme.colorScheme.secondary,
+                    onClick = {
+                        onNavigateTo(FeatureDetailSection.Appearance)
+                    }
+                )
+            }
             SystemGroup(
                 settings = settings,
                 canEnable = canEnable,
@@ -382,7 +386,7 @@ private fun SystemGroup(
             infoDescription = stringResource(R.string.card_developer_options_desc),
             icon = Icons.Rounded.Code,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = { onNavigateTo(FeatureDetailSection.DeveloperOptions) }
+            onClick = { onNavigateTo(FeatureDetailSection.Diagnostics) }
         )
 
         GroupRowDivider()

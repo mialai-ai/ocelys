@@ -235,11 +235,6 @@ internal val BOTTOM_NAV_CATALOG: List<BottomNavEntry> = listOf(
         section = FeatureDetailSection.Diagnostics
     ),
     BottomNavEntry(
-        BottomNav.detailId(FeatureDetailSection.DeveloperOptions.name),
-        R.string.detail_title_developer_options, Icons.Rounded.Code,
-        section = FeatureDetailSection.DeveloperOptions
-    ),
-    BottomNavEntry(
         BottomNav.detailId(FeatureDetailSection.About.name),
         R.string.detail_title_about, Icons.Rounded.Info,
         section = FeatureDetailSection.About
