@@ -71,6 +71,9 @@ class EdgeGestureHost(
     // l'urgence, l'écran éteint et les exceptions « panneaux
     // interdits » comme les épingles et le mode une main.
     private val statsStrip = StatsStripOverlayController(service)
+    // Clavier : son paquet ne doit jamais devenir l'application
+    // courante (hypothèse Miai 2026-12-27, bande de stats).
+    private val inputMethods = InputMethodPackageCache(service)
     // Filtre d'écran (#13) : voile plein écran non tactile en
     // permanence, coupé par l'urgence, l'écran éteint et l'arrêt
     // comme les autres surfaces ; pas par l'exception « panneaux
@@ -578,7 +581,15 @@ class EdgeGestureHost(
             }
             return
         }
-        if (eventPackage == "com.android.systemui") return
+        // Null/inconnu/clavier/SystemUI : ignorés, la dernière
+        // vraie application (et sa position de bande) est gardée.
+        if (!ForegroundPackagePolicy.isRealApp(
+                eventPackage, service.packageName,
+                inputMethods.isInputMethodPackage(eventPackage)
+            )
+        ) {
+            return
+        }
         val wasInApp = inApp
         inApp = false
         if (eventPackage != foregroundPackage) {
@@ -624,8 +635,12 @@ class EdgeGestureHost(
      * propre retombent sur la position globale ou le bord.
      */
     fun onForegroundPackageResolved(packageName: String?) {
-        if (packageName.isNullOrBlank() ||
-            packageName == "com.android.systemui"
+        if (packageName.isNullOrBlank()) return
+        if (packageName != service.packageName &&
+            !ForegroundPackagePolicy.isRealApp(
+                packageName, service.packageName,
+                inputMethods.isInputMethodPackage(packageName)
+            )
         ) {
             return
         }

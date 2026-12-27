@@ -249,7 +249,9 @@ data class StatsStripSettings(
 
         /** Nom de paquet plausible, borné (import tolérant). */
         fun isValidPackage(packageName: String?): Boolean =
-            !packageName.isNullOrBlank() && packageName.length <= 255 &&
+            !packageName.isNullOrBlank() && packageName != "null" &&
+                packageName != "com.android.systemui" &&
+                '.' in packageName && packageName.length <= 255 &&
                 packageName.all { it.isLetterOrDigit() || it == '.' || it == '_' }
 
         /** Rythmes proposés, du plus vif au plus économe. */

@@ -440,7 +440,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         foregroundFromWindows: Boolean
     ) {
         val openedPackage = event?.packageName?.toString()
-        if (openedPackage.isNullOrEmpty() ||
+        if (openedPackage.isNullOrEmpty() || openedPackage == "null" ||
             openedPackage == packageName ||
             openedPackage == "com.android.systemui" ||
             inputMethods.isInputMethodPackage(openedPackage)
