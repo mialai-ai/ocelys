@@ -23,9 +23,23 @@ import com.agupta07505.smartisland.util.IslandHaptics
 import com.agupta07505.smartisland.util.SystemAnimScale
 import kotlin.coroutines.coroutineContext
 
-/** Expand / collapse buzz, follows the real state change whatever caused it (tap, swipe, a card opening itself). */
+/** Fenêtre pendant laquelle un toucher explique encore le buzz. */
+private const val USER_TOUCH_WINDOW_MS = 2_000L
+
+/**
+ * Expand / collapse buzz. Issue #44 (vibrations orphelines) : il ne
+ * part que si un toucher récent sur l'île l'explique. Une carte qui
+ * s'ouvre toute seule, une fermeture automatique ou un retour
+ * système ne vibrent plus dans le vide ; la décision est notée
+ * dans l'historique diagnostic des vibrations.
+ */
 @Composable
-internal fun ExpandCollapseHapticEffect(expanded: Boolean, wiring: IslandWiring, launcherOpen: Boolean = false) {
+internal fun ExpandCollapseHapticEffect(
+    expanded: Boolean,
+    wiring: IslandWiring,
+    launcherOpen: Boolean = false,
+    lastUserTouchMs: () -> Long = { System.currentTimeMillis() }
+) {
     val hapticContext = LocalContext.current
     var hapticExpandedSeen by remember { mutableStateOf(expanded) }
     LaunchedEffect(expanded) {
@@ -33,6 +47,13 @@ internal fun ExpandCollapseHapticEffect(expanded: Boolean, wiring: IslandWiring,
             hapticExpandedSeen = expanded
             // the app-shortcuts launcher opens silently (it is not a card expanding)
             if (expanded && launcherOpen) return@LaunchedEffect
+            if (System.currentTimeMillis() - lastUserTouchMs() > USER_TOUCH_WINDOW_MS) {
+                com.agupta07505.smartisland.util.VibrationHistory.recordSuppressed(
+                    if (expanded) "île Expand" else "île Collapse",
+                    "automatique sans toucher"
+                )
+                return@LaunchedEffect
+            }
             IslandHaptics.play(
                 hapticContext,
                 HapticStrength.fromId(wiring.view.settings.hapticStrength),
@@ -53,7 +74,12 @@ internal fun AnimScaleProbeEffect() {
 }
 
 @Composable
-internal fun MergeTouchHapticEffect(layout: IslandLayout, secondary: IslandSecondary, wiring: IslandWiring) {
+internal fun MergeTouchHapticEffect(
+    layout: IslandLayout,
+    secondary: IslandSecondary,
+    wiring: IslandWiring,
+    lastUserTouchMs: () -> Long = { System.currentTimeMillis() }
+) {
     val hapticContext = LocalContext.current
     // light tick when the merging cutouts first touch, follows the haptic strength setting
     val mergeSecondary by rememberUpdatedState(secondary)
@@ -74,7 +100,10 @@ internal fun MergeTouchHapticEffect(layout: IslandLayout, secondary: IslandSecon
                 mergeLayout.safeWidth.value,
                 mergeSecondary.anims.bubbleWidth.value.value
             )
+            // Issue #44 : le tick de fusion ne part que sous le
+            // doigt ; une fusion automatique ne vibre pas seule.
             if (!wiring.view.expanded && !SystemAnimScale.animationsOff() &&
+                System.currentTimeMillis() - lastUserTouchMs() <= USER_TOUCH_WINDOW_MS &&
                 mergeTouchCrossed(previous, now, contact)
             ) {
                 IslandHaptics.play(hapticContext, HapticStrength.fromId(wiring.view.settings.hapticStrength),

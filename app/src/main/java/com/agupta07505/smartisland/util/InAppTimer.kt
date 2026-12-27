@@ -163,7 +163,8 @@ object InAppTimer {
                 app,
                 VibrationEffect.createWaveform(
                     longArrayOf(0, 400, 250, 400, 250, 400), -1
-                )
+                ),
+                source = "minuteur"
             )
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "Could not vibrate for the timer", e)

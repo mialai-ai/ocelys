@@ -43,6 +43,24 @@ data class OcelysIslandExtras(
     val burnInAmplitudeDp: Float = 2f,
     val burnInIntervalMinutes: Int = 5,
     val burnInOpacityVariation: Boolean = false,
+    /**
+     * Issue #27 : exceptions de l'anti-marquage global ci-dessus.
+     * Le micro-décalage ne couvrait que la pilule ; les éléments
+     * flottants (boutons, barres, poignées arc et dock) et la
+     * bande de statistiques restent fixes des heures, trou réel.
+     * Vrai par défaut = suit le global (désactivé par défaut, donc
+     * rien ne bouge sans l'interrupteur global) ; décocher une
+     * surface l'exclut sans couper les autres.
+     */
+    val burnInElements: Boolean = true,
+    val burnInStatsStrip: Boolean = true,
+    /**
+     * Issue #30 : carte batterie développée, température en gros
+     * à la place du pourcentage (le pourcentage passe dans la
+     * ligne de détail). Désactivé par défaut ; température
+     * inconnue = pourcentage en gros comme avant.
+     */
+    val batteryTempBig: Boolean = false,
     // Idée 15 — tâche/note épinglée temporairement.
     val pinnedNoteEnabled: Boolean = false,
     val breezyCardEnabled: Boolean = false,
@@ -99,6 +117,9 @@ data class OcelysIslandExtras(
         put("burnInAmplitudeDp", burnInAmplitudeDp.toDouble())
         put("burnInIntervalMinutes", burnInIntervalMinutes)
         put("burnInOpacityVariation", burnInOpacityVariation)
+        put("burnInElements", burnInElements)
+        put("burnInStatsStrip", burnInStatsStrip)
+        put("batteryTempBig", batteryTempBig)
         put("pinnedNoteEnabled", pinnedNoteEnabled)
         put("breezyCardEnabled", breezyCardEnabled)
         put("tasksOrgCardEnabled", tasksOrgCardEnabled)
@@ -194,6 +215,9 @@ data class OcelysIslandExtras(
                 burnInAmplitudeDp = float("burnInAmplitudeDp", 2f, 0.5f, 4f),
                 burnInIntervalMinutes = int("burnInIntervalMinutes", 5, 1, 60),
                 burnInOpacityVariation = bool("burnInOpacityVariation", false),
+                burnInElements = bool("burnInElements", true),
+                burnInStatsStrip = bool("burnInStatsStrip", true),
+                batteryTempBig = bool("batteryTempBig", false),
                 pinnedNoteEnabled = bool("pinnedNoteEnabled", false),
                 breezyCardEnabled = bool("breezyCardEnabled", false),
                 tasksOrgCardEnabled = bool("tasksOrgCardEnabled", false),
@@ -255,6 +279,26 @@ object OcelysIslandRules {
     /** Variation d'opacité anti-marquage, très légère (0,92 à 1). */
     fun burnInAlpha(step: Long, variation: Boolean): Float =
         if (!variation) 1f else 0.92f + 0.02f * Math.floorMod(step, 5L).toInt()
+
+    /**
+     * Décalage anti-marquage d'une surface collée à un bord
+     * latéral (poignée arc/dock) : jamais vers l'extérieur, sinon
+     * la poignée serait rognée par le bord de l'écran. Le cycle
+     * vertical reste entier, l'horizontal est replié vers
+     * l'intérieur. [edge] null = surface libre, cycle complet.
+     */
+    fun burnInOffsetForEdge(
+        step: Long,
+        amplitudeDp: Float,
+        edge: ElementEdge?
+    ): Pair<Float, Float> {
+        val (x, y) = burnInOffset(step, amplitudeDp)
+        return when (edge) {
+            null -> x to y
+            ElementEdge.Left -> kotlin.math.abs(x) to y
+            ElementEdge.Right -> -kotlin.math.abs(x) to y
+        }
+    }
 
     /** Décision de l'avertissement batterie chaude (DEMANDE-010). */
     data class HotBatteryDecision(val alert: Boolean, val announced: Boolean)
@@ -401,4 +445,37 @@ object OcelysIslandRules {
 
     fun formatMinutes(minutes: Int?): String =
         if (minutes == null) "--:--" else "%d:%02d".format(minutes / 60, minutes % 60)
+}
+
+/**
+ * Issue #27 : anti-marquage effectif d'une surface fixe hors île
+ * (éléments flottants, bande de statistiques). Valeur effective =
+ * interrupteur global ET exception de la surface ; amplitude et
+ * intervalle sont ceux du global, un seul réglage à entretenir.
+ * Les contrôleurs ne reçoivent que cette config résolue : aucun
+ * minuteur ne tourne si [enabled] est faux, et le minuteur est
+ * coupé avec la surface (écran éteint, urgence, désactivation).
+ */
+data class BurnInSurfaceConfig(
+    val enabled: Boolean = false,
+    val amplitudeDp: Float = 2f,
+    val intervalMinutes: Int = 5
+) {
+    companion object {
+        val Off = BurnInSurfaceConfig()
+
+        fun forElements(extras: OcelysIslandExtras): BurnInSurfaceConfig =
+            BurnInSurfaceConfig(
+                enabled = extras.burnInEnabled && extras.burnInElements,
+                amplitudeDp = extras.burnInAmplitudeDp,
+                intervalMinutes = extras.burnInIntervalMinutes
+            )
+
+        fun forStatsStrip(extras: OcelysIslandExtras): BurnInSurfaceConfig =
+            BurnInSurfaceConfig(
+                enabled = extras.burnInEnabled && extras.burnInStatsStrip,
+                amplitudeDp = extras.burnInAmplitudeDp,
+                intervalMinutes = extras.burnInIntervalMinutes
+            )
+    }
 }

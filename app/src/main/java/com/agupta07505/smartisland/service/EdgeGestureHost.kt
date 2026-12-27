@@ -71,6 +71,11 @@ class EdgeGestureHost(
     // l'urgence, l'écran éteint et les exceptions « panneaux
     // interdits » comme les épingles et le mode une main.
     private val statsStrip = StatsStripOverlayController(service)
+    // Filtre d'écran (#13) : voile plein écran non tactile en
+    // permanence, coupé par l'urgence, l'écran éteint et l'arrêt
+    // comme les autres surfaces ; pas par l'exception « panneaux
+    // interdits » (ce n'est pas un panneau, il ne capte rien).
+    private val screenFilter = ScreenFilterOverlayController(service)
     private val executor = EdgeGestureExecutor(
         service, { previousPackage }, notificationRepository,
         foregroundPackageProvider = {
@@ -238,6 +243,9 @@ class EdgeGestureHost(
             // La bande ne doit pas se photographier elle-même.
             statsStrip.invalidate()
             statsStrip.removeAll()
+            // Le voile du filtre ne doit pas teinter la capture.
+            screenFilter.invalidate()
+            screenFilter.removeAll()
         },
         // Capture : les surfaces ont été retirées avant la prise,
         // reconstruction forcée (signature effacée).
@@ -354,6 +362,38 @@ class EdgeGestureHost(
     // (flux distinct, aucun sondage). Vide par défaut.
     private var contextHidden: Set<com.agupta07505.smartisland.model.ContextHideSurface> =
         emptySet()
+
+    // Issue #27 : anti-marquage effectif des surfaces fixes hors
+    // île, résolu par le service depuis les réglages île (global
+    // + exceptions) et poussé ici à chaque changement, comme le
+    // masquage par contexte. Aucun sondage, aucun collecteur
+    // nouveau : le collecteur de réglages existant du service.
+    private var burnInElementsConfig =
+        com.agupta07505.smartisland.model.BurnInSurfaceConfig.Off
+    private var burnInStatsConfig =
+        com.agupta07505.smartisland.model.BurnInSurfaceConfig.Off
+
+    fun onBurnInChanged(
+        extras: com.agupta07505.smartisland.model.OcelysIslandExtras
+    ) {
+        val elementsConfig = com.agupta07505.smartisland.model
+            .BurnInSurfaceConfig.forElements(extras)
+        val statsConfig = com.agupta07505.smartisland.model
+            .BurnInSurfaceConfig.forStatsStrip(extras)
+        if (elementsConfig == burnInElementsConfig &&
+            statsConfig == burnInStatsConfig
+        ) {
+            return
+        }
+        burnInElementsConfig = elementsConfig
+        burnInStatsConfig = statsConfig
+        // Appliqué tout de suite aux surfaces déjà affichées,
+        // sans reconstruire leurs fenêtres ; écran éteint, les
+        // contrôleurs n'ont aucune vue et leurs minuteurs restent
+        // coupés, la reprise passe par refresh().
+        elements.setBurnIn(elementsConfig)
+        statsStrip.setBurnIn(statsConfig)
+    }
 
     fun onContextHideChanged(
         surfaces: Set<com.agupta07505.smartisland.model.ContextHideSurface>
@@ -497,6 +537,7 @@ class EdgeGestureHost(
         scrollPanel.removeAll()
         clearGesturePause()
         statsStrip.removeAll()
+        screenFilter.removeAll()
         executor.shutdown()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
@@ -513,6 +554,7 @@ class EdgeGestureHost(
         oneHand.invalidate()
         scrollPanel.invalidate()
         statsStrip.invalidate()
+        screenFilter.invalidate()
         refresh()
     }
 
@@ -607,6 +649,9 @@ class EdgeGestureHost(
         // Urgence Haut-Bas-Haut-Bas : la bande de statistiques aussi,
         // minuteur compris.
         statsStrip.removeAll()
+        // Urgence Haut-Bas-Haut-Bas : le voile du filtre aussi,
+        // même s'il est non tactile (retrait immédiat et visible).
+        screenFilter.removeAll()
     }
 
     // BUG-075 : pause transitoire des zones de gestes (10 s),
@@ -769,12 +814,14 @@ class EdgeGestureHost(
         scrollPanel.removeAll()
         clearGesturePause()
         statsStrip.removeAll()
+        screenFilter.removeAll()
         overlay.invalidate()
         elements.invalidate()
         pins.invalidate()
         oneHand.invalidate()
         scrollPanel.invalidate()
         statsStrip.invalidate()
+        screenFilter.invalidate()
     }
 
     /**
@@ -792,7 +839,7 @@ class EdgeGestureHost(
             (settings.activeInApp || !inApp) &&
             overlay.activeZoneCount == 0 &&
             settings.zones.any {
-                it.enabled && (it.hasAnyAction() || settings.showZones)
+                it.enabled && (it.hasAnyAction() || settings.zoneVisible(it))
             }
 
     fun reactivateOverlays() {
@@ -810,6 +857,7 @@ class EdgeGestureHost(
         oneHand.invalidate()
         scrollPanel.invalidate()
         statsStrip.invalidate()
+        screenFilter.invalidate()
         visualAutomation.onSettingsChanged(VisualAutomationStore.load(service))
         restartProfileTimer()
         refresh()
@@ -852,6 +900,9 @@ class EdgeGestureHost(
         // Quiescence : bande retirée et minuteur arrêté écran
         // éteint, aucune lecture de statistiques en veille.
         statsStrip.removeAll()
+        // Quiescence : voile du filtre retiré écran éteint/AOD,
+        // aucune fenêtre ne reste attachée en veille.
+        screenFilter.removeAll()
     }
 
     fun onScreenOn() {
@@ -921,6 +972,7 @@ class EdgeGestureHost(
         scrollPanel.removeAll()
         clearGesturePause()
             statsStrip.removeAll()
+            screenFilter.removeAll()
             return
         }
         val calendar = Calendar.getInstance()
@@ -952,6 +1004,8 @@ class EdgeGestureHost(
             System.identityHashCode(pinsSettings),
             System.identityHashCode(appProfiles),
             accentColor.value,
+            burnInElementsConfig,
+            burnInStatsConfig,
             inApp,
             keyboardOpen,
             contextHidden,
@@ -970,8 +1024,11 @@ class EdgeGestureHost(
             if (toolsSettings.statsStrip.enabled &&
                 toolsSettings.statsStrip.perAppPosition
             ) {
+                // Issue #42 : dans Ocelys, la bande montre la
+                // position globale (celle qu'on y déplace), pas une
+                // position « pour Ocelys ».
                 toolsSettings.statsStrip.positionFor(
-                    if (inApp) service.packageName else foregroundPackage
+                    if (inApp) null else foregroundPackage
                 )
             } else {
                 null
@@ -1016,15 +1073,20 @@ class EdgeGestureHost(
         overlay.update(
             keyboardFiltered, accentColor.value.toInt(), visible,
             compoundKeys = compoundKeys(),
-            twoFingerActions = twoFingerEdgeActions()
+            twoFingerActions = twoFingerEdgeActions(),
+            twoFingerPreviewEnabled = toolsSettings.twoFingerPreviewEnabled
         )
         val elementsVisible = (elementsSettings.activeInApp || !inApp) &&
             com.agupta07505.smartisland.model.ContextHideSurface.Elements !in contextHidden
+        elements.setBurnIn(burnInElementsConfig)
         elements.update(
             effectiveElements, elementsVisible,
             swipeHoldMs = settings.swipeHoldMs,
             compoundKeys = compoundKeys(),
-            twoFingerActions = twoFingerElementActions()
+            twoFingerActions = twoFingerElementActions(),
+            twoFingerPreviewEnabled = toolsSettings.twoFingerPreviewEnabled,
+            previewDisplay = settings.previewDisplay,
+            accentColor = accentColor.value.toInt()
         )
         // Épingles : visibles d'une app à l'autre, sauf exception
         // « panneaux interdits » de l'app au premier plan (phase 1).
@@ -1046,6 +1108,7 @@ class EdgeGestureHost(
         // l'exception « panneaux interdits » de l'app au premier
         // plan. Le paquet au premier plan (événements existants,
         // aucun sondage) sert à la position par application.
+        statsStrip.setBurnIn(burnInStatsConfig)
         statsStrip.update(
             toolsSettings,
             allowed = appOverride?.panels != false &&
@@ -1056,6 +1119,14 @@ class EdgeGestureHost(
                 foregroundPackage
             }
         )
+        // Filtre d'écran (#13) : voile non tactile, visible aussi
+        // dans Ocelys (aperçu direct pendant le réglage de
+        // l'intensité). Ni l'exception « panneaux interdits » ni le
+        // masquage de contexte ne le coupent : il ne capte aucun
+        // toucher et son but est justement de couvrir tout
+        // l'affichage. Urgence et écran éteint, eux, le retirent
+        // (branches ci-dessus et onScreenOff).
+        screenFilter.update(toolsSettings.screenFilter)
         // Posée seulement après application complète : un échec en
         // cours de route laisse la prochaine demande reconstruire.
         lastRefreshSignature = signature

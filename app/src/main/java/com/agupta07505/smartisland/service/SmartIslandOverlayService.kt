@@ -829,7 +829,8 @@ class SmartIslandOverlayService : AccessibilityService() {
             this,
             android.os.VibrationEffect.createWaveform(
                 longArrayOf(0, 180, 90, 180), -1
-            )
+            ),
+            source = "urgence volume"
         )
         if (viewModelHolder.ready) viewModel.collapse()
         edgeGestures?.emergencyStop()
@@ -1031,6 +1032,12 @@ class SmartIslandOverlayService : AccessibilityService() {
                         updateAccessibilityEventTypes(force = true)
                     }
                     host.start()
+                    // Issue #27 : config anti-marquage initiale,
+                    // les changements suivent le collecteur de
+                    // réglages existant ci-dessous.
+                    host.onBurnInChanged(
+                        viewModel.settingsSnapshot().ocelysExtras()
+                    )
                 }
         }
     }
@@ -1261,6 +1268,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             runSuspendCatchingLogged(TAG, "Settings collector failed") {
                 repository.settings.collect { settings ->
                     gestureAccent.value = settings.accentColor
+                    edgeGestures?.onBurnInChanged(settings.ocelysExtras())
                     if (destroyed) return@collect
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     reconcileSystemEventReceiver(settings)
@@ -1416,6 +1424,18 @@ class SmartIslandOverlayService : AccessibilityService() {
             viewModel.expandedSurfaceBounds.map { it?.bottom ?: 0 }
                 .distinctUntilChanged()
         )
+        // Issue #58 : le relais tactile suit la coquille repliée
+        // élargie (pulse, texte défilant). Quantifié par pas de
+        // 16 px : pendant le ressort d'élargissement, quelques
+        // relayouts bornés, aucun au repos.
+        launchRelayoutOn(
+            "Collapsed-surface collector failed",
+            viewModel.collapsedSurfaceBounds.map { bounds ->
+                bounds?.let {
+                    listOf(it.left / 16, it.top / 16, it.right / 16, it.bottom / 16)
+                }
+            }.distinctUntilChanged()
+        )
     }
 
     /** Re-applies the window layout each time [trigger] changes, while the island is on. */
@@ -1493,6 +1513,11 @@ class SmartIslandOverlayService : AccessibilityService() {
             viewModel.isInputActive.value,
             viewModel.autoExpanded.value,
             viewModel.expandedSurfaceBounds.value?.bottom ?: 0,
+            // Issue #58 : bornes repliées quantifiées, même pas
+            // que le collecteur ci-dessus.
+            viewModel.collapsedSurfaceBounds.value?.let {
+                listOf(it.left / 16, it.top / 16, it.right / 16, it.bottom / 16)
+            },
             viewModel.landscapeWidgetPill.value,
             viewModel.idleDot.value,
             widgetWindowOpen,
@@ -2227,6 +2252,35 @@ class SmartIslandOverlayService : AccessibilityService() {
                     settings, isLandscape, group.rect.bottom, group.mainLeftPx
                 )?.let { rect.union(it) }
                 rect
+            }
+        }
+        // Issue #58 : union avec la coquille repliée réelle. Le
+        // pulse d'une notification (texte défilant) élargit la
+        // pilule bien au-delà du groupe au repos ; sans cette
+        // union, un appui sur le texte traversait vers
+        // l'application et la notification semblait incliquable.
+        // Bornes gardées : hauteur de pilule seulement (jamais une
+        // surface développée périmée), écran seulement, pas de
+        // 16 px pour ne pas relayouter à chaque image du ressort.
+        if (!viewModel.fullscreenHidden.value) {
+            viewModel.collapsedSurfaceBounds.value?.let { shell ->
+                val maxShellHeightPx =
+                    ((settings.height + 32f) * density).toInt()
+                if (shell.width() > 0 && shell.height() in 1..maxShellHeightPx) {
+                    val padPx = (4f * density).toInt()
+                    // Bornes dans la fenêtre : le décalage visualY
+                    // est appliqué une seule fois, plus bas.
+                    val shellRect = Rect(
+                        (shell.left - padPx).coerceAtLeast(0),
+                        shell.top,
+                        (shell.right + padPx)
+                            .coerceAtMost(rotation.screenWidthPxNow()),
+                        shell.bottom
+                    )
+                    base.union(shellRect)
+                    base.left = (base.left / 16) * 16
+                    base.right = ((base.right + 15) / 16) * 16
+                }
             }
         }
         val screenRect = Rect(base).apply { offset(0, visualY) }

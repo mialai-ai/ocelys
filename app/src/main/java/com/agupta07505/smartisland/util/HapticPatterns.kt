@@ -42,21 +42,26 @@ object HapticPatterns {
         playPattern(
             context,
             tools.hapticPatternFor(event, action),
-            tools.hapticIntensityPercent
+            tools.hapticIntensityPercent,
+            source = "motif " + event.name +
+                (action?.let { " (" + it.name + ")" } ?: "")
         )
     }
 
     /** Aperçu depuis les réglages : mêmes deux coches vibrations. */
     fun preview(context: Context, pattern: HapticPattern, intensityPercent: Float) {
-        playPattern(context, pattern, intensityPercent)
+        playPattern(context, pattern, intensityPercent, source = "aperçu de motif")
     }
 
     private fun playPattern(
         context: Context,
         pattern: HapticPattern,
-        intensityPercent: Float
+        intensityPercent: Float,
+        source: String
     ) {
         if (!VibrationGate.shouldVibrate(context)) return
+        // Issue #44 : historique + regroupement des doubles.
+        if (!VibrationHistory.claim(source)) return
         val (timings, amplitudes) = waveform(pattern, intensityPercent)
         runCatching {
             val vibrator = vibratorOf(context) ?: return

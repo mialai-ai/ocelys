@@ -128,6 +128,7 @@ fun IslandOverlayView(
     onSwitchSibling: (forward: Boolean) -> Boolean = { false },
     onTogglePillHidden: () -> Unit = {},
     onExpandedSurfaceBounds: (Rect?) -> Unit = {},
+    onCollapsedSurfaceBounds: (Rect?) -> Unit = {},
     onUserEngaged: () -> Unit = {},
     /** A tap swap begins (true) or is over (false). */
     onSwapBusyChange: (Boolean) -> Unit = {},
@@ -177,7 +178,8 @@ fun IslandOverlayView(
                 toggle = onToggleExpanded,
                 setExpanded = onSetExpanded ?: { target -> if (expandedNowState.value != target) onToggleNow.value() },
                 dragExpand = onDragExpand,
-                reportSurfaceBounds = onExpandedSurfaceBounds
+                reportSurfaceBounds = onExpandedSurfaceBounds,
+                reportCollapsedSurfaceBounds = onCollapsedSurfaceBounds
             ),
             card = CardActions(
                 selectPage = selectFromPill,
@@ -220,7 +222,10 @@ fun IslandOverlayView(
             textSelecting = textSelecting
         )
     )
-    ExpandCollapseHapticEffect(expanded, wiring, launcherOpen = appsLauncherOpen)
+    ExpandCollapseHapticEffect(
+        expanded, wiring, launcherOpen = appsLauncherOpen,
+        lastUserTouchMs = { ui.lastRealTouchMs }
+    )
 
     WireInteractionCallbacks(
         ui, onUserEngaged, onSwipeActive, onDragActive, onHandleHeld, onHandleTap, onTickPillHold
@@ -495,7 +500,7 @@ fun IslandOverlayView(
     )
     BubbleSwellEffect(bubbleSwell, swellPulsingId, secondary.cards.secondaryNotification?.key, animSpeedNow, collapsedPulse.morphedFromId)
     AnimScaleProbeEffect()
-    MergeTouchHapticEffect(layout, secondary, wiring)
+    MergeTouchHapticEffect(layout, secondary, wiring) { ui.lastRealTouchMs }
     SecondaryApartEffect(secondary, ui, wiring, onSecondaryApartChange, frozenMinimal)
 
     // Hiding sinks the island into the camera (model/HideSink.kt): auto-hide, hide when idle, the edge pill's hold, and

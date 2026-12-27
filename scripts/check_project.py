@@ -152,10 +152,26 @@ if "fun canonical()" not in tools_model:
 overlay=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ToolsOverlay.kt").read_text()
 if "panelExplanation" not in overlay or "tools_panel_info" not in overlay:
     errors.append("Explications des panneaux sans bouton info replié (DEMANDE-009)")
+# Traduction retirée (moteur abandonné, décision de Miai) : ni
+# action, ni panneau, ni dictionnaire ; migration des anciens
+# réglages par repli « Aucune » ; copier le texte, OCR et
+# ouverture externe générique conservés.
+edge_gestures=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/EdgeGestures.kt").read_text()
+if "TRANSLATE_SCREEN_TEXT" in edge_gestures or "TRANSLATE_SCREEN_TEXT" in catalog:
+    errors.append("Action traduction encore présente (retrait traduction)")
+if "action == GestureAction.NONE" not in edge_gestures:
+    errors.append("Migration action retirée sans repli Aucune (retrait traduction)")
+if "PanelKind.ScreenTranslate" in tools_model or "val translateScreenEnabled" in tools_model:
+    errors.append("Panneau/réglage traduction encore présents (retrait traduction)")
+if "buildScreenTranslate" in overlay or "ScreenTranslator" in overlay:
+    errors.append("Panneau traduction encore présent (retrait traduction)")
+if "openTextInExternalApp" not in overlay or "ACTION_PROCESS_TEXT" not in overlay:
+    errors.append("Ouverture externe générique perdue (retrait traduction)")
+if (ROOT/"app/src/main/java/com/agupta07505/smartisland/model/ScreenTranslate.kt").exists():
+    errors.append("ScreenTranslate.kt encore présent (retrait traduction)")
 for intro in ["label(context.getString(R.string.app_drawer_desc))",
               "label(context.getString(R.string.pins_panel_intro))",
-              "label(context.getString(R.string.copy_screen_intro))",
-              "label(context.getString(R.string.translate_screen_intro))"]:
+              "label(context.getString(R.string.copy_screen_intro))"]:
     if intro in overlay:
         errors.append(f"Pavé d'explication revenu en haut d'un panneau : {intro} (DEMANDE-009)")
 # DEMANDE-011 : bande de statistiques opt-in désactivée par
@@ -620,6 +636,65 @@ for _token in ["SnapshotFlowProbe", "onSnapshotFlowEmission",
                "émissions snapshotFlow"]:
     if _token not in _diag:
         errors.append(f"Compteur émissions snapshotFlow absent : {_token} (BUG-020)")
+
+# Lot C (#19/#20/#53/#32) : aperçu éléments/deux doigts et mémo
+# désactivés par défaut, site web http/https seulement revalidé à
+# l'exécution et à l'import, aucun réseau, OCR tableaux avec repli
+# sur le texte brut.
+_elements_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/Elements.kt").read_text()
+if "val previewEnabled: Boolean = false" not in _elements_model or _elements_model.count("previewEnabled") < 3:
+    errors.append("Aperçu éléments absent ou non désactivé par défaut (#19)")
+if "val twoFingerPreviewEnabled: Boolean = false" not in tools_model or tools_model.count("twoFingerPreviewEnabled") < 3:
+    errors.append("Aperçu deux doigts absent ou non désactivé par défaut (#19)")
+if "val gestureMemoPanelEnabled: Boolean = false" not in tools_model or tools_model.count("gestureMemoPanelEnabled") < 3:
+    errors.append("Panneau mémo absent ou non désactivé par défaut (#20)")
+_website=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/WebsiteUrl.kt").read_text()
+for _token in ["hasForeignScheme", "userInfo", "https://"]:
+    if _token not in _website:
+        errors.append(f"Validation site web incomplète : {_token} (#53)")
+_executor=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/EdgeGestureExecutor.kt").read_text()
+if "WebsiteUrl" not in _executor or "normalize" not in _executor or "CATEGORY_BROWSABLE" not in _executor:
+    errors.append("Site web sans revalidation à l'exécution (#53)")
+if "OPEN_WEBSITE" not in catalog or "GESTURE_MEMO_PANEL" not in catalog:
+    errors.append("Actions site web / mémo absentes du catalogue (#53/#20)")
+_visual_policy=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/VisualAutomation.kt").read_text()
+if "GestureAction.OPEN_WEBSITE" not in _visual_policy:
+    errors.append("Site web possible depuis une règle automatique (#53)")
+_ocr_table=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/OcrTableText.kt").read_text()
+if "return fallback" not in _ocr_table or "MIN_GAP_ROW_RATIO" not in _ocr_table:
+    errors.append("OCR tableaux sans repli texte brut (#32)")
+if "OcrTableText" not in _ocr:
+    errors.append("OCR tableaux non branché dans OcrModels (#32)")
+_memo=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/GestureMemo.kt").read_text()
+if "MAX_ENTRIES" not in _memo or "GestureMemoBuilder" not in _memo:
+    errors.append("Mémo Mes gestes absent ou non borné (#20)")
+_two_finger=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/TwoFingerTouch.kt").read_text()
+if "previewEnabled" not in _two_finger or "closePreview" not in _two_finger:
+    errors.append("Aperçu deux doigts absent du détecteur (#19)")
+
+# Lot E (#13/#14/#29) : filtre d'écran opt-in désactivé par défaut,
+# voile plein écran mais FLAG_NOT_TOUCHABLE en permanence (BUG-005),
+# aucun enregistreur maison (pas de MediaProjection, #14 = tuile
+# système), aucune permission activité/santé imposée (#29 en spec).
+_filter_model=(ROOT/"app/src/main/java/com/agupta07505/smartisland/model/ScreenFilter.kt").read_text()
+if "val enabled: Boolean = false" not in _filter_model or "val active: Boolean = false" not in _filter_model:
+    errors.append("Filtre d'écran non désactivé par défaut (#13)")
+if "MAX_INTENSITY_PERCENT = 80f" not in _filter_model:
+    errors.append("Intensité du filtre d'écran non plafonnée (#13)")
+_filter_overlay=(ROOT/"app/src/main/java/com/agupta07505/smartisland/service/ScreenFilterOverlay.kt").read_text()
+if "FLAG_NOT_TOUCHABLE" not in _filter_overlay:
+    errors.append("Voile du filtre d'écran tactile (#13, BUG-005)")
+if "setOnTouchListener" in _filter_overlay:
+    errors.append("Écouteur tactile sur le voile du filtre d'écran (#13)")
+for _rel in ["app/src/main/AndroidManifest.xml"]:
+    _t=(ROOT/_rel).read_text()
+    for _perm in ["ACTIVITY_RECOGNITION", "BODY_SENSORS", "RECORD_AUDIO", "FOREGROUND_SERVICE_MEDIA_PROJECTION"]:
+        if _perm in _t:
+            errors.append(f"Permission {_perm} imposée sans décision (lot E)")
+for _f in (ROOT/"app/src/main/java").rglob("*.kt"):
+    _src=_f.read_text(errors="ignore")
+    if "android.media.projection" in _src or "createVirtualDisplay" in _src:
+        errors.append(f"MediaProjection maison détecté dans {_f.relative_to(ROOT)} (#14)")
 
 if errors:
     print("Contrôles : ÉCHEC"); [print(" -",e) for e in errors]; sys.exit(1)

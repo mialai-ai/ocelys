@@ -39,9 +39,9 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -543,16 +543,61 @@ class VisualAutomationEngine(
         }
     }
 
+
+    /**
+     * Issue #26 : bouton compact des surfaces d'enregistrement.
+     * Les Button par défaut (largeur minimale, marges internes et
+     * fond système) rendaient la pilule énorme : texte complet +
+     * « Arrêter » + « Annuler » dépassaient la largeur d'écran, la
+     * fenêtre WRAP_CONTENT était rognée et un bouton devenait
+     * incliquable. Ici : pilule dessinée, hauteur tactile 48 dp,
+     * largeur au texte, jamais de minimum imposé.
+     */
+    private fun compactButton(
+        label: String,
+        primary: Boolean,
+        onClick: () -> Unit
+    ): TextView {
+        val density = service.resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        return TextView(service).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = false
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(
+                    if (primary) Color.rgb(178, 44, 44)
+                    else Color.argb(46, 255, 255, 255)
+                )
+            }
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.marginStart = dp(8)
+            layoutParams = params
+            setOnClickListener { onClick() }
+        }
+    }
+
     private fun showRecordingPill() {
         val windowManager = service.getSystemService(
             Context.WINDOW_SERVICE
         ) as? WindowManager ?: return
         val density = service.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
+        val screenWidth = service.resources.displayMetrics.widthPixels
         val pill = LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(8), dp(8))
+            setPadding(dp(16), dp(6), dp(8), dp(6))
             background = GradientDrawable().apply {
                 cornerRadius = dp(999).toFloat()
                 setColor(Color.rgb(24, 24, 28))
@@ -563,18 +608,27 @@ class VisualAutomationEngine(
             setTextColor(Color.WHITE)
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
+            // Le libellé cède la place aux boutons, jamais l'inverse :
+            // tronqué proprement plutôt que boutons hors écran.
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        pill.addView(recordingCountView)
-        pill.addView(Button(service).apply {
-            text = service.getString(R.string.recorder_stop)
-            setOnClickListener { stopRecording() }
-        })
-        pill.addView(Button(service).apply {
-            text = service.getString(R.string.recorder_cancel)
-            setOnClickListener { cancelRecording() }
-        })
+        pill.addView(
+            recordingCountView,
+            LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+        )
+        pill.addView(compactButton(
+            service.getString(R.string.recorder_stop), primary = true
+        ) { stopRecording() })
+        pill.addView(compactButton(
+            service.getString(R.string.recorder_cancel), primary = false
+        ) { cancelRecording() })
+        // Largeur bornée à l'écran (issue #26) : la pilule ne peut
+        // plus dépasser ni être rognée, boutons toujours cliquables.
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            minOf(dp(380), (screenWidth * 0.94f).toInt()),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -827,19 +881,13 @@ class VisualAutomationEngine(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
         }
-        buttons.addView(Button(service).apply {
-            this.text = refuseLabel
-            setOnClickListener {
-                dismissSequenceCard()
-                onRefuse()
-            }
+        buttons.addView(compactButton(refuseLabel, primary = false) {
+            dismissSequenceCard()
+            onRefuse()
         })
-        buttons.addView(Button(service).apply {
-            this.text = acceptLabel
-            setOnClickListener {
-                dismissSequenceCard()
-                onAccept()
-            }
+        buttons.addView(compactButton(acceptLabel, primary = true) {
+            dismissSequenceCard()
+            onAccept()
         })
         card.addView(buttons)
         val params = WindowManager.LayoutParams(
@@ -921,26 +969,24 @@ class VisualAutomationEngine(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
         }
-        buttons.addView(Button(service).apply {
-            text = service.getString(R.string.visual_confirm_refuse)
-            setOnClickListener {
-                dismissConfirmation(logOutcome = null)
-                log(match, VisualLogOutcome.Refused)
-            }
+        buttons.addView(compactButton(
+            service.getString(R.string.visual_confirm_refuse), primary = false
+        ) {
+            dismissConfirmation(logOutcome = null)
+            log(match, VisualLogOutcome.Refused)
         })
-        buttons.addView(Button(service).apply {
-            text = service.getString(R.string.visual_confirm_accept)
-            setOnClickListener {
-                dismissConfirmation(logOutcome = null)
-                // Re-scan frais : le nœud d'origine peut être périmé,
-                // et l'élément a pu disparaître entre-temps.
-                val fresh = freshMatch(rule)
-                if (fresh != null) {
-                    execute(fresh, VisualLogOutcome.Confirmed)
-                } else {
-                    log(match, VisualLogOutcome.ClickFailed)
-                    toast(service.getString(R.string.visual_click_failed))
-                }
+        buttons.addView(compactButton(
+            service.getString(R.string.visual_confirm_accept), primary = true
+        ) {
+            dismissConfirmation(logOutcome = null)
+            // Re-scan frais : le nœud d'origine peut être périmé,
+            // et l'élément a pu disparaître entre-temps.
+            val fresh = freshMatch(rule)
+            if (fresh != null) {
+                execute(fresh, VisualLogOutcome.Confirmed)
+            } else {
+                log(match, VisualLogOutcome.ClickFailed)
+                toast(service.getString(R.string.visual_click_failed))
             }
         })
         card.addView(buttons)

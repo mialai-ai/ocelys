@@ -423,7 +423,17 @@ internal class IslandInteractionState {
 
     var onUserTouch: (() -> Unit)? = null
 
+    /**
+     * Dernier toucher réel sur l'île (issue #44) : distinct de
+     * [userInteractionTimestamp], que des chemins automatiques
+     * rafraîchissent aussi (nouvelle carte, auto-masquage). Sert à
+     * ne vibrer l'ouverture/fermeture que si le doigt l'explique.
+     * 0 = aucun toucher depuis la création.
+     */
+    var lastRealTouchMs: Long = 0L
+
     fun userTouched() {
+        lastRealTouchMs = System.currentTimeMillis()
         touch()
         onUserTouch?.invoke()
     }

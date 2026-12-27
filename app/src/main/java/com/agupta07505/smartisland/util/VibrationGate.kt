@@ -70,16 +70,25 @@ object VibrationGate {
         return true
     }
 
-    /** Retour haptique d'une vue, coupé selon les deux coches. */
-    fun perform(view: View, constant: Int) {
-        if (shouldVibrate(view.context)) {
-            view.performHapticFeedback(constant)
-        }
+    /**
+     * Retour haptique d'une vue, coupé selon les deux coches.
+     * [source] nomme l'origine dans l'historique diagnostic
+     * (issue #44) ; regroupement des doubles vibrations inclus.
+     */
+    fun perform(view: View, constant: Int, source: String = "retour haptique") {
+        if (!shouldVibrate(view.context)) return
+        if (!VibrationHistory.claim(source)) return
+        view.performHapticFeedback(constant)
     }
 
-    /** Vibration directe (urgence, minuteur), même garde-fou. */
-    fun vibrate(context: Context, effect: VibrationEffect) {
+    /**
+     * Vibration directe (urgence, minuteur), même garde-fou.
+     * Jamais avalée par le regroupement : ce sont les deux
+     * vibrations qui doivent toujours partir.
+     */
+    fun vibrate(context: Context, effect: VibrationEffect, source: String = "vibration directe") {
         if (!shouldVibrate(context)) return
+        VibrationHistory.recordUrgent(source)
         runCatching {
             val vibrator = vibratorOf(context) ?: return
             if (vibrator.hasVibrator()) vibrator.vibrate(effect)

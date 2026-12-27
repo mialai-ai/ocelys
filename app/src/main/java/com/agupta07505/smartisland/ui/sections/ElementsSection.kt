@@ -230,6 +230,19 @@ fun ElementsSection() {
                     checked = settings.magneticSnap,
                     onCheckedChange = { update(settings.copy(magneticSnap = it)) }
                 )
+                // #19 : aperçu des gestes d'éléments, désactivé par
+                // défaut, même principe que les gestes de bord.
+                AppSwitchRow(
+                    title = stringResource(R.string.elements_preview),
+                    subtitle = stringResource(
+                        R.string.elements_preview_desc
+                    ),
+                    checked = settings.previewEnabled,
+                    onCheckedChange = {
+                        update(settings.copy(previewEnabled = it))
+                    },
+                    searchKey = "elements.preview"
+                )
                 SliderSettingItem(
                     label = stringResource(R.string.elements_double_tap_delay),
                     value = settings.doubleTapDelayMs,
@@ -377,6 +390,7 @@ fun ElementsSection() {
                     }
                     GestureAction.OPEN_APP, GestureAction.OPEN_APP_FLOATING,
                     GestureAction.OPEN_SPLIT_PAIR,
+                    GestureAction.OPEN_WEBSITE,
                     GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
                     GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE -> {

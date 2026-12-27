@@ -145,6 +145,16 @@ internal fun TwoFingerGesturesCard(
                 },
                 searchKey = "tools.twoFinger"
             )
+            // #19 : aperçu deux doigts, désactivé par défaut.
+            AppSwitchRow(
+                title = stringResource(R.string.two_finger_preview),
+                subtitle = stringResource(R.string.two_finger_preview_desc),
+                checked = tools.twoFingerPreviewEnabled,
+                onCheckedChange = {
+                    update(tools.copy(twoFingerPreviewEnabled = it))
+                },
+                searchKey = "tools.twoFingerPreview"
+            )
             SettingsDescription(stringResource(R.string.two_finger_how))
             SettingsDescription(stringResource(R.string.two_finger_limits))
 

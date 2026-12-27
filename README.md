@@ -59,9 +59,6 @@ Un seul catalogue partagé par gestes, île, éléments, macros et démos : rech
 ### OCR local (Tesseract)
 Reconnaissance de texte **100% locale** via Tesseract 5. Capture d'écran au premier plan sur action explicite, résultat en mémoire dans un panneau borné. Modèles anglais/français téléchargeables via **Ocelys Downloader** (extension séparée avec permission réseau).
 
-### Traduction assistée locale
-Dictionnaire embarqué anglais-français (mots et expressions courantes). Couverture affichée, mots inconnus inchangés. Ouverture dans une app de traduction installée sur appui explicite.
-
 ### Épingles par capture d'écran
 Épingler une zone de l'écran au premier plan avec annotations. **Consentement explicite, désactivé par défaut, révocable.**
 
@@ -83,7 +80,7 @@ Boussole, niveau, règle, lampe torche. Raccourcis internes des apps. Bande de s
 ### Intégrations locales
 - **Breezy Weather** : météo via partage local Gadgetbridge (opt-in)
 - **Tasks.org** : carte île en lecture seule (opt-in)
-- **Ocelys Downloader** : modèles OCR/traduction (extension séparée)
+- **Ocelys Downloader** : modèles OCR (extension séparée)
 
 ### Sécurité tactile
 **Raccourci d'urgence** : `Volume haut → bas → haut → bas` coupe tous les overlays instantanément. Invariants stricts : aucune fenêtre tactile plein écran durable, surfaces bornées à leur surface visible.
@@ -163,7 +160,7 @@ Ocelys est un projet indépendant, non affilié à Smart Island, Aura Island, Si
 - **GitHub Releases** : pré-releases automatiques à chaque mise à jour
 - **F-Droid** : métadonnées préparées, pas encore soumis
 
-Extension optionnelle : [Ocelys Downloader](https://github.com/mialai-ai/ocelys-downloader) (seule app du duo avec permission réseau, pour télécharger les modèles OCR/traduction).
+Extension optionnelle : [Ocelys Downloader](https://github.com/mialai-ai/ocelys-downloader) (seule app du duo avec permission réseau, pour télécharger les modèles OCR).
 
 ---
 

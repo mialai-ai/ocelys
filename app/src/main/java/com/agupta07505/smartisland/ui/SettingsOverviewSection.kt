@@ -173,6 +173,16 @@ internal fun AppearanceGroup(
 
         GroupRowDivider()
 
+        ClickableRowItem(
+            label = stringResource(R.string.card_bottom_nav_title),
+            infoDescription = stringResource(R.string.card_bottom_nav_desc),
+            icon = Icons.Rounded.Tune,
+            iconTint = MaterialTheme.colorScheme.secondary,
+            onClick = { onNavigateTo(FeatureDetailSection.BottomNav) }
+        )
+
+        GroupRowDivider()
+
         CollapsibleCard(
             title = stringResource(R.string.island_font_title),
             stateKey = "settings_appearance_fonts",

@@ -80,7 +80,7 @@ refusées sans modifier les réglages. Les consentements sensibles
   opt-in, absence propre si l'app n'est pas installée.
 - Tasks.org : carte île en lecture seule ; le panneau dédié et
   l'écriture ont été abandonnés (voir `HISTORIQUE.md`).
-- Ocelys Downloader : modèles OCR/traduction transmis en local,
+- Ocelys Downloader : modèles OCR transmis en local,
   voir `EXTENSION-DOWNLOADER.md`.
 - Minuteur : horloge système, aucun minuteur interne concurrent.
 

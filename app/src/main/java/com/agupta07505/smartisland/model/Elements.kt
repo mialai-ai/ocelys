@@ -289,6 +289,16 @@ data class ElementsSettings(
     val doubleTapDelayMs: Float = 320f,
     /** BUG-038 : animation spéciale du double tap, globale. */
     val doubleTapAnimation: DoubleTapAnimation = DoubleTapAnimation.DoubleRing,
+    /**
+     * #19 : aperçu et exploration des gestes d'éléments, même
+     * principe que l'aperçu des gestes de bord. Désactivé par
+     * défaut : désactivé, le comportement est strictement celui
+     * d'avant. Activé, une bulle montre l'action du glissé en
+     * cours, elle part au relâchement, et relâcher sur l'élément
+     * annule. Le contenu de la bulle suit le réglage d'affichage
+     * des gestes de bord (un seul style à régler).
+     */
+    val previewEnabled: Boolean = false,
     val elements: List<FloatingElement> = emptyList()
 ) {
     /** Style effectif d'un élément : surcharge si présente, sinon global. */
@@ -310,6 +320,7 @@ data class ElementsSettings(
         put("activationAnimation", activationAnimation.name)
         put("doubleTapDelayMs", doubleTapDelayMs.toDouble())
         put("doubleTapAnimation", doubleTapAnimation.name)
+        put("previewEnabled", previewEnabled)
         put("elements", JSONArray().apply { elements.forEach { put(it.toJson()) } })
     }
 
@@ -336,6 +347,8 @@ data class ElementsSettings(
                 doubleTapAnimation = DoubleTapAnimation.entries.firstOrNull {
                     it.name == json.optString("doubleTapAnimation", "")
                 } ?: DoubleTapAnimation.DoubleRing,
+                // #19 : absent des anciennes sauvegardes = désactivé.
+                previewEnabled = json.boolOr("previewEnabled", false),
                 elements = elements
             )
         }

@@ -717,6 +717,7 @@ class SmartIslandSettingsRepository(private val context: Context, profile: FoldP
         it[SettingsKeys.AppFaceIdStyle] = if (value == "cutout" || value == "square_tick") value else "square"
     }
     suspend fun setShowDemoSection(value: Boolean) = put(SettingsKeys.ShowDemoSection, value)
+    suspend fun setBottomNavItems(value: String) = put(SettingsKeys.BottomNavItems, value.take(512))
     suspend fun setRecordLogs(value: Boolean) = put(SettingsKeys.RecordLogs, value)
     suspend fun switchLayoutMode(toNotch: Boolean, compactFallback: CutoutFitPlan? = null) = editSafely {
         SettingsLayoutWriter.switchLayoutMode(it, toNotch, compactFallback, teardropPhone)

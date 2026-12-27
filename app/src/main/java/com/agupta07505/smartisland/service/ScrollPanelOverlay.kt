@@ -76,6 +76,15 @@ class ScrollPanelOverlayController(
     private var lastInjectedFraction: Float = 0.5f
     private var lastInjectMs: Long = 0L
     private var dragging: Boolean = false
+    // Issue #25 : un seul geste injecté à la fois. Avant, le
+    // glissement injectait toutes les 110 ms des gestes de 90 à
+    // 300 ms : chacun annulait le précédent, le repli partait en
+    // rafale et la poignée semblait morte. La dernière cible
+    // demandée pendant un geste en cours est gardée et injectée
+    // à sa fin, jamais en parallèle.
+    private var injectInFlight: Boolean = false
+    private var pendingFraction: Float? = null
+    private var injectGeneration: Int = 0
 
     val isOpen: Boolean get() = panelView != null
 
@@ -112,6 +121,10 @@ class ScrollPanelOverlayController(
 
     fun close() {
         handler.removeCallbacks(autoClose)
+        injectGeneration++
+        injectInFlight = false
+        pendingFraction = null
+        dragging = false
         val view = panelView ?: return
         panelView = null
         trackView = null
@@ -156,12 +169,19 @@ class ScrollPanelOverlayController(
         }
         val track = TrackView(service) { newFraction, released ->
             onDrag(newFraction, released)
+        }.apply {
+            contentDescription =
+                service.getString(R.string.scroll_panel_track_desc)
         }
         val closeButton = TextView(service).apply {
             text = "✕"
             setTextColor(Color.WHITE)
             textSize = 16f
             gravity = Gravity.CENTER
+            // Cible tactile franche (issue #25) : 48 dp minimum.
+            minHeight = dp(48)
+            contentDescription =
+                service.getString(R.string.scroll_panel_close)
             setPadding(dp(8), dp(6), dp(8), dp(6))
             setOnClickListener { close() }
         }
@@ -246,13 +266,45 @@ class ScrollPanelOverlayController(
         if (positionKnown) updatePositionLabel()
         resetAutoClose()
         val now = System.currentTimeMillis()
-        if (!released && now - lastInjectMs < INJECT_THROTTLE_MS) return
-        val delta = fraction - lastInjectedFraction
-        if (abs(delta) < MIN_DELTA) return
-        lastInjectMs = now
+        if (!released && now - lastInjectMs < INJECT_THROTTLE_MS) {
+            // Cible gardée : elle partira à la fin du geste en
+            // cours ou au prochain pas du glissement, pas perdue.
+            pendingFraction = fraction
+            return
+        }
+        requestInject(fraction)
+    }
+
+    /** Injecte vers [target], ou garde la cible si un geste court. */
+    private fun requestInject(target: Float) {
+        if (injectInFlight) {
+            pendingFraction = target
+            return
+        }
+        val delta = target - lastInjectedFraction
+        if (abs(delta) < MIN_DELTA) {
+            pendingFraction = null
+            return
+        }
+        pendingFraction = null
+        lastInjectMs = System.currentTimeMillis()
         val from = lastInjectedFraction
-        lastInjectedFraction = fraction
-        injectEdgeDrag(from, fraction, delta)
+        lastInjectedFraction = target
+        injectInFlight = true
+        injectEdgeDrag(from, target, delta)
+    }
+
+    /**
+     * Fin d'un geste injecté (terminé, annulé ou refusé) : libère
+     * la voie et injecte la dernière cible gardée si elle diffère
+     * encore de la position atteinte.
+     */
+    private fun onInjectFinished(generation: Int) {
+        if (generation != injectGeneration) return
+        injectInFlight = false
+        val pending = pendingFraction ?: return
+        pendingFraction = null
+        if (isOpen) requestInject(pending)
     }
 
     /**
@@ -276,42 +328,53 @@ class ScrollPanelOverlayController(
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, duration))
             .build()
+        val generation = injectGeneration
         val dispatched = runCatching {
             service.dispatchGesture(
                 gesture,
                 object : AccessibilityService.GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
-                        if (!isOpen) return
+                        if (generation != injectGeneration || !isOpen) return
                         val after = estimatePosition()
-                        if (before != null && after != null &&
-                            abs(after - before) < 0.005f && abs(delta) > 0.03f
-                        ) {
-                            // La vraie barre n'a pas bougé : repli.
+                        // Issue #25 : avant, une position non mesurable
+                        // (avant ou après null, le cas fréquent) était
+                        // prise pour un succès et le repli ne partait
+                        // jamais : la poignée ne défilait rien. Non
+                        // vérifiable = repli proportionnel, dont les
+                        // actions absolues (position/progression) sont
+                        // sans danger même si le bord avait marché.
+                        val moved = before != null && after != null &&
+                            abs(after - before) >= 0.005f
+                        if (!moved) {
                             fallbackProportional(to, delta)
                         } else {
-                            if (after != null) {
-                                positionKnown = true
-                                if (!dragging) {
-                                    fraction = after
-                                    lastInjectedFraction = after
-                                    trackView?.fraction = after
-                                }
-                                updatePositionLabel()
+                            positionKnown = true
+                            if (!dragging && pendingFraction == null) {
+                                fraction = after
+                                lastInjectedFraction = after
+                                trackView?.fraction = after
                             }
+                            updatePositionLabel()
                             modeLabel?.text = service.getString(
                                 R.string.scroll_panel_mode_edge
                             )
                         }
+                        onInjectFinished(generation)
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (isOpen) fallbackProportional(to, delta)
+                        if (generation != injectGeneration || !isOpen) return
+                        fallbackProportional(to, delta)
+                        onInjectFinished(generation)
                     }
                 },
                 handler
             )
         }.getOrDefault(false)
-        if (!dispatched) fallbackProportional(to, delta)
+        if (!dispatched) {
+            fallbackProportional(to, delta)
+            onInjectFinished(generation)
+        }
     }
 
     /**
@@ -375,7 +438,7 @@ class ScrollPanelOverlayController(
         }.getOrDefault(false)
         if (done) {
             handler.postDelayed({
-                if (!isOpen || dragging) return@postDelayed
+                if (!isOpen || dragging || pendingFraction != null) return@postDelayed
                 estimatePosition()?.let { after ->
                     positionKnown = true
                     fraction = after
@@ -464,6 +527,13 @@ class ScrollPanelOverlayController(
         context: Context,
         private val onDrag: (Float, Boolean) -> Unit
     ) : View(context) {
+        init {
+            // Issue #25 : surface explicitement cliquable, le
+            // toucher n'est jamais laissé à l'interprétation.
+            isClickable = true
+            isFocusable = false
+        }
+
         var fraction: Float = 0.5f
             set(value) {
                 field = value.coerceIn(0f, 1f)
@@ -498,7 +568,12 @@ class ScrollPanelOverlayController(
                     onDrag(fractionFor(event.y), false)
                     return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
+                    performClick()
+                    onDrag(fractionFor(event.y), true)
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
                     onDrag(fractionFor(event.y), true)
                     return true
                 }

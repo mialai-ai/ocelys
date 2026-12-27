@@ -100,6 +100,7 @@ internal object SettingsKeys {
     val NotificationCooldownSystemEvents = stringSetPreferencesKey("notification_cooldown_system_events")
     val DeveloperModeEnabled = booleanPreferencesKey("developer_mode_enabled")
     val ShowDemoSection = booleanPreferencesKey("show_demo_section")
+    val BottomNavItems = stringPreferencesKey("bottom_nav_items")
     val RecordLogs = booleanPreferencesKey("record_logs")
     val FaceUnlockMode = stringPreferencesKey("face_unlock_mode")
     val FaceIdStyle = stringPreferencesKey("face_id_style")

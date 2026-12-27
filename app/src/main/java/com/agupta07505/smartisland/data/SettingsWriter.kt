@@ -225,6 +225,7 @@ private fun SmartIslandSettings.writeAppBehaviour(prefs: MutablePreferences) {
     prefs[SettingsKeys.EnableBatteryMode] = enableBatteryMode
     prefs[SettingsKeys.DeveloperModeEnabled] = developerModeEnabled
     prefs[SettingsKeys.ShowDemoSection] = showDemoSection
+    prefs[SettingsKeys.BottomNavItems] = bottomNavItems.take(512)
     prefs[SettingsKeys.RecordLogs] = recordLogs
     prefs[SettingsKeys.AutoExpandDuringDnd] = autoExpandDuringDnd
 }

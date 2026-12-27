@@ -47,7 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.agupta07505.smartisland.R
@@ -64,6 +66,8 @@ import com.agupta07505.smartisland.model.OcelysProfile
 import com.agupta07505.smartisland.model.ProfileCondition
 import com.agupta07505.smartisland.model.ProfileOrientation
 import com.agupta07505.smartisland.model.SavedText
+import com.agupta07505.smartisland.model.ScreenFilterSettings
+import com.agupta07505.smartisland.model.ScreenFilterTint
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.ui.SettingsCard
 import com.agupta07505.smartisland.ui.SettingsDescription
@@ -86,7 +90,12 @@ internal fun actionNeedsToolTarget(action: GestureAction): Boolean =
     action == GestureAction.RUN_MACRO ||
         action == GestureAction.SWITCH_PROFILE ||
         action == GestureAction.PASTE_TEXT ||
-        action == GestureAction.RUN_SEQUENCE
+        action == GestureAction.RUN_SEQUENCE ||
+        // #53 : l'adresse du site se saisit et se valide ici, comme
+        // les autres cibles ; tous les écrans qui choisissent une
+        // action (gestes, éléments, deux doigts, composés, macros,
+        // démos, automatisation) passent par ce même dialogue.
+        action == GestureAction.OPEN_WEBSITE
 
 /** Dialogue de choix de cible, partagé par Gestes, Éléments et Macros. */
 @Composable
@@ -96,6 +105,10 @@ internal fun ToolTargetPickerDialog(
     onSelect: (GestureActionChoice) -> Unit
 ) {
     val context = LocalContext.current
+    if (action == GestureAction.OPEN_WEBSITE) {
+        WebsiteUrlDialog(onDismiss = onDismiss, onSelect = onSelect)
+        return
+    }
     LaunchedEffect(Unit) { ToolsStore.load(context) }
     val tools by ToolsStore.settings.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
@@ -151,6 +164,76 @@ internal fun ToolTargetPickerDialog(
     )
 }
 
+/**
+ * #53 : saisie de l'adresse du site. Validation immédiate et
+ * honnête : le bouton reste inactif tant que l'adresse n'est pas un
+ * site http/https propre, l'erreur dit pourquoi. Aucune vérification
+ * réseau (Ocelys n'en fait pas) : seule la forme est validée, la
+ * page s'ouvrira dans le navigateur du système à l'exécution.
+ */
+@Composable
+internal fun WebsiteUrlDialog(
+    onDismiss: () -> Unit,
+    onSelect: (GestureActionChoice) -> Unit
+) {
+    var text by remember { mutableStateOf("") }
+    val normalized =
+        com.agupta07505.smartisland.model.WebsiteUrl.normalize(text)
+    val showError = text.isNotBlank() && normalized == null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.website_url_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.website_url_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(2048) },
+                    singleLine = true,
+                    isError = showError,
+                    placeholder = {
+                        Text(stringResource(R.string.website_url_hint))
+                    },
+                    supportingText = if (showError) {
+                        { Text(stringResource(R.string.website_url_invalid)) }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        autoCorrectEnabled = false
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = normalized != null,
+                onClick = {
+                    val url = normalized ?: return@TextButton
+                    onSelect(
+                        GestureActionChoice(
+                            GestureAction.OPEN_WEBSITE, url,
+                            com.agupta07505.smartisland.model.WebsiteUrl
+                                .hostOf(url)
+                        )
+                    )
+                }
+            ) { Text(stringResource(R.string.website_url_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ToolsSection() {
@@ -181,6 +264,7 @@ fun ToolsSection() {
         PanelsCard(tools, ::update)
         StatsStripCard(tools, ::update)
         CaffeineCard(tools, ::update)
+        ScreenFilterCard(tools, ::update)
     }
 }
 
@@ -482,7 +566,7 @@ private fun ClipboardCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit)
         title = stringResource(R.string.tools_clipboard_title),
         stateKey = "tools.clipboard",
         searchKeyPrefix = "tools.clipboard",
-        searchKeyPrefixes = listOf("tools.copyScreenText", "tools.translateScreen"),
+        searchKeyPrefixes = listOf("tools.copyScreenText"),
         initiallyExpanded = false
     ) {
         Column(
@@ -504,15 +588,6 @@ private fun ClipboardCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit)
                     update(tools.copy(copyScreenTextEnabled = it))
                 },
                 searchKey = "tools.copyScreenText"
-            )
-            AppSwitchRow(
-                title = stringResource(R.string.translate_screen_enable),
-                subtitle = stringResource(R.string.translate_screen_desc),
-                checked = tools.translateScreenEnabled,
-                onCheckedChange = {
-                    update(tools.copy(translateScreenEnabled = it))
-                },
-                searchKey = "tools.translateScreen"
             )
             AppSwitchRow(
                 title = stringResource(R.string.tools_clipboard_history_enable),
@@ -1267,6 +1342,19 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
             if (tools.ocrEnabled) {
                 OcrModelsSettings()
             }
+            // #20 : panneau mémo « Mes gestes », opt-in. La liste
+            // complète est aussi dans Gestes de bord > Mes gestes.
+            AppSwitchRow(
+                title = stringResource(R.string.gesture_memo_enable),
+                subtitle = stringResource(
+                    R.string.gesture_memo_enable_desc
+                ),
+                checked = tools.gestureMemoPanelEnabled,
+                onCheckedChange = {
+                    update(tools.copy(gestureMemoPanelEnabled = it))
+                },
+                searchKey = "tools.gestureMemo"
+            )
             AppSwitchRow(
                 title = stringResource(R.string.tools_panel_breezy),
                 subtitle = stringResource(R.string.tools_panel_breezy_desc),
@@ -1295,8 +1383,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                     R.string.pins_title,
                 com.agupta07505.smartisland.model.PanelKind.ScreenTextCopy to
                     R.string.copy_screen_title,
-                com.agupta07505.smartisland.model.PanelKind.ScreenTranslate to
-                    R.string.translate_screen_title,
                 com.agupta07505.smartisland.model.PanelKind.Reminder to
                     R.string.tools_reminder_title,
                 com.agupta07505.smartisland.model.PanelKind.History to
@@ -1310,7 +1396,9 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.UtilityTools to
                     R.string.tools_panel_utility_tools,
                 com.agupta07505.smartisland.model.PanelKind.Ocr to
-                    R.string.tools_ocr_title
+                    R.string.tools_ocr_title,
+                com.agupta07505.smartisland.model.PanelKind.GestureMemo to
+                    R.string.gesture_memo_title
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(
@@ -1440,6 +1528,117 @@ private fun CaffeineCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) 
                 checked = tools.caffeineIndicator,
                 onCheckedChange = { update(tools.copy(caffeineIndicator = it)) }
             )
+        }
+    }
+}
+
+/**
+ * Filtre d'écran (#13), inspiré du mode Android « Encore moins
+ * lumineux » : voile translucide non tactile par-dessus tout
+ * l'affichage. Opt-in désactivé par défaut ; l'interrupteur
+ * « voile affiché » et l'action du catalogue basculent l'état
+ * courant. Intensité plafonnée à 80 % : l'écran reste lisible et
+ * ces réglages utilisables pour éteindre le voile. Coupé par
+ * l'arrêt d'urgence et l'écran éteint, comme les autres surfaces.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScreenFilterCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
+    val filter = tools.screenFilter
+    fun updateFilter(updated: ScreenFilterSettings) =
+        update(tools.copy(screenFilter = updated))
+    CollapsibleCard(
+        title = stringResource(R.string.screen_filter_title),
+        stateKey = "tools.screenFilter",
+        searchKeyPrefix = "tools.screenFilter",
+        initiallyExpanded = false
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppSwitchRow(
+                title = stringResource(R.string.screen_filter_enable),
+                subtitle = stringResource(R.string.screen_filter_desc),
+                checked = filter.enabled,
+                onCheckedChange = { enabled ->
+                    // Couper l'opt-in éteint aussi le voile courant :
+                    // aucun état « actif mais interdit » ne survit.
+                    updateFilter(
+                        filter.copy(
+                            enabled = enabled,
+                            active = if (enabled) filter.active else false
+                        )
+                    )
+                },
+                searchKey = "tools.screenFilter"
+            )
+            if (filter.enabled) {
+                AppSwitchRow(
+                    title = stringResource(R.string.screen_filter_active),
+                    subtitle = stringResource(R.string.screen_filter_active_desc),
+                    checked = filter.active,
+                    onCheckedChange = {
+                        updateFilter(filter.copy(active = it))
+                    }
+                )
+                SliderSettingItem(
+                    label = stringResource(R.string.screen_filter_intensity),
+                    value = filter.intensityPercent,
+                    range = ScreenFilterSettings.MIN_INTENSITY_PERCENT..
+                        ScreenFilterSettings.MAX_INTENSITY_PERCENT,
+                    onValueChange = {
+                        updateFilter(filter.copy(intensityPercent = it))
+                    },
+                    suffix = "%",
+                    step = 1f
+                )
+                SettingsGroupTitle(
+                    stringResource(R.string.screen_filter_tint)
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = filter.tint == ScreenFilterTint.Black,
+                        onClick = {
+                            updateFilter(
+                                filter.copy(tint = ScreenFilterTint.Black)
+                            )
+                        },
+                        label = {
+                            Text(stringResource(R.string.screen_filter_tint_black))
+                        }
+                    )
+                    FilterChip(
+                        selected = filter.tint == ScreenFilterTint.Amber,
+                        onClick = {
+                            updateFilter(
+                                filter.copy(tint = ScreenFilterTint.Amber)
+                            )
+                        },
+                        label = {
+                            Text(stringResource(R.string.screen_filter_tint_amber))
+                        }
+                    )
+                    FilterChip(
+                        selected = filter.tint == ScreenFilterTint.NightRed,
+                        onClick = {
+                            updateFilter(
+                                filter.copy(tint = ScreenFilterTint.NightRed)
+                            )
+                        },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.screen_filter_tint_night_red
+                                )
+                            )
+                        }
+                    )
+                }
+                SettingsDescription(
+                    stringResource(R.string.screen_filter_how)
+                )
+            }
         }
     }
 }

@@ -677,7 +677,7 @@ class OneHandOverlayController(
         if (done) {
             padView?.let { view ->
                 com.agupta07505.smartisland.util.VibrationGate.perform(
-                    view, HapticFeedbackConstants.KEYBOARD_TAP
+                    view, HapticFeedbackConstants.KEYBOARD_TAP, "mode une main"
                 )
             }
         } else {

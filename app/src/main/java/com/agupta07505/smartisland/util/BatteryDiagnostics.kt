@@ -3169,8 +3169,33 @@ object BatteryDiagnostics {
                 appendLine(BatteryReportFormat.line(pkg, count, elapsed))
             }
             appendLine()
+            appendVibrationSection(fmt)
+            appendLine()
             appendLimitsSection()
         }.trimEnd()
+    }
+
+    /**
+     * Issue #44 : dernières vibrations d'Ocelys avec leur source,
+     * émises ou avalées (regroupement, automatique sans toucher).
+     * Historique mémoire borné, jamais persisté : il sert à nommer
+     * une vibration orpheline ressentie, pas à surveiller.
+     */
+    private fun StringBuilder.appendVibrationSection(fmt: SimpleDateFormat) {
+        appendLine("Vibrations récentes (source, de la plus récente à la plus ancienne) :")
+        val entries = VibrationHistory.snapshot()
+        if (entries.isEmpty()) {
+            appendLine("- aucune depuis le démarrage du processus")
+        }
+        entries.forEach { entry ->
+            val state = when {
+                entry.emitted && entry.note.isBlank() -> "émise"
+                entry.emitted -> "émise (${entry.note})"
+                else -> "non émise (${entry.note})"
+            }
+            appendLine("- " + fmt.format(Date(entry.atMs)) + " : " +
+                entry.source + " — " + state)
+        }
     }
 
     /**

@@ -2,29 +2,31 @@
 
 Attention : Code généré par IA
 
-État au 2026-12-23, d'après les priorités cochées par le
+État au 2026-12-27, d'après les priorités cochées par le
 mainteneur (écran secret de l'app, export du 2026-12-19) et les
 choix faits depuis. Les idées livrées sont dans `HISTORIQUE.md`.
 
 ## Restantes, par priorité décroissante
 
-- P5 : filtre écran ; enregistrement d'écran ; rapport diagnostic
-  (livré pour la batterie, voir `BATTERIE.md`) ; release signée /
-  F-Droid (préparé, voir `FDROID.md`, rien déposé sans feu vert) ;
-  intégration locale type KDE Connect / Syncthing.
+- Filtre écran et action tuile enregistrement système livrés à
+  tester en 1.12.0. Restent en discussion : intégration locale
+  type KDE Connect / Syncthing (usages à préciser, zéro réseau
+  Ocelys), compteur de pas (permission activité à arbitrer),
+  paroles défilantes (source locale ou retrait du réglage mort),
+  styles de languette (forme à préciser). F-Droid préparé, rien
+  déposé sans feu vert.
 - Styles de languette : proposés, non choisis ; possibles plus
   tard si demandés, pas imposés.
-- Aperçu des gestes, suites possibles si l'aperçu de bord plaît
-  après test : aperçu éléments flottants / deux doigts, panneau
-  mémo « Mes gestes », bulle personnalisable. Ne pas activer
-  l'aperçu par défaut avant retour positif.
+- Aperçu éléments/deux doigts et panneau mémo « Mes gestes »
+  livrés à tester en 1.12.0, désactivés par défaut ; forme à
+  valider. Bulle personnalisable seulement si demandée.
 - Non prioritaire, noté pour plus tard : fenêtre visuelle non
   tactile traversée par les touches + petites fenêtres tactiles
   limitées aux contrôles ; propre centre de contrôle / panneau de
   notifications. Ne pas lancer sans demande.
-- Extension Downloader : catalogue fr→en en option séparée, écran
-  diagnostic modèles et bridge, captures propres pour F-Droid
-  (dépôt de l'extension).
+- Extension Downloader : moteur de traduction abandonné, pas de
+  catalogue fr→en à brancher ; écran diagnostic modèles et
+  bridge, captures propres pour F-Droid sur appareil.
 
 ## Écartées — ne pas reproposer sans demande explicite
 

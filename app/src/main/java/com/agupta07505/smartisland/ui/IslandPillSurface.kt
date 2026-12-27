@@ -295,7 +295,7 @@ internal fun Modifier.islandPillSurface(
             { inputs.squeeze.value }, clipShapeCache
         ))
         .then(
-            if (wiring.view.expanded && !pickerSideBySide && reportBounds) {
+            if (!pickerSideBySide && reportBounds) {
                 Modifier.reportShellBounds(wiring, ui)
             } else Modifier
         )
@@ -850,13 +850,19 @@ private fun Modifier.shellShadow(
 private fun Modifier.reportShellBounds(wiring: IslandWiring, ui: IslandInteractionState): Modifier =
     onGloballyPositioned { coords ->
         val b = coords.boundsInWindow()
-        // the shell at rest (a tap swap moves it)
-        if (!ui.tapSwapActive) ui.shellBoundsWin = b
-        wiring.actions.expand.reportSurfaceBounds(
-            Rect(
-                b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()
-            )
+        val rect = Rect(
+            b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()
         )
+        if (wiring.view.expanded) {
+            // the shell at rest (a tap swap moves it)
+            if (!ui.tapSwapActive) ui.shellBoundsWin = b
+            wiring.actions.expand.reportSurfaceBounds(rect)
+        } else {
+            // Issue #58 : coquille repliée, pulse élargi compris,
+            // pour que le relais tactile couvre le texte défilant.
+            // Au repos les bornes ne changent pas : aucun appel.
+            wiring.actions.expand.reportCollapsedSurfaceBounds(rect)
+        }
     }
 
 /** The swap's width spring: the plain collapse's, except on the edge pill whose width is its thickness. */

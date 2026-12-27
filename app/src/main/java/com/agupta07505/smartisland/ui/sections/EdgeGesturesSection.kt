@@ -208,6 +208,9 @@ fun EdgeGesturesSection() {
     ) {
         SettingsDescription(stringResource(R.string.gestures_desc))
 
+        // #20 : mémo lisible de tous les gestes configurés.
+        GestureMemoCard()
+
         // Interrupteur principal + aperçu téléphone, dès le haut de l'écran
         SettingsCard {
             Column(
@@ -264,6 +267,69 @@ fun EdgeGesturesSection() {
                         update(settings.withZone(selectedZone.copy(enabled = it)))
                     }
                 )
+                // Issue #39 : visibilité de cette zone seule,
+                // exception au global « Afficher les zones ».
+                Text(
+                    text = stringResource(R.string.gestures_zone_show),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                SettingsDescription(
+                    stringResource(R.string.gestures_zone_show_desc)
+                )
+                ScopeBadge(
+                    isException = selectedZone.showOverride != null,
+                    effectiveValue = stringResource(
+                        if (settings.zoneVisible(selectedZone)) {
+                            R.string.gestures_zone_visible
+                        } else {
+                            R.string.gestures_zone_hidden
+                        }
+                    )
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(
+                        label = stringResource(R.string.like_global),
+                        selected = selectedZone.showOverride == null,
+                        configured = false,
+                        configuredLabel = null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            update(
+                                settings.withZone(
+                                    selectedZone.copy(showOverride = null)
+                                )
+                            )
+                        }
+                    )
+                    ChoiceChip(
+                        label = stringResource(R.string.gestures_zone_visible),
+                        selected = selectedZone.showOverride == true,
+                        configured = false,
+                        configuredLabel = null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            update(
+                                settings.withZone(
+                                    selectedZone.copy(showOverride = true)
+                                )
+                            )
+                        }
+                    )
+                    ChoiceChip(
+                        label = stringResource(R.string.gestures_zone_hidden),
+                        selected = selectedZone.showOverride == false,
+                        configured = false,
+                        configuredLabel = null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            update(
+                                settings.withZone(
+                                    selectedZone.copy(showOverride = false)
+                                )
+                            )
+                        }
+                    )
+                }
                 SettingsDescription(stringResource(R.string.gestures_legend))
                 SettingsGroupTitle(stringResource(R.string.gestures_triggers_title))
                 TriggerChips(
@@ -619,6 +685,19 @@ fun EdgeGesturesSection() {
                             )
                         }
                     }
+                    // Issue #41 : bulle plus discrète, optionnel.
+                    AppSwitchRow(
+                        title = stringResource(
+                            R.string.gestures_preview_discreet
+                        ),
+                        subtitle = stringResource(
+                            R.string.gestures_preview_discreet_desc
+                        ),
+                        checked = settings.previewDiscreet,
+                        onCheckedChange = {
+                            update(settings.copy(previewDiscreet = it))
+                        }
+                    )
                 }
                 AppSwitchRow(
                     title = stringResource(R.string.gestures_show_zones),
@@ -735,6 +814,7 @@ fun EdgeGesturesSection() {
                     GestureAction.OPEN_FOLDER -> folderPicker.launch(null)
                     GestureAction.OPEN_APP, GestureAction.OPEN_APP_FLOATING,
                     GestureAction.OPEN_SPLIT_PAIR,
+                    GestureAction.OPEN_WEBSITE,
                     GestureAction.OPEN_SETTING,
                     GestureAction.RUN_MACRO, GestureAction.SWITCH_PROFILE,
                     GestureAction.PASTE_TEXT, GestureAction.RUN_SEQUENCE ->
@@ -904,6 +984,15 @@ private fun ZonePreview(
                     modifier = modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(color)
+                        .border(
+                            width = if (settings.zoneVisible(zone)) {
+                                2.dp
+                            } else {
+                                0.dp
+                            },
+                            color = MaterialTheme.colorScheme.tertiary,
+                            shape = RoundedCornerShape(10.dp)
+                        )
                         .clickable { onSelect(zone.edge, zone.segment) }
                 )
             }
@@ -1429,6 +1518,8 @@ internal fun choiceLabel(choice: GestureActionChoice): String = when {
         stringResource(R.string.gesture_open_folder_named, choice.label)
     choice.action == GestureAction.OPEN_APP && choice.label.isNotBlank() ->
         stringResource(R.string.gesture_open_app_named, choice.label)
+    choice.action == GestureAction.OPEN_WEBSITE && choice.label.isNotBlank() ->
+        stringResource(R.string.gesture_open_website_named, choice.label)
     choice.label.isNotBlank() -> "${gestureActionLabel(choice.action)} : ${choice.label}"
     else -> gestureActionLabel(choice.action)
 }

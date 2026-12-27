@@ -88,6 +88,7 @@ object ActionCatalog {
         gesture(GestureAction.OPEN_APP_FLOATING, ActionCategory.Open),
         gesture(GestureAction.OPEN_SPLIT_PAIR, ActionCategory.Open),
         gesture(GestureAction.OPEN_FILE, ActionCategory.Open),
+        gesture(GestureAction.OPEN_WEBSITE, ActionCategory.Open),
         gesture(GestureAction.OPEN_FOLDER, ActionCategory.Open),
         gesture(GestureAction.OPEN_SETTING, ActionCategory.Open),
         gesture(GestureAction.RUN_MACRO, ActionCategory.Tools),
@@ -110,7 +111,6 @@ object ActionCatalog {
         gesture(GestureAction.PINS_PANEL, ActionCategory.Tools),
         gesture(GestureAction.PIN_SCREEN_TEXT, ActionCategory.Tools),
         gesture(GestureAction.COPY_SCREEN_TEXT, ActionCategory.Tools),
-        gesture(GestureAction.TRANSLATE_SCREEN_TEXT, ActionCategory.Tools),
         gesture(GestureAction.REMINDER_PANEL, ActionCategory.Tools),
         gesture(GestureAction.HISTORY_PANEL, ActionCategory.Tools),
         gesture(GestureAction.ISLAND_CONTROL_PANEL, ActionCategory.Island),
@@ -123,7 +123,10 @@ object ActionCatalog {
         gesture(GestureAction.UTILITY_TOOLS_PANEL, ActionCategory.Tools),
         gesture(GestureAction.OCR_SCREEN, ActionCategory.Tools),
         gesture(GestureAction.SCROLL_PANEL, ActionCategory.Tools),
-        gesture(GestureAction.PAUSE_GESTURES_10S, ActionCategory.Tools)
+        gesture(GestureAction.PAUSE_GESTURES_10S, ActionCategory.Tools),
+        gesture(GestureAction.GESTURE_MEMO_PANEL, ActionCategory.Tools),
+        gesture(GestureAction.SCREEN_FILTER_TOGGLE, ActionCategory.Tools),
+        gesture(GestureAction.SCREEN_RECORD_SYSTEM, ActionCategory.System)
     ) + SwipeAction.entries
         // BUG-031 : NextPrevious est l'ancien nom de NextNotification
         // (même titre, même description, même effet) — le garder dans

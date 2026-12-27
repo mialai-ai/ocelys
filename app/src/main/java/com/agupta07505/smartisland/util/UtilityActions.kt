@@ -37,9 +37,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.agupta07505.smartisland.util.OcelysMessage
+import java.io.File
 
 private const val TAG = "UtilityActions"
 private const val TORCH_HOLD_MS = 60_000L
+private const val EXPORTS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000L
 
 object UtilityBridge {
     @Volatile var collapse: (() -> Unit)? = null
@@ -329,14 +331,11 @@ object UtilityActions {
     fun wifiEnabled(context: Context): Boolean =
         (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
 
-    @Suppress("DEPRECATION")
     private fun toggleWifi(context: Context) {
-        val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
-        val enable = !wm.isWifiEnabled
-        when {
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> runCatchingLogged(TAG, "Could not toggle Wi-Fi") { wm.isWifiEnabled = enable }
-            else -> openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
-        }
+        // Avant Android 10, basculer directement exigeait une
+        // permission non déclarée. Le panneau système, avec repli
+        // vers les réglages Wi-Fi, fonctionne sans autorisation nouvelle.
+        openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
     }
 
     fun mobileDataEnabled(context: Context): Boolean {
@@ -387,7 +386,19 @@ object UtilityActions {
                 }
             }
             runCatchingLogged(TAG, "Could not clear the app cache") {
-                context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                val exports = File(context.cacheDir, "exports")
+                context.cacheDir.listFiles()?.forEach { file ->
+                    // Les CSV partagés par FileProvider ne sont pas du
+                    // cache jetable : préserver les récents, borner les
+                    // anciens à sept jours pour éviter l'accumulation.
+                    if (file != exports) file.deleteRecursively()
+                }
+                val oldestAllowed = System.currentTimeMillis() - EXPORTS_MAX_AGE_MS
+                exports.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name.endsWith(".csv", ignoreCase = true) &&
+                        file.lastModified() < oldestAllowed
+                    ) file.delete()
+                }
             }
             main.post { toast(context, R.string.utility_cache_cleared) }
         }

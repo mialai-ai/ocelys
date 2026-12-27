@@ -37,8 +37,51 @@ enum class StatsStripAlignment { Start, Center, End }
 /** Sens d'affichage des statistiques (DEMANDE-016). */
 enum class StatsStripOrientation { Row, Column }
 
-/** Position libre en pourcentage du trajet possible (0 à 100). */
-data class StatsStripPosition(val xPercent: Float, val yPercent: Float)
+/** Position libre : bord gauche/haut en pourcentage d'écran (0 à 100). */
+data class StatsStripPosition(val xPercent: Float, val yPercent: Float) {
+
+    /**
+     * Issue #42 : abscisse du bord gauche de la bande.
+     * Le pourcentage vise le bord gauche sur la largeur d'écran
+     * (0 = collé à gauche, 100 = collé à droite), borné pour que
+     * la bande reste entièrement visible. Avant, le pourcentage
+     * visait le trajet possible (écran moins largeur du texte) :
+     * chaque changement de largeur du texte (segment CPU qui
+     * apparaît, valeur qui s'allonge) déplaçait la bande, d'où une
+     * position apparemment aléatoire. Ici le bord gauche ne bouge
+     * plus quand le texte change, sauf collage au bord droit.
+     */
+    fun leftPx(screenWidthPx: Int, bandWidthPx: Int): Int =
+        anchoredPx(xPercent, screenWidthPx, bandWidthPx)
+
+    /** Ordonnée du bord haut, même règle que [leftPx]. */
+    fun topPx(screenHeightPx: Int, bandHeightPx: Int): Int =
+        anchoredPx(yPercent, screenHeightPx, bandHeightPx)
+
+    companion object {
+        private fun anchoredPx(percent: Float, screenPx: Int, bandPx: Int): Int {
+            val max = (screenPx - bandPx).coerceAtLeast(0)
+            if (percent >= 100f) return max
+            if (percent <= 0f) return 0
+            return (screenPx * percent / 100f).toInt().coerceIn(0, max)
+        }
+
+        /**
+         * Pourcentage à mémoriser pour un bord posé à [edgePx] :
+         * inverse de [leftPx]/[topPx], avec collage franc aux deux
+         * bords (0 et 100) pour survivre aux changements de taille.
+         */
+        fun percentFor(edgePx: Int, screenPx: Int, bandPx: Int): Float {
+            if (screenPx <= 0) return 0f
+            val max = (screenPx - bandPx).coerceAtLeast(0)
+            return when {
+                edgePx <= 0 -> 0f
+                edgePx >= max -> 100f
+                else -> (edgePx * 100f / screenPx).coerceIn(0f, 100f)
+            }
+        }
+    }
+}
 
 data class StatsStripSettings(
     /** Interrupteur maître : désactivée par défaut, rien d'imposé. */
@@ -62,8 +105,9 @@ data class StatsStripSettings(
      */
     val refreshSeconds: Float = 5f,
     /**
-     * Position libre au doigt, en pourcentage du trajet possible
-     * (0 = bord gauche/haut, 100 = bord droit/bas). -1 = pas de
+     * Position libre au doigt, en pourcentage d'écran du bord
+     * gauche/haut (0 = collé au bord de départ, 100 = collé au
+     * bord opposé, voir StatsStripPosition.leftPx). -1 = pas de
      * position libre : le bord, l'alignement et les écarts
      * ci-dessus s'appliquent. Le pourcentage survit à la rotation
      * et au changement de largeur du texte.

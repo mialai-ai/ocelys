@@ -6,8 +6,8 @@ Principe non négociable : Ocelys garde **zéro permission réseau**.
 L'application séparée Ocelys Downloader (dépôt
 https://github.com/mialai-ai/ocelys-downloader, package
 `dev.miai.ocelys.downloader`) est la seule à avoir le réseau, et
-uniquement pour télécharger, sur appui explicite, des modèles
-OCR/traduction vérifiés par empreinte SHA-256, puis les transmettre
+uniquement pour télécharger, sur appui explicite, des
+modèles OCR vérifiés par empreinte SHA-256, puis les transmettre
 en local à Ocelys. L'extension ne reçoit jamais texte, capture ni
 image de l'utilisateur ; les moteurs tournent localement dans
 Ocelys, sur action explicite.
@@ -37,8 +37,10 @@ Ocelys, sur action explicite.
   mémoire dans un panneau borné sélectionnable/copiable.
 - Modèles OCR anglais et français au catalogue ; chaîne complète
   à prouver sur l'appareil.
-- Traduction Bergamot en→fr : catalogue vérifié côté extension,
-  moteur de traduction pas encore branché côté Ocelys ; fr→en hors
-  pack de base. Budget visé : pack de base ~80 Mo, plafond 100 Mo
-  si possible pour l'extension.
+- Traduction : moteur abandonné côté Ocelys (décision de Miai) ;
+  ne pas brancher de modèle de traduction, seul l'OCR reste.
+  Le texte copié peut s'ouvrir dans une autre app installée,
+  sur appui explicite seulement.
+- Budget visé : pack de base ~80 Mo, plafond 100 Mo si possible
+  pour l'extension.
 - Métadonnées F-Droid préparées des deux côtés, rien déposé.

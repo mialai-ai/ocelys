@@ -8,6 +8,7 @@ package com.agupta07505.smartisland.data
 
 import android.content.Context
 import com.agupta07505.smartisland.model.PinsSettings
+import com.agupta07505.smartisland.util.AppLogRecorder
 import com.agupta07505.smartisland.util.quietly
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ object PinsStore {
 
     private const val PREFS = "ocelys_pins"
     private const val KEY_JSON = "pins_json"
+    private const val KEY_JSON_BACKUP = "pins_json_illisible"
 
     private val state = MutableStateFlow(PinsSettings.Default)
     val settings: StateFlow<PinsSettings> = state.asStateFlow()
@@ -41,15 +43,22 @@ object PinsStore {
                         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .getString(KEY_JSON, null)
                     if (!raw.isNullOrBlank()) {
-                        quietly { PinsSettings.fromJson(JSONObject(raw)) }
-                            ?.let { state.value = it }
+                        val parsed = quietly { PinsSettings.fromJson(JSONObject(raw)) }
+                        if (parsed != null) {
+                            state.value = parsed
+                            // Images orphelines nettoyées seulement après
+                            // lecture réussie : un JSON illisible ne doit
+                            // jamais faire croire qu'il n'y a plus d'épingle.
+                            PinImages.prune(context, parsed.pins.map { it.imageFile }.toSet())
+                        } else {
+                            // Copie de secours locale, bornée à une seule
+                            // valeur, avant toute sauvegarde ultérieure.
+                            context.applicationContext
+                                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                                .edit().putString(KEY_JSON_BACKUP, raw).apply()
+                            AppLogRecorder.e("PinsStore", "pins json unreadable, images preserved")
+                        }
                     }
-                    // Images orphelines (anciennes épingles retirées,
-                    // suppression interrompue) : nettoyées localement.
-                    PinImages.prune(
-                        context,
-                        state.value.pins.map { it.imageFile }.toSet()
-                    )
                     loaded = true
                 }
             }

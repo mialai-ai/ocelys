@@ -48,6 +48,9 @@ object IslandHaptics {
             }
         }
         val spec = strength.spec(kind) ?: return
+        // Issue #44 : historique + regroupement des doubles
+        // (geste + ouverture/fermeture racontaient deux fois).
+        if (!VibrationHistory.claim("île " + kind.name)) return
         runCatchingLogged("IslandHaptics", "Haptic effect failed") {
             val vibrator = vibratorOf(context) ?: return
             if (!vibrator.hasVibrator()) return

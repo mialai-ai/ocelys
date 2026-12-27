@@ -8,8 +8,8 @@ chemin touché.
 ## Fluidité
 
 - Aucun blocage du fil principal : lectures et parcours bornés,
-  listes plafonnées, dictionnaires et caches analysés une seule
-  fois, paresseusement.
+  listes plafonnées et caches analysés une seule fois,
+  paresseusement.
 - Animations sur ressort cohérentes, animations réduites du
   système respectées, aucun redessin permanent au repos.
 - Géométrie dessinée, bornes de fenêtre, clip et position au repos
@@ -56,9 +56,10 @@ sous ces contraintes :
 - Apertium (GPL, règles) : paquets de données et intégration
   lourde pour une qualité limitée.
 
-Variante livrée en 1.4.0, nommée honnêtement dans l'app :
-traduction assistée locale par dictionnaire embarqué
-anglais-français (mots et expressions courantes, vocabulaire
-d'interface), couverture affichée, mots inconnus inchangés, plus
-l'ouverture du texte dans une app de traduction déjà installée
-sur appui explicite seulement.
+Variante livrée en 1.4.0 (traduction assistée par dictionnaire
+embarqué) puis retirée : moteur de traduction abandonné par
+décision de Miai, aucun nouveau moteur à construire sans
+nouvelle demande explicite. Restent copier le texte de l'écran
+et son ouverture dans une autre app installée, sur appui
+explicite seulement. L'enquête ci-dessus reste le référentiel
+si le sujet est un jour rouvert.

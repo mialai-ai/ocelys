@@ -373,6 +373,18 @@ fun OverlayIsland(
                 viewModel.expandedSurfaceBounds.value = next
             }
         },
+        onCollapsedSurfaceBounds = { next ->
+            // Issue #58 : même quantification que la surface
+            // développée, le relais tactile suit le pulse sans
+            // réécrire le flux à chaque micro-déplacement.
+            val last = viewModel.collapsedSurfaceBounds.value
+            if (next == null || last == null ||
+                abs(last.left - next.left) > 4 || abs(last.top - next.top) > 4 ||
+                abs(last.right - next.right) > 4 || abs(last.bottom - next.bottom) > 4
+            ) {
+                viewModel.collapsedSurfaceBounds.value = next
+            }
+        },
         onUserEngaged = { viewModel.markUserEngaged() },
         onSwapBusyChange = { busy -> viewModel.swapOwnsSelection.value = busy },
         onSwipeActive = { viewModel.restartIdleTimeout() },

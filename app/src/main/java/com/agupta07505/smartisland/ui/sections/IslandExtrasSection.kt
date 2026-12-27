@@ -368,6 +368,33 @@ fun IslandExtrasSection(
                             update(extras.copy(burnInOpacityVariation = it))
                         }
                     )
+                    // Issue #27 : exceptions par surface, le global
+                    // ci-dessus reste maître (valeur effective =
+                    // global ET surface).
+                    AppSwitchRow(
+                        title = stringResource(
+                            R.string.extras_burnin_elements
+                        ),
+                        subtitle = stringResource(
+                            R.string.extras_burnin_elements_desc
+                        ),
+                        checked = extras.burnInElements,
+                        onCheckedChange = {
+                            update(extras.copy(burnInElements = it))
+                        }
+                    )
+                    AppSwitchRow(
+                        title = stringResource(
+                            R.string.extras_burnin_stats
+                        ),
+                        subtitle = stringResource(
+                            R.string.extras_burnin_stats_desc
+                        ),
+                        checked = extras.burnInStatsStrip,
+                        onCheckedChange = {
+                            update(extras.copy(burnInStatsStrip = it))
+                        }
+                    )
                 }
             }
         }
@@ -520,6 +547,16 @@ fun IslandExtrasSection(
                     infoDescription = stringResource(R.string.extras_low_battery_desc),
                     onValueChange = {
                         update(extras.copy(lowBatteryAlertPercent = it.toInt()))
+                    }
+                )
+                AppSwitchRow(
+                    title = stringResource(R.string.extras_battery_temp_big),
+                    subtitle = stringResource(
+                        R.string.extras_battery_temp_big_desc
+                    ),
+                    checked = extras.batteryTempBig,
+                    onCheckedChange = {
+                        update(extras.copy(batteryTempBig = it))
                     }
                 )
                 AppSwitchRow(

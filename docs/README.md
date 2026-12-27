@@ -32,7 +32,7 @@ l'appareil de test Android 13 ne l'a pas confirmé.
 - `IDEES-ET-PRIORITES.md` — idées restantes et idées écartées à ne
   pas reproposer sans demande explicite.
 - `EXTENSION-DOWNLOADER.md` — bridge local vers Ocelys Downloader
-  (modèles OCR/traduction), côté Ocelys.
+  (modèles OCR), côté Ocelys.
 - `PRIVACY.md` — confidentialité et permissions.
 - `DEPENDENCIES.md` — dépendances open source et licences.
 

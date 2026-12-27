@@ -127,6 +127,13 @@ data class SmartIslandSettings(
     val notificationCooldownSystemEvents: Set<String> = emptySet(),
     val developerModeEnabled: Boolean = true,
     val showDemoSection: Boolean = false,
+    /**
+     * Issue #52 : onglets choisis pour la barre du bas, identifiants
+     * séparés par des virgules (voir model/BottomNav). Vide =
+     * jamais personnalisé, barre historique (Accueil, Démo selon
+     * [showDemoSection], Paramètres) strictement préservée.
+     */
+    val bottomNavItems: String = "",
     val recordLogs: Boolean = false,
     val faceUnlockMode: String = "face_only",
     val faceIdStyle: String = "square_tick",

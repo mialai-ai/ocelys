@@ -36,7 +36,9 @@ import com.agupta07505.smartisland.model.ElementMenuStyle
 import com.agupta07505.smartisland.model.ElementMenuTrigger
 import com.agupta07505.smartisland.model.ElementShape
 import com.agupta07505.smartisland.model.ElementType
+import com.agupta07505.smartisland.model.BurnInSurfaceConfig
 import com.agupta07505.smartisland.model.ElementsSettings
+import com.agupta07505.smartisland.model.OcelysIslandRules
 import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.FeedbackFamily
@@ -76,6 +78,79 @@ class ElementsOverlayController(
     private var doubleTapDelayMs: Float = 320f
     private var swipeHoldMs: Float = 350f
 
+    // Issue #27 : anti-marquage des éléments fixes (boutons,
+    // barres, poignées arc et dock). Translation visuelle seule,
+    // bornée à l'amplitude du réglage global : la fenêtre tactile
+    // ne bouge pas, aucun risque tactile. Minuteur seulement
+    // éléments visibles et option active ; coupé par removeAll
+    // (écran éteint, urgence, arrêt) comme le reste.
+    private var burnIn: BurnInSurfaceConfig = BurnInSurfaceConfig.Off
+    private var burnInStep: Long = 0L
+    private var burnInScheduled: Boolean = false
+    private val burnInHandler = Handler(Looper.getMainLooper())
+    private val burnInTick = object : Runnable {
+        override fun run() {
+            burnInScheduled = false
+            if (!burnIn.enabled || views.isEmpty()) return
+            burnInStep++
+            applyBurnIn()
+            scheduleBurnInTick()
+        }
+    }
+
+    private fun scheduleBurnInTick() {
+        if (burnInScheduled) return
+        burnInScheduled = true
+        burnInHandler.postDelayed(
+            burnInTick,
+            burnIn.intervalMinutes.coerceIn(1, 60) * 60_000L
+        )
+    }
+
+    private fun cancelBurnInTick() {
+        burnInScheduled = false
+        burnInHandler.removeCallbacks(burnInTick)
+    }
+
+    /** Config effective posée par l'hôte ; idempotent. */
+    fun setBurnIn(config: BurnInSurfaceConfig) {
+        if (config == burnIn) return
+        burnIn = config
+        // Nouvel intervalle éventuel : repartir de maintenant.
+        cancelBurnInTick()
+        applyBurnIn()
+        if (burnIn.enabled && views.isNotEmpty()) scheduleBurnInTick()
+    }
+
+    private fun applyBurnIn() {
+        val density = context.resources.displayMetrics.density
+        views.forEach { (view, _) ->
+            if (!burnIn.enabled) {
+                view.translationX = 0f
+                view.translationY = 0f
+            } else {
+                val element = view.tag as? FloatingElement
+                val edge = if (element?.isHandle == true) {
+                    element.edge
+                } else {
+                    null
+                }
+                val (xDp, yDp) = OcelysIslandRules.burnInOffsetForEdge(
+                    burnInStep, burnIn.amplitudeDp, edge
+                )
+                view.translationX = xDp * density
+                view.translationY = yDp * density
+            }
+        }
+    }
+
+    private fun restartBurnInTimer() {
+        // Sans repousser un minuteur déjà armé : un rafraîchissement
+        // fréquent ne doit pas empêcher le pas d'avancer.
+        applyBurnIn()
+        if (burnIn.enabled && views.isNotEmpty()) scheduleBurnInTick()
+    }
+
     fun update(
         settings: ElementsSettings,
         visible: Boolean,
@@ -85,7 +160,15 @@ class ElementsOverlayController(
         // vide = second doigt ignoré comme avant.
         twoFingerActions: Map<String, Map<
             com.agupta07505.smartisland.model.TwoFingerGesture,
-            GestureActionChoice>> = emptyMap()
+            GestureActionChoice>> = emptyMap(),
+        // #19 : aperçu deux doigts et style de bulle partagé avec
+        // les gestes de bord, désactivés par défaut côté réglages.
+        twoFingerPreviewEnabled: Boolean = false,
+        previewDisplay:
+            com.agupta07505.smartisland.model.GesturePreviewDisplay =
+            com.agupta07505.smartisland.model.GesturePreviewDisplay
+                .ICON_TEXT,
+        accentColor: Int = 0xFF38BDF8.toInt()
     ) {
         // Durée du glissé long partagée avec les gestes de bord
         // (BUG-019), fournie par l'hôte ; lue à l'armement via le
@@ -94,7 +177,8 @@ class ElementsOverlayController(
         val metrics = context.resources.displayMetrics
         val state = listOf<Any?>(
             settings, visible, metrics.widthPixels, metrics.heightPixels,
-            compoundKeys, twoFingerActions
+            compoundKeys, twoFingerActions, twoFingerPreviewEnabled,
+            previewDisplay, accentColor
         )
         if (state == lastState) return
         lastState = state
@@ -105,7 +189,10 @@ class ElementsOverlayController(
         doubleTapDelayMs = settings.doubleTapDelayMs
         closeMenu()
         removeElementViews()
-        if (!settings.enabled || !visible) return
+        if (!settings.enabled || !visible) {
+            cancelBurnInTick()
+            return
+        }
 
         val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             windowManager.maximumWindowMetrics.bounds
@@ -151,6 +238,10 @@ class ElementsOverlayController(
                     }
                 }.toSet(),
                 twoFingerActions = twoFingerActions[element.id].orEmpty(),
+                previewEnabled = settings.previewEnabled,
+                twoFingerPreviewEnabled = twoFingerPreviewEnabled,
+                previewDisplay = previewDisplay,
+                accentColor = accentColor,
                 onAction = { choice, compoundKey ->
                     onAction(choice, compoundKey)
                 },
@@ -161,12 +252,14 @@ class ElementsOverlayController(
                 onArcRelease = { menuView?.arcRelease() },
                 onPositionChanged = onPositionChanged
             )
+            view.tag = element
             runCatching { windowManager.addView(view, params) }
                 .onSuccess {
                     views.add(view to params)
                     BatteryDiagnostics.registerWindow(view, BatterySurface.Elements, params)
                 }
         }
+        restartBurnInTimer()
     }
 
     fun invalidate() {
@@ -175,11 +268,15 @@ class ElementsOverlayController(
 
     fun removeAll() {
         closeMenu()
+        // #19 : aucune bulle d'aperçu ne survit à l'arrêt
+        // (urgence, écran éteint, arrêt du service).
+        GesturePreviewBubbleHost.dismiss(context)
         removeElementViews()
         lastState = null
     }
 
     private fun removeElementViews() {
+        cancelBurnInTick()
         gravityAnimator.cancel(restore = false)
         views.forEach { (view, _) ->
             view.rotation = 0f
@@ -316,6 +413,13 @@ private class ElementView(
     private val twoFingerActions: Map<
         com.agupta07505.smartisland.model.TwoFingerGesture,
         GestureActionChoice> = emptyMap(),
+    /** #19 : aperçu des gestes de cet élément, désactivé par défaut. */
+    private val previewEnabled: Boolean = false,
+    private val twoFingerPreviewEnabled: Boolean = false,
+    private val previewDisplay:
+        com.agupta07505.smartisland.model.GesturePreviewDisplay =
+        com.agupta07505.smartisland.model.GesturePreviewDisplay.ICON_TEXT,
+    private val accentColor: Int = 0xFF38BDF8.toInt(),
     private val onAction: (GestureActionChoice, String?) -> Unit,
     private val onOpenMenu: (Float, Float, Boolean) -> Unit,
     private val onArcDrag: (Float, Float) -> Unit,
@@ -391,6 +495,274 @@ private class ElementView(
     private var swipeHoldAnchorX = 0f
     private var swipeHoldAnchorY = 0f
 
+    // #19 : aperçu et exploration des gestes d'élément, désactivé
+    // par défaut. Activé (boutons/barres seulement, les poignées
+    // arc/dock gardent leur menu visuel), la bulle montre le
+    // candidat pendant le glissé, l'action part au relâchement, et
+    // relâcher sur l'élément après un vrai glissé annule tout.
+    // Appui et double appui inchangés ; appui long montré avec sa
+    // progression, déclenché à l'échéance comme avant.
+    private val previewActive: Boolean
+        get() = previewEnabled && !element.isHandle
+    private var previewBubble: GesturePreviewBubble? = null
+    private var previewKey: String? = null
+    private var previewTools:
+        com.agupta07505.smartisland.model.ToolsSettings? = null
+    private var maxDistancePx = 0f
+    private var holdReady = false
+    private var holdConsumed = false
+    private var holdStartTime = 0L
+    private var longPressPreviewActive = false
+
+    private fun dismissPreview() {
+        previewBubble = null
+        previewKey = null
+        handler.removeCallbacks(holdPreviewTick)
+        handler.removeCallbacks(longPressPreviewTick)
+        longPressPreviewActive = false
+        GesturePreviewBubbleHost.dismiss(context)
+    }
+
+    /** Affiche la bulle pour ce candidat ; re-résolue si elle change. */
+    private fun showPreview(
+        choice: GestureActionChoice?,
+        trigger: com.agupta07505.smartisland.model.GestureTrigger?,
+        compoundOnly: Boolean,
+        titleOverride: String?,
+        armed: Boolean,
+        progress: Float?,
+        rawX: Float,
+        rawY: Float
+    ) {
+        val key = listOf(
+            choice?.action?.name, choice?.target, choice?.label,
+            trigger?.name, compoundOnly, titleOverride,
+            previewDisplay.name
+        ).joinToString("|")
+        if (key != previewKey || previewBubble == null) {
+            previewKey = key
+            val tools = previewTools ?: ToolsStore.load(context)
+                .also { previewTools = it }
+            previewBubble = GesturePreviewResolver.resolve(
+                context = context,
+                tools = tools,
+                choice = choice?.takeIf {
+                    it.action != GestureAction.NONE
+                },
+                trigger = trigger,
+                compoundOnly = compoundOnly,
+                display = previewDisplay,
+                titleOverride = titleOverride
+            )
+        }
+        val bubble = previewBubble ?: return
+        GesturePreviewBubbleHost.show(
+            context, bubble.copy(armed = armed, progress = progress),
+            accentColor, rawX, rawY, screenWidth
+        )
+    }
+
+    private fun hasLongDistance(): Boolean =
+        element.swipeLong.action != GestureAction.NONE ||
+            hasCompound(
+                com.agupta07505.smartisland.model.GestureTrigger.SWIPE_LONG
+            ) ||
+            (element.menuTrigger == ElementMenuTrigger.SwipeLong &&
+                element.menuEntries.isNotEmpty())
+
+    private fun menuTitle(): String =
+        context.getString(
+            com.agupta07505.smartisland.R.string.gesture_preview_menu
+        )
+
+    /** Candidat du glissé en cours, affiché dans la bulle. */
+    private fun updateSwipePreview(dx: Float, dy: Float, rawX: Float, rawY: Float) {
+        if (!previewActive || swipeFired || longFired || dragging) return
+        if (holdReady) {
+            val menu = element.menuTrigger == ElementMenuTrigger.SwipeHold &&
+                element.menuEntries.isNotEmpty()
+            val directional = holdChoice(swipeHoldTrigger)
+            val useDirectional =
+                directional.action != GestureAction.NONE ||
+                    hasCompound(swipeHoldTrigger)
+            val trigger = if (useDirectional) {
+                swipeHoldTrigger
+            } else {
+                com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD
+            }
+            showPreview(
+                choice = if (menu) {
+                    null
+                } else if (useDirectional) {
+                    directional
+                } else {
+                    element.swipeHold
+                },
+                trigger = trigger,
+                compoundOnly = !menu && hasCompound(trigger) &&
+                    (if (useDirectional) directional else element.swipeHold)
+                        .action == GestureAction.NONE,
+                titleOverride = if (menu) menuTitle() else null,
+                armed = true, progress = null, rawX = rawX, rawY = rawY
+            )
+            return
+        }
+        val distance = hypot(dx, dy)
+        if (distance <=
+            com.agupta07505.smartisland.model.GesturePreviewDecision
+                .ELEMENT_SLOP_DP * density
+        ) {
+            if (!longPressPreviewActive) dismissPreview()
+            return
+        }
+        val direction = directionTrigger(dx, dy)
+        val directionChoice = directionChoice(direction)
+        val directionGestureTrigger =
+            gestureTriggerOf(direction)
+        val hasDirection =
+            (element.menuTrigger == direction &&
+                element.menuEntries.isNotEmpty()) ||
+                directionChoice.action != GestureAction.NONE ||
+                hasCompound(directionGestureTrigger)
+        val candidate =
+            com.agupta07505.smartisland.model.GesturePreviewDecision
+                .elementCandidate(
+                    dx, dy, density, directionGestureTrigger,
+                    hasDirection, hasLongDistance()
+                )
+        when (candidate) {
+            com.agupta07505.smartisland.model.GestureTrigger.SWIPE_LONG -> {
+                val menu = element.menuTrigger ==
+                    ElementMenuTrigger.SwipeLong &&
+                    element.menuEntries.isNotEmpty()
+                showPreview(
+                    choice = if (menu) null else element.swipeLong,
+                    trigger = candidate,
+                    compoundOnly = !menu &&
+                        element.swipeLong.action == GestureAction.NONE &&
+                        hasCompound(candidate),
+                    titleOverride = if (menu) menuTitle() else null,
+                    armed = true, progress = null,
+                    rawX = rawX, rawY = rawY
+                )
+            }
+            null -> showPreview(
+                choice = null, trigger = directionGestureTrigger,
+                compoundOnly = false, titleOverride = null,
+                armed = false, progress = null, rawX = rawX, rawY = rawY
+            )
+            else -> {
+                val menu = element.menuTrigger == direction &&
+                    element.menuEntries.isNotEmpty()
+                showPreview(
+                    choice = if (menu) null else directionChoice,
+                    trigger = candidate,
+                    compoundOnly = !menu &&
+                        directionChoice.action == GestureAction.NONE &&
+                        hasCompound(candidate),
+                    titleOverride = if (menu) menuTitle() else null,
+                    armed = com.agupta07505.smartisland.model
+                        .GesturePreviewDecision.elementArmed(
+                            candidate, dx, dy, density, hasLongSwipe()
+                        ),
+                    progress = null, rawX = rawX, rawY = rawY
+                )
+            }
+        }
+    }
+
+    /** Progression du maintien dans la bulle, pendant le geste seul. */
+    private val holdPreviewTick = object : Runnable {
+        override fun run() {
+            if (!previewActive || !swipeHoldArmed || holdReady) return
+            val durationMs = swipeHoldMs().toLong().coerceIn(80L, 2000L)
+            val elapsed = android.os.SystemClock.uptimeMillis() -
+                holdStartTime
+            val menu = element.menuTrigger == ElementMenuTrigger.SwipeHold &&
+                element.menuEntries.isNotEmpty()
+            val directional = holdChoice(swipeHoldTrigger)
+            val useDirectional =
+                directional.action != GestureAction.NONE ||
+                    hasCompound(swipeHoldTrigger)
+            val trigger = if (useDirectional) {
+                swipeHoldTrigger
+            } else {
+                com.agupta07505.smartisland.model.GestureTrigger.SWIPE_HOLD
+            }
+            showPreview(
+                choice = if (menu) {
+                    null
+                } else if (useDirectional) {
+                    directional
+                } else {
+                    element.swipeHold
+                },
+                trigger = trigger,
+                compoundOnly = !menu && hasCompound(trigger) &&
+                    (if (useDirectional) directional else element.swipeHold)
+                        .action == GestureAction.NONE,
+                titleOverride = if (menu) menuTitle() else null,
+                armed = false,
+                progress = (elapsed.toFloat() / durationMs)
+                    .coerceIn(0f, 1f),
+                rawX = lastRawMoveX, rawY = lastRawMoveY
+            )
+            if (elapsed < durationMs) {
+                handler.postDelayed(this, 50L)
+            }
+        }
+    }
+
+    /** Vrai si l'appui long déclenchera quelque chose (pas le déplacement). */
+    private fun longPressWillFire(): Boolean =
+        (element.menuTrigger == ElementMenuTrigger.LongPress &&
+            element.menuEntries.isNotEmpty()) ||
+            hasCompound(
+                com.agupta07505.smartisland.model.GestureTrigger.LONG_PRESS
+            ) ||
+            (!element.movable &&
+                (element.longPress.action != GestureAction.NONE ||
+                    element.menuEntries.isNotEmpty()))
+
+    private val longPressPreviewTick = object : Runnable {
+        override fun run() {
+            if (!previewActive || longFired || swipeFired || dragging ||
+                maxDistancePx >
+                com.agupta07505.smartisland.model.GesturePreviewDecision
+                    .ELEMENT_SLOP_DP * density
+            ) {
+                longPressPreviewActive = false
+                return
+            }
+            longPressPreviewActive = true
+            val menu = element.menuEntries.isNotEmpty() &&
+                (element.menuTrigger == ElementMenuTrigger.LongPress ||
+                    (!element.movable &&
+                        element.longPress.action == GestureAction.NONE &&
+                        !hasCompound(
+                            com.agupta07505.smartisland.model
+                                .GestureTrigger.LONG_PRESS
+                        )))
+            val elapsed = android.os.SystemClock.uptimeMillis() - downTime
+            showPreview(
+                choice = if (menu) null else element.longPress,
+                trigger = com.agupta07505.smartisland.model
+                    .GestureTrigger.LONG_PRESS,
+                compoundOnly = !menu &&
+                    element.longPress.action == GestureAction.NONE &&
+                    hasCompound(
+                        com.agupta07505.smartisland.model
+                            .GestureTrigger.LONG_PRESS
+                    ),
+                titleOverride = if (menu) menuTitle() else null,
+                armed = false,
+                progress = (elapsed.toFloat() / 420f).coerceIn(0f, 1f),
+                rawX = downRawX, rawY = downRawY
+            )
+            if (elapsed < 420L) handler.postDelayed(this, 50L)
+        }
+    }
+
     // Glissé long (temps) des boutons : même durée réglable que les
     // gestes de bord (BUG-019), fournie par l'hôte, 80 à 2000 ms.
     // Le doigt doit rester quasi immobile autour de l'ancre ; bouger
@@ -400,13 +772,33 @@ private class ElementView(
         swipeHoldAnchorX = rawX
         swipeHoldAnchorY = rawY
         swipeHoldArmed = true
+        holdStartTime = android.os.SystemClock.uptimeMillis()
         handler.removeCallbacks(swipeHoldRunnable)
         val durationMs = swipeHoldMs().toLong().coerceIn(80L, 2000L)
         handler.postDelayed(swipeHoldRunnable, durationMs)
+        if (previewActive) {
+            handler.removeCallbacks(holdPreviewTick)
+            handler.postDelayed(holdPreviewTick, 50L)
+        }
     }
     private val swipeHoldRunnable = Runnable {
         swipeHoldArmed = false
+        handler.removeCallbacks(holdPreviewTick)
         if (swipeFired || dragging) return@Runnable
+        if (previewActive) {
+            // #19 : maintien armé, il part au relâchement hors de
+            // l'élément ; relâcher sur l'élément ou bouger
+            // franchement annule. La bulle le montre armé.
+            holdReady = true
+            handler.removeCallbacks(longPressRunnable)
+            handler.removeCallbacks(longPressPreviewTick)
+            longPressPreviewActive = false
+            updateSwipePreview(
+                lastRawMoveX - downRawX, lastRawMoveY - downRawY,
+                lastRawMoveX, lastRawMoveY
+            )
+            return@Runnable
+        }
         swipeFired = true
         handler.removeCallbacks(longPressRunnable)
         haptic()
@@ -438,6 +830,12 @@ private class ElementView(
     // déclenché (ni déplacement, ni menu d'arc ouvert, ni glissé) ;
     // à l'engagement, minuteurs un doigt coupés. Le menu ouvert
     // (fenêtre séparée) n'est pas concerné.
+    private val twoFingerPreview = TwoFingerPreviewBubble(
+        context = context,
+        accentColor = { accentColor },
+        display = { previewDisplay },
+        screenWidth = { screenWidth }
+    )
     private val twoFinger = TwoFingerTracker(
         density = resources.displayMetrics.density,
         actions = { twoFingerActions },
@@ -447,12 +845,18 @@ private class ElementView(
             handler.removeCallbacks(pendingTapRunnable)
             pendingTapAtMs = 0L
             swipeHoldArmed = false
+            holdReady = false
             swipeCandidate = null
             swipeCandidateTrigger = null
+            dismissPreview()
         },
         onRecognized = { _, choice ->
             haptic()
             fireAction(choice, twoFinger = true)
+        },
+        previewEnabled = { twoFingerPreviewEnabled },
+        onPreview = { candidate, choice, armed, rawX, rawY ->
+            twoFingerPreview.onPreview(candidate, choice, armed, rawX, rawY)
         }
     )
     private var lastRawMoveX = 0f
@@ -460,6 +864,7 @@ private class ElementView(
 
     private val longPressRunnable = Runnable {
         if (dragging || swipeFired) return@Runnable
+        dismissPreview()
         if (element.menuTrigger == ElementMenuTrigger.LongPress &&
             element.menuEntries.isNotEmpty() && !element.isHandle
         ) {
@@ -538,6 +943,8 @@ private class ElementView(
         handler.removeCallbacks(autoHideRunnable)
         handler.removeCallbacks(pendingTapRunnable)
         handler.removeCallbacks(swipeHoldRunnable)
+        dismissPreview()
+        twoFingerPreview.dismiss()
         super.onDetachedFromWindow()
     }
 
@@ -558,12 +965,13 @@ private class ElementView(
             !com.agupta07505.smartisland.util.HapticPatterns.enabled(context)
         ) {
             com.agupta07505.smartisland.util.VibrationGate.perform(
-                this, HapticFeedbackConstants.VIRTUAL_KEY
+                this, HapticFeedbackConstants.VIRTUAL_KEY, "élément flottant"
             )
         }
     }
 
     private fun openMenu(arcDrag: Boolean) {
+        dismissPreview()
         onOpenMenu(
             params.x + width / 2f,
             params.y + height / 2f,
@@ -581,6 +989,7 @@ private class ElementView(
         trigger: com.agupta07505.smartisland.model.GestureTrigger? = null,
         twoFinger: Boolean = false
     ) {
+        dismissPreview()
         val loaded = ElementsStore.load(context)
         val feedback = ToolsStore.load(context).visualFeedback
         EdgeGestureFeedback.showAt(
@@ -821,7 +1230,15 @@ private class ElementView(
                 swipeCandidateTrigger = null
                 handler.removeCallbacks(swipeHoldRunnable)
                 swipeHoldArmed = false
+                maxDistancePx = 0f
+                holdReady = false
+                holdConsumed = false
+                previewTools = null
+                dismissPreview()
                 handler.postDelayed(longPressRunnable, 420L)
+                if (previewActive && longPressWillFire()) {
+                    handler.postDelayed(longPressPreviewTick, 180L)
+                }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -873,6 +1290,70 @@ private class ElementView(
                 BatteryDiagnostics.onWindowUpdateLayout(this, BatterySurface.Elements, params)
             }
                     invalidate()
+                    return true
+                }
+                maxDistancePx = max(maxDistancePx, distance)
+                if (previewActive && !swipeFired && !longFired) {
+                    // #19 : rien ne part pendant le déplacement.
+                    // La bulle montre le candidat et son armement,
+                    // le maintien s'arme puis attend le relâchement,
+                    // revenir sur l'élément annulera au relâchement.
+                    if (distance >
+                        com.agupta07505.smartisland.model
+                            .GesturePreviewDecision.ELEMENT_SLOP_DP * density
+                    ) {
+                        handler.removeCallbacks(longPressRunnable)
+                        handler.removeCallbacks(longPressPreviewTick)
+                        longPressPreviewActive = false
+                    }
+                    val menuHold = element.menuTrigger ==
+                        ElementMenuTrigger.SwipeHold &&
+                        element.menuEntries.isNotEmpty()
+                    if (holdReady) {
+                        if (hypot(
+                                event.rawX - swipeHoldAnchorX,
+                                event.rawY - swipeHoldAnchorY
+                            ) > 30f * density
+                        ) {
+                            // Bouger franchement désarme le maintien
+                            // pour ce geste et réévalue le glissé.
+                            holdReady = false
+                            holdConsumed = true
+                        }
+                    } else if (!holdConsumed &&
+                        (hasAnyHold() || menuHold) &&
+                        distance > 48f * density
+                    ) {
+                        swipeHoldTrigger = when {
+                            abs(dx) >= abs(dy) && dx >= 0 ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_RIGHT
+                            abs(dx) >= abs(dy) ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_LEFT
+                            dy >= 0 ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_DOWN
+                            else ->
+                                com.agupta07505.smartisland.model
+                                    .GestureTrigger.SWIPE_HOLD_UP
+                        }
+                        if (!swipeHoldArmed) {
+                            armSwipeHold(event.rawX, event.rawY)
+                        } else if (hypot(
+                                event.rawX - swipeHoldAnchorX,
+                                event.rawY - swipeHoldAnchorY
+                            ) > 30f * density
+                        ) {
+                            armSwipeHold(event.rawX, event.rawY)
+                        }
+                    }
+                    if (distance <= 32f * density) {
+                        handler.removeCallbacks(swipeHoldRunnable)
+                        handler.removeCallbacks(holdPreviewTick)
+                        swipeHoldArmed = false
+                    }
+                    updateSwipePreview(dx, dy, event.rawX, event.rawY)
                     return true
                 }
                 if (!swipeFired && distance > 48f * density) {
@@ -964,9 +1445,16 @@ private class ElementView(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressRunnable)
                 handler.removeCallbacks(swipeHoldRunnable)
+                handler.removeCallbacks(holdPreviewTick)
+                handler.removeCallbacks(longPressPreviewTick)
+                longPressPreviewActive = false
                 swipeHoldArmed = false
                 scheduleAutoHide()
-                if (event.actionMasked == MotionEvent.ACTION_CANCEL) return true
+                if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    dismissPreview()
+                    holdReady = false
+                    return true
+                }
                 if (element.type == ElementType.ArcMenu && arcOpened) {
                     onArcRelease()
                     return true
@@ -980,8 +1468,143 @@ private class ElementView(
                     invalidate()
                     return true
                 }
-                if (longFired || swipeFired) return true
+                if (longFired || swipeFired) {
+                    dismissPreview()
+                    return true
+                }
                 val distance = hypot(event.rawX - downRawX, event.rawY - downRawY)
+                if (previewActive) {
+                    // #19 : le relâchement décide, sur le candidat
+                    // affiché. Sur l'élément après un vrai glissé =
+                    // annulation propre, tap en attente compris.
+                    val inside = event.rawX >= params.x &&
+                        event.rawX <= params.x + width &&
+                        event.rawY >= params.y &&
+                        event.rawY <= params.y + height
+                    val cancelled =
+                        com.agupta07505.smartisland.model
+                            .GesturePreviewDecision
+                            .elementCancelOnRelease(
+                                inside, maxDistancePx, density
+                            )
+                    val wasHoldReady = holdReady
+                    holdReady = false
+                    dismissPreview()
+                    when {
+                        cancelled -> {
+                            handler.removeCallbacks(pendingTapRunnable)
+                            pendingTapAtMs = 0L
+                            return true
+                        }
+                        wasHoldReady -> {
+                            swipeFired = true
+                            haptic()
+                            if (element.menuTrigger ==
+                                ElementMenuTrigger.SwipeHold &&
+                                element.menuEntries.isNotEmpty()
+                            ) {
+                                openMenu(arcDrag = false)
+                            } else {
+                                val directional =
+                                    holdChoice(swipeHoldTrigger)
+                                val useDirectional =
+                                    directional.action !=
+                                        GestureAction.NONE ||
+                                        hasCompound(swipeHoldTrigger)
+                                if (useDirectional ||
+                                    element.swipeHold.action !=
+                                    GestureAction.NONE ||
+                                    hasCompound(
+                                        com.agupta07505.smartisland.model
+                                            .GestureTrigger.SWIPE_HOLD
+                                    )
+                                ) {
+                                    fireAction(
+                                        if (useDirectional) {
+                                            directional
+                                        } else {
+                                            element.swipeHold
+                                        },
+                                        trigger = if (useDirectional) {
+                                            swipeHoldTrigger
+                                        } else {
+                                            com.agupta07505.smartisland
+                                                .model.GestureTrigger
+                                                .SWIPE_HOLD
+                                        }
+                                    )
+                                }
+                            }
+                            return true
+                        }
+                        distance > 120f * density && hasLongDistance() -> {
+                            swipeFired = true
+                            haptic()
+                            if (element.menuTrigger ==
+                                ElementMenuTrigger.SwipeLong &&
+                                element.menuEntries.isNotEmpty()
+                            ) {
+                                openMenu(arcDrag = false)
+                            } else if (element.swipeLong.action !=
+                                GestureAction.NONE ||
+                                hasCompound(
+                                    com.agupta07505.smartisland.model
+                                        .GestureTrigger.SWIPE_LONG
+                                )
+                            ) {
+                                fireAction(
+                                    element.swipeLong,
+                                    trigger = com.agupta07505
+                                        .smartisland.model.GestureTrigger
+                                        .SWIPE_LONG
+                                )
+                            }
+                            return true
+                        }
+                        distance > 48f * density &&
+                            (!hasLongSwipe() ||
+                                distance <= 120f * density) -> {
+                            val trigger = directionTrigger(
+                                event.rawX - downRawX,
+                                event.rawY - downRawY
+                            )
+                            val choice = directionChoice(trigger)
+                            if (element.menuTrigger == trigger &&
+                                element.menuEntries.isNotEmpty()
+                            ) {
+                                swipeFired = true
+                                haptic()
+                                openMenu(arcDrag = false)
+                            } else if (choice.action !=
+                                GestureAction.NONE ||
+                                hasCompound(gestureTriggerOf(trigger))
+                            ) {
+                                swipeFired = true
+                                haptic()
+                                fireAction(
+                                    choice,
+                                    trigger = gestureTriggerOf(trigger)
+                                )
+                            } else if (maxDistancePx > 24f * density) {
+                                // Vrai glissé sans action : pas de
+                                // tap en attente après coup.
+                                handler.removeCallbacks(pendingTapRunnable)
+                                pendingTapAtMs = 0L
+                            }
+                            return true
+                        }
+                        distance > 48f * density -> {
+                            // Au-delà du seuil long sans long
+                            // configuré (maintien seul, non armé) :
+                            // rien ne part, comme avant l'aperçu.
+                            handler.removeCallbacks(pendingTapRunnable)
+                            pendingTapAtMs = 0L
+                            return true
+                        }
+                        // Petit déplacement : tap/double appui
+                        // inchangés, logique historique ci-dessous.
+                    }
+                }
                 // Glisser normal différé quand un glisser long est
                 // configuré : il part au relâchement, sous le seuil long.
                 if (hasLongSwipe() && distance > 48f * density &&

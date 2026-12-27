@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -119,7 +118,23 @@ internal fun buildSettingsSearchIndex(
     index.addScreenEntries()
     index.addOcelysEntries()
     index.addDemoEntry() // démos toujours accessibles (refonte.8)
+    index.addBottomNavEntry()
     return index.out
+}
+
+private fun SearchIndexBuilder.addBottomNavEntry() {
+    add(
+        "settings.bottom_nav",
+        str(R.string.bottom_nav_title),
+        detail(FeatureDetailSection.BottomNav),
+        settingsTab,
+        Icons.Rounded.Tune,
+        str(R.string.card_bottom_nav_desc),
+        listOf(
+            "barre du bas", "barre de navigation", "onglets",
+            "navigation", "bottom bar", "tabs", "personnaliser"
+        )
+    )
 }
 
 private fun SearchIndexBuilder.addEventEntries() {
@@ -796,12 +811,6 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("copier", "copy", "texte ecran", "screen text", "copier texte"), "tools.copyScreenText"
     )
     add(
-        "tools.translateScreen", str(R.string.translate_screen_title),
-        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
-        Icons.Rounded.Translate, str(R.string.translate_screen_desc),
-        listOf("traduire", "translate", "traduction", "translation", "dictionnaire", "dictionary", "anglais", "english", "francais", "french"), "tools.translateScreen"
-    )
-    add(
         "tools.oneHand", str(R.string.one_hand_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.TouchApp, str(R.string.one_hand_desc),
@@ -824,6 +833,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.tools_caffeine_desc),
         listOf("cafeine", "caffeine", "ecran allume", "keep screen on"), "tools.caffeine"
+    )
+    add(
+        "tools.screenFilter", str(R.string.screen_filter_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.VisibilityOff, str(R.string.screen_filter_desc),
+        listOf("filtre ecran", "screen filter", "encore moins lumineux", "extra dim", "luminosite", "brightness", "nuit", "night", "voile", "ambre", "amber"), "tools.screenFilter"
     )
     add(
         "tools.compound", str(R.string.compound_title),
@@ -981,6 +996,16 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         ),
         "edge.preview"
     )
+    add(
+        "edge.gestureMemo", str(R.string.gesture_memo_title), edge,
+        gesturesScreen, Icons.Rounded.Gesture,
+        str(R.string.gesture_memo_desc),
+        listOf(
+            "memo", "mes gestes", "liste des gestes", "ubiquitouch",
+            "quel geste", "rappel gestes"
+        ),
+        "edge.gestureMemo"
+    )
 
     // Actions du catalogue mutualisé, retrouvables par leur nom
     val actionLabels = listOf(
@@ -995,7 +1020,9 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         R.string.gesture_action_previous_app, R.string.gesture_action_open_file,
         R.string.gesture_action_open_folder,
         R.string.gesture_action_rotation_auto, R.string.gesture_action_do_not_disturb,
-        R.string.gesture_action_open_setting, R.string.gesture_action_input_method
+        R.string.gesture_action_open_setting, R.string.gesture_action_input_method,
+        R.string.gesture_action_open_website,
+        R.string.gesture_action_gesture_memo_panel
     )
     actionLabels.forEachIndexed { index, labelRes ->
         add(

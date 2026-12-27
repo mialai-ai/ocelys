@@ -21,6 +21,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,6 +43,8 @@ import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +92,16 @@ internal data class GesturePreviewBubble(
     val none: Boolean,
     val armed: Boolean = false,
     val progress: Float? = null,
+    /** Issue #41 : bulle discrète (petite, transparente). */
+    val discreet: Boolean = false,
+    /**
+     * Issue #41 : candidat = glisser de base non directionnel.
+     * La bulle montre alors un chevron animé vers l'intérieur,
+     * pour le distinguer des glissés directionnels étiquetés.
+     */
+    val baseSwipe: Boolean = false,
+    /** Bord du geste, pour orienter le chevron du glisser de base. */
+    val edge: GestureEdge = GestureEdge.LEFT,
     val widthPx: Float,
     val heightPx: Float,
     val titleTextPx: Float,
@@ -137,23 +151,36 @@ internal object GesturePreviewResolver {
         choice: GestureActionChoice?,
         trigger: GestureTrigger?,
         compoundOnly: Boolean,
-        display: GesturePreviewDisplay
+        display: GesturePreviewDisplay,
+        discreet: Boolean = false,
+        // #19 : sous-titre libre (geste deux doigts, élément) et
+        // titre libre (ouverture de menu) ; null = comportement
+        // historique des gestes de bord, inchangé.
+        subtitleOverride: String? = null,
+        titleOverride: String? = null
     ): GesturePreviewBubble {
         val density = context.resources.displayMetrics.density
         val scaledDensity = context.resources.displayMetrics.scaledDensity
-        val none = choice == null && !compoundOnly
+        val none = choice == null && !compoundOnly && titleOverride == null
         val title = when {
+            titleOverride != null -> titleOverride
             compoundOnly ->
                 context.getString(R.string.gesture_preview_compound_step)
             choice == null -> context.getString(R.string.gesture_action_none)
             choice.label.isNotBlank() -> choice.label
             else -> context.getString(gestureActionLabelRes(choice.action))
         }
-        val subtitle = trigger?.let { triggerLabel(context, it) }
+        val subtitle = subtitleOverride
+            ?: trigger?.let { triggerLabel(context, it) }
         val icon = resolveIcon(context, tools, choice, compoundOnly, none)
-        val titleTextPx = 15f * scaledDensity
-        val subtitleTextPx = 11.5f * scaledDensity
-        val heightPx = (if (subtitle != null) 56f else 50f) * density
+        val titleTextPx = (if (discreet) 13f else 15f) * scaledDensity
+        val subtitleTextPx = (if (discreet) 10.5f else 11.5f) * scaledDensity
+        val heightPx = (when {
+            discreet && subtitle != null -> 46f
+            discreet -> 40f
+            subtitle != null -> 56f
+            else -> 50f
+        }) * density
         val widthPx = when (display) {
             GesturePreviewDisplay.ICON -> heightPx
             GesturePreviewDisplay.ICON_TEXT, GesturePreviewDisplay.TEXT -> {
@@ -164,7 +191,7 @@ internal object GesturePreviewResolver {
                 val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     textSize = subtitleTextPx
                 }
-                val maxTextPx = 190f * density
+                val maxTextPx = (if (discreet) 150f else 190f) * density
                 val textWidth = min(
                     maxTextPx,
                     max(
@@ -173,21 +200,37 @@ internal object GesturePreviewResolver {
                     )
                 )
                 val iconWidth = if (display == GesturePreviewDisplay.ICON_TEXT) {
-                    28f * density + 10f * density
+                    (if (discreet) 22f else 28f) * density +
+                        (if (discreet) 8f else 10f) * density
                 } else {
                     0f
                 }
-                iconWidth + textWidth + 28f * density
+                // Chevron du glisser de base (issue #41).
+                val chevronWidth = if (trigger == GestureTrigger.SWIPE) {
+                    26f * density
+                } else {
+                    0f
+                }
+                iconWidth + textWidth + chevronWidth +
+                    (if (discreet) 20f else 28f) * density
             }
         }
         return GesturePreviewBubble(
             display = display,
-            title = ellipsize(title, titleTextPx, bold = true, maxPx = 190f * density),
+            title = ellipsize(
+                title, titleTextPx, bold = true,
+                maxPx = (if (discreet) 150f else 190f) * density
+            ),
             subtitle = subtitle?.let {
-                ellipsize(it, subtitleTextPx, bold = false, maxPx = 190f * density)
+                ellipsize(
+                    it, subtitleTextPx, bold = false,
+                    maxPx = (if (discreet) 150f else 190f) * density
+                )
             },
             icon = icon,
             none = none,
+            discreet = discreet,
+            baseSwipe = trigger == GestureTrigger.SWIPE,
             widthPx = widthPx,
             heightPx = heightPx,
             titleTextPx = titleTextPx,
@@ -197,8 +240,10 @@ internal object GesturePreviewResolver {
 
     private fun triggerLabel(context: Context, trigger: GestureTrigger): String? =
         when (trigger) {
-            // Le glisser simple n'a pas besoin d'étiquette.
-            GestureTrigger.SWIPE -> null
+            // Issue #41 : le glisser de base non directionnel est
+            // étiqueté comme les autres, avec son chevron animé.
+            GestureTrigger.SWIPE ->
+                context.getString(R.string.gesture_preview_swipe_base)
             GestureTrigger.SWIPE_LONG ->
                 context.getString(R.string.gesture_trigger_swipe_long)
             GestureTrigger.SWIPE_HOLD ->
@@ -302,7 +347,7 @@ internal object GesturePreviewBubbleDrawer {
         screenHeight: Int,
         density: Float
     ): RectF {
-        val gap = 36f * density
+        val gap = (if (bubble.discreet) 24f else 36f) * density
         val margin = 8f * density
         var left: Float
         var top: Float
@@ -344,11 +389,15 @@ internal object GesturePreviewBubbleDrawer {
  * Contenu Compose de la bulle, hébergé dans la fenêtre de suivi
  * existante (plein écran NON tactile) : les icônes vectorielles du
  * catalogue ne se rendent que par composition dans l'API Compose
- * actuelle. Aucune animation propre, recomposition seulement quand
- * le candidat, l'armement ou la progression changent ; le
- * déplacement du doigt ne fait que déplacer la vue.
+ * actuelle. Recomposition seulement quand le candidat,
+ * l'armement ou la progression changent ; le déplacement du
+ * doigt ne fait que déplacer la vue. Seule animation propre :
+ * le chevron du glisser de base (issue #41), un aller simple
+ * borné à l'apparition et à l'armement, coupé si les animations
+ * système sont désactivées.
  * État armé = fond plein couleur d'accent ; en approche = fond
- * sombre bordé d'accent ; « Aucune » = grisé.
+ * sombre bordé d'accent ; « Aucune » = grisé. En mode discret,
+ * fond sombre translucide dans tous les états, armé compris.
  */
 @Composable
 internal fun GesturePreviewBubbleContent(
@@ -357,12 +406,17 @@ internal fun GesturePreviewBubbleContent(
 ) {
     val accent = ComposeColor(accentColor)
     val background = when {
+        bubble.discreet && bubble.none -> ComposeColor(0xB32A2A2A)
+        bubble.discreet && bubble.armed -> ComposeColor(0xCC202026)
+        bubble.discreet -> ComposeColor(0xB3202026)
         bubble.none -> ComposeColor(0xE62A2A2A)
         bubble.armed -> accent
         else -> ComposeColor(0xE6202026)
     }
     val borderColor = if (bubble.none) {
         ComposeColor(0xA69E9E9E)
+    } else if (bubble.discreet) {
+        accent.copy(alpha = 0.8f)
     } else {
         accent
     }
@@ -373,22 +427,22 @@ internal fun GesturePreviewBubbleContent(
     }
     val iconTint = when {
         bubble.none -> ComposeColor(0xFF9E9E9E)
-        bubble.armed -> ComposeColor.White
+        bubble.armed && !bubble.discreet -> ComposeColor.White
         else -> accent
     }
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(if (bubble.discreet) 18.dp else 22.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clearAndSetSemantics { }
             .clip(shape)
             .background(background)
-            .border(1.5.dp, borderColor, shape)
+            .border(if (bubble.discreet) 1.dp else 1.5.dp, borderColor, shape)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = if (bubble.discreet) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (
                 bubble.display == GesturePreviewDisplay.ICON
@@ -400,12 +454,10 @@ internal fun GesturePreviewBubbleContent(
         ) {
             if (bubble.display != GesturePreviewDisplay.TEXT) {
                 Box(contentAlignment = Alignment.Center) {
-                    val iconSize = if (
-                        bubble.display == GesturePreviewDisplay.ICON
-                    ) {
-                        30.dp
-                    } else {
-                        28.dp
+                    val iconSize = when {
+                        bubble.discreet -> 22.dp
+                        bubble.display == GesturePreviewDisplay.ICON -> 30.dp
+                        else -> 28.dp
                     }
                     when (val icon = bubble.icon) {
                         is GesturePreviewIcon.Vector -> Icon(
@@ -429,7 +481,7 @@ internal fun GesturePreviewBubbleContent(
                         Canvas(modifier = Modifier.size(42.dp)) {
                             val stroke = 3.dp.toPx()
                             drawArc(
-                                color = if (bubble.armed) {
+                                color = if (bubble.armed && !bubble.discreet) {
                                     ComposeColor.White
                                 } else {
                                     accent
@@ -466,7 +518,7 @@ internal fun GesturePreviewBubbleContent(
                     Text(
                         text = bubble.title,
                         color = contentColor,
-                        fontSize = 15.sp,
+                        fontSize = if (bubble.discreet) 13.sp else 15.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -479,12 +531,30 @@ internal fun GesturePreviewBubbleContent(
                             } else {
                                 ComposeColor(0xC8FFFFFF)
                             },
-                            fontSize = 11.5.sp,
+                            fontSize = if (bubble.discreet) 10.5.sp else 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+            }
+            // Pas de place pour le chevron en icône seule : la
+            // marque d'activation le montre quand même au départ.
+            if (bubble.baseSwipe &&
+                bubble.display != GesturePreviewDisplay.ICON
+            ) {
+                BaseSwipeChevron(
+                    edge = bubble.edge,
+                    armed = bubble.armed,
+                    color = if (bubble.none) {
+                        ComposeColor(0xFF9E9E9E)
+                    } else if (bubble.armed && !bubble.discreet) {
+                        ComposeColor.White
+                    } else {
+                        accent
+                    },
+                    modifier = Modifier.padding(start = 6.dp)
+                )
             }
         }
         // Progression maintien/appui long : barre en bas de la
@@ -508,7 +578,7 @@ internal fun GesturePreviewBubbleContent(
                         .height(3.5.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(
-                            if (bubble.armed) {
+                            if (bubble.armed && !bubble.discreet) {
                                 ComposeColor.White
                             } else {
                                 accent
@@ -516,6 +586,119 @@ internal fun GesturePreviewBubbleContent(
                         )
                 )
             }
+        }
+    }
+}
+
+/**
+ * Issue #41 : chevron du glisser de base non directionnel,
+ * pointant vers l'intérieur de l'écran depuis le bord du geste.
+ * Un seul aller borné (450 ms) à l'apparition du candidat et à
+ * son armement ; animations système coupées = chevron fixe.
+ * Aucune boucle : rien ne tourne doigt immobile, et la bulle
+ * disparaît avec la fenêtre de suivi (relâchement, écran éteint).
+ */
+@Composable
+private fun BaseSwipeChevron(
+    edge: GestureEdge,
+    armed: Boolean,
+    color: ComposeColor,
+    modifier: Modifier = Modifier
+) {
+    val animationsOff =
+        com.agupta07505.smartisland.util.SystemAnimScale.animationsOff()
+    val slide = remember { Animatable(if (animationsOff) 1f else 0f) }
+    LaunchedEffect(armed, animationsOff) {
+        if (animationsOff) {
+            slide.snapTo(1f)
+        } else {
+            slide.snapTo(0f)
+            slide.animateTo(1f, tween(durationMillis = 450))
+        }
+    }
+    Canvas(modifier = modifier.size(20.dp)) {
+        // Direction vers l'intérieur, en vecteur unitaire.
+        val (dirX, dirY) = when (edge) {
+            GestureEdge.LEFT -> 1f to 0f
+            GestureEdge.RIGHT -> -1f to 0f
+            GestureEdge.TOP -> 0f to 1f
+            GestureEdge.BOTTOM -> 0f to -1f
+        }
+        val travel = (slide.value - 0.5f) * 6.dp.toPx()
+        val centerX = size.width / 2f + dirX * travel
+        val centerY = size.height / 2f + dirY * travel
+        val arm = 6.dp.toPx()
+        val tipX = centerX + dirX * arm * 0.7f
+        val tipY = centerY + dirY * arm * 0.7f
+        // Perpendiculaire pour les deux branches du chevron.
+        val perpX = -dirY
+        val perpY = dirX
+        val backX = centerX - dirX * arm * 0.7f
+        val backY = centerY - dirY * arm * 0.7f
+        val alpha = 0.35f + 0.65f * slide.value
+        val stroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(
+            color = color.copy(alpha = alpha),
+            start = Offset(backX + perpX * arm, backY + perpY * arm),
+            end = Offset(tipX, tipY),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = color.copy(alpha = alpha),
+            start = Offset(backX - perpX * arm, backY - perpY * arm),
+            end = Offset(tipX, tipY),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/**
+ * #19 : affichage de la bulle hors gestes de bord (éléments,
+ * deux doigts), dans la même fenêtre plein écran NON tactile que
+ * l'aperçu de bord (GestureFollowFeedback) : aucune fenêtre
+ * nouvelle, aucun risque tactile, fermeture garantie par le délai
+ * maximal de cette fenêtre et par [dismiss] au relâchement, à
+ * l'annulation et au détachement de la surface. Le bord passé au
+ * placement est le côté de l'écran où se trouve le doigt : la bulle
+ * se décale vers l'intérieur, jamais sous le doigt.
+ */
+internal object GesturePreviewBubbleHost {
+
+    fun show(
+        context: Context,
+        bubble: GesturePreviewBubble,
+        accentColor: Int,
+        fingerX: Float,
+        fingerY: Float,
+        screenWidth: Int
+    ) {
+        GestureFollowFeedback.show(
+            context = context,
+            edge = if (fingerX < screenWidth / 2f) {
+                GestureEdge.LEFT
+            } else {
+                GestureEdge.RIGHT
+            },
+            style = com.agupta07505.smartisland.model
+                .GestureAnimation.NONE,
+            color = accentColor,
+            progress = 0f,
+            progressLong = false,
+            fingerX = fingerX,
+            fingerY = fingerY,
+            zoneLeft = fingerX,
+            zoneTop = fingerY,
+            zoneWidth = 1f,
+            zoneHeight = 1f,
+            preview = bubble
+        )
+    }
+
+    fun dismiss(context: Context) {
+        if (GestureFollowFeedback.isShowing) {
+            GestureFollowFeedback.dismiss(context)
         }
     }
 }

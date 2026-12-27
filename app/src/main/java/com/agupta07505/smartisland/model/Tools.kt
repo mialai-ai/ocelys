@@ -30,8 +30,11 @@ data class MacroStep(
         fun fromJson(json: JSONObject?): MacroStep? {
             if (json == null) return null
             val choice = GestureActionChoice.fromJson(json.optJSONObject("choice"))
-            // Garde-fou : pas de macro dans une macro, pas d'action inconnue.
-            if (!choice.action.supported ||
+            // Garde-fou : pas de macro dans une macro, pas d'action
+            // inconnue ou retirée (repli « Aucune » = étape retirée,
+            // le reste de la macro est conservé).
+            if (choice.action == GestureAction.NONE ||
+                !choice.action.supported ||
                 choice.action == GestureAction.RUN_MACRO ||
                 choice.action == GestureAction.RECORD_SEQUENCE ||
                 choice.action == GestureAction.RUN_SEQUENCE
@@ -295,8 +298,9 @@ data class ReminderItem(
  */
 enum class PanelKind {
     Clipboard, Tasks, Notes, Volume, Brightness, Agenda, Recents,
-    Breezy, Pins, ScreenTextCopy, ScreenTranslate, Reminder, History,
-    IslandControl, AppDrawer, InternalShortcuts, UtilityTools, Ocr;
+    Breezy, Pins, ScreenTextCopy, Reminder, History,
+    IslandControl, AppDrawer, InternalShortcuts, UtilityTools, Ocr,
+    GestureMemo;
 
     /** Panneau réellement affiché : l'alias récentes ouvre Applications. */
     fun canonical(): PanelKind = if (this == Recents) AppDrawer else this
@@ -304,6 +308,24 @@ enum class PanelKind {
 
 /** Côté du pouce pour le pavé du mode une main (1.3.0). */
 enum class OneHandSide { Left, Right }
+
+/**
+ * Issue #43 : façon d'ouvrir une application depuis le panneau
+ * Applications. Le clic principal (appui sur la ligne) et le clic
+ * secondaire (appui long sur la ligne, ou bouton à côté de
+ * l'étoile) choisissent chacun leur mode. Défauts = comportement
+ * actuel pour le principal (plein écran) ; le secondaire, nouveau,
+ * ouvre en fenêtre flottante. Noms persistés, ne pas renommer ;
+ * une valeur inconnue retombe sur le défaut du champ concerné.
+ */
+enum class AppDrawerLaunchMode {
+    Fullscreen, Floating;
+
+    companion object {
+        fun fromName(name: String?, default: AppDrawerLaunchMode): AppDrawerLaunchMode =
+            entries.firstOrNull { it.name == name } ?: default
+    }
+}
 
 data class ToolsSettings(
     val macrosEnabled: Boolean = false,
@@ -327,10 +349,6 @@ data class ToolsSettings(
     val breezyPanelEnabled: Boolean = false,
     /** Copier le texte de l'écran (1.3.0) : opt-in, désactivé par défaut. */
     val copyScreenTextEnabled: Boolean = false,
-    /** Traduction assistée locale (1.4.0) : opt-in, désactivé par défaut. */
-    val translateScreenEnabled: Boolean = false,
-    /** Sens par défaut : true = anglais vers français. */
-    val translateEnToFr: Boolean = true,
     /**
      * Pas de vibration en mode silencieux (1.3.0) : activé par
      * défaut à la demande de Miai, désactivable dans Gestes.
@@ -397,6 +415,16 @@ data class ToolsSettings(
      */
     val twoFingerSurfaceActions:
         Map<String, Map<String, GestureActionChoice>> = emptyMap(),
+    /**
+     * #19 : aperçu des gestes deux doigts, désactivé par défaut.
+     * Activé, la bulle montre le candidat pendant le déplacement,
+     * l'action part au relâchement du premier doigt, et ramener le
+     * centre des doigts près du départ annule. Sans lui, le
+     * déclenchement dès la détection est inchangé.
+     */
+    val twoFingerPreviewEnabled: Boolean = false,
+    /** #20 : panneau mémo « Mes gestes », opt-in désactivé par défaut. */
+    val gestureMemoPanelEnabled: Boolean = false,
     /** Motifs haptiques (idée 37) : opt-in ; désactivés, les
      *  vibrations restent exactement celles d'avant. */
     val hapticPatternsEnabled: Boolean = false,
@@ -416,6 +444,12 @@ data class ToolsSettings(
     /** Sections favoris/récentes en tête du panneau Applications. */
     val appDrawerShowFavorites: Boolean = true,
     val appDrawerShowRecents: Boolean = true,
+    /** Issue #43 : clic principal sur une ligne du panneau. */
+    val appDrawerPrimaryLaunch: AppDrawerLaunchMode =
+        AppDrawerLaunchMode.Fullscreen,
+    /** Issue #43 : clic secondaire (appui long, bouton près de l'étoile). */
+    val appDrawerSecondaryLaunch: AppDrawerLaunchMode =
+        AppDrawerLaunchMode.Floating,
     /** Icônes personnalisées (idée 45, packs type Cuscon) : opt-in,
      *  désactivées par défaut ; désactivées, toutes les icônes sont
      *  exactement celles d'avant. */
@@ -443,7 +477,10 @@ data class ToolsSettings(
     val ocrEnabled: Boolean = false,
     val caffeineEnabled: Boolean = false,
     val caffeineMinutes: Float = 30f,
-    val caffeineIndicator: Boolean = true
+    val caffeineIndicator: Boolean = true,
+    /** Filtre d'écran (#13, « encore moins lumineux ») : opt-in
+     *  désactivé par défaut, voile non tactile plafonné. */
+    val screenFilter: ScreenFilterSettings = ScreenFilterSettings.Default
 ) {
     /**
      * DEMANDE-009, migration sans perte : le panneau Applications
@@ -473,7 +510,6 @@ data class ToolsSettings(
         // contrôleur de panneaux ; pas de second interrupteur ici.
         PanelKind.Pins -> false
         PanelKind.ScreenTextCopy -> copyScreenTextEnabled
-        PanelKind.ScreenTranslate -> translateScreenEnabled
         PanelKind.Reminder -> reminderEnabled
         PanelKind.History -> historyPanelEnabled
         PanelKind.IslandControl -> islandControlPanelEnabled
@@ -481,6 +517,7 @@ data class ToolsSettings(
         PanelKind.InternalShortcuts -> internalShortcutsPanelEnabled
         PanelKind.UtilityTools -> utilityToolsPanelEnabled
         PanelKind.Ocr -> ocrEnabled
+        PanelKind.GestureMemo -> gestureMemoPanelEnabled
     }
 
     /** Motif effectif : exception d'action, sinon d'événement, sinon global. */
@@ -589,8 +626,6 @@ data class ToolsSettings(
         put("recentsTrackingEnabled", recentsTrackingEnabled)
         put("breezyPanelEnabled", breezyPanelEnabled)
         put("copyScreenTextEnabled", copyScreenTextEnabled)
-        put("translateScreenEnabled", translateScreenEnabled)
-        put("translateEnToFr", translateEnToFr)
         put("noVibrationInSilentMode", noVibrationInSilentMode)
         put("noVibrationInDndMode", noVibrationInDndMode)
         put("oneHandEnabled", oneHandEnabled)
@@ -625,6 +660,8 @@ data class ToolsSettings(
             compoundGestures.forEach { put(it.toJson()) }
         })
         put("twoFingerEnabled", twoFingerEnabled)
+        put("twoFingerPreviewEnabled", twoFingerPreviewEnabled)
+        put("gestureMemoPanelEnabled", gestureMemoPanelEnabled)
         put("twoFingerGlobalActions", twoFingerChoicesToJson(twoFingerGlobalActions))
         put("twoFingerSurfaceActions", JSONObject().apply {
             twoFingerSurfaceActions.entries
@@ -647,6 +684,8 @@ data class ToolsSettings(
         put("appDrawerEnabled", appDrawerEnabled)
         put("appDrawerShowFavorites", appDrawerShowFavorites)
         put("appDrawerShowRecents", appDrawerShowRecents)
+        put("appDrawerPrimaryLaunch", appDrawerPrimaryLaunch.name)
+        put("appDrawerSecondaryLaunch", appDrawerSecondaryLaunch.name)
         // Icônes personnalisées : noms de pack/composant seulement,
         // jamais les images du pack (export/import léger).
         put("customIconsEnabled", customIconsEnabled)
@@ -663,6 +702,7 @@ data class ToolsSettings(
         put("caffeineEnabled", caffeineEnabled)
         put("caffeineMinutes", caffeineMinutes.toDouble())
         put("caffeineIndicator", caffeineIndicator)
+        put("screenFilter", screenFilter.toJson())
     }
 
     /**
@@ -772,8 +812,11 @@ data class ToolsSettings(
                 recentsTrackingEnabled = json.boolOr("recentsTrackingEnabled", false),
                 breezyPanelEnabled = json.boolOr("breezyPanelEnabled", false),
                 copyScreenTextEnabled = json.boolOr("copyScreenTextEnabled", false),
-                translateScreenEnabled = json.boolOr("translateScreenEnabled", false),
-                translateEnToFr = json.boolOr("translateEnToFr", true),
+                // Migration : les anciennes clés de traduction
+                // (translateScreenEnabled, translateEnToFr) et
+                // l'ancienne opacité du panneau ScreenTranslate
+                // sont simplement ignorées à la lecture ; le reste
+                // de l'ancien JSON s'applique tel quel.
                 // Migration DEMANDE-008 : une ancienne sauvegarde
                 // sans la clé Ne pas déranger garde le choix
                 // silencieux tel quel et laisse Ne pas déranger
@@ -858,6 +901,12 @@ data class ToolsSettings(
                     CompoundGesture.fromJson(it)
                 }.distinctBy { it.id },
                 twoFingerEnabled = json.boolOr("twoFingerEnabled", false),
+                // #19/#20 : absents des anciennes sauvegardes =
+                // désactivés, comportement inchangé.
+                twoFingerPreviewEnabled =
+                    json.boolOr("twoFingerPreviewEnabled", false),
+                gestureMemoPanelEnabled =
+                    json.boolOr("gestureMemoPanelEnabled", false),
                 twoFingerGlobalActions = twoFingerChoicesFromJson(
                     json.optJSONObject("twoFingerGlobalActions")
                 ),
@@ -910,6 +959,14 @@ data class ToolsSettings(
                     json.boolOr("appDrawerShowRecents", true) ||
                         (json.boolOr("recentsPanelEnabled", false) &&
                             !json.boolOr("appDrawerEnabled", false)),
+                appDrawerPrimaryLaunch = AppDrawerLaunchMode.fromName(
+                    json.optString("appDrawerPrimaryLaunch", ""),
+                    AppDrawerLaunchMode.Fullscreen
+                ),
+                appDrawerSecondaryLaunch = AppDrawerLaunchMode.fromName(
+                    json.optString("appDrawerSecondaryLaunch", ""),
+                    AppDrawerLaunchMode.Floating
+                ),
                 customIconsEnabled =
                     json.boolOr("customIconsEnabled", false),
                 customIconPackPackage = json
@@ -930,7 +987,10 @@ data class ToolsSettings(
                 ),
                 caffeineEnabled = json.boolOr("caffeineEnabled", false),
                 caffeineMinutes = json.floatOr("caffeineMinutes", 30f, 1f, 240f),
-                caffeineIndicator = json.boolOr("caffeineIndicator", true)
+                caffeineIndicator = json.boolOr("caffeineIndicator", true),
+                screenFilter = ScreenFilterSettings.fromJson(
+                    json.optJSONObject("screenFilter")
+                )
             )
         }
     }

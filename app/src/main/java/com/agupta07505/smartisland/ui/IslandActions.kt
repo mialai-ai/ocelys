@@ -39,7 +39,9 @@ internal class ExpandActions(
     val setExpanded: (Boolean) -> Unit,
     /** True when the drag-open was accepted */
     val dragExpand: (Boolean) -> Boolean,
-    val reportSurfaceBounds: (Rect?) -> Unit
+    val reportSurfaceBounds: (Rect?) -> Unit,
+    /** Issue #58 : bornes de la coquille repliée (pulse compris). */
+    val reportCollapsedSurfaceBounds: (Rect?) -> Unit = {}
 )
 
 /** What a card does: pick, step through, go deeper, leave. */

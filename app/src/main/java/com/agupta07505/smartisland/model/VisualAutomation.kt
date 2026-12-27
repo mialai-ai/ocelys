@@ -398,8 +398,6 @@ object VisualAutomationPolicy {
         // Même raison : copier le texte de l'écran lit l'écran et
         // ouvre un panneau ; jamais depuis une règle automatique.
         GestureAction.COPY_SCREEN_TEXT,
-        // Même raison : traduire lit l'écran et ouvre un panneau.
-        GestureAction.TRANSLATE_SCREEN_TEXT,
         // L'historique des notifications est sensible : son panneau
         // ne s'ouvre que manuellement, jamais par une règle.
         GestureAction.HISTORY_PANEL,
@@ -418,7 +416,16 @@ object VisualAutomationPolicy {
         // BUG-075 : défilement et pause des gestes sont des gestes
         // manuels ; jamais par une règle automatique.
         GestureAction.SCROLL_PANEL,
-        GestureAction.PAUSE_GESTURES_10S
+        GestureAction.PAUSE_GESTURES_10S,
+        // #53 : un site ne s'ouvre que sur action explicite de
+        // l'utilisateur, jamais depuis une règle automatique.
+        GestureAction.OPEN_WEBSITE,
+        // #20 : le mémo est un panneau manuel, comme les autres.
+        GestureAction.GESTURE_MEMO_PANEL,
+        // #13/#14 : voile d'écran et tuile d'enregistrement système
+        // sont des gestes manuels ; jamais par une règle automatique.
+        GestureAction.SCREEN_FILTER_TOGGLE,
+        GestureAction.SCREEN_RECORD_SYSTEM
     )
 
     /**

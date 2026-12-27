@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Récupérer le code (empreinte épinglée)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Restaurer la clé de signature
         id: signing-keystore
@@ -84,7 +84,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publier uniquement le fichier chiffré (rétention courte)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ocelys-signature-sauvegarde-chiffree
           path: sauvegarde/ocelys-cle-signature.keystore.enc

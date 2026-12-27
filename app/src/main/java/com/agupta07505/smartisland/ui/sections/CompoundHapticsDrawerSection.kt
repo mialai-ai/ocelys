@@ -53,6 +53,7 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.model.ActionCatalog
+import com.agupta07505.smartisland.model.AppDrawerLaunchMode
 import com.agupta07505.smartisland.model.CompoundGesture
 import com.agupta07505.smartisland.model.CompoundGestureMatcher
 import com.agupta07505.smartisland.model.CompoundStepKey
@@ -1026,6 +1027,40 @@ internal fun HapticPatternsCard(
 }
 
 @Composable
+private fun AppDrawerLaunchModeRow(
+    title: String,
+    selected: AppDrawerLaunchMode,
+    onSelect: (AppDrawerLaunchMode) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppDrawerLaunchMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = selected == mode,
+                    onClick = { onSelect(mode) },
+                    label = {
+                        Text(
+                            stringResource(
+                                when (mode) {
+                                    AppDrawerLaunchMode.Fullscreen ->
+                                        R.string.app_drawer_launch_fullscreen
+                                    AppDrawerLaunchMode.Floating ->
+                                        R.string.app_drawer_launch_floating
+                                }
+                            )
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AppDrawerCard(
     tools: ToolsSettings,
     update: (ToolsSettings) -> Unit
@@ -1054,6 +1089,26 @@ internal fun AppDrawerCard(
                     update(tools.withAppsPanelEnabled(it))
                 },
                 searchKey = "tools.appDrawer"
+            )
+            // Issue #43 : clic principal et clic secondaire
+            // (appui long ou bouton à côté de l'étoile), chacun
+            // plein écran ou fenêtre flottante.
+            SettingsDescription(
+                stringResource(R.string.app_drawer_click_desc)
+            )
+            AppDrawerLaunchModeRow(
+                title = stringResource(R.string.app_drawer_primary_click),
+                selected = tools.appDrawerPrimaryLaunch,
+                onSelect = {
+                    update(tools.copy(appDrawerPrimaryLaunch = it))
+                }
+            )
+            AppDrawerLaunchModeRow(
+                title = stringResource(R.string.app_drawer_secondary_click),
+                selected = tools.appDrawerSecondaryLaunch,
+                onSelect = {
+                    update(tools.copy(appDrawerSecondaryLaunch = it))
+                }
             )
             AppSwitchRow(
                 title = stringResource(R.string.app_drawer_show_favorites),

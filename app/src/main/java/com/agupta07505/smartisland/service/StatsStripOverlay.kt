@@ -48,10 +48,13 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.model.BurnInSurfaceConfig
+import com.agupta07505.smartisland.model.OcelysIslandRules
 import com.agupta07505.smartisland.model.StatsStripAlignment
 import com.agupta07505.smartisland.model.StatsStripEdge
 import com.agupta07505.smartisland.model.StatsStripItem
 import com.agupta07505.smartisland.model.StatsStripOrientation
+import com.agupta07505.smartisland.model.StatsStripPosition
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.ToolsSettings
 import com.agupta07505.smartisland.util.BatteryDiagnostics
@@ -100,6 +103,19 @@ class StatsStripOverlayController(private val context: Context) {
     // l'hôte depuis ses événements de fenêtre, aucun sondage) et
     // détection du double clic, horloge monotone, aucun minuteur.
     private var foregroundPackage: String? = null
+
+    /**
+     * Issue #42 : paquet qui pilote la position par application.
+     * Ocelys lui-même ne compte pas : déplacer la bande depuis les
+     * réglages posait une position « pour Ocelys » et la bande
+     * revenait à son ancienne place dans toutes les autres
+     * applications, d'où une position apparemment aléatoire. Depuis
+     * les réglages, on pose donc la position globale ; le double
+     * clic dans une application pose toujours la sienne.
+     */
+    private fun effectivePackage(): String? =
+        foregroundPackage?.takeIf { it != context.packageName }
+
     private var lastTapUpMs = 0L
     private var lastTapRawX = 0f
     private var lastTapRawY = 0f
@@ -111,6 +127,78 @@ class StatsStripOverlayController(private val context: Context) {
     private var dragStartX = 0
     private var dragStartY = 0
     private val endMoveMode = Runnable { finishMoveMode(save = false) }
+
+    // Issue #27 : anti-marquage de la bande fixe. Translation
+    // visuelle seule (fenêtre et tactile inchangés), minuteur
+    // seulement bande visible et option active, coupé par
+    // removeAll (écran éteint, urgence) et suspendu pendant le
+    // déplacement au doigt pour ne pas fausser la position posée.
+    private var burnIn: BurnInSurfaceConfig = BurnInSurfaceConfig.Off
+    private var burnInStep: Long = 0L
+    private var burnInScheduled: Boolean = false
+    private val burnInTick = object : Runnable {
+        override fun run() {
+            burnInScheduled = false
+            val band = view ?: return
+            if (!burnIn.enabled || band.parent == null || moveMode) return
+            val interactive = powerManager?.isInteractive != false
+            if (!interactive) {
+                removeAll()
+                return
+            }
+            burnInStep++
+            applyBurnIn()
+            scheduleBurnInTick()
+        }
+    }
+
+    private fun scheduleBurnInTick() {
+        if (burnInScheduled) return
+        burnInScheduled = true
+        handler.postDelayed(
+            burnInTick,
+            burnIn.intervalMinutes.coerceIn(1, 60) * 60_000L
+        )
+    }
+
+    private fun cancelBurnInTick() {
+        burnInScheduled = false
+        handler.removeCallbacks(burnInTick)
+    }
+
+    /** Config effective posée par l'hôte ; idempotent. */
+    fun setBurnIn(config: BurnInSurfaceConfig) {
+        if (config == burnIn) return
+        burnIn = config
+        // Nouvel intervalle éventuel : repartir de maintenant.
+        cancelBurnInTick()
+        restartBurnInTimer()
+    }
+
+    private fun applyBurnIn() {
+        val band = view ?: return
+        if (!burnIn.enabled || moveMode) {
+            band.translationX = 0f
+            band.translationY = 0f
+            return
+        }
+        val density = context.resources.displayMetrics.density
+        val (xDp, yDp) = OcelysIslandRules.burnInOffset(
+            burnInStep, burnIn.amplitudeDp
+        )
+        band.translationX = xDp * density
+        band.translationY = yDp * density
+    }
+
+    private fun restartBurnInTimer() {
+        // Sans repousser un minuteur déjà armé : un rafraîchissement
+        // fréquent ne doit pas empêcher le pas d'avancer.
+        applyBurnIn()
+        val band = view
+        if (burnIn.enabled && band?.parent != null && !moveMode) {
+            scheduleBurnInTick()
+        }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -128,8 +216,42 @@ class StatsStripOverlayController(private val context: Context) {
             val textChanged = BatteryDiagnostics.timed(BatteryDiagnostics.statsTickTime) {
                 refreshText()
             }
-            if (textChanged) BatteryDiagnostics.onStatsTextChanged()
+            if (textChanged) {
+                BatteryDiagnostics.onStatsTextChanged()
+                clampFreePositionToText()
+            }
             handler.postDelayed(this, refreshDelayMs())
+        }
+    }
+
+    /**
+     * Issue #42 : le texte vient de changer de largeur. En position
+     * libre collée à droite (ou devenue trop large pour son
+     * ancrage), on recale la fenêtre pour que la bande reste
+     * entièrement visible ; sinon on ne touche à rien. Au plus un
+     * updateViewLayout par changement de texte, au rythme déjà
+     * choisi pour la bande.
+     */
+    private fun clampFreePositionToText() {
+        if (moveMode) return
+        val band = view ?: return
+        val layout = params ?: return
+        if (band.parent == null) return
+        val freePosition = tools.statsStrip.positionFor(effectivePackage())
+            ?: return
+        val metrics = context.resources.displayMetrics
+        val (bandWidth, bandHeight) = measuredSize(band)
+        val x = freePosition.leftPx(metrics.widthPixels, bandWidth)
+        val y = freePosition.topPx(metrics.heightPixels, bandHeight)
+        if (x == layout.x && y == layout.y) return
+        layout.gravity = Gravity.TOP or Gravity.START
+        layout.x = x
+        layout.y = y
+        runCatching {
+            windowManager.updateViewLayout(band, layout)
+            BatteryDiagnostics.onWindowUpdateLayout(
+                band, BatterySurface.StatsStrip, layout
+            )
         }
     }
 
@@ -164,7 +286,7 @@ class StatsStripOverlayController(private val context: Context) {
             // Position par application : seul le paquet compte, et
             // seulement si le mode est actif (sinon aucun réveil
             // de la bande aux changements d'application).
-            if (strip.perAppPosition) foregroundPackage else null
+            if (strip.perAppPosition) effectivePackage() else null
         )
         if (moveMode && view?.parent != null) {
             // Sous le doigt de Miai : ne pas reconstruire la
@@ -194,17 +316,15 @@ class StatsStripOverlayController(private val context: Context) {
             layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
         refreshText()
-        val freePosition = strip.positionFor(foregroundPackage)
+        val freePosition = strip.positionFor(effectivePackage())
         if (freePosition != null) {
-            // Position posée au doigt : pourcentage du trajet
-            // possible, bornée à l'écran quelle que soit la
-            // largeur du texte du moment.
+            // Position posée au doigt : bord gauche/haut ancré en
+            // pourcentage d'écran (issue #42), bornée à l'écran
+            // quelle que soit la largeur du texte du moment.
             val (bandWidth, bandHeight) = measuredSize(band)
             layout.gravity = Gravity.TOP or Gravity.START
-            layout.x = ((metrics.widthPixels - bandWidth).coerceAtLeast(0) *
-                freePosition.xPercent / 100f).roundToInt()
-            layout.y = ((metrics.heightPixels - bandHeight).coerceAtLeast(0) *
-                freePosition.yPercent / 100f).roundToInt()
+            layout.x = freePosition.leftPx(metrics.widthPixels, bandWidth)
+            layout.y = freePosition.topPx(metrics.heightPixels, bandHeight)
         } else {
             val vertical = when (strip.edge) {
                 StatsStripEdge.Top -> Gravity.TOP
@@ -239,6 +359,7 @@ class StatsStripOverlayController(private val context: Context) {
         }
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, refreshDelayMs())
+        restartBurnInTimer()
     }
 
     fun invalidate() {
@@ -257,6 +378,7 @@ class StatsStripOverlayController(private val context: Context) {
 
     /** Retrait immédiat et arrêt du minuteur (urgence, écran éteint…). */
     fun removeAll() {
+        cancelBurnInTick()
         handler.removeCallbacks(endMoveMode)
         moveMode = false
         lastTapUpMs = 0L
@@ -288,6 +410,8 @@ class StatsStripOverlayController(private val context: Context) {
         if (band.parent == null || !tools.statsStrip.enabled) return false
         if (moveMode) return true
         moveMode = true
+        cancelBurnInTick()
+        applyBurnIn()
         // BUG-077 : ni libellé « Déplacer » ni marge en plus, la
         // bande garde exactement sa taille normale et peut donc
         // être collée à 0 du bord. La poignée est hors barre.
@@ -323,15 +447,20 @@ class StatsStripOverlayController(private val context: Context) {
         if (save && band != null && layout != null && band.parent != null) {
             val metrics = context.resources.displayMetrics
             // BUG-077 : taille inchangée en déplacement, position
-            // directe : x = 0 donne 0 %, collé au bord.
-            val travelX = (metrics.widthPixels - band.width).coerceAtLeast(1)
-            val travelY = (metrics.heightPixels - band.height).coerceAtLeast(1)
+            // directe. Issue #42 : pourcentage du bord gauche/haut
+            // sur l'écran, collage franc aux bords, et position
+            // globale quand le déplacement vient des réglages
+            // (effectivePackage), par application sinon.
             val current = ToolsStore.load(context)
             val saved = current.copy(
                 statsStrip = current.statsStrip.withMovedPosition(
-                    foregroundPackage,
-                    (layout.x * 100f / travelX).coerceIn(0f, 100f),
-                    (layout.y * 100f / travelY).coerceIn(0f, 100f)
+                    effectivePackage(),
+                    StatsStripPosition.percentFor(
+                        layout.x, metrics.widthPixels, band.width
+                    ),
+                    StatsStripPosition.percentFor(
+                        layout.y, metrics.heightPixels, band.height
+                    )
                 )
             )
             tools = saved
@@ -352,6 +481,7 @@ class StatsStripOverlayController(private val context: Context) {
             refreshText()
             lastKey = null
             update(tools, allowed = lastAllowed, foregroundPackage)
+            restartBurnInTimer()
         }
     }
 

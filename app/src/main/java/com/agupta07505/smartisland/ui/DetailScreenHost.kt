@@ -55,6 +55,7 @@ import com.agupta07505.smartisland.ui.sections.LayoutMode
 import com.agupta07505.smartisland.ui.sections.AppShortcutsSection
 import com.agupta07505.smartisland.ui.sections.AppsSection
 import com.agupta07505.smartisland.ui.sections.BackupRestoreSection
+import com.agupta07505.smartisland.ui.sections.BottomNavSection
 import com.agupta07505.smartisland.ui.sections.CalendarSettingsCard
 import com.agupta07505.smartisland.ui.sections.CustomizationsSection
 import com.agupta07505.smartisland.ui.sections.DemosSection
@@ -189,6 +190,7 @@ private fun DetailHeader(
         FeatureDetailSection.StatusBarHide -> stringResource(R.string.detail_title_status_bar)
         FeatureDetailSection.IslandExtras -> stringResource(R.string.extras_title)
         FeatureDetailSection.Demos -> stringResource(R.string.detail_title_demos)
+        FeatureDetailSection.BottomNav -> stringResource(R.string.bottom_nav_title)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -367,6 +369,9 @@ private fun ColumnScope.DetailBody(
         }
         FeatureDetailSection.About -> {
             AboutSection(settings = settings, repository = repository)
+        }
+        FeatureDetailSection.BottomNav -> {
+            BottomNavSection(settings = settings, repository = repository)
         }
         FeatureDetailSection.UpdatesAndDownloads -> {
             UpdatesAndDownloadsSection(settings = settings, repository = repository)

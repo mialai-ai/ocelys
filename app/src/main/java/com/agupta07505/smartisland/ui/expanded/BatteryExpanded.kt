@@ -112,6 +112,10 @@ fun BatteryExpanded(
     val fahrenheit = IdleWidgets.useFahrenheit(settings.idleWidgetTempUnit, Locale.getDefault().country)
     val temp = live.batteryTempTenthsC.takeIf { it != IdleWidgetData.NO_TEMPERATURE }
         ?.let { WidgetIslandContent.batteryTempText(it, fahrenheit) }
+    // Issue #30 : température en gros à la place du pourcentage,
+    // seulement si l'option est choisie ET la température connue ;
+    // sinon la carte est strictement celle d'avant.
+    val tempBig = settings.ocelysExtras().batteryTempBig && temp != null
 
     val timeText = rememberBatteryTimeText(context, pct, visual)
 
@@ -159,6 +163,7 @@ fun BatteryExpanded(
                     animatedProgress = animatedProgress,
                     live = live,
                     temp = temp,
+                    tempBig = tempBig,
                     timeText = timeText
                 )
             } else {
@@ -170,6 +175,7 @@ fun BatteryExpanded(
                     animatedProgress = animatedProgress,
                     live = live,
                     temp = temp,
+                    tempBig = tempBig,
                     timeText = timeText,
                     visual = visual,
                     pulse = pulse
@@ -242,9 +248,21 @@ private fun rememberBatteryTimeText(context: Context, pct: Float, visual: Batter
 
 @Composable
 private fun BatteryDigits(pct: Float, color: Color, percentFont: TextUnit, unitFont: TextUnit) {
+    BigDigits("${pct.toInt()}", "%", color, percentFont, unitFont)
+}
+
+/** Issue #30 : grands chiffres, pourcentage ou température. */
+@Composable
+private fun BigDigits(
+    digits: String,
+    unit: String,
+    color: Color,
+    percentFont: TextUnit,
+    unitFont: TextUnit
+) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
-            text = "${pct.toInt()}",
+            text = digits,
             color = color,
             fontSize = percentFont,
             lineHeight = percentFont,
@@ -253,7 +271,7 @@ private fun BatteryDigits(pct: Float, color: Color, percentFont: TextUnit, unitF
             softWrap = false
         )
         Text(
-            text = "%",
+            text = unit,
             color = color,
             fontSize = unitFont,
             lineHeight = unitFont,
@@ -261,6 +279,16 @@ private fun BatteryDigits(pct: Float, color: Color, percentFont: TextUnit, unitF
             maxLines = 1,
             softWrap = false
         )
+    }
+}
+
+/** « 42.5°C » -> (« 42.5 », « °C ») pour les grands chiffres. */
+private fun splitTempText(temp: String): Pair<String, String> {
+    val unitStart = temp.indexOf('°')
+    return if (unitStart > 0) {
+        temp.substring(0, unitStart) to temp.substring(unitStart)
+    } else {
+        temp to ""
     }
 }
 
@@ -290,6 +318,7 @@ private fun ChargingBody(
     animatedProgress: Animatable<Float, AnimationVector1D>,
     live: IdleWidgetData,
     temp: String?,
+    tempBig: Boolean,
     timeText: String
 ) {
     val palette = LocalIslandPalette.current
@@ -299,19 +328,30 @@ private fun ChargingBody(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box {
-            BatteryDigits(pct, dim, percentFont, unitFont)
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawWithContent {
-                        clipRect(right = size.width * animatedProgress.value) { this@drawWithContent.drawContent() }
-                    }
-            ) { BatteryDigits(pct, batteryColor, percentFont, unitFont) }
+        if (tempBig && temp != null) {
+            // Température en gros : pas de remplissage proportionnel
+            // à la charge, qui ne dirait plus rien de la valeur
+            // affichée ; le pourcentage est dans le détail.
+            val (digits, unit) = splitTempText(temp)
+            BigDigits(digits, unit, batteryColor, percentFont, unitFont)
+        } else {
+            Box {
+                BatteryDigits(pct, dim, percentFont, unitFont)
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            clipRect(right = size.width * animatedProgress.value) { this@drawWithContent.drawContent() }
+                        }
+                ) { BatteryDigits(pct, batteryColor, percentFont, unitFont) }
+            }
         }
         val watts = WidgetIslandContent.batteryWatts(live.batteryCurrentRaw, live.batteryVoltageMv)
             ?.let { WidgetIslandContent.wattsText(it) }
-        val detail = listOfNotNull(watts, temp).joinToString("  \u00B7  ")
+        val detail = listOfNotNull(
+            watts,
+            if (tempBig) "${pct.toInt()} %" else temp
+        ).joinToString("  \u00B7  ")
         Column(modifier = Modifier.weight(1f)) {
             Text(text = timeText, color = palette.text, fontSize = 13.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
@@ -330,6 +370,7 @@ private fun OnBatteryBody(
     animatedProgress: Animatable<Float, AnimationVector1D>,
     live: IdleWidgetData,
     temp: String?,
+    tempBig: Boolean,
     timeText: String,
     visual: BatteryVisual,
     pulse: State<Float>
@@ -361,11 +402,20 @@ private fun OnBatteryBody(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(modifier = Modifier.graphicsLayer { alpha =
-            if (visual == BatteryVisual.Low || visual == BatteryVisual.Hot) pulse.value else 1f }) { BatteryDigits(pct, numberColor, percentFont,
-            unitFont) }
+            if (visual == BatteryVisual.Low || visual == BatteryVisual.Hot) pulse.value else 1f }) {
+            if (tempBig && temp != null) {
+                val (digits, unit) = splitTempText(temp)
+                BigDigits(digits, unit, numberColor, percentFont, unitFont)
+            } else {
+                BatteryDigits(pct, numberColor, percentFont, unitFont)
+            }
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(text = sub, color = palette.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(text = temp ?: "\u00A0", color = palette.textMuted, fontSize = 12.sp, maxLines = 1)
+            Text(
+                text = if (tempBig) "${pct.toInt()} %" else temp ?: "\u00A0",
+                color = palette.textMuted, fontSize = 12.sp, maxLines = 1
+            )
         }
     }
     Box(

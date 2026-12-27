@@ -206,7 +206,6 @@ class EdgeGestureExecutor(
             GestureAction.PINS_PANEL -> panels.toggle(PanelKind.Pins)
             GestureAction.PIN_SCREEN_TEXT -> pinScreenshotHandler()
             GestureAction.COPY_SCREEN_TEXT -> copyScreenText()
-            GestureAction.TRANSLATE_SCREEN_TEXT -> translateScreenText()
             GestureAction.ONE_HAND_TOGGLE -> oneHandToggle()
             GestureAction.GRAVITY_TRIGGER -> gravityTrigger()
             GestureAction.INTERNAL_SHORTCUTS_PANEL ->
@@ -216,6 +215,11 @@ class EdgeGestureExecutor(
             GestureAction.OCR_SCREEN -> runOcrScreen()
             GestureAction.SCROLL_PANEL -> scrollPanelToggle()
             GestureAction.PAUSE_GESTURES_10S -> pauseGesturesToggle()
+            GestureAction.OPEN_WEBSITE -> openWebsite(choice.target)
+            GestureAction.GESTURE_MEMO_PANEL ->
+                panels.toggle(PanelKind.GestureMemo)
+            GestureAction.SCREEN_FILTER_TOGGLE -> toggleScreenFilter()
+            GestureAction.SCREEN_RECORD_SYSTEM -> openSystemScreenRecorder()
             // Filet de sécurité pour les actions non réintégrées.
             else -> toast(service.getString(R.string.gesture_action_unavailable))
         }
@@ -250,30 +254,6 @@ class EdgeGestureExecutor(
             toast(service.getString(R.string.copy_screen_empty))
         }
         panels.show(PanelKind.ScreenTextCopy)
-    }
-
-    /**
-     * Traduction assistée locale (1.4.0) : même lecture bornée que
-     * copier le texte, avant l'ouverture du panneau, en mémoire
-     * seulement, effacée à la fermeture. Aucun réseau, aucun
-     * moteur neuronal promis : dictionnaire embarqué dans le
-     * panneau, ouverture externe seulement sur appui explicite.
-     */
-    private fun translateScreenText() {
-        if (panels.isShowing(PanelKind.ScreenTranslate)) {
-            panels.close()
-            return
-        }
-        if (!ToolsStore.load(service).translateScreenEnabled) {
-            toast(service.getString(R.string.translate_screen_disabled))
-            return
-        }
-        val capture = ScreenTextReader.capture(service)
-        ScreenTextCaptureStore.last = capture
-        if (capture.isEmpty) {
-            toast(service.getString(R.string.translate_screen_empty))
-        }
-        panels.show(PanelKind.ScreenTranslate)
     }
 
     private fun runMacro(macroId: String) {
@@ -393,8 +373,86 @@ class EdgeGestureExecutor(
         }
     }
 
+    /**
+     * #13 : bascule le voile du filtre d'écran. L'opt-in des
+     * réglages reste maître (comme la caféine) : sans lui, un
+     * message explique au lieu d'activer la fonctionnalité en
+     * silence. L'hôte applique le nouvel état via le flux des
+     * réglages, avec les mêmes coupures que les autres surfaces
+     * (urgence, écran éteint) — la fenêtre elle-même est non
+     * tactile en permanence.
+     */
+    private fun toggleScreenFilter() {
+        val settings = ToolsStore.load(service)
+        val filter = settings.screenFilter
+        if (!filter.enabled) {
+            toast(service.getString(R.string.screen_filter_disabled))
+            return
+        }
+        val nowActive = !filter.active
+        ToolsStore.save(
+            service,
+            settings.copy(screenFilter = filter.copy(active = nowActive))
+        )
+        toast(
+            service.getString(
+                if (nowActive) R.string.screen_filter_on
+                else R.string.screen_filter_off
+            )
+        )
+    }
+
+    /**
+     * #14 : enregistrement d'écran du système, sans enregistreur
+     * maison. Android n'expose aucune API publique pour démarrer
+     * ou arrêter l'enregistreur intégré (chaque constructeur a le
+     * sien, derrière sa tuile des réglages rapides et sa
+     * notification). L'action ouvre donc les réglages rapides et
+     * dit de toucher la tuile : honnête, aucun consentement
+     * MediaProjection, aucune permission nouvelle, rien n'est
+     * capturé par Ocelys. L'arrêt reste sur la notification de
+     * l'enregistreur système, déjà affichée dans l'île.
+     */
+    private fun openSystemScreenRecorder() {
+        val opened = service.performGlobalAction(
+            AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+        )
+        toast(
+            service.getString(
+                if (opened) R.string.utility_recorder_use_tile
+                else R.string.gesture_action_failed
+            )
+        )
+    }
+
     private companion object {
         const val CAFFEINE_KEY = "ocelys_caffeine"
+    }
+
+    /**
+     * #53 : ouvrir un site dans le navigateur du système, sur
+     * action explicite seulement. L'adresse est revalidée ici
+     * (http/https seulement, aucun identifiant embarqué) : même une
+     * sauvegarde importée à la main ne peut pas faire ouvrir autre
+     * chose. Ocelys ne fait aucun réseau, ne lit pas la page et ne
+     * force aucun navigateur : le système choisit, comme un lien
+     * touché dans une autre application.
+     */
+    private fun openWebsite(rawUrl: String) {
+        val url = com.agupta07505.smartisland.model.WebsiteUrl
+            .normalize(rawUrl)
+        if (url == null) {
+            toast(service.getString(R.string.website_invalid_toast))
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { service.startActivity(intent) }
+            .onFailure {
+                toast(service.getString(R.string.website_no_browser))
+            }
     }
 
     private fun openApp(packageName: String) {

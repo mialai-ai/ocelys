@@ -83,7 +83,9 @@ class EdgeGestureOverlayController(
         // vide = second doigt ignoré comme avant.
         twoFingerActions: Map<String, Map<
             com.agupta07505.smartisland.model.TwoFingerGesture,
-            com.agupta07505.smartisland.model.GestureActionChoice>> = emptyMap()
+            com.agupta07505.smartisland.model.GestureActionChoice>> = emptyMap(),
+        // #19 : aperçu deux doigts, désactivé par défaut.
+        twoFingerPreviewEnabled: Boolean = false
     ) {
         val metrics = context.resources.displayMetrics
         // 1.8.0 : clé structurée (égalité de data classes) au lieu du
@@ -91,7 +93,7 @@ class EdgeGestureOverlayController(
         val state = listOf<Any?>(
             settings, accentColor, visible,
             metrics.widthPixels, metrics.heightPixels,
-            compoundKeys, twoFingerActions
+            compoundKeys, twoFingerActions, twoFingerPreviewEnabled
         )
         if (state == lastState) return
         lastState = state
@@ -130,7 +132,12 @@ class EdgeGestureOverlayController(
             val zoneTwoFingerActions = twoFingerActions[
                 com.agupta07505.smartisland.model.TwoFingerSurfaceKey.edge(zone)
             ].orEmpty()
-            if (!zone.hasAnyAction() && !settings.showZones &&
+            // Issue #39 : visibilité par zone (exception, sinon
+            // global). Une zone sans action forcée visible existe
+            // pour être positionnée, comme avec le global ; une
+            // zone masquée par exception garde ses actions, seule
+            // la surbrillance disparaît.
+            if (!zone.hasAnyAction() && !settings.zoneVisible(zone) &&
                 compoundTriggers.isEmpty() && zoneTwoFingerActions.isEmpty()
             ) {
                 return@forEach
@@ -149,7 +156,8 @@ class EdgeGestureOverlayController(
             ) ?: return@forEach
             val view = GestureZoneView(
                 context, zone, settings, accentColor, onGesture, compoundTriggers,
-                zoneTwoFingerActions, onTwoFingerAction
+                zoneTwoFingerActions, onTwoFingerAction,
+                twoFingerPreviewEnabled, screenWidth
             )
             runCatching { windowManager.addView(view, params) }
                 .onSuccess {
@@ -287,7 +295,10 @@ private class GestureZoneView(
         com.agupta07505.smartisland.model.TwoFingerGesture,
         com.agupta07505.smartisland.model.GestureActionChoice> = emptyMap(),
     private val onTwoFingerAction:
-        (com.agupta07505.smartisland.model.GestureActionChoice) -> Unit = {}
+        (com.agupta07505.smartisland.model.GestureActionChoice) -> Unit = {},
+    /** #19 : aperçu deux doigts sur cette zone, désactivé par défaut. */
+    private val twoFingerPreviewEnabled: Boolean = false,
+    private val screenWidthPx: Int = 0
 ) : View(context) {
 
     /** Vrai si ce déclencheur doit être reconnu : action directe ou étape composée. */
@@ -365,6 +376,15 @@ private class GestureZoneView(
     // Deux doigts (idée 34) : engagé seulement si rien n'a encore
     // déclenché et que le premier doigt n'a pas déjà glissé ; à
     // l'engagement, minuteurs un doigt coupés, retour de suivi fermé.
+    private val twoFingerPreview = TwoFingerPreviewBubble(
+        context = context,
+        accentColor = { accentColor },
+        display = { settings.previewDisplay },
+        screenWidth = {
+            if (screenWidthPx > 0) screenWidthPx
+            else resources.displayMetrics.widthPixels
+        }
+    )
     private val twoFinger = TwoFingerTracker(
         density = resources.displayMetrics.density,
         actions = { twoFingerActions },
@@ -387,7 +407,11 @@ private class GestureZoneView(
             GestureFollowFeedback.dismiss(context)
             invalidate()
         },
-        onRecognized = { _, choice -> fireTwoFinger(choice) }
+        onRecognized = { _, choice -> fireTwoFinger(choice) },
+        previewEnabled = { twoFingerPreviewEnabled },
+        onPreview = { candidate, choice, armed, rawX, rawY ->
+            twoFingerPreview.onPreview(candidate, choice, armed, rawX, rawY)
+        }
     )
 
     private fun fireTwoFinger(
@@ -397,7 +421,7 @@ private class GestureZoneView(
             !com.agupta07505.smartisland.util.HapticPatterns.enabled(context)
         ) {
             com.agupta07505.smartisland.util.VibrationGate.perform(
-                this, HapticFeedbackConstants.LONG_PRESS
+                this, HapticFeedbackConstants.LONG_PRESS, "geste deux doigts"
             )
         }
         val loaded = EdgeGestureStore.load(context)
@@ -614,7 +638,8 @@ private class GestureZoneView(
         previewCompoundShown = compoundOnly
         val key = listOf(
             candidate?.name, choice?.action?.name, choice?.target,
-            choice?.label, compoundOnly, settings.previewDisplay.name
+            choice?.label, compoundOnly, settings.previewDisplay.name,
+            settings.previewDiscreet
         ).joinToString("|")
         if (key != previewKey) {
             previewKey = key
@@ -626,7 +651,8 @@ private class GestureZoneView(
                 choice = choice,
                 trigger = candidate,
                 compoundOnly = compoundOnly,
-                display = settings.previewDisplay
+                display = settings.previewDisplay,
+                discreet = settings.previewDiscreet
             )
         }
     }
@@ -641,7 +667,7 @@ private class GestureZoneView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val radius = min(width, height) / 2f
-        if (settings.showZones) {
+        if (settings.zoneVisible(zone)) {
             paint.alpha = 70
             canvas.drawRoundRect(
                 RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint
@@ -911,7 +937,8 @@ private class GestureZoneView(
         val preview = if (settings.previewEnabled) {
             previewContent?.copy(
                 armed = previewArmed,
-                progress = previewProgress
+                progress = previewProgress,
+                edge = zone.edge
             )
         } else {
             null
@@ -986,7 +1013,7 @@ private class GestureZoneView(
             !com.agupta07505.smartisland.util.HapticPatterns.enabled(context)
         ) {
             com.agupta07505.smartisland.util.VibrationGate.perform(
-                this, HapticFeedbackConstants.LONG_PRESS
+                this, HapticFeedbackConstants.LONG_PRESS, "geste de bord"
             )
         }
         // Relu au déclenchement : un changement de style vaut tout de
@@ -1004,7 +1031,10 @@ private class GestureZoneView(
                 loaded.doubleTapAnimationFor(zone)
             } else {
                 DoubleTapAnimation.Same
-            }
+            },
+            // Issue #41 : marque du glisser de base non
+            // directionnel, distincte des directionnels.
+            baseSwipe = trigger == GestureTrigger.SWIPE
         )
         onGesture(zone, trigger)
     }
@@ -1031,7 +1061,8 @@ object EdgeGestureFeedback {
         centerY: Float,
         color: Int,
         style: GestureAnimation,
-        doubleTapStyle: DoubleTapAnimation = DoubleTapAnimation.Same
+        doubleTapStyle: DoubleTapAnimation = DoubleTapAnimation.Same,
+        baseSwipe: Boolean = false
     ) {
         if (style == GestureAnimation.NONE &&
             doubleTapStyle == DoubleTapAnimation.Same
@@ -1114,6 +1145,62 @@ object EdgeGestureFeedback {
             }
             drawDoubleTapMark(
                 canvas, centerX, centerY, color, doubleTapStyle, progress, density
+            )
+            if (baseSwipe && style != GestureAnimation.NONE) {
+                drawBaseSwipeMark(
+                    canvas, edge, centerX, centerY, color, progress, density
+                )
+            }
+        }
+    }
+
+    /**
+     * Issue #41 : marque du glisser de base non directionnel à
+     * l'activation — deux chevrons qui avancent vers l'intérieur
+     * de l'écran, dans la fenêtre non tactile existante, même
+     * durée bornée que le retour habituel. Style « Aucun » :
+     * showEdge est déjà sorti plus haut, rien ne s'impose.
+     */
+    private fun drawBaseSwipeMark(
+        canvas: Canvas,
+        edge: GestureEdge,
+        centerX: Float,
+        centerY: Float,
+        color: Int,
+        progress: Float,
+        density: Float
+    ) {
+        val (dirX, dirY) = when (edge) {
+            GestureEdge.LEFT -> 1f to 0f
+            GestureEdge.RIGHT -> -1f to 0f
+            GestureEdge.TOP -> 0f to 1f
+            GestureEdge.BOTTOM -> 0f to -1f
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = max(2f, 4f * density)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        for (chevron in 0..1) {
+            val local = ((progress - chevron * 0.25f) / 0.75f)
+                .coerceIn(0f, 1f)
+            if (local <= 0f) continue
+            val travel = (10f + 34f * local) * density
+            val cx = centerX + dirX * travel
+            val cy = centerY + dirY * travel
+            val arm = 11f * density
+            val tipX = cx + dirX * arm * 0.7f
+            val tipY = cy + dirY * arm * 0.7f
+            val backX = cx - dirX * arm * 0.7f
+            val backY = cy - dirY * arm * 0.7f
+            paint.alpha = ((1f - local) * 255).toInt().coerceIn(0, 255)
+            canvas.drawLine(
+                backX - dirY * arm, backY + dirX * arm, tipX, tipY, paint
+            )
+            canvas.drawLine(
+                backX + dirY * arm, backY - dirX * arm, tipX, tipY, paint
             )
         }
     }

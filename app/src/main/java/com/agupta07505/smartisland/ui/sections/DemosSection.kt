@@ -205,6 +205,14 @@ private fun demoEnableUpdate(
         GestureAction.SCROLL_PANEL ->
             if (tools.scrollPanelEnabled) null
             else tools.copy(scrollPanelEnabled = true)
+        GestureAction.GESTURE_MEMO_PANEL ->
+            if (tools.gestureMemoPanelEnabled) null
+            else tools.copy(gestureMemoPanelEnabled = true)
+        GestureAction.SCREEN_FILTER_TOGGLE ->
+            if (tools.screenFilter.enabled) null
+            else tools.copy(
+                screenFilter = tools.screenFilter.copy(enabled = true)
+            )
         else -> null
     }
     return updated
@@ -215,7 +223,10 @@ private val SENSITIVE_DEMO_ACTIONS = setOf(
     GestureAction.POWER_MENU,
     GestureAction.DO_NOT_DISTURB,
     GestureAction.ROTATION_AUTO,
-    GestureAction.SCREENSHOT
+    GestureAction.SCREENSHOT,
+    // #53 : la démo site web quitte Ocelys vers le navigateur,
+    // confirmation explicite avec l'adresse affichée.
+    GestureAction.OPEN_WEBSITE
 )
 
 @Composable
@@ -428,7 +439,11 @@ private fun ToolsDemoCard() {
         GestureAction.OCR_SCREEN to R.string.tools_ocr_title,
         GestureAction.SCROLL_PANEL to R.string.scroll_panel_title,
         GestureAction.PAUSE_GESTURES_10S to
-            R.string.gesture_action_pause_gestures_10s
+            R.string.gesture_action_pause_gestures_10s,
+        GestureAction.GESTURE_MEMO_PANEL to R.string.gesture_memo_title,
+        GestureAction.SCREEN_FILTER_TOGGLE to R.string.screen_filter_title,
+        GestureAction.SCREEN_RECORD_SYSTEM to
+            R.string.gesture_action_screen_record_system
     )
 
     fun execute(choice: GestureActionChoice, afterEnable: Boolean = false) {

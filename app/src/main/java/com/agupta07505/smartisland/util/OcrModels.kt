@@ -182,7 +182,15 @@ object OcrModels {
         }
     }
 
-    /** OCR local borné, action explicite seulement, hors fil principal. */
+    /**
+     * OCR local borné, action explicite seulement, hors fil principal.
+     * #32 : si la capture contient un tableau, les mots et leurs
+     * cadres servent à reconstruire lignes et colonnes (cellules
+     * séparées par « | ») au lieu d'une seule ligne fusionnée. Repli
+     * honnête : géométrie absente, trop peu de mots ou pas de forme
+     * de tableau = texte brut Tesseract inchangé, le texte normal
+     * n'est jamais dégradé.
+     */
     fun recognize(context: Context, bitmap: Bitmap): String? {
         val languages = installedLanguages(context)
         if (languages.isEmpty()) return null
@@ -191,12 +199,46 @@ object OcrModels {
             val dataPath = File(context.filesDir, "ocr").absolutePath
             if (!api.init(dataPath, languages.joinToString("+"))) return null
             api.setImage(bitmap)
-            api.utF8Text?.trim()?.ifBlank { null }
+            val raw = api.utF8Text?.trim()?.ifBlank { null }
+            val words = runCatching { readWords(api) }
+                .getOrDefault(emptyList())
+            com.agupta07505.smartisland.model.OcrTableText
+                .reconstruct(words, raw)
         } catch (e: Exception) {
             null
         } finally {
             runCatching { api.recycle() }
         }
+    }
+
+    /**
+     * Mots reconnus et leurs cadres, bornés. Toute erreur d'API
+     * (itérateur absent, cadre nul) donne une liste vide ou partielle
+     * et la reconstruction retombe alors sur le texte brut.
+     */
+    private fun readWords(
+        api: TessBaseAPI
+    ): List<com.agupta07505.smartisland.model.OcrWord> {
+        val iterator = api.resultIterator ?: return emptyList()
+        val level = TessBaseAPI.PageIteratorLevel.RIL_WORD
+        val words = mutableListOf<
+            com.agupta07505.smartisland.model.OcrWord>()
+        iterator.begin()
+        do {
+            val text = iterator.getUTF8Text(level)?.trim().orEmpty()
+            val box = iterator.boundingBox(level)
+            if (text.isNotBlank() && box != null) {
+                words.add(
+                    com.agupta07505.smartisland.model.OcrWord(
+                        text = text,
+                        left = box.left, top = box.top,
+                        right = box.right, bottom = box.bottom,
+                        confidence = iterator.confidence(level)
+                    )
+                )
+            }
+        } while (words.size < 4000 && iterator.next(level))
+        return words
     }
 }
 

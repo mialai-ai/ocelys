@@ -147,7 +147,10 @@ internal enum class FeatureDetailSection {
     CalendarSettings,
     StatusBarHide,
     IslandExtras,
-    Demos
+    Demos,
+
+    // Issue #52 : choix des onglets de la barre du bas.
+    BottomNav
 }
 
 @SuppressLint("BatteryLife")
@@ -343,6 +346,13 @@ fun SmartIslandHomeScreen(
         }
     }
 
+    // Issue #52 : onglets effectifs de la barre du bas, et onglet
+    // racine de repli du retour (Accueil dans la barre historique,
+    // sinon la première ancre présente, Accueil ou Paramètres).
+    val bottomNavEntries = effectiveBottomNavEntries(settings)
+    val rootBackTab = bottomNavEntries.firstOrNull { it.tab != null }?.tab
+        ?: StudioTab.Studio
+
     BackHandler(enabled = activeDetailSection != null) {
         transitionDirection = -1
         popDetail()
@@ -352,10 +362,10 @@ fun SmartIslandHomeScreen(
     // depuis l'accueil lui-même.
     BackHandler(
         enabled = activeDetailSection == null &&
-            (searchQuery.isNotBlank() || visibleSelectedTab != StudioTab.Studio)
+            (searchQuery.isNotBlank() || visibleSelectedTab != rootBackTab)
     ) {
         transitionDirection = -1
-        if (searchQuery.isNotBlank()) searchQuery = "" else selectedTab = StudioTab.Studio
+        if (searchQuery.isNotBlank()) searchQuery = "" else selectedTab = rootBackTab
     }
 
     CompositionLocalProvider(LocalSearchFocus provides searchFocus) {
@@ -364,11 +374,26 @@ fun SmartIslandHomeScreen(
         bottomBar = {
             if (activeDetailSection == null) {
                 StudioBottomNavigationBar(
-                    selectedTab = visibleSelectedTab,
-                    showDemoSection = settings.showDemoSection,
-                    onTabSelected = { tab ->
-                        transitionDirection = if (tab.ordinal > visibleSelectedTab.ordinal) 1 else -1
-                        selectedTab = tab
+                    entries = bottomNavEntries,
+                    selectedEntryId = bottomNavEntries
+                        .firstOrNull { it.tab == visibleSelectedTab }?.id,
+                    onEntrySelected = { entry ->
+                        val currentIndex = bottomNavEntries.indexOfFirst {
+                            it.tab == visibleSelectedTab
+                        }
+                        val targetIndex = bottomNavEntries.indexOf(entry)
+                        transitionDirection =
+                            if (targetIndex >= currentIndex) 1 else -1
+                        val tab = entry.tab
+                        val section = entry.section
+                        if (tab != null) {
+                            selectedTab = tab
+                        } else if (section != null) {
+                            // Menu de détail depuis la racine : pile
+                            // neuve d'un écran, le retour ramène à
+                            // la racine, comme depuis l'accueil.
+                            resetDetail(section)
+                        }
                     }
                 )
             }

@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Récupérer le code (empreinte épinglée)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Restaurer la clé de signature
         id: signing-keystore

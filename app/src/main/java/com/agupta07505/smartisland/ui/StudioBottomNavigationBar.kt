@@ -8,11 +8,6 @@
 package com.agupta07505.smartisland.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,21 +20,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.ui.glass.LocalLiquidGlass
 
+/**
+ * Barre du bas : onglets effectifs du catalogue (issue #52),
+ * barre historique tant que rien n'a été personnalisé. Un onglet
+ * peut ouvrir un onglet racine ou directement un écran de détail.
+ */
 @Composable
 internal fun StudioBottomNavigationBar(
-    selectedTab: StudioTab,
-    showDemoSection: Boolean,
-    onTabSelected: (StudioTab) -> Unit
+    entries: List<BottomNavEntry>,
+    selectedEntryId: String?,
+    onEntrySelected: (BottomNavEntry) -> Unit
 ) {
     val isGlass = LocalLiquidGlass.current
-    val navItems = buildList {
-        add(Triple(StudioTab.Studio, Icons.Rounded.FlashOn, R.string.tab_studio))
-        if (showDemoSection) add(Triple(StudioTab.Demo, Icons.Rounded.Science, R.string.tab_demo))
-        add(Triple(StudioTab.Settings, Icons.Rounded.Settings, R.string.tab_settings))
-    }
 
     Column {
         HorizontalDivider(
@@ -59,13 +53,13 @@ internal fun StudioBottomNavigationBar(
                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            navItems.forEach { (tab, icon, labelRes) ->
-                val selected = selectedTab == tab
-                val label = stringResource(labelRes)
+            entries.forEach { entry ->
+                val selected = entry.id == selectedEntryId
+                val label = stringResource(entry.labelRes)
                 NavigationBarItem(
                     selected = selected,
-                    onClick = { onTabSelected(tab) },
-                    icon = { Icon(icon, contentDescription = label) },
+                    onClick = { onEntrySelected(entry) },
+                    icon = { Icon(entry.icon, contentDescription = label) },
                     label = {
                         Text(
                             text = label,

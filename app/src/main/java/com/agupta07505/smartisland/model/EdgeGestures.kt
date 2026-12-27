@@ -108,7 +108,6 @@ enum class GestureAction(val supported: Boolean = true) {
     // épingle désormais une capture d'écran (consentie), plus du texte.
     PIN_SCREEN_TEXT,
     COPY_SCREEN_TEXT,
-    TRANSLATE_SCREEN_TEXT,
     ONE_HAND_TOGGLE,
     GRAVITY_TRIGGER,
     // BUG-033 : raccourci vers un dossier (URI d'arbre SAF choisie
@@ -143,7 +142,22 @@ enum class GestureAction(val supported: Boolean = true) {
     SCROLL_PANEL,
     // BUG-075 : désactiver les zones de gestes 10 s, réactivation
     // automatique, compte à rebours visible non tactile.
-    PAUSE_GESTURES_10S;
+    PAUSE_GESTURES_10S,
+    // #53 : ouvrir un site web (adresse saisie et validée par
+    // l'utilisateur, target = URL normalisée) dans le navigateur du
+    // système, sur action explicite. Aucun réseau côté Ocelys.
+    OPEN_WEBSITE,
+    // #20 : panneau mémo « Mes gestes » (liste lisible des gestes
+    // configurés), opt-in désactivé par défaut.
+    GESTURE_MEMO_PANEL,
+    // #13 : basculer le filtre d'écran (« encore moins lumineux »),
+    // seulement si l'opt-in des réglages est accordé.
+    SCREEN_FILTER_TOGGLE,
+    // #14 : ouvrir les réglages rapides sur la tuile d'enregistrement
+    // d'écran du système. Aucun enregistreur maison : Android ne
+    // donne pas d'API publique pour démarrer/arrêter celui du système,
+    // l'action mène honnêtement à sa tuile.
+    SCREEN_RECORD_SYSTEM;
 
     companion object {
         fun fromName(name: String?): GestureAction =
@@ -166,11 +180,27 @@ data class GestureActionChoice(
     companion object {
         fun fromJson(json: JSONObject?): GestureActionChoice {
             if (json == null) return GestureActionChoice()
-            return GestureActionChoice(
-                action = GestureAction.fromName(json.optString("action", "")),
-                target = json.optString("target", "").take(2048),
-                label = json.optString("label", "").take(200)
-            )
+            val action = GestureAction.fromName(json.optString("action", ""))
+            // Migration : une action retirée du catalogue (ex.
+            // « Traduire l'écran », dictionnaire abandonné) ou
+            // inconnue retombe sur « Aucune », sans cible ni
+            // libellé fantôme, dans les gestes, éléments, macros
+            // et sauvegardes anciennes. Jamais de crash.
+            if (action == GestureAction.NONE) return GestureActionChoice()
+            val target = json.optString("target", "").take(2048)
+            val label = json.optString("label", "").take(200)
+            // #53 : une adresse de site relue (sauvegarde, import)
+            // est revalidée et normalisée ; invalide ou autre schéma
+            // = « Aucune », jamais une adresse douteuse conservée.
+            if (action == GestureAction.OPEN_WEBSITE) {
+                val normalized = WebsiteUrl.normalize(target)
+                    ?: return GestureActionChoice()
+                return GestureActionChoice(
+                    action, normalized,
+                    label.ifBlank { WebsiteUrl.hostOf(normalized) }
+                )
+            }
+            return GestureActionChoice(action, target, label)
         }
     }
 }
@@ -194,6 +224,16 @@ data class GestureZone(
     val tap: GestureActionChoice = GestureActionChoice(),
     val longPress: GestureActionChoice = GestureActionChoice(),
     val doubleTap: GestureActionChoice = GestureActionChoice(),
+    /**
+     * Surcharge de visibilité pour cette zone (issue #39) ;
+     * null = comme le global [EdgeGestureSettings.showZones].
+     * true force la surbrillance de cette seule zone, false la
+     * masque même si le global affiche toutes les zones. La
+     * visibilité ne change jamais la surface tactile : une zone
+     * sans action forcée visible existe pour être positionnée,
+     * comme avec le global.
+     */
+    val showOverride: Boolean? = null,
     /** Surcharge d'animation pour cette zone ; null = comme le global. */
     val animationOverride: GestureAnimation? = null,
     /** Surcharge d'animation double tap ; null = comme le global. */
@@ -275,6 +315,7 @@ data class GestureZone(
         put("tap", tap.toJson())
         put("longPress", longPress.toJson())
         put("doubleTap", doubleTap.toJson())
+        showOverride?.let { put("showOverride", it) }
         animationOverride?.let { put("animationOverride", it.name) }
         doubleTapAnimationOverride?.let {
             put("doubleTapAnimationOverride", it.name)
@@ -328,11 +369,22 @@ data class EdgeGestureSettings(
     val previewEnabled: Boolean = false,
     /** DEMANDE-022 : contenu de la bulle d'aperçu. */
     val previewDisplay: GesturePreviewDisplay = GesturePreviewDisplay.ICON_TEXT,
+    /**
+     * Issue #41 : bulle d'aperçu discrète (plus petite, plus
+     * transparente, armée sans fond plein d'accent). Désactivée
+     * par défaut : la bulle actuelle est inchangée tant que
+     * l'option n'est pas choisie.
+     */
+    val previewDiscreet: Boolean = false,
     val zones: List<GestureZone> = defaultZones()
 ) {
     fun zone(edge: GestureEdge, segment: Int): GestureZone =
         zones.firstOrNull { it.edge == edge && it.segment == segment }
             ?: GestureZone(edge, segment)
+
+    /** Visibilité effective d'une zone : surcharge, sinon global. */
+    fun zoneVisible(zone: GestureZone): Boolean =
+        zone.showOverride ?: showZones
 
     /** Style effectif d'une zone : surcharge si présente, sinon global. */
     fun animationFor(zone: GestureZone): GestureAnimation =
@@ -367,6 +419,7 @@ data class EdgeGestureSettings(
         put("doubleTapAnimation", doubleTapAnimation.name)
         put("previewEnabled", previewEnabled)
         put("previewDisplay", previewDisplay.name)
+        put("previewDiscreet", previewDiscreet)
         put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
     }
 
@@ -432,6 +485,9 @@ data class EdgeGestureSettings(
                         tap = GestureActionChoice.fromJson(zoneJson.optJSONObject("tap")),
                         longPress = GestureActionChoice.fromJson(zoneJson.optJSONObject("longPress")),
                         doubleTap = GestureActionChoice.fromJson(zoneJson.optJSONObject("doubleTap")),
+                        // Absent ou non booléen (ancienne sauvegarde,
+                        // import) : null, donc comme le global.
+                        showOverride = zoneJson.opt("showOverride") as? Boolean,
                         animationOverride = GestureAnimation.entries.firstOrNull {
                             it.name == zoneJson.optString("animationOverride", "")
                         },
@@ -488,6 +544,9 @@ data class EdgeGestureSettings(
                 ),
                 previewDisplay = GesturePreviewDisplay.fromName(
                     json.optString("previewDisplay", "")
+                ),
+                previewDiscreet = json.boolOr(
+                    "previewDiscreet", defaults.previewDiscreet
                 ),
                 zones = defaults.zones.map { zonesByKey[it.key] ?: it }
             )

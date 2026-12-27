@@ -60,6 +60,8 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -72,12 +74,13 @@ import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.BrightnessLow
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -182,7 +185,6 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.PINS_PANEL -> R.string.gesture_action_pins_panel
     GestureAction.PIN_SCREEN_TEXT -> R.string.gesture_action_pin_screen_text
     GestureAction.COPY_SCREEN_TEXT -> R.string.gesture_action_copy_screen_text
-    GestureAction.TRANSLATE_SCREEN_TEXT -> R.string.gesture_action_translate_screen_text
     GestureAction.REMINDER_PANEL -> R.string.gesture_action_reminder_panel
     GestureAction.HISTORY_PANEL -> R.string.gesture_action_history_panel
     GestureAction.ISLAND_CONTROL_PANEL -> R.string.gesture_action_island_control_panel
@@ -196,6 +198,10 @@ internal fun gestureActionLabelRes(action: GestureAction): Int = when (action) {
     GestureAction.OCR_SCREEN -> R.string.gesture_action_ocr_screen
     GestureAction.SCROLL_PANEL -> R.string.gesture_action_scroll_panel
     GestureAction.PAUSE_GESTURES_10S -> R.string.gesture_action_pause_gestures_10s
+    GestureAction.OPEN_WEBSITE -> R.string.gesture_action_open_website
+    GestureAction.GESTURE_MEMO_PANEL -> R.string.gesture_action_gesture_memo_panel
+    GestureAction.SCREEN_FILTER_TOGGLE -> R.string.gesture_action_screen_filter
+    GestureAction.SCREEN_RECORD_SYSTEM -> R.string.gesture_action_screen_record_system
     else -> R.string.gesture_action_unavailable
 }
 
@@ -242,7 +248,6 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.PINS_PANEL -> Icons.Rounded.PushPin
     GestureAction.PIN_SCREEN_TEXT -> Icons.Rounded.Screenshot
     GestureAction.COPY_SCREEN_TEXT -> Icons.Rounded.ContentCopy
-    GestureAction.TRANSLATE_SCREEN_TEXT -> Icons.Rounded.Translate
     GestureAction.REMINDER_PANEL -> Icons.Rounded.PushPin
     GestureAction.HISTORY_PANEL -> Icons.Rounded.History
     GestureAction.ISLAND_CONTROL_PANEL -> Icons.Rounded.Notifications
@@ -256,6 +261,10 @@ internal fun gestureActionIcon(action: GestureAction): ImageVector = when (actio
     GestureAction.OCR_SCREEN -> Icons.Rounded.TextFields
     GestureAction.SCROLL_PANEL -> Icons.Rounded.SwapVert
     GestureAction.PAUSE_GESTURES_10S -> Icons.Rounded.Timer
+    GestureAction.OPEN_WEBSITE -> Icons.Rounded.Language
+    GestureAction.GESTURE_MEMO_PANEL -> Icons.Rounded.MenuBook
+    GestureAction.SCREEN_FILTER_TOGGLE -> Icons.Rounded.BrightnessLow
+    GestureAction.SCREEN_RECORD_SYSTEM -> Icons.Rounded.Videocam
     else -> Icons.Rounded.Block
 }
 

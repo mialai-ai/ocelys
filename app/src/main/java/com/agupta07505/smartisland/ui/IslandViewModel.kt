@@ -254,6 +254,15 @@ class IslandViewModel(
     /** Where the single expanded island is on the overlay window. */
     val expandedSurfaceBounds = MutableStateFlow<Rect?>(null)
 
+    /**
+     * Issue #58 : où est la coquille repliée dans la fenêtre
+     * overlay, pulse élargi compris. Le relais tactile du service
+     * s'élargit à ces bornes : avant, il restait à la taille de la
+     * pilule au repos et un appui sur le texte défilant du pulse,
+     * hors de ce rectangle, traversait vers l'application.
+     */
+    val collapsedSurfaceBounds = MutableStateFlow<Rect?>(null)
+
     val autoExpanded = MutableStateFlow(false)
 
     fun markUserEngaged() {

@@ -2,7 +2,7 @@
 
 Attention : Code généré par IA
 
-État au 2026-12-23 (1.11.56). Règle : un bug n'est fermé qu'après
+État au 2026-12-27 (1.12.0 livrée à tester). Règle : un bug n'est fermé qu'après
 verdict sur l'appareil de test ; « livré à tester » n'est pas
 « corrigé », et le silence ne vaut pas réussite. Chaque entrée
 donne le détail, pas seulement un numéro. Les bugs fondateurs
@@ -10,11 +10,24 @@ confirmés fermés : clavier bloqué île développée, et tactile
 totalement bloqué avec redémarrage forcé (garde-fous +
 raccourci d'urgence confirmés le 2026-12-17).
 
-## Ouvert, prioritaire
+## Batterie
 
-- **Batterie écran allumé toujours élevée** : boucle de dessin de
-  l'île au repos réduite mais non prouvée éteinte en usage long ;
-  durcissement 1.11.56 à tester. Voir `BATTERIE.md`.
+- Réglée et confirmée sur appareil en 1.11.65 (mesure longue
+  basse en configuration réelle). Ne pas rouvrir sans signal
+  nouveau. Voir `BATTERIE.md`.
+
+## Livrés à tester en 1.12.0
+
+- Panneau de défilement cliquable, panneau d'enregistrement de
+  séquences borné, notification à texte défilant cliquable,
+  position de la barre de statistiques, vibrations orphelines
+  avec historique diagnostic, OCR de tableaux, pense-bêtes une
+  seule fois dans l'historique.
+- Options nouvelles désactivées par défaut : zones une par une,
+  aperçu discret/éléments/deux doigts, mémo Mes gestes,
+  température en gros, anti-marquage hors île, filtre d'écran,
+  clics du panneau Applications, onglets de la barre du bas,
+  action Site web, tuile enregistrement système.
 
 ## Livrés à tester, verdict en attente (familles)
 
@@ -57,8 +70,5 @@ raccourci d'urgence confirmés le 2026-12-17).
   mainteneur.
 - Raccourcis internes dynamiques des apps : réservés par Android
   au lanceur par défaut ; seuls les raccourcis statiques sont lus.
-- Traduction d'écran : dictionnaire local, qualité limitée, le
-  français n'est jamais « traduit » ; abandon possible plutôt
-  qu'un substitut dégradé.
 - F-Droid : Tesseract4Android via JitPack, bloquant probable,
   voir `FDROID.md`.

@@ -209,7 +209,7 @@ val SECRET_ROADMAP: List<RoadmapItem> = listOf(
     RoadmapItem(120, "J. Chantier 1.3.0", "Épingles capture d'écran, le concept de base : capturer le premier plan, choisir une zone, miniature flottante déplaçable. Consentement explicite, capacité déclarée mais dormante, image locale, écrans protégés refusés ou noirs, ancienne variante texte retirée", RoadmapState.Done),
     RoadmapItem(121, "J. Chantier 1.3.0", "Correctifs : Ocelys présent dans les listes d'applications à ouvrir ; glissé long réglable dès 80 ms, défaut plus réactif", RoadmapState.Done),
     // Chantier 1.4.0, livré le 2026-12-18.
-    RoadmapItem(122, "K. Chantier 1.4.0", "Traduction d'écran légère : aucun moteur neuronal local léger sans réseau ni modèle lourd, donc traduction assistée par dictionnaire embarqué anglais-français, couverture affichée, ouverture dans une app de traduction installée sur appui explicite seulement, désactivé par défaut", RoadmapState.Done),
+    RoadmapItem(122, "K. Chantier 1.4.0", "Traduction d'écran légère : livrée en 1.4.0 par dictionnaire embarqué, puis retirée (moteur de traduction abandonné) ; copier le texte de l'écran et ouverture dans une autre app sur appui explicite conservés", RoadmapState.Done),
     // Grand chantier phase 1/4, après 1.4.2.
     RoadmapItem(123, "L. Grand chantier phase 1", "Écriture Tasks.org opt-in strict (cocher, ajouter, modifier une tâche à la fois, aucune suppression, confirmation et annulation quand sûre), texte des paramètres copiable, écran partagé honnête sur MIUI, raccourci vers un dossier", RoadmapState.Done),
     // Grand chantier phase 2/3, après 1.4.2.
