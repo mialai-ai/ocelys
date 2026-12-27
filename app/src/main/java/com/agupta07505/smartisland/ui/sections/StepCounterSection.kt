@@ -164,6 +164,24 @@ internal fun StepCounterCard(
                 }
             }
             if (settings.enabled && permissionGranted && hasSensor) {
+                val diagnostic = when {
+                    state.lastReadingAt <= 0L -> stringResource(
+                        R.string.step_counter_diag_waiting
+                    )
+                    state.todaySteps == 0 -> stringResource(
+                        R.string.step_counter_diag_zero,
+                        java.text.SimpleDateFormat(
+                            "HH:mm", Locale.FRENCH
+                        ).format(java.util.Date(state.lastReadingAt))
+                    )
+                    else -> stringResource(
+                        R.string.step_counter_diag_ok,
+                        java.text.SimpleDateFormat(
+                            "HH:mm:ss", Locale.FRENCH
+                        ).format(java.util.Date(state.lastReadingAt))
+                    )
+                }
+                SettingsDescription(diagnostic)
                 SliderSettingItem(
                     label = stringResource(R.string.step_counter_goal),
                     value = settings.effectiveGoal.toFloat(),

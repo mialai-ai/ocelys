@@ -2804,4 +2804,7 @@
     <string name="gesture_memo_panel_home_note">The floating panel switch lives in Tools → Panels, its single home. This list stays readable here.</string>
     <string name="lyrics_rescan">Rescan folder</string>
     <string name="lyrics_rescan_done">Folder will be rescanned on the next track.</string>
+    <string name="step_counter_diag_waiting">Diagnostic: sensor present and permission granted, waiting for the first reading. Walk a few steps with the screen on.</string>
+    <string name="step_counter_diag_zero">Diagnostic: sensor read at %1$s and baseline set. 0 is normal just after activation: earlier steps are not invented. Walk about 20 steps, wait up to 15 seconds, or turn the screen off and on to refresh.</string>
+    <string name="step_counter_diag_ok">Diagnostic: sensor present, permission granted, last reading at %1$s. Updates are batched for up to 15 seconds with the screen on; steps made with the screen off are recovered on wake.</string>
 </resources>

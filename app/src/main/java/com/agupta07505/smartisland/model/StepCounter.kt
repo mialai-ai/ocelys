@@ -171,7 +171,13 @@ data class StepCounterState(
     /** Pas du jour ; -1 = inconnu, jamais estimé. */
     val todaySteps: Int = -1,
     /** Historique récent, du plus récent au plus ancien, borné. */
-    val history: List<StepDay> = emptyList()
+    val history: List<StepDay> = emptyList(),
+    /** Dernière lecture capteur, epoch ms ; 0 = aucune. */
+    val lastReadingAt: Long = 0L,
+    /** Dernier total cumulé capteur ; -1 = inconnu. */
+    val sensorTotal: Long = -1L,
+    /** Écouteur actuellement armé écran allumé. */
+    val listening: Boolean = false
 ) {
     val ready: Boolean
         get() = availability == StepAvailability.Ready && todaySteps >= 0

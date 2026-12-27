@@ -41,8 +41,8 @@ import java.time.LocalDate
 
 object StepCounterController : SensorEventListener {
 
-    /** Latence de rapport demandée : environ une lecture par minute. */
-    private const val REPORT_LATENCY_US = 60_000_000
+    /** Latence de rapport demandée : environ une lecture toutes les 15 secondes. */
+    private const val REPORT_LATENCY_US = 15_000_000
     private const val MAX_HISTORY_DAYS = 30
     private const val PREFS = "ocelys_step_counter"
 
@@ -54,6 +54,7 @@ object StepCounterController : SensorEventListener {
     private var snapshot = StepDayMath.Snapshot()
     private var history: List<StepDay> = emptyList()
     private var loaded = false
+    private var lastReadingAt: Long = 0L
 
     /** Vrai si le téléphone a un capteur de pas matériel. */
     fun hasSensor(context: Context): Boolean {
@@ -85,21 +86,24 @@ object StepCounterController : SensorEventListener {
         if (!settings.enabled) {
             unregister(context)
             _state.value = StepCounterState(
-                StepAvailability.Disabled, -1, history
+                StepAvailability.Disabled, -1, history,
+                lastReadingAt, snapshot.lastTotal, false
             )
             return
         }
         if (!hasSensor(context)) {
             unregister(context)
             _state.value = StepCounterState(
-                StepAvailability.NoSensor, -1, history
+                StepAvailability.NoSensor, -1, history,
+                lastReadingAt, snapshot.lastTotal, false
             )
             return
         }
         if (!hasPermission(context)) {
             unregister(context)
             _state.value = StepCounterState(
-                StepAvailability.PermissionDenied, -1, history
+                StepAvailability.PermissionDenied, -1, history,
+                lastReadingAt, snapshot.lastTotal, false
             )
             return
         }
@@ -127,8 +131,13 @@ object StepCounterController : SensorEventListener {
                 } else {
                     -1
                 },
-                history
+                history,
+                lastReadingAt,
+                snapshot.lastTotal,
+                registered
             )
+        } else if (_state.value.listening != registered) {
+            _state.value = _state.value.copy(listening = registered)
         }
     }
 
@@ -155,6 +164,12 @@ object StepCounterController : SensorEventListener {
                 Handler(Looper.getMainLooper())
             )
         }.getOrDefault(false)
+        if (registered) {
+            // Récupère tout de suite le total cumulé déjà en
+            // attente dans le capteur (réveil, ouverture réglages),
+            // sans sondage : un flush borné par réarmement.
+            runCatching { manager.flush(this) }
+        }
     }
 
     @Synchronized
@@ -184,9 +199,11 @@ object StepCounterController : SensorEventListener {
                     .sortedByDescending { it.date }
                     .take(MAX_HISTORY_DAYS)
             }
+            lastReadingAt = System.currentTimeMillis()
             persist(context)
             _state.value = StepCounterState(
-                StepAvailability.Ready, result.todaySteps, history
+                StepAvailability.Ready, result.todaySteps, history,
+                lastReadingAt, snapshot.lastTotal, registered
             )
         }
     }
@@ -203,6 +220,7 @@ object StepCounterController : SensorEventListener {
             lastTotal = prefs.getLong("lastTotal", -1L),
             todaySteps = prefs.getInt("todaySteps", -1)
         )
+        lastReadingAt = prefs.getLong("lastReadingAt", 0L)
         history = runCatching {
             val array = JSONArray(prefs.getString("history", "[]") ?: "[]")
             (0 until minOf(array.length(), MAX_HISTORY_DAYS))
@@ -231,6 +249,7 @@ object StepCounterController : SensorEventListener {
             .putLong("baselineTotal", snapshot.baselineTotal)
             .putLong("lastTotal", snapshot.lastTotal)
             .putInt("todaySteps", snapshot.todaySteps)
+            .putLong("lastReadingAt", lastReadingAt)
             .putString("history", array.toString())
             .apply()
     }
