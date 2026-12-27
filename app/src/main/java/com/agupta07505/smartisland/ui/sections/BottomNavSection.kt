@@ -69,7 +69,7 @@ internal fun BottomNavSection(
                 BottomNav.Refusal.TooFew -> R.string.bottom_nav_too_few
                 BottomNav.Refusal.LastAnchor ->
                     R.string.bottom_nav_last_anchor
-                BottomNav.Refusal.Unknown -> null
+                BottomNav.Refusal.Unknown, null -> null
             }
             return
         }

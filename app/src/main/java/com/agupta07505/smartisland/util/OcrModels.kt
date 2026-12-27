@@ -226,7 +226,7 @@ object OcrModels {
         iterator.begin()
         do {
             val text = iterator.getUTF8Text(level)?.trim().orEmpty()
-            val box = iterator.boundingBox(level)
+            val box = iterator.getBoundingRect(level)
             if (text.isNotBlank() && box != null) {
                 words.add(
                     com.agupta07505.smartisland.model.OcrWord(
