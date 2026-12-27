@@ -38,7 +38,7 @@ object MusicLyricsRepository {
     private const val MAX_LRC_BYTES = 512 * 1024
     private const val MAX_TAG_BYTES = 4 * 1024 * 1024
     private const val MAX_FOLDER_FILES = 10_000
-    private const val MAX_METADATA_FILES = 2_000
+    private const val MAX_METADATA_FILES = 120
     private const val MAX_DEPTH = 8
 
     private val cache = mutableMapOf<String, LyricsContent?>()
@@ -124,15 +124,31 @@ object MusicLyricsRepository {
         }
         // Nom de fichier peu parlant : métadonnées titre/artiste,
         // bornées, une seule passe par piste inconnue.
+        // Logs Miai 2026-12-27 : MediaMetadataRetriever/ContentProvider
+        // très lents sur son appareil. On ne lit les métadonnées que
+        // des candidats dont le chemin partage un mot du titre ou de
+        // l'artiste, plafonnés, avec cache ; jamais toute la
+        // bibliothèque à chaque piste.
+        val queryTokens = tokens(query.title) + tokens(query.artist)
+        val candidates = audio
+            .filter { it !in byName }
+            .map { file ->
+                file to tokens(file.path).count { it in queryTokens }
+            }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(MAX_METADATA_FILES)
+            .map { it.first }
         var checked = 0
-        for (file in audio) {
-            if (file in byName || checked >= MAX_METADATA_FILES) continue
+        for (file in candidates) {
             checked++
             if (metadataMatches(context, file.uri, query)) {
                 embedded(context, file.uri)?.let { return it }
             }
         }
-        lastDiagnostic = diagnostic(files, query, found = false)
+        lastDiagnostic = diagnostic(files, query, found = false) +
+            " Métadonnées lues : $checked candidat(s) au chemin proche" +
+            " (plafond $MAX_METADATA_FILES, cache en mémoire)."
         // 4) Downloader en ligne : reporté, voir en-tête du fichier.
         return null
     }
@@ -372,6 +388,11 @@ object MusicLyricsRepository {
         }.getOrNull()
 
     /** Nom de fichier « Artiste - Titre.lrc » ou titre seul. */
+    private fun tokens(value: String): Set<String> =
+        normalize(value).split(' ')
+            .filter { it.length >= 3 }
+            .toSet()
+
     private fun matches(fileName: String, query: TrackLyricsQuery): Boolean {
         val base = normalize(
             fileName.substringBeforeLast('.')
