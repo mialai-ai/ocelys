@@ -1400,7 +1400,9 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                 com.agupta07505.smartisland.model.PanelKind.Ocr to
                     R.string.tools_ocr_title,
                 com.agupta07505.smartisland.model.PanelKind.GestureMemo to
-                    R.string.gesture_memo_title
+                    R.string.gesture_memo_title,
+                com.agupta07505.smartisland.model.PanelKind.Steps to
+                    R.string.step_counter_title
             )
             SettingsGroupTitle(stringResource(R.string.scope_global_section))
             ScopeBadge(

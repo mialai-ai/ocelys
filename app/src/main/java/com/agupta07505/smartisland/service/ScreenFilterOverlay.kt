@@ -18,7 +18,7 @@
  * Batterie : vue Android simple (pas de Compose), couleur unie,
  * aucun minuteur, aucune animation, aucun redessin tant que les
  * réglages ne changent pas. Retrait par l'hôte : désactivation,
- * écran éteint/AOD, arrêt d'urgence Haut-Bas-Haut-Bas, arrêt ou
+ * écran éteint/AOD, arrêt d'urgence Haut-Bas ×3, arrêt ou
  * déliaison du service, et avant une capture épinglée (le voile ne
  * doit pas teinter la capture). Aucune permission nouvelle :
  * TYPE_ACCESSIBILITY_OVERLAY comme les autres surfaces, pas de

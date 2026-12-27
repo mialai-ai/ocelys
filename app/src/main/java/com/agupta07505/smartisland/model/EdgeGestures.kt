@@ -207,6 +207,37 @@ data class GestureActionChoice(
     }
 }
 
+
+/**
+ * Styles de languette (#21) : forme du dessin des zones visibles.
+ * Dessin statique seulement, zone tactile inchangée quelle que
+ * soit la forme. [Current] = style historique, défaut.
+ */
+enum class EdgeStripStyle {
+    Current, ThinPill, ThickPill, Segments, Chevrons;
+
+    companion object {
+        fun fromName(name: String?): EdgeStripStyle =
+            entries.firstOrNull { it.name == name } ?: Current
+    }
+}
+
+/** Couleur d'accent de la languette ; [Default] = accent actuel. */
+enum class EdgeStripAccent(val argb: Int?) {
+    Default(null),
+    Cyan(0xFF22D3EE.toInt()),
+    Green(0xFF34C759.toInt()),
+    Orange(0xFFFF9F0A.toInt()),
+    Pink(0xFFFF375F.toInt()),
+    Violet(0xFF8B5CF6.toInt()),
+    White(0xFFFFFFFF.toInt());
+
+    companion object {
+        fun fromName(name: String?): EdgeStripAccent =
+            entries.firstOrNull { it.name == name } ?: Default
+    }
+}
+
 data class GestureZone(
     val edge: GestureEdge,
     val segment: Int,
@@ -378,6 +409,12 @@ data class EdgeGestureSettings(
      * l'option n'est pas choisie.
      */
     val previewDiscreet: Boolean = false,
+    /** Styles de languette (#21) : forme, transparence et accent
+     *  indépendants ; défauts = dessin actuel inchangé. */
+    val stripStyle: EdgeStripStyle = EdgeStripStyle.Current,
+    /** Opacité du dessin en pour cent (5 à 100) ; 27 ≈ actuel. */
+    val stripOpacityPercent: Float = 27f,
+    val stripAccent: EdgeStripAccent = EdgeStripAccent.Default,
     val zones: List<GestureZone> = defaultZones()
 ) {
     fun zone(edge: GestureEdge, segment: Int): GestureZone =
@@ -422,6 +459,9 @@ data class EdgeGestureSettings(
         put("previewEnabled", previewEnabled)
         put("previewDisplay", previewDisplay.name)
         put("previewDiscreet", previewDiscreet)
+        put("stripStyle", stripStyle.name)
+        put("stripOpacityPercent", stripOpacityPercent.toDouble())
+        put("stripAccent", stripAccent.name)
         put("zones", JSONArray().apply { zones.forEach { put(it.toJson()) } })
     }
 
@@ -549,6 +589,16 @@ data class EdgeGestureSettings(
                 ),
                 previewDiscreet = json.boolOr(
                     "previewDiscreet", defaults.previewDiscreet
+                ),
+                stripStyle = EdgeStripStyle.fromName(
+                    json.optString("stripStyle", "")
+                ),
+                stripOpacityPercent = json.floatOr(
+                    "stripOpacityPercent",
+                    defaults.stripOpacityPercent, 5f, 100f
+                ),
+                stripAccent = EdgeStripAccent.fromName(
+                    json.optString("stripAccent", "")
                 ),
                 zones = defaults.zones.map { zonesByKey[it.key] ?: it }
             )

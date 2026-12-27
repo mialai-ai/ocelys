@@ -31,6 +31,8 @@ import kotlin.math.sin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +88,8 @@ import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.data.LaunchableApp
 import com.agupta07505.smartisland.model.EdgeGestureSettings
+import com.agupta07505.smartisland.model.EdgeStripAccent
+import com.agupta07505.smartisland.model.EdgeStripStyle
 import com.agupta07505.smartisland.model.GestureAction
 import com.agupta07505.smartisland.model.GestureActionChoice
 import com.agupta07505.smartisland.model.GestureAnimation
@@ -705,6 +710,7 @@ fun EdgeGesturesSection() {
                     checked = settings.showZones,
                     onCheckedChange = { update(settings.copy(showZones = it)) }
                 )
+                EdgeStripStyleControls(settings) { update(it) }
                 AppSwitchRow(
                     title = stringResource(R.string.gestures_active_in_app),
                     subtitle = stringResource(R.string.gestures_active_in_app_desc),
@@ -923,6 +929,143 @@ private fun GestureSlider(
                 },
                 modifier = Modifier.size(18.dp)
             )
+        }
+    }
+}
+
+/**
+ * Styles de languette (#21) : forme, transparence et accent
+ * indépendants, aperçu statique. Zone tactile inchangée.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EdgeStripStyleControls(
+    settings: EdgeGestureSettings,
+    update: (EdgeGestureSettings) -> Unit
+) {
+    SettingsGroupTitle(stringResource(R.string.gestures_strip_title))
+    SettingsDescription(stringResource(R.string.gestures_strip_desc))
+    val styles = listOf(
+        EdgeStripStyle.Current to R.string.gestures_strip_current,
+        EdgeStripStyle.ThinPill to R.string.gestures_strip_thin,
+        EdgeStripStyle.ThickPill to R.string.gestures_strip_thick,
+        EdgeStripStyle.Segments to R.string.gestures_strip_segments,
+        EdgeStripStyle.Chevrons to R.string.gestures_strip_chevrons
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        styles.forEach { (style, label) ->
+            FilterChip(
+                selected = settings.stripStyle == style,
+                onClick = { update(settings.copy(stripStyle = style)) },
+                label = { Text(stringResource(label)) }
+            )
+        }
+    }
+    SliderSettingItem(
+        label = stringResource(R.string.gestures_strip_opacity),
+        value = settings.stripOpacityPercent,
+        range = 5f..100f,
+        onValueChange = {
+            update(settings.copy(stripOpacityPercent = it))
+        },
+        suffix = "%",
+        step = 1f
+    )
+    SettingsGroupTitle(stringResource(R.string.gestures_strip_accent))
+    val accents = listOf(
+        EdgeStripAccent.Default to R.string.gestures_strip_accent_default,
+        EdgeStripAccent.Cyan to R.string.gestures_strip_accent_cyan,
+        EdgeStripAccent.Green to R.string.gestures_strip_accent_green,
+        EdgeStripAccent.Orange to R.string.gestures_strip_accent_orange,
+        EdgeStripAccent.Pink to R.string.gestures_strip_accent_pink,
+        EdgeStripAccent.Violet to R.string.gestures_strip_accent_violet,
+        EdgeStripAccent.White to R.string.gestures_strip_accent_white
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        accents.forEach { (accent, label) ->
+            FilterChip(
+                selected = settings.stripAccent == accent,
+                onClick = { update(settings.copy(stripAccent = accent)) },
+                label = { Text(stringResource(label)) }
+            )
+        }
+    }
+    EdgeStripPreview(settings)
+}
+
+/** Aperçu statique léger de la languette, aucun minuteur. */
+@Composable
+private fun EdgeStripPreview(settings: EdgeGestureSettings) {
+    val accent = settings.stripAccent.argb?.let { Color(it) }
+        ?: MaterialTheme.colorScheme.primary
+    val color = accent.copy(
+        alpha = settings.stripOpacityPercent.coerceIn(5f, 100f) / 100f
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Canvas(
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .width(18.dp)
+                .height(44.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            fun pill(x0: Float, x1: Float, y0: Float, y1: Float) {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(x0, y0),
+                    size = androidx.compose.ui.geometry.Size(x1 - x0, y1 - y0),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        minOf(x1 - x0, y1 - y0) / 2f
+                    )
+                )
+            }
+            when (settings.stripStyle) {
+                EdgeStripStyle.Current -> pill(0f, w, 0f, h)
+                EdgeStripStyle.ThinPill ->
+                    pill(w * 0.36f, w * 0.64f, h * 0.08f, h * 0.92f)
+                EdgeStripStyle.ThickPill ->
+                    pill(w * 0.10f, w * 0.90f, h * 0.03f, h * 0.97f)
+                EdgeStripStyle.Segments -> {
+                    val count = 5
+                    val gap = h * 0.035f
+                    val segment = (h - gap * (count + 1)) / count
+                    for (i in 0 until count) {
+                        val start = gap + i * (segment + gap)
+                        pill(w * 0.22f, w * 0.78f, start, start + segment)
+                    }
+                }
+                EdgeStripStyle.Chevrons -> {
+                    val count = 4
+                    for (i in 0 until count) {
+                        val center = h * (i + 0.5f) / count
+                        val half = h / count * 0.28f
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(w * 0.22f, center - half)
+                            lineTo(w * 0.78f, center)
+                            lineTo(w * 0.22f, center + half)
+                        }
+                        drawPath(
+                            path = path,
+                            color = color,
+                            style = Stroke(
+                                width = maxOf(2f, w * 0.16f),
+                                cap = androidx.compose.ui.graphics
+                                    .StrokeCap.Round,
+                                join = androidx.compose.ui.graphics
+                                    .StrokeJoin.Round
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 }

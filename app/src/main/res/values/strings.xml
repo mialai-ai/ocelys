@@ -1655,7 +1655,7 @@
     <string name="elements_autohide_fade">Semi-transparent after the delay</string>
     <string name="elements_slider_autohide_opacity">Opacity once hidden</string>
     <string name="emergency_title">Emergency stop</string>
-    <string name="emergency_desc">Séquence Volume haut, bas, haut, bas en 5 à 10 secondes, sans rapidité : toutes les fenêtres flottantes d\'Ocelys (île, boutons, menus, gestes de bord) se coupent immédiatement, avec vibration de confirmation (sauf si une coche vibrations de Gestes la coupe : Ne pas déranger ou silencieux). Réactivation uniquement depuis l\'application. Test et diagnostic des touches dans Démonstrations, onglet Urgence.</string>
+    <string name="emergency_desc">Séquence Volume haut, bas répété trois fois en 15 secondes maximum, sans rapidité : toutes les fenêtres flottantes d\'Ocelys (île, boutons, menus, gestes de bord) se coupent immédiatement, avec vibration de confirmation (sauf si une coche vibrations de Gestes la coupe : Ne pas déranger ou silencieux). Réactivation uniquement depuis l\'application. Test et diagnostic des touches dans Démonstrations, onglet Urgence.</string>
     <string name="emergency_reactivate">Réactiver l\'île et les gestes</string>
     <string name="emergency_stopped">L\'île, les gestes et les fenêtres flottantes sont actuellement coupés par la séquence d\'urgence.</string>
     <string name="demos_cat_emergency">Urgence</string>
@@ -1673,7 +1673,7 @@
     <string name="emergency_diag_service">Service d\'accessibilité activé : %1$s · connecté : %2$s · filtrage des touches actif : %3$s</string>
     <string name="emergency_diag_triggered">Dernier arrêt d\'urgence déclenché à %1$s</string>
     <string name="emergency_open_accessibility">Ouvrir les réglages d\'accessibilité</string>
-    <string name="emergency_seq_alternating">Haut, bas, haut, bas (5 à 10 s)</string>
+    <string name="emergency_seq_alternating">Haut, bas ×3 (15 s maximum)</string>
     <string name="emergency_seq_hold">Volume bas maintenu 3 s</string>
     <string name="emergency_seq_triple">3 appuis Volume bas</string>
     <string name="emergency_sequence_title">Séquence d\'urgence</string>
@@ -2327,7 +2327,7 @@
     <string name="compound_title">Gestes composés</string>
     <string name="compound_enable">Activer les gestes composés</string>
     <string name="compound_desc">Enchaînez 2 à 4 gestes de bord ou d\'éléments flottants, dans l\'ordre, pour déclencher une action du catalogue. Désactivé par défaut : sans l\'interrupteur, rien n\'est observé.</string>
-    <string name="compound_how">Chaque étape doit arriver dans le délai choisi après la précédente. Une pilule en bas de l\'écran montre l\'avancement et permet d\'annuler ; un geste différent, la fin du délai, l\'écran éteint ou l\'urgence Haut-Bas-Haut-Bas annulent aussi. Si une étape a déjà une action directe, elle s\'exécute aussi : pour un enchaînement pur, choisissez des déclencheurs sans action directe, c\'est signalé ci-dessous.</string>
+    <string name="compound_how">Chaque étape doit arriver dans le délai choisi après la précédente. Une pilule en bas de l\'écran montre l\'avancement et permet d\'annuler ; un geste différent, la fin du délai, l\'écran éteint ou l\'urgence Haut-Bas ×3 annulent aussi. Si une étape a déjà une action directe, elle s\'exécute aussi : pour un enchaînement pur, choisissez des déclencheurs sans action directe, c\'est signalé ci-dessous.</string>
     <string name="compound_empty">Aucun geste composé pour l\'instant.</string>
     <string name="compound_add">Ajouter un geste composé</string>
     <string name="compound_unnamed">Geste composé</string>
@@ -2419,7 +2419,7 @@
     <string name="app_drawer_no_result">Aucune application pour « %1$s ».</string>
     <string name="app_drawer_all_section">Toutes les applications (%1$d)</string>
     <string name="app_drawer_more">Liste raccourcie pour rester fluide : affinez la recherche pour retrouver les autres applications.</string>
-    <string name="app_drawer_close_hint">Fermeture : croix, toucher à l\'extérieur, retour, ou automatiquement. L\'urgence Haut-Bas-Haut-Bas coupe aussi ce panneau.</string>
+    <string name="app_drawer_close_hint">Fermeture : croix, toucher à l\'extérieur, retour, ou automatiquement. L\'urgence Haut-Bas ×3 coupe aussi ce panneau.</string>
     <string name="tools_panel_info">À propos de ce panneau</string>
     <string name="message_close">Fermer</string>
     <string name="message_ok">OK</string>
@@ -2539,7 +2539,7 @@
     <string name="stats_strip_title">Bande de statistiques</string>
     <string name="stats_strip_enable">Afficher la bande de statistiques</string>
     <string name="stats_strip_desc">Fine bande flottante, très discrète : température de la batterie, RAM et autres statistiques locales, par-dessus les applications.</string>
-    <string name="stats_strip_how">Par défaut, double-clique la bande pour la déplacer au doigt, elle se souvient de sa place (par application si l\'option est active). Pour capter ce double clic, sa seule surface capte les appuis ; désactive « Déplacer au double clic » et elle redevient entièrement traversante, déplacement par le bouton ci-dessous seulement. Elle reste visible dans Ocelys pendant le réglage, comme aperçu direct. L\'urgence Volume haut, bas, haut, bas la coupe comme les autres fenêtres, et elle disparaît écran éteint.</string>
+    <string name="stats_strip_how">Par défaut, double-clique la bande pour la déplacer au doigt, elle se souvient de sa place (par application si l\'option est active). Pour capter ce double clic, sa seule surface capte les appuis ; désactive « Déplacer au double clic » et elle redevient entièrement traversante, déplacement par le bouton ci-dessous seulement. Elle reste visible dans Ocelys pendant le réglage, comme aperçu direct. L\'urgence Volume haut, bas répété trois fois la coupe comme les autres fenêtres, et elle disparaît écran éteint.</string>
     <string name="stats_strip_limits">Limites franches : tout est lu sur ce téléphone, sans autorisation nouvelle et sans rien conserver. Le CPU n\'apparaît que si Android laisse le lire sans root, sinon son segment est simplement absent ; quand il est lisible, il apparaît à partir du deuxième rafraîchissement. Le stockage est relu au plus toutes les minutes.</string>
     <string name="stats_strip_content">Contenu affiché</string>
     <string name="stats_strip_item_temperature">Température de la batterie</string>
@@ -2777,4 +2777,20 @@
     <string name="lyrics_import_done">Paroles importées.</string>
     <string name="lyrics_import_failed">Aucun .lrc lisible dans la sélection.</string>
     <string name="lyrics_downloader_note">Récupération en ligne via Ocelys Downloader : pas encore livrée, faute de source vérifiée côté droits, synchronisation et vie privée. Ocelys reste zéro réseau.</string>
+    <string name="gestures_strip_title">Style de languette</string>
+    <string name="gestures_strip_desc">Forme du dessin des zones visibles. La zone tactile ne change jamais, quelle que soit la forme. Style actuel par défaut.</string>
+    <string name="gestures_strip_current">Actuel</string>
+    <string name="gestures_strip_thin">Pilule fine</string>
+    <string name="gestures_strip_thick">Pilule épaisse</string>
+    <string name="gestures_strip_segments">Segments</string>
+    <string name="gestures_strip_chevrons">Chevrons</string>
+    <string name="gestures_strip_opacity">Transparence de la languette</string>
+    <string name="gestures_strip_accent">Couleur d\'accent</string>
+    <string name="gestures_strip_accent_default">Actuelle</string>
+    <string name="gestures_strip_accent_cyan">Cyan</string>
+    <string name="gestures_strip_accent_green">Vert</string>
+    <string name="gestures_strip_accent_orange">Orange</string>
+    <string name="gestures_strip_accent_pink">Rose</string>
+    <string name="gestures_strip_accent_violet">Violet</string>
+    <string name="gestures_strip_accent_white">Blanc</string>
 </resources>

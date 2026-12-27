@@ -10,7 +10,7 @@
  * réduite), FLAG_NOT_FOCUSABLE + FLAG_NOT_TOUCH_MODAL en permanence —
  * aucun clavier ni toucher hors de l'épingle n'est intercepté, jamais
  * de fenêtre plein écran. Retrait immédiat et garanti : désactivation,
- * masquage, arrêt d'urgence Haut-Bas-Haut-Bas (via l'hôte) ou arrêt du
+ * masquage, arrêt d'urgence Haut-Bas ×3 (via l'hôte) ou arrêt du
  * service suppriment toutes les fenêtres sans animation bloquante.
  * Les épingles survivent au changement d'application au premier plan,
  * sauf exception « panneaux interdits » de l'app (phase 1), appliquée

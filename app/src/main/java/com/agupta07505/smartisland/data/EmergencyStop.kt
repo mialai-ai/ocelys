@@ -15,7 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
  * maintenus est abandonnée : sur l'appareil de test elle ouvre le menu
  * d'accessibilité du système, donc elle ne peut pas servir d'urgence.
  * Séquence par défaut, la plus sûre et sans conflit système connu :
- * alternance Haut, Bas, Haut, Bas en 5 à 10 secondes, sans rapidité (choix de Miai). Deux autres
+ * alternance Haut, Bas répété trois fois (six appuis) en
+ * 15 secondes maximum, sans rapidité. Miai a demandé trois
+ * itérations au lieu de deux le 2026-12-27, après des urgences
+ * déclenchées par erreur en réglant le volume. Deux autres
  * séquences sont proposées dans le diagnostic, au choix.
  * Persistant : les overlays restent coupés jusqu'à réactivation manuelle.
  */
@@ -33,7 +36,7 @@ data class EmergencyDiagnostic(
     val lastKeyLabel: String = "",
     val lastKeyAtMs: Long = 0L,
     val sequenceProgress: Int = 0,
-    val sequenceTarget: Int = 4,
+    val sequenceTarget: Int = 6,
     val lastTriggerAtMs: Long = 0L
 )
 
@@ -46,7 +49,7 @@ class EmergencySequenceDetector {
     val currentProgress: Int get() = progress
 
     fun target(sequence: EmergencySequence): Int = when (sequence) {
-        EmergencySequence.Alternating -> 4
+        EmergencySequence.Alternating -> 6
         EmergencySequence.TripleDown -> 3
         EmergencySequence.HoldDown -> 1
     }
@@ -68,7 +71,7 @@ class EmergencySequenceDetector {
                     progress = if (isUp) 1 else 0
                     if (progress == 1) startedAtMs = nowMs
                 }
-                if (progress >= 4) {
+                if (progress >= 6) {
                     reset()
                     true
                 } else false
@@ -108,7 +111,7 @@ class EmergencySequenceDetector {
         holdStartedAtMs > 0L && nowMs - holdStartedAtMs >= HOLD_MS
 
     companion object {
-        const val ALTERNATING_WINDOW_MS = 10_000L
+        const val ALTERNATING_WINDOW_MS = 15_000L
         const val TRIPLE_WINDOW_MS = 1_800L
         const val HOLD_MS = 3_000L
     }

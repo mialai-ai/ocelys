@@ -631,7 +631,7 @@ class EdgeGestureHost(
 
     fun emergencyStop() {
         invalidateRefreshSignature()
-        // Urgence Haut-Bas-Haut-Bas prioritaire : gravité annulée et
+        // Urgence Haut-Bas ×3 prioritaire : gravité annulée et
         // capteur coupé, comme tous les overlays. Enchaînement composé
         // annulé, panneau (tiroir compris) fermé par executor.shutdown.
         cancelCompound()
@@ -642,16 +642,16 @@ class EdgeGestureHost(
         executor.shutdown()
         overlay.removeAll()
         elements.removeAll()
-        // Urgence Haut-Bas-Haut-Bas : les épingles sont coupées aussi.
+        // Urgence Haut-Bas ×3 : les épingles sont coupées aussi.
         pins.removeAll()
-        // Urgence Haut-Bas-Haut-Bas : le mode une main est coupé aussi.
+        // Urgence Haut-Bas ×3 : le mode une main est coupé aussi.
         oneHand.removeAll()
         scrollPanel.removeAll()
         clearGesturePause()
-        // Urgence Haut-Bas-Haut-Bas : la bande de statistiques aussi,
+        // Urgence Haut-Bas ×3 : la bande de statistiques aussi,
         // minuteur compris.
         statsStrip.removeAll()
-        // Urgence Haut-Bas-Haut-Bas : le voile du filtre aussi,
+        // Urgence Haut-Bas ×3 : le voile du filtre aussi,
         // même s'il est non tactile (retrait immédiat et visible).
         screenFilter.removeAll()
         StepCounterController.stop(service)

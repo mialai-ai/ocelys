@@ -443,7 +443,8 @@ private fun ToolsDemoCard() {
         GestureAction.GESTURE_MEMO_PANEL to R.string.gesture_memo_title,
         GestureAction.SCREEN_FILTER_TOGGLE to R.string.screen_filter_title,
         GestureAction.SCREEN_RECORD_SYSTEM to
-            R.string.gesture_action_screen_record_system
+            R.string.gesture_action_screen_record_system,
+        GestureAction.STEP_COUNTER_PANEL to R.string.step_counter_title
     )
 
     fun execute(choice: GestureActionChoice, afterEnable: Boolean = false) {

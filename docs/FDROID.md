@@ -78,7 +78,7 @@ visible pour le copier ou l'OCR local ; les mots de passe ne sont
 jamais lus. La superposition dessine l'île et les surfaces
 flottantes, bornées à leur surface visible, non focalisables hors
 saisie, fermées automatiquement, coupées par la séquence physique
-d'urgence Volume haut, bas, haut, bas. Aucune permission
+d'urgence Volume haut, bas répété trois fois. Aucune permission
 `INTERNET`, aucun pistage, aucune publicité, aucun compte.
 `canRetrieveWindowContent=true` est nécessaire aux détections
 ci-dessus ; voir `docs/PRIVACY.md`.

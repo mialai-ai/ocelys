@@ -13,7 +13,7 @@
  * Non focalisable,
  * jamais plein écran. Retrait immédiat : désactivation, exception
  * « panneaux interdits », écran éteint (quiescence), arrêt
- * d'urgence Haut-Bas-Haut-Bas ou arrêt du service, via l'hôte.
+ * d'urgence Haut-Bas ×3 ou arrêt du service, via l'hôte.
  * Batterie : le minuteur ne tourne que bande visible et écran
  * allumé, au rythme choisi (2 à 30 s) ; aucun réveil, aucun
  * écouteur permanent, texte redessiné seulement s'il change.

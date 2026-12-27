@@ -425,7 +425,9 @@ object VisualAutomationPolicy {
         // #13/#14 : voile d'écran et tuile d'enregistrement système
         // sont des gestes manuels ; jamais par une règle automatique.
         GestureAction.SCREEN_FILTER_TOGGLE,
-        GestureAction.SCREEN_RECORD_SYSTEM
+        GestureAction.SCREEN_RECORD_SYSTEM,
+        // #29 : panneau manuel, jamais par une règle automatique.
+        GestureAction.STEP_COUNTER_PANEL
     )
 
     /**

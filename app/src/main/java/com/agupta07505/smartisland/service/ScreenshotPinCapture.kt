@@ -19,7 +19,7 @@
  * Tactile (BUG-005) : le sélecteur de zone est une fenêtre bornée
  * à sa carte (jamais plein écran), temporaire, fermeture
  * automatique, annulation évidente, coupée par l'urgence
- * Haut-Bas-Haut-Bas via l'hôte. La capture elle-même ne crée
+ * Haut-Bas ×3 via l'hôte. La capture elle-même ne crée
  * aucune fenêtre.
  */
 

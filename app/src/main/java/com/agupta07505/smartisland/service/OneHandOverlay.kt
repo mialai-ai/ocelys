@@ -13,7 +13,7 @@
  * pavé, re-déclencher l'action du catalogue, fermeture automatique
  * après inactivité (sauf persistance opt-in), désactivation du
  * réglage, exception « panneaux interdits » de l'app au premier plan,
- * arrêt d'urgence Haut-Bas-Haut-Bas et arrêt du service.
+ * arrêt d'urgence Haut-Bas ×3 et arrêt du service.
  *
  * Limite franche, dite dans l'app : ce mode n'utilise pas
  * dispatchGesture (la capacité canPerformGestures, déclarée depuis

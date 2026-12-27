@@ -18,7 +18,7 @@
  * VisualAutomationPolicy), une seule demande de confirmation à la
  * fois, carte de confirmation bornée à sa surface (jamais plein
  * écran, jamais focale), expiration automatique, retrait immédiat à
- * l'arrêt d'urgence Haut-Bas-Haut-Bas ou à la désactivation.
+ * l'arrêt d'urgence Haut-Bas ×3 ou à la désactivation.
  * L'appui utilise ACTION_CLICK du nœud (ou de son parent cliquable) :
  * aucune capacité nouvelle du service n'est demandée.
  */
@@ -110,7 +110,7 @@ class VisualAutomationEngine(
         }
     }
 
-    /** Arrêt du service ou urgence Haut-Bas-Haut-Bas : tout disparaît. */
+    /** Arrêt du service ou urgence Haut-Bas ×3 : tout disparaît. */
     fun stop() {
         handler.removeCallbacks(scanRunnable)
         scanPending = false

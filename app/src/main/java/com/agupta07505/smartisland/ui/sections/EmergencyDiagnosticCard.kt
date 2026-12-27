@@ -4,7 +4,7 @@
  *
  * BUG-005 (tactile totalement bloqué) : test/diagnostic du raccourci
  * d'urgence dans l'onglet Démonstrations, touches physiques en direct.
- * Séquence choisie par Miai : Volume haut, bas, haut, bas en 5 à 10 s,
+ * Séquence choisie par Miai : Volume haut, bas répété trois fois en 15 s maximum,
  * sans rapidité. L'ancien maintien haut+bas ouvrait le menu
  * d'accessibilité du système : abandonné.
  */

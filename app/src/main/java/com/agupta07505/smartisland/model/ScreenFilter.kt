@@ -19,7 +19,7 @@
  * déplacement (il n'y en a pas). Intensité plafonnée à
  * [ScreenFilterSettings.MAX_INTENSITY_PERCENT] : même au maximum,
  * l'écran reste lisible et les réglages restent utilisables pour
- * éteindre le voile. Arrêt d'urgence Haut-Bas-Haut-Bas, écran
+ * éteindre le voile. Arrêt d'urgence Haut-Bas ×3, écran
  * éteint/AOD et arrêt du service retirent la fenêtre (voir l'hôte).
  * Batterie : vue statique, aucun minuteur, aucune animation,
  * aucun capteur, aucune permission nouvelle.

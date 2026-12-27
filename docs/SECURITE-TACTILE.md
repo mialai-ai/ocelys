@@ -37,10 +37,13 @@ clavier compris.
 
 ## Raccourci d'urgence
 
-Séquence **Volume haut → bas → haut → bas**, fenêtre généreuse de
-10 s, sans rapidité : coupe tous les overlays, vibration, état
-persistant, réactivation manuelle depuis l'app. Confirmé
-fonctionnel sur l'appareil de test le 2026-12-17. Le maintien
+Séquence **Volume haut → bas, répété trois fois** (six appuis),
+fenêtre généreuse de 15 s, sans rapidité : coupe tous les
+overlays, vibration, état persistant, réactivation manuelle
+depuis l'app. Trois itérations demandées par Miai le 2026-12-27
+après des urgences par erreur ; l'ancienne séquence en deux
+itérations était confirmée fonctionnelle sur l'appareil de test
+le 2026-12-17, la nouvelle reste à tester. Le maintien
 Volume haut + bas est abandonné : il ouvre le menu d'accessibilité
 système. Diagnostic des touches dans Démonstrations, onglet
 Urgence.

@@ -83,7 +83,7 @@ Boussole, niveau, règle, lampe torche. Raccourcis internes des apps. Bande de s
 - **Ocelys Downloader** : modèles OCR (extension séparée)
 
 ### Sécurité tactile
-**Raccourci d'urgence** : `Volume haut → bas → haut → bas` coupe tous les overlays instantanément. Invariants stricts : aucune fenêtre tactile plein écran durable, surfaces bornées à leur surface visible.
+**Raccourci d'urgence** : `Volume haut → bas, répété trois fois` coupe tous les overlays instantanément. Invariants stricts : aucune fenêtre tactile plein écran durable, surfaces bornées à leur surface visible.
 
 ### Diagnostic batterie
 Rapport intégré : CPU par fil, dessins par couche, cycle de vie des instances, export Markdown/CSV/Texte. **Désactivé par défaut.**

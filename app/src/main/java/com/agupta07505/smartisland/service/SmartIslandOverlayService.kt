@@ -714,7 +714,7 @@ class SmartIslandOverlayService : AccessibilityService() {
     // BUG-005 (tactile totalement bloqué) : séquence volume d'urgence.
     // L'ancien Volume haut + bas maintenus ouvre le menu d'accessibilité
     // du système sur l'appareil de test : abandonné. Défaut : alternance
-    // Haut, Bas, Haut, Bas en 5 à 10 s, sans rapidité (voir EmergencyStop).
+    // Haut, Bas répété trois fois en 15 s maximum, sans rapidité (voir EmergencyStop).
     private val emergencyHandler = Handler(Looper.getMainLooper())
     private val emergencyDetector = EmergencySequenceDetector()
     private val emergencyHoldRunnable = Runnable {
@@ -993,7 +993,7 @@ class SmartIslandOverlayService : AccessibilityService() {
      * BUG-043 : actions du panneau bas de contrôle de l'île.
      * Réinstallées à chaque connexion (le ViewModel peut être
      * nouveau), retirées à la déliaison, à la destruction et à
-     * l'arrêt d'urgence Haut-Bas-Haut-Bas.
+     * l'arrêt d'urgence Haut-Bas ×3.
      */
     private fun installIslandControlBridge() {
         if (!viewModelHolder.ready) return

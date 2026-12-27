@@ -18,6 +18,16 @@
  * défilement exposées (collection/range), sinon « Position
  * inconnue » : jamais un pourcentage inventé.
  *
+ * Bug signalé par Miai le 2026-12-27 après la 1.12.0 : « Sitôt
+ * que je clique sur la barre de défilement, elle se ferme. »
+ * Cause : le glissement injecté au bord droit tombe HORS du
+ * panneau déporté, Android le livre donc en ACTION_OUTSIDE au
+ * panneau, qui se fermait avant même le relâchement. Le tap
+ * extérieur ne ferme plus pendant un glissement, un geste
+ * injecté en cours/en attente, ni dans la courte grâce qui suit
+ * une injection ; croix, re-déclenchement et fermeture auto
+ * restent inchangés.
+ *
  * Garde-fous tactiles : une seule fenêtre bornée, déportée du bord,
  * non focalisable, fermeture croix/extérieur/re-déclenchement/auto
  * 30 s, urgence et écran éteint coupent tout. Aucun sondage : l'arbre
@@ -85,6 +95,7 @@ class ScrollPanelOverlayController(
     private var injectInFlight: Boolean = false
     private var pendingFraction: Float? = null
     private var injectGeneration: Int = 0
+    private var lastInjectFinishedMs: Long = 0L
 
     val isOpen: Boolean get() = panelView != null
 
@@ -222,7 +233,23 @@ class ScrollPanelOverlayController(
         }
         root.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                close()
+                // Le geste injecté au bord est « extérieur » pour
+                // ce panneau déporté : ne jamais fermer sur notre
+                // propre injection (bug Miai 2026-12-27). Un vrai
+                // tap extérieur hors interaction ferme toujours.
+                if (ScrollPanelOutsideTouchPolicy.shouldClose(
+                        dragging = dragging,
+                        injectInFlight = injectInFlight,
+                        hasPending = pendingFraction != null,
+                        msSinceInjectActivity =
+                            System.currentTimeMillis() -
+                                maxOf(lastInjectMs, lastInjectFinishedMs)
+                    )
+                ) {
+                    close()
+                } else {
+                    resetAutoClose()
+                }
                 true
             } else {
                 false
@@ -302,6 +329,7 @@ class ScrollPanelOverlayController(
     private fun onInjectFinished(generation: Int) {
         if (generation != injectGeneration) return
         injectInFlight = false
+        lastInjectFinishedMs = System.currentTimeMillis()
         val pending = pendingFraction ?: return
         pendingFraction = null
         if (isOpen) requestInject(pending)
@@ -561,24 +589,60 @@ class ScrollPanelOverlayController(
             canvas.drawCircle(cx, cy, 14f * density, thumbPaint)
         }
 
+        // Prise de la poignée (précision Miai 2026-12-27 : « il
+        // faut pouvoir glisser le curseur de défilement ») : un
+        // appui près du curseur le saisit sans saut (décalage
+        // doigt/curseur conservé), le glissement suit le doigt en
+        // continu ; un appui loin sur la piste saute à la position
+        // puis glisse de même. Relâchement et annulation envoient
+        // la position finale une seule fois.
+        private var grabOffsetY: Float = 0f
+
+        private companion object {
+            const val GRAB_RADIUS_DP = 36f
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                MotionEvent.ACTION_DOWN -> {
                     parent?.requestDisallowInterceptTouchEvent(true)
-                    onDrag(fractionFor(event.y), false)
+                    val thumbY = yFor(fraction)
+                    grabOffsetY = if (
+                        kotlin.math.abs(event.y - thumbY) <=
+                            GRAB_RADIUS_DP * density
+                    ) {
+                        event.y - thumbY
+                    } else {
+                        0f
+                    }
+                    onDrag(fractionFor(event.y - grabOffsetY), false)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    onDrag(fractionFor(event.y - grabOffsetY), false)
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
                     performClick()
-                    onDrag(fractionFor(event.y), true)
+                    onDrag(fractionFor(event.y - grabOffsetY), true)
+                    grabOffsetY = 0f
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    onDrag(fractionFor(event.y), true)
+                    onDrag(fractionFor(event.y - grabOffsetY), true)
+                    grabOffsetY = 0f
                     return true
                 }
             }
             return super.onTouchEvent(event)
+        }
+
+        private fun yFor(f: Float): Float {
+            val top = 18f * density
+            val bottom = height - 18f * density
+            if (bottom <= top) return top
+            return top + f.coerceIn(0f, 1f) * (bottom - top)
         }
 
         private fun fractionFor(y: Float): Float {
@@ -596,4 +660,23 @@ class ScrollPanelOverlayController(
         private const val MAX_NODES = 800
         private const val MAX_DEPTH = 40
     }
+}
+
+/**
+ * Décision pure tap extérieur du panneau de défilement, testable :
+ * fermer seulement hors glissement, sans geste injecté en cours
+ * ni cible en attente, et hors de la grâce qui suit une injection
+ * (notre propre geste au bord arrive en ACTION_OUTSIDE).
+ */
+internal object ScrollPanelOutsideTouchPolicy {
+    const val INJECT_GRACE_MS = 800L
+
+    fun shouldClose(
+        dragging: Boolean,
+        injectInFlight: Boolean,
+        hasPending: Boolean,
+        msSinceInjectActivity: Long
+    ): Boolean =
+        !dragging && !injectInFlight && !hasPending &&
+            msSinceInjectActivity >= INJECT_GRACE_MS
 }

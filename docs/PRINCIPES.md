@@ -24,7 +24,7 @@ chemin touché.
 - Aucune fenêtre tactile plein écran durable ; surfaces temporaires
   bornées à leur surface visible, fermeture automatique, retrait
   si le service s'arrête ; raccourci d'urgence physique
-  Volume haut, bas, haut, bas toujours prioritaire.
+  Volume haut, bas répété trois fois toujours prioritaire.
 - Données sensibles : champs mot de passe jamais lus, lectures
   d'écran en mémoire seulement et effacées à la fermeture, rien
   d'exporté sans choix explicite, aucun envoi vers une autre

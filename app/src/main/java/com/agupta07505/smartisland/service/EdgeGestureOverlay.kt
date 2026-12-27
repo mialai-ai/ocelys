@@ -175,7 +175,7 @@ class EdgeGestureOverlayController(
 
     /**
      * BUG-024 (gestes morts après urgence) : le retrait externe
-     * (urgence Haut-Bas-Haut-Bas, écran éteint, arrêt du service,
+     * (urgence Haut-Bas ×3, écran éteint, arrêt du service,
      * capture épingles) doit aussi oublier le cache d'état. Sans
      * cela, le refresh suivant retrouvait exactement le même état
      * (mêmes réglages, même visibilité), concluait « rien à faire »
@@ -666,14 +666,100 @@ private class GestureZoneView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val radius = min(width, height) / 2f
         if (settings.zoneVisible(zone)) {
-            paint.alpha = 70
-            canvas.drawRoundRect(
-                RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, paint
-            )
+            drawEdgeStrip(canvas)
         }
         paint.alpha = 255
+        paint.style = Paint.Style.FILL
+        paint.color = accentColor
+    }
+
+    /**
+     * Styles de languette (#21) : dessin statique dans la zone
+     * visible, aucune boucle, zone tactile inchangée. Forme,
+     * transparence et accent indépendants ; défauts = dessin
+     * historique (rectangle arrondi, alpha 70, accent courant).
+     */
+    private fun drawEdgeStrip(canvas: Canvas) {
+        val vertical = zone.edge == GestureEdge.LEFT ||
+            zone.edge == GestureEdge.RIGHT
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        paint.color = settings.stripAccent.argb ?: accentColor
+        paint.alpha = (settings.stripOpacityPercent
+            .coerceIn(5f, 100f) * 255f / 100f).toInt()
+            .coerceIn(0, 255)
+        paint.style = Paint.Style.FILL
+        val cross = if (vertical) w else h
+        val length = if (vertical) h else w
+        fun rect(
+            crossStart: Float, crossEnd: Float,
+            lengthStart: Float, lengthEnd: Float
+        ): RectF = if (vertical) {
+            RectF(crossStart, lengthStart, crossEnd, lengthEnd)
+        } else {
+            RectF(lengthStart, crossStart, lengthEnd, crossEnd)
+        }
+        fun pill(
+            crossStart: Float, crossEnd: Float,
+            lengthStart: Float, lengthEnd: Float
+        ) {
+            val r = min(crossEnd - crossStart, lengthEnd - lengthStart) / 2f
+            canvas.drawRoundRect(
+                rect(crossStart, crossEnd, lengthStart, lengthEnd),
+                r, r, paint
+            )
+        }
+        when (settings.stripStyle) {
+            com.agupta07505.smartisland.model.EdgeStripStyle.Current ->
+                pill(0f, cross, 0f, length)
+            com.agupta07505.smartisland.model.EdgeStripStyle.ThinPill ->
+                pill(cross * 0.36f, cross * 0.64f, length * 0.08f, length * 0.92f)
+            com.agupta07505.smartisland.model.EdgeStripStyle.ThickPill ->
+                pill(cross * 0.10f, cross * 0.90f, length * 0.03f, length * 0.97f)
+            com.agupta07505.smartisland.model.EdgeStripStyle.Segments -> {
+                val count = 5
+                val gap = length * 0.035f
+                val segment = (length - gap * (count + 1)) / count
+                for (i in 0 until count) {
+                    val start = gap + i * (segment + gap)
+                    pill(
+                        cross * 0.22f, cross * 0.78f,
+                        start, start + segment
+                    )
+                }
+            }
+            com.agupta07505.smartisland.model.EdgeStripStyle.Chevrons -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = max(2f, cross * 0.16f)
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeJoin = Paint.Join.ROUND
+                val count = 4
+                val inward = when (zone.edge) {
+                    GestureEdge.LEFT, GestureEdge.TOP -> 1f
+                    GestureEdge.RIGHT, GestureEdge.BOTTOM -> -1f
+                }
+                val centerCross = cross / 2f
+                val tipCross = centerCross + inward * cross * 0.28f
+                val baseCross = centerCross - inward * cross * 0.28f
+                for (i in 0 until count) {
+                    val center = length * (i + 0.5f) / count
+                    val half = length / count * 0.28f
+                    val path = android.graphics.Path()
+                    if (vertical) {
+                        path.moveTo(baseCross, center - half)
+                        path.lineTo(tipCross, center)
+                        path.lineTo(baseCross, center + half)
+                    } else {
+                        path.moveTo(center - half, baseCross)
+                        path.lineTo(center, tipCross)
+                        path.lineTo(center + half, baseCross)
+                    }
+                    canvas.drawPath(path, paint)
+                }
+            }
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
