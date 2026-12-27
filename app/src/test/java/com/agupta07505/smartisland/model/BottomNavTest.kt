@@ -49,8 +49,8 @@ class BottomNavTest {
         assertEquals(
             listOf(
                 BottomNav.TAB_STUDIO,
-                BottomNav.detailId("Elements"),
-                BottomNav.TAB_SETTINGS
+                BottomNav.TAB_SETTINGS,
+                BottomNav.detailId("Elements")
             ),
             BottomNav.sanitize(
                 "detail:Elements,tab:Inconnu,tab:Settings,tab:Studio",
