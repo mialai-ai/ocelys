@@ -465,3 +465,129 @@ object Id3LyricsParser {
         return end + terminatorSize(encoding)
     }
 }
+
+/**
+ * Paroles embarquées Ogg Opus/Vorbis (retour Miai : dossiers et
+ * sous-dossiers de MP3/Opus). Lit les paquets Ogg bornés, trouve
+ * OpusTags ou l'en-tête commentaire Vorbis, puis les champs
+ * LYRICS / SYNCEDLYRICS / UNSYNCEDLYRICS. Un champ contenant des
+ * horodatages LRC est synchronisé ; sinon texte simple honnête.
+ */
+object OggLyricsParser {
+
+    fun parse(bytes: ByteArray): LyricsContent? {
+        val packets = packets(bytes)
+        for (packet in packets) {
+            val comments = when {
+                startsWith(packet, "OpusTags") ->
+                    vorbisComments(packet, 8)
+                packet.size > 7 && packet[0].toInt() == 3 &&
+                    startsWith(packet.copyOfRange(1, packet.size), "vorbis") ->
+                    vorbisComments(packet, 7)
+                else -> null
+            } ?: continue
+            val synced = comments["SYNCEDLYRICS"]?.firstOrNull()
+            if (!synced.isNullOrBlank()) {
+                PlainLyrics.content(synced, LyricsSource.EmbeddedTags)
+                    ?.let { return it }
+            }
+            val lyrics = comments["LYRICS"]?.firstOrNull()
+                ?: comments["UNSYNCEDLYRICS"]?.firstOrNull()
+                ?: comments["LYRIC"]?.firstOrNull()
+            if (!lyrics.isNullOrBlank()) {
+                return PlainLyrics.content(
+                    lyrics, LyricsSource.EmbeddedTags
+                )
+            }
+        }
+        return null
+    }
+
+    private fun startsWith(bytes: ByteArray, prefix: String): Boolean {
+        val raw = prefix.toByteArray(Charsets.ISO_8859_1)
+        if (bytes.size < raw.size) return false
+        return raw.indices.all { bytes[it] == raw[it] }
+    }
+
+    private fun packets(bytes: ByteArray): List<ByteArray> {
+        val result = mutableListOf<ByteArray>()
+        var current = mutableListOf<Byte>()
+        var pos = 0
+        while (pos + 27 <= bytes.size && result.size < 32) {
+            if (!startsWith(bytes.copyOfRange(pos, bytes.size), "OggS")) {
+                val next = indexOfOgg(bytes, pos + 1)
+                if (next < 0) break
+                pos = next
+                continue
+            }
+            val segments = bytes[pos + 26].toInt() and 0xFF
+            val tableStart = pos + 27
+            if (tableStart + segments > bytes.size) break
+            var payloadPos = tableStart + segments
+            for (i in 0 until segments) {
+                val size = bytes[tableStart + i].toInt() and 0xFF
+                if (payloadPos + size > bytes.size) return result
+                for (j in 0 until size) current += bytes[payloadPos + j]
+                payloadPos += size
+                if (size < 255) {
+                    result += current.toByteArray()
+                    current = mutableListOf()
+                    if (result.size >= 32) break
+                }
+            }
+            pos = payloadPos
+        }
+        return result
+    }
+
+    private fun indexOfOgg(bytes: ByteArray, from: Int): Int {
+        var i = from.coerceAtLeast(0)
+        while (i + 4 <= bytes.size) {
+            if (bytes[i] == 'O'.code.toByte() &&
+                bytes[i + 1] == 'g'.code.toByte() &&
+                bytes[i + 2] == 'g'.code.toByte() &&
+                bytes[i + 3] == 'S'.code.toByte()
+            ) return i
+            i++
+        }
+        return -1
+    }
+
+    private fun vorbisComments(
+        packet: ByteArray,
+        offset: Int
+    ): Map<String, List<String>>? {
+        var pos = offset
+        fun u32(): Int? {
+            if (pos + 4 > packet.size) return null
+            val value = (packet[pos].toInt() and 0xFF) or
+                ((packet[pos + 1].toInt() and 0xFF) shl 8) or
+                ((packet[pos + 2].toInt() and 0xFF) shl 16) or
+                ((packet[pos + 3].toInt() and 0xFF) shl 24)
+            pos += 4
+            return value
+        }
+        val vendorLength = u32() ?: return null
+        if (vendorLength < 0 || pos + vendorLength > packet.size) return null
+        pos += vendorLength
+        val count = u32() ?: return null
+        if (count !in 0..512) return null
+        val result = mutableMapOf<String, MutableList<String>>()
+        repeat(count) {
+            val length = u32() ?: return result
+            if (length < 0 || pos + length > packet.size) return result
+            val entry = String(packet, pos, length, Charsets.UTF_8)
+            pos += length
+            val eq = entry.indexOf('=')
+            if (eq > 0) {
+                val key = entry.substring(0, eq).uppercase()
+                result.getOrPut(key) { mutableListOf() } +=
+                    entry.substring(eq + 1)
+            }
+        }
+        return result
+    }
+
+    private fun MutableList<Byte>.toByteArray(): ByteArray =
+        ByteArray(size) { this[it] }
+}

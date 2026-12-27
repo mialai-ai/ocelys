@@ -31,6 +31,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -47,27 +48,25 @@ object VibrationGate {
      */
     fun shouldVibrate(context: Context): Boolean {
         val tools = ToolsStore.load(context)
-        if (tools.noVibrationInSilentMode) {
-            val audio = context.getSystemService(AudioManager::class.java)
-            if (audio != null &&
-                audio.ringerMode == AudioManager.RINGER_MODE_SILENT
-            ) {
-                return false
-            }
+        // Toujours lire les deux états : certains constructeurs
+        // présentent Ne pas déranger comme un mode sonore
+        // silencieux. Sans cette distinction, la seule coche
+        // « silencieux » coupait aussi en Ne pas déranger, contre
+        // le choix explicite de l'utilisateur (retour 2026-12-27).
+        val audio = context.getSystemService(AudioManager::class.java)
+        val ringerSilent = audio?.ringerMode ==
+            AudioManager.RINGER_MODE_SILENT
+        val filter = quietly {
+            context.getSystemService(NotificationManager::class.java)
+                ?.currentInterruptionFilter
         }
-        if (tools.noVibrationInDndMode) {
-            val filter = quietly {
-                context.getSystemService(NotificationManager::class.java)
-                    ?.currentInterruptionFilter
-            }
-            // Même définition du Ne pas déranger que le reste
-            // d'Ocelys (widget au repos, carte d'état) : filtre
-            // prioritaire, silence total ou alarmes seulement.
-            if (filter != null && DndModes.filterActive(filter)) {
-                return false
-            }
-        }
-        return true
+        val dndActive = filter != null && DndModes.filterActive(filter)
+        return VibrationPolicy.shouldVibrate(
+            noVibrationInSilentMode = tools.noVibrationInSilentMode,
+            noVibrationInDndMode = tools.noVibrationInDndMode,
+            ringerSilent = ringerSilent,
+            dndActive = dndActive
+        )
     }
 
     /**
@@ -78,7 +77,30 @@ object VibrationGate {
     fun perform(view: View, constant: Int, source: String = "retour haptique") {
         if (!shouldVibrate(view.context)) return
         if (!VibrationHistory.claim(source)) return
-        view.performHapticFeedback(constant)
+        // Ne pas passer par View.performHapticFeedback : Android
+        // peut l'ignorer en Ne pas déranger même quand
+        // l'utilisateur a seulement coupé le silencieux. Un effet
+        // tactile explicite respecte les deux coches ci-dessus.
+        val effect = when (constant) {
+            android.view.HapticFeedbackConstants.LONG_PRESS ->
+                VibrationEffect.createOneShot(45L, 190)
+            android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+            android.view.HapticFeedbackConstants.CLOCK_TICK ->
+                VibrationEffect.createOneShot(10L, 120)
+            else -> VibrationEffect.createOneShot(18L, 150)
+        }
+        vibrateTouch(view.context, effect)
+    }
+
+    /** Retour Compose, même règle que [perform]. */
+    fun performCompose(context: Context, longPress: Boolean, source: String) {
+        if (!shouldVibrate(context)) return
+        if (!VibrationHistory.claim(source)) return
+        vibrateTouch(
+            context,
+            if (longPress) VibrationEffect.createOneShot(45L, 190)
+            else VibrationEffect.createOneShot(10L, 120)
+        )
     }
 
     /**
@@ -90,8 +112,30 @@ object VibrationGate {
         if (!shouldVibrate(context)) return
         VibrationHistory.recordUrgent(source)
         runCatching {
+            vibrateTouch(context, effect)
+        }
+    }
+
+    /**
+     * Vibration tactile explicite, déjà autorisée par
+     * [shouldVibrate]. L'usage tactile évite que Ne pas déranger
+     * la traite comme une notification ou une sonnerie.
+     */
+    fun vibrateTouch(context: Context, effect: VibrationEffect) {
+        runCatching {
             val vibrator = vibratorOf(context) ?: return
-            if (vibrator.hasVibrator()) vibrator.vibrate(effect)
+            if (!vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                vibrator.vibrate(
+                    effect,
+                    VibrationAttributes.createForUsage(
+                        VibrationAttributes.USAGE_TOUCH
+                    )
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(effect)
+            }
         }
     }
 
@@ -103,4 +147,18 @@ object VibrationGate {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
+}
+
+/** Décision pure des deux coches, testable sans Android. */
+internal object VibrationPolicy {
+    fun shouldVibrate(
+        noVibrationInSilentMode: Boolean,
+        noVibrationInDndMode: Boolean,
+        ringerSilent: Boolean,
+        dndActive: Boolean
+    ): Boolean {
+        if (dndActive) return !noVibrationInDndMode
+        if (ringerSilent) return !noVibrationInSilentMode
+        return true
+    }
 }

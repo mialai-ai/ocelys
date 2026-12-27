@@ -150,7 +150,8 @@ internal enum class FeatureDetailSection {
     Demos,
 
     // Issue #52 : choix des onglets de la barre du bas.
-    BottomNav
+    BottomNav,
+    Vibrations
 }
 
 @SuppressLint("BatteryLife")

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -301,7 +302,14 @@ private fun GesturesActionsGroup(
             iconTint = MaterialTheme.colorScheme.primary,
             onClick = { onNavigateTo(FeatureDetailSection.EdgeGestures) }
         )
-
+        GroupRowDivider()
+        ClickableRowItem(
+            label = stringResource(R.string.vibrations_menu_title),
+            infoDescription = stringResource(R.string.vibrations_menu_desc),
+            icon = Icons.Rounded.Vibration,
+            iconTint = MaterialTheme.colorScheme.secondary,
+            onClick = { onNavigateTo(FeatureDetailSection.Vibrations) }
+        )
     }
 }
 

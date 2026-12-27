@@ -1236,18 +1236,9 @@ class ToolsPanelController(
                         R.string.gesture_memo_inactive
                     ) + ")"
                 }
-                content.addView(
-                    bodyText("$source · $gesture → $action$inactive")
-                        .apply {
-                            textSize = 13.5f
-                            setPadding(0, dp(3), 0, dp(3))
-                            if (!entry.active) {
-                                setTextColor(
-                                    Color.argb(130, 255, 255, 255)
-                                )
-                            }
-                        }
-                )
+                content.addView(gestureMemoRow(
+                    section, source, gesture, action, entry.active, inactive
+                ))
             }
         }
         if (memo.truncated) {
@@ -1257,6 +1248,68 @@ class ToolsPanelController(
         }
     }
 
+
+    /**
+     * Ligne mémo visuelle (retour Miai : « pas assez visuel ») :
+     * pictogramme de famille coloré, source en gras, geste en
+     * pastille, action lisible. Famille inactive grisée et barrée
+     * par une pastille explicite, jamais seulement du texte.
+     */
+    private fun gestureMemoRow(
+        section: com.agupta07505.smartisland.model.GestureMemoSection,
+        source: String,
+        gesture: String,
+        action: String,
+        active: Boolean,
+        inactive: String
+    ): LinearLayout {
+        val (glyph, tint) = when (section) {
+            com.agupta07505.smartisland.model.GestureMemoSection.EdgeZones ->
+                "▥" to Color.rgb(103, 232, 249)
+            com.agupta07505.smartisland.model.GestureMemoSection.Elements ->
+                "◉" to Color.rgb(196, 181, 253)
+            com.agupta07505.smartisland.model.GestureMemoSection.TwoFinger ->
+                "✌" to Color.rgb(134, 239, 172)
+            com.agupta07505.smartisland.model.GestureMemoSection.Compound ->
+                "⛓" to Color.rgb(253, 224, 171)
+        }
+        val alpha = if (active) 255 else 120
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = ripplePill(
+                Color.argb(if (active) 28 else 14, 255, 255, 255),
+                radiusDp = 18
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) }
+            addView(TextView(context).apply {
+                text = glyph
+                gravity = Gravity.CENTER
+                textSize = 17f
+                setTextColor(Color.argb(alpha, Color.red(tint), Color.green(tint), Color.blue(tint)))
+                background = oval(
+                    Color.argb(if (active) 42 else 20, Color.red(tint), Color.green(tint), Color.blue(tint)),
+                    Color.argb(alpha, Color.red(tint), Color.green(tint), Color.blue(tint))
+                )
+            }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(bodyText(source).apply {
+                    textSize = 14f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(Color.argb(alpha, 255, 255, 255))
+                })
+                addView(bodyText("$gesture  →  $action$inactive").apply {
+                    textSize = 13f
+                    setTextColor(Color.argb(if (active) 205 else 115, 255, 255, 255))
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
 
     // ---------- Compteur de pas (#29) ----------
 
@@ -1373,14 +1426,7 @@ class ToolsPanelController(
             )
             return
         }
-        val field = android.widget.EditText(context).apply {
-            setText(text)
-            isFocusable = false
-            setTextIsSelectable(true)
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            background = null
-        }
+        val field = readableSelectableField(text, heightDp = 300)
         content.addView(field)
         content.addView(
             android.widget.Button(context).apply {
@@ -3107,6 +3153,40 @@ class ToolsPanelController(
      * clavier, défilement interne borné ; la lecture partagée ne lit
      * jamais les mots de passe et s'efface à la fermeture.
      */
+    /**
+     * Champ de résultat lisible (capture Miai 2026-12-27 : texte
+     * tronqué horizontalement au centre d'une grande zone grise).
+     * Retour à la ligne forcé, aucun défilement horizontal, texte
+     * aligné en haut à gauche, fond contrasté, sélection aux
+     * poignées, défilement vertical interne borné.
+     */
+    private fun readableSelectableField(text: String, heightDp: Int): EditText =
+        EditText(context).apply {
+            setText(text)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.argb(160, 255, 255, 255))
+            textSize = 15f
+            setLineSpacing(0f, 1.18f)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setSingleLine(false)
+            setHorizontallyScrolling(false)
+            gravity = Gravity.TOP or Gravity.START
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isCursorVisible = false
+            setTextIsSelectable(true)
+            showSoftInputOnFocus = false
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = ripplePill(Color.argb(52, 255, 255, 255), radiusDp = 18)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(heightDp)
+            ).apply { bottomMargin = dp(8) }
+        }
+
     private fun buildScreenTextCopy(content: LinearLayout) {
         val capture = ScreenTextCaptureStore.last
         if (capture == null) {
@@ -3123,29 +3203,7 @@ class ToolsPanelController(
         }.joinToString("\n\n").take(ScreenTextCapture.MAX_COPY_CHARS)
 
         content.addView(label(context.getString(R.string.copy_screen_field_hint)))
-        val field = EditText(context).apply {
-            setText(fullText)
-            setTextColor(Color.argb(242, 255, 255, 255))
-            setHintTextColor(Color.argb(140, 255, 255, 255))
-            textSize = 15f
-            setLineSpacing(0f, 1.15f)
-            // Lecture seule mais sélectionnable : pas de clavier,
-            // pas de modification, poignées de sélection libres.
-            inputType = android.text.InputType.TYPE_NULL
-            isFocusable = true
-            isFocusableInTouchMode = true
-            isCursorVisible = false
-            setTextIsSelectable(true)
-            showSoftInputOnFocus = false
-            isVerticalScrollBarEnabled = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = ripplePill(Color.argb(20, 255, 255, 255), radiusDp = 18)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(340)
-            ).apply { bottomMargin = dp(8) }
-        }
+        val field = readableSelectableField(fullText, heightDp = 300)
         content.addView(field)
 
         val footer = row()

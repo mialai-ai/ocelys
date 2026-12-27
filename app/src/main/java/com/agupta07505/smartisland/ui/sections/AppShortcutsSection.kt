@@ -131,7 +131,7 @@ fun AppShortcutsSection(
         delay(FOLDER_DWELL_MS)
         drag.dragJoin = true
         if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            com.agupta07505.smartisland.util.VibrationGate.performCompose(context, true, "raccourcis applications")
         }
     }
     // Récents (BUG-017) : suivi local opt-in d'Ocelys, aucun usage-stats.

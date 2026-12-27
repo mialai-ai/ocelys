@@ -111,17 +111,7 @@ internal fun LocalIntegrationsSection(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingsDescription(stringResource(R.string.extras_integrations_desc))
-            AppSwitchRow(
-                title = "Breezy Weather",
-                subtitle = breezyStatus,
-                icon = Icons.Rounded.WbSunny,
-                checked = breezyOn,
-                onCheckedChange = { on ->
-                    updateExtras(extras.copy(breezyCardEnabled = on))
-                    updateTools(tools.copy(breezyPanelEnabled = on))
-                },
-                searchKey = "integrations.breezy"
-            )
+            SettingsDescription("Breezy Weather · " + breezyStatus)
             AppSwitchRow(
                 title = stringResource(R.string.extras_breezy_card),
                 checked = extras.breezyCardEnabled,
@@ -134,24 +124,17 @@ internal fun LocalIntegrationsSection(
                 checked = tools.breezyPanelEnabled,
                 onCheckedChange = {
                     updateTools(tools.copy(breezyPanelEnabled = it))
-                }
-            )
-            AppSwitchRow(
-                title = "Tasks.org",
-                subtitle = tasksStatusText,
-                icon = Icons.Rounded.Checklist,
-                checked = tasksOn,
-                onCheckedChange = { on ->
-                    updateExtras(extras.copy(tasksOrgCardEnabled = on))
                 },
-                searchKey = "integrations.tasksorg"
+                searchKey = "integrations.breezy"
             )
+            SettingsDescription("Tasks.org · " + tasksStatusText)
             AppSwitchRow(
                 title = stringResource(R.string.extras_tasksorg_card),
                 checked = extras.tasksOrgCardEnabled,
                 onCheckedChange = {
                     updateExtras(extras.copy(tasksOrgCardEnabled = it))
-                }
+                },
+                searchKey = "integrations.tasksorg"
             )
             OutlinedButton(
                 onClick = onOpenExtras,

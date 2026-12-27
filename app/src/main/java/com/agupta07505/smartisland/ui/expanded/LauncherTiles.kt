@@ -100,7 +100,7 @@ internal fun PinnedTile(
                         menuApp = null
                         draggedApp = app
                         if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            com.agupta07505.smartisland.util.VibrationGate.performCompose(context, true, "lanceur")
                         }
                     },
                     onMove = { pointer ->

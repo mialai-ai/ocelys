@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
@@ -127,7 +128,7 @@ internal fun elementTypeLabel(type: ElementType): String = stringResource(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ElementsSection() {
+fun ElementsSection(onOpenVibrations: () -> Unit = {}) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         ElementsStore.load(context)
@@ -219,10 +220,11 @@ fun ElementsSection() {
                     checked = settings.activeInApp,
                     onCheckedChange = { update(settings.copy(activeInApp = it)) }
                 )
-                AppSwitchRow(
-                    title = stringResource(R.string.elements_vibration),
-                    checked = settings.vibration,
-                    onCheckedChange = { update(settings.copy(vibration = it)) }
+                com.agupta07505.smartisland.ui.components.ClickableRowItem(
+                    label = stringResource(R.string.vibrations_menu_title),
+                    subtitle = stringResource(R.string.vibrations_menu_desc),
+                    icon = androidx.compose.material.icons.Icons.Rounded.Vibration,
+                    onClick = onOpenVibrations
                 )
                 AppSwitchRow(
                     title = stringResource(R.string.elements_magnetic),

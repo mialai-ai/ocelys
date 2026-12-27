@@ -25,6 +25,7 @@ import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.Id3LyricsParser
 import com.agupta07505.smartisland.model.LyricsContent
 import com.agupta07505.smartisland.model.LyricsSource
+import com.agupta07505.smartisland.model.OggLyricsParser
 import com.agupta07505.smartisland.model.PlainLyrics
 import com.agupta07505.smartisland.model.TrackLyricsQuery
 import kotlinx.coroutines.Dispatchers
@@ -36,17 +37,30 @@ object MusicLyricsRepository {
 
     private const val MAX_LRC_BYTES = 512 * 1024
     private const val MAX_TAG_BYTES = 4 * 1024 * 1024
-    private const val MAX_FOLDER_FILES = 2_000
-    private const val MAX_METADATA_FILES = 300
-    private const val MAX_DEPTH = 4
+    private const val MAX_FOLDER_FILES = 10_000
+    private const val MAX_METADATA_FILES = 2_000
+    private const val MAX_DEPTH = 8
 
     private val cache = mutableMapOf<String, LyricsContent?>()
     private var indexedFolderUri: String = ""
     private var folderFiles: List<FolderFile> = emptyList()
+    private val metadataCache = mutableMapOf<String, TrackMeta?>()
+
+    @Volatile
+    var lastDiagnostic: String = ""
+        private set
+
+    private data class TrackMeta(
+        val title: String,
+        val artist: String,
+        val album: String,
+        val durationSec: Int?
+    )
 
     private data class FolderFile(
         val uri: Uri,
         val name: String,
+        val path: String,
         val isLrc: Boolean,
         val isAudio: Boolean
     )
@@ -59,6 +73,8 @@ object MusicLyricsRepository {
         synchronized(cache) { cache.clear() }
         indexedFolderUri = ""
         folderFiles = emptyList()
+        synchronized(metadataCache) { metadataCache.clear() }
+        lastDiagnostic = ""
     }
 
     suspend fun getLyrics(
@@ -70,6 +86,9 @@ object MusicLyricsRepository {
         val result = withContext(Dispatchers.IO) {
             runCatching { lookup(context.applicationContext, query) }
                 .getOrNull()
+        }
+        if (result != null) {
+            lastDiagnostic = "Paroles trouvées (${result.source})."
         }
         synchronized(cache) {
             if (cache.size > 64) cache.clear()
@@ -89,7 +108,7 @@ object MusicLyricsRepository {
         val files = indexFolder(context, folderUri)
         // 1) .lrc local du dossier SAF.
         files.filter { it.isLrc }
-            .firstOrNull { matches(it.name, query) }
+            .firstOrNull { matches(it.path, query) }
             ?.let { file ->
                 readText(context, file.uri)?.let { raw ->
                     PlainLyrics.content(raw, LyricsSource.LocalLrc)
@@ -99,7 +118,7 @@ object MusicLyricsRepository {
         // 3) Tags embarqués des MP3 du dossier (priorité de Miai
         // pour ses fichiers ; après le .lrc explicite seulement).
         val audio = files.filter { it.isAudio }
-        val byName = audio.filter { matches(it.name, query) }
+        val byName = audio.filter { matches(it.path, query) }
         for (file in byName) {
             embedded(context, file.uri)?.let { return it }
         }
@@ -113,6 +132,7 @@ object MusicLyricsRepository {
                 embedded(context, file.uri)?.let { return it }
             }
         }
+        lastDiagnostic = diagnostic(files, query, found = false)
         // 4) Downloader en ligne : reporté, voir en-tête du fichier.
         return null
     }
@@ -179,7 +199,7 @@ object MusicLyricsRepository {
         val rootId = runCatching {
             DocumentsContract.getTreeDocumentId(tree)
         }.getOrNull() ?: return emptyList()
-        fun walk(documentId: String, depth: Int) {
+        fun walk(documentId: String, depth: Int, parentPath: String = "") {
             if (depth > MAX_DEPTH || result.size >= MAX_FOLDER_FILES) return
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
                 tree, documentId
@@ -203,17 +223,22 @@ object MusicLyricsRepository {
                     val name = it.getString(1) ?: continue
                     val mime = it.getString(2) ?: ""
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        walk(id, depth + 1)
+                        walk(id, depth + 1, if (parentPath.isBlank()) name else "$parentPath/$name")
                     } else {
                         val lower = name.lowercase()
                         val isLrc = lower.endsWith(".lrc")
                         val isAudio = lower.endsWith(".mp3") ||
+                            lower.endsWith(".opus") ||
+                            lower.endsWith(".ogg") ||
                             mime.startsWith("audio/")
                         if (isLrc || isAudio) {
                             result += FolderFile(
                                 DocumentsContract
                                     .buildDocumentUriUsingTree(tree, id),
-                                name, isLrc, isAudio
+                                name,
+                                if (parentPath.isBlank()) name
+                                else "$parentPath/$name",
+                                isLrc, isAudio
                             )
                         }
                     }
@@ -223,6 +248,7 @@ object MusicLyricsRepository {
         walk(rootId, 0)
         indexedFolderUri = folderUri
         folderFiles = result
+        lastDiagnostic = diagnostic(result, null, found = false)
         return result
     }
 
@@ -241,7 +267,7 @@ object MusicLyricsRepository {
                 buffer.copyOf(total)
             }
         }.getOrNull() ?: return null
-        return Id3LyricsParser.parse(bytes)
+        return Id3LyricsParser.parse(bytes) ?: OggLyricsParser.parse(bytes)
     }
 
     private fun metadataMatches(
@@ -249,29 +275,92 @@ object MusicLyricsRepository {
         uri: Uri,
         query: TrackLyricsQuery
     ): Boolean {
+        val meta = synchronized(metadataCache) {
+            if (metadataCache.containsKey(uri.toString())) {
+                metadataCache[uri.toString()]
+            } else {
+                val read = readMetadata(context, uri)
+                if (metadataCache.size > 4_000) metadataCache.clear()
+                metadataCache[uri.toString()] = read
+                read
+            }
+        } ?: return false
+        val title = normalize(meta.title)
+        val wantedTitle = normalize(query.cleanTitle)
+        if (title.isBlank() || wantedTitle.isBlank()) return false
+        val titleOk = title == wantedTitle ||
+            title.contains(wantedTitle) || wantedTitle.contains(title)
+        if (!titleOk) return false
+        val artist = normalize(meta.artist)
+        val wantedArtist = normalize(query.primaryArtist)
+        val artistOk = artist.isBlank() || wantedArtist.isBlank() ||
+            artist.contains(wantedArtist) || wantedArtist.contains(artist)
+        if (!artistOk) return false
+        val album = normalize(meta.album)
+        val wantedAlbum = normalize(query.album.orEmpty())
+        if (album.isNotBlank() && wantedAlbum.isNotBlank() &&
+            album != wantedAlbum && !album.contains(wantedAlbum) &&
+            !wantedAlbum.contains(album)
+        ) return false
+        val duration = meta.durationSec
+        val wantedDuration = query.durationSec
+        if (duration != null && wantedDuration != null &&
+            kotlin.math.abs(duration - wantedDuration) > 20
+        ) return false
+        return true
+    }
+
+    private fun readMetadata(context: Context, uri: Uri): TrackMeta? {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
-            val title = retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_TITLE
-            ).orEmpty()
-            val artist = retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_ARTIST
-            ).orEmpty()
-            normalize(title) == normalize(query.cleanTitle) &&
-                (artist.isBlank() ||
-                    normalize(artist).contains(
-                        normalize(query.primaryArtist)
-                    ) ||
-                    normalize(query.primaryArtist).contains(
-                        normalize(artist)
-                    ))
+            TrackMeta(
+                title = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_TITLE
+                ).orEmpty(),
+                artist = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_ARTIST
+                ).orEmpty(),
+                album = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_ALBUM
+                ).orEmpty(),
+                durationSec = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull()?.let { (it / 1000L).toInt() }
+            )
         } catch (_: Exception) {
-            false
+            null
         } finally {
             runCatching { retriever.release() }
         }
     }
+
+    private fun diagnostic(
+        files: List<FolderFile>,
+        query: TrackLyricsQuery?,
+        found: Boolean
+    ): String {
+        val mp3 = files.count { it.name.endsWith(".mp3", true) }
+        val opus = files.count {
+            it.name.endsWith(".opus", true) || it.name.endsWith(".ogg", true)
+        }
+        val lrc = files.count { it.isLrc }
+        val base = "Dossier indexé : $mp3 MP3, $opus Opus/Ogg, $lrc .lrc " +
+            "(sous-dossiers inclus, profondeur max $MAX_DEPTH)."
+        return when {
+            found -> base
+            files.isEmpty() ->
+                "$base Aucun fichier compatible trouvé : vérifie le dossier choisi."
+            query != null ->
+                "$base Aucune correspondance sûre pour « ${query.cleanTitle} » " +
+                    "de ${query.primaryArtist} : nom de fichier, titre/artiste " +
+                    "ou tag paroles absent/différent."
+            else -> base
+        }
+    }
+
+    /** Réindexe au prochain accès, sans scan permanent. */
+    fun rescan() = invalidate()
 
     private fun readText(context: Context, uri: Uri): String? =
         runCatching {
@@ -286,6 +375,7 @@ object MusicLyricsRepository {
     private fun matches(fileName: String, query: TrackLyricsQuery): Boolean {
         val base = normalize(
             fileName.substringBeforeLast('.')
+                .replace(Regex("^\\d{1,3}[\\s._-]+"), "")
         )
         val title = normalize(query.cleanTitle)
         val artist = normalize(query.primaryArtist)

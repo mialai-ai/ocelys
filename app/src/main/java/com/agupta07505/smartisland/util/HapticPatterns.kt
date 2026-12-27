@@ -72,7 +72,7 @@ object HapticPatterns {
                 // Sans contrôle d'amplitude : mêmes rythmes, force par défaut.
                 VibrationEffect.createWaveform(timings, -1)
             }
-            vibrator.vibrate(effect)
+            VibrationGate.vibrateTouch(context, effect)
         }
     }
 

@@ -70,6 +70,28 @@ class MusicLyricsLocalTest {
     }
 
     @Test
+    fun opusTagsLyricsAreRead() {
+        fun u32(v: Int) = byteArrayOf(
+            v.toByte(), (v shr 8).toByte(),
+            (v shr 16).toByte(), (v shr 24).toByte()
+        )
+        val vendor = "test".toByteArray()
+        val entry = "LYRICS=[00:01.00]Un\n[00:02.00]Deux".toByteArray()
+        val packet = "OpusTags".toByteArray() + u32(vendor.size) + vendor +
+            u32(1) + u32(entry.size) + entry
+        val segments = mutableListOf<Int>()
+        var remaining = packet.size
+        while (remaining >= 255) { segments += 255; remaining -= 255 }
+        segments += remaining
+        val page = "OggS".toByteArray() + ByteArray(22) +
+            byteArrayOf(segments.size.toByte()) +
+            segments.map { it.toByte() }.toByteArray() + packet
+        val content = OggLyricsParser.parse(page)
+        assertTrue(content!!.synced)
+        assertEquals(listOf("Un", "Deux"), content.lines.map { it.text })
+    }
+
+    @Test
     fun plainContentFallback() {
         val content = PlainLyrics.content(
             "Ligne un\n\nLigne deux", LyricsSource.LocalLrc

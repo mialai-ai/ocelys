@@ -60,11 +60,11 @@ object IslandHaptics {
                     Effect.Click -> VibrationEffect.EFFECT_CLICK
                     Effect.HeavyClick -> VibrationEffect.EFFECT_HEAVY_CLICK
                 }
-                vibrator.vibrate(VibrationEffect.createPredefined(id))
+                VibrationGate.vibrateTouch(context, VibrationEffect.createPredefined(id))
             } else {
                 // light and Strong scale the amplitude, which predefined effects cannot do
                 val amplitude = if (vibrator.hasAmplitudeControl()) spec.amplitude else VibrationEffect.DEFAULT_AMPLITUDE
-                vibrator.vibrate(VibrationEffect.createOneShot(spec.durationMs, amplitude))
+                VibrationGate.vibrateTouch(context, VibrationEffect.createOneShot(spec.durationMs, amplitude))
             }
         }
     }

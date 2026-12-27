@@ -353,9 +353,11 @@ private fun SelectableBody(
         object : HapticFeedback {
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
                 SelectionToolbarLog.log("reader haptic $hapticFeedbackType")
-                if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(probeContext)) {
-                    haptic.performHapticFeedback(hapticFeedbackType)
-                }
+                com.agupta07505.smartisland.util.VibrationGate.performCompose(
+                    probeContext,
+                    hapticFeedbackType == HapticFeedbackType.LongPress,
+                    "sélection de texte"
+                )
             }
         }
     }

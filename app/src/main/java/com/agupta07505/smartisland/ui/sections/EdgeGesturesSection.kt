@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -115,7 +116,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun EdgeGesturesSection() {
+fun EdgeGesturesSection(onOpenVibrations: () -> Unit = {}) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var tick by remember { mutableIntStateOf(0) }
@@ -585,11 +586,11 @@ fun EdgeGesturesSection() {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SettingsGroupTitle(stringResource(R.string.gestures_feedback_title))
-                AppSwitchRow(
-                    title = stringResource(R.string.gestures_vibration),
-                    subtitle = stringResource(R.string.gestures_vibration_desc),
-                    checked = settings.vibration,
-                    onCheckedChange = { update(settings.copy(vibration = it)) }
+                com.agupta07505.smartisland.ui.components.ClickableRowItem(
+                    label = stringResource(R.string.vibrations_menu_title),
+                    subtitle = stringResource(R.string.vibrations_menu_desc),
+                    icon = androidx.compose.material.icons.Icons.Rounded.Vibration,
+                    onClick = onOpenVibrations
                 )
                 AnimationRow(
                     selected = edgeFamilyStyle,

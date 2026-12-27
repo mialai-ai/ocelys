@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -236,7 +237,7 @@ internal fun WebsiteUrlDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolsSection() {
+fun ToolsSection(onOpenVibrations: () -> Unit = {}) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { ToolsStore.load(context) }
     val tools by ToolsStore.settings.collectAsStateWithLifecycle()
@@ -250,11 +251,16 @@ fun ToolsSection() {
         // des autres actions ; les macros ont rejoint
         // l'automatisation. Aucun réglage déplacé en stockage.
         SettingsDescription(stringResource(R.string.tools_desc))
+        com.agupta07505.smartisland.ui.components.ClickableRowItem(
+            label = stringResource(R.string.vibrations_menu_title),
+            subtitle = stringResource(R.string.vibrations_menu_desc),
+            icon = androidx.compose.material.icons.Icons.Rounded.Vibration,
+            onClick = onOpenVibrations
+        )
         EmergencyCard()
         CompoundGesturesCard(tools, ::update)
         TwoFingerGesturesCard(tools, ::update)
         VisualFeedbackCard(tools, ::update)
-        HapticPatternsCard(tools, ::update)
         AppDrawerCard(tools, ::update)
         CustomIconsCard(tools, ::update)
         ClipboardCard(tools, ::update)
@@ -1218,7 +1224,7 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
         title = stringResource(R.string.tools_panels_title),
         stateKey = "tools.panels",
         searchKeyPrefix = "tools.panels",
-        searchKeyPrefixes = listOf("tools.reminder", "tools.historyPanel", "tools.islandControl", "tools.internalShortcuts", "tools.utilityTools", "tools.ocr", "tools.breezy", "tools.recents"),
+        searchKeyPrefixes = listOf("tools.reminder", "tools.historyPanel", "tools.islandControl", "tools.internalShortcuts", "tools.utilityTools", "tools.ocr", "tools.recents"),
         initiallyExpanded = false
     ) {
         Column(
@@ -1356,13 +1362,6 @@ private fun PanelsCard(tools: ToolsSettings, update: (ToolsSettings) -> Unit) {
                     update(tools.copy(gestureMemoPanelEnabled = it))
                 },
                 searchKey = "tools.gestureMemo"
-            )
-            AppSwitchRow(
-                title = stringResource(R.string.tools_panel_breezy),
-                subtitle = stringResource(R.string.tools_panel_breezy_desc),
-                checked = tools.breezyPanelEnabled,
-                onCheckedChange = { update(tools.copy(breezyPanelEnabled = it)) },
-                searchKey = "tools.breezy"
             )
             SettingsGroupTitle(stringResource(R.string.tools_panels_opacity))
             SettingsDescription(stringResource(R.string.tools_panels_opacity_global_desc))

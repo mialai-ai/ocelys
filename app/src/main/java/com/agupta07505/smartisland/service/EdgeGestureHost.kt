@@ -64,7 +64,14 @@ class EdgeGestureHost(
     // BUG-075 : panneau de défilement à poignée déportée, mêmes
     // coupures que le mode une main (urgence, écran éteint, arrêt,
     // exception « panneaux interdits »).
-    private val scrollPanel = ScrollPanelOverlayController(service)
+    private var scrollPanelOpen: Boolean = false
+    private val scrollPanel = ScrollPanelOverlayController(service) { open ->
+        if (scrollPanelOpen != open) {
+            scrollPanelOpen = open
+            invalidateRefreshSignature()
+            refresh()
+        }
+    }
     private var oneHandAllowed: Boolean = true
     // Bande de statistiques (DEMANDE-011) : fenêtre non tactile,
     // minuteur seulement bande visible et écran allumé, coupée par
@@ -1075,6 +1082,7 @@ class EdgeGestureHost(
             keyboardOpen,
             contextHidden,
             gesturesPaused,
+            scrollPanelOpen,
             configuration.orientation,
             configuration.screenWidthDp,
             configuration.screenHeightDp,
@@ -1113,7 +1121,7 @@ class EdgeGestureHost(
         val effectiveElements = elementsEnabled
             ?.let { elementsSettings.copy(enabled = it) } ?: elementsSettings
         val visible = (settings.activeInApp || !inApp) &&
-            !gesturesPaused &&
+            !gesturesPaused && !scrollPanelOpen &&
             com.agupta07505.smartisland.model.ContextHideSurface.Gestures !in contextHidden
         // BUG-040 : clavier ouvert + option active = zones latérales
         // basses retirées (segment 2 = tiers du bas, gauche/droite).

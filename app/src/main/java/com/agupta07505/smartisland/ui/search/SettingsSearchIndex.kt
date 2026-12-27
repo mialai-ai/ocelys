@@ -9,6 +9,7 @@ package com.agupta07505.smartisland.ui.search
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Bolt
@@ -539,6 +540,7 @@ private fun SearchIndexBuilder.addColorEntries() {
 
 private fun SearchIndexBuilder.addGestureEntries() {
     val gestures = detail(FeatureDetailSection.GesturesGuide)
+    val vibrations = detail(FeatureDetailSection.Vibrations)
     add(
         "gestures.screen", gestureScreen, gestures, gestureScreen, Icons.Rounded.Gesture,
         str(R.string.card_gestures_guide_desc),
@@ -551,19 +553,37 @@ private fun SearchIndexBuilder.addGestureEntries() {
         "gestures.sensitivity"
     )
     add(
-        "gestures.haptics", str(R.string.haptics_title), gestures, gestureScreen, Icons.Rounded.Gesture,
+        "gestures.haptics", str(R.string.haptics_title), vibrations, str(R.string.vibrations_menu_title), Icons.Rounded.Gesture,
         str(R.string.haptics_desc),
         listOf("haptic", "vibration", "vibrate", "buzz", "feedback", "strength"), "gestures.haptics"
     )
     add(
-        "gestures.haptics.dnd", str(R.string.haptics_dnd_title), gestures, gestureScreen, Icons.Rounded.Gesture,
+        "gestures.haptics.dnd", str(R.string.haptics_dnd_title), vibrations, str(R.string.vibrations_menu_title), Icons.Rounded.Gesture,
         str(R.string.haptics_dnd_desc),
         listOf("ne pas déranger", "ne pas deranger", "dnd", "do not disturb", "vibration", "pas de vibration", "no vibration", "désactiver les vibrations"), "gestures.haptics.dnd"
     )
     add(
-        "gestures.haptics.silent", str(R.string.haptics_silent_title), gestures, gestureScreen, Icons.Rounded.Gesture,
+        "gestures.haptics.silent", str(R.string.haptics_silent_title), vibrations, str(R.string.vibrations_menu_title), Icons.Rounded.Gesture,
         str(R.string.haptics_silent_desc),
         listOf("silencieux", "silent", "vibration", "pas de vibration", "no vibration", "mode sonore", "ringer", "désactiver les vibrations"), "gestures.haptics.silent"
+    )
+    add(
+        "vibrations.menu", str(R.string.vibrations_menu_title), vibrations,
+        str(R.string.vibrations_menu_title), Icons.Rounded.Vibration,
+        str(R.string.vibrations_menu_desc),
+        listOf("vibrations", "vibration", "haptique", "haptic", "buzz", "motifs", "patterns")
+    )
+    add(
+        "vibrations.edge", str(R.string.gestures_vibration), vibrations,
+        str(R.string.vibrations_menu_title), Icons.Rounded.Vibration,
+        str(R.string.gestures_vibration_desc),
+        listOf("vibration", "gestes de bord", "edge gestures"), "vibrations.edge"
+    )
+    add(
+        "vibrations.elements", str(R.string.elements_vibration), vibrations,
+        str(R.string.vibrations_menu_title), Icons.Rounded.Vibration,
+        "",
+        listOf("vibration", "elements", "flottants"), "vibrations.elements"
     )
     add(
         "gestures.floating_window", str(R.string.floating_window_title), gestures, gestureScreen, Icons.Rounded.Gesture,
@@ -872,7 +892,7 @@ private fun SearchIndexBuilder.addOcelysEntries() {
     )
     add(
         "tools.haptics", str(R.string.haptic_patterns_title),
-        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        detail(FeatureDetailSection.Vibrations), str(R.string.vibrations_menu_title),
         Icons.Rounded.GraphicEq, str(R.string.haptic_patterns_desc),
         listOf("motifs haptiques", "haptic patterns", "vibration", "double tic", "intensite"), "tools.haptics"
     )
@@ -990,7 +1010,8 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         )
     }
     add(
-        "edge.vibration", str(R.string.gestures_vibration), edge, gesturesScreen,
+        "edge.vibration", str(R.string.gestures_vibration),
+        detail(FeatureDetailSection.Vibrations), str(R.string.vibrations_menu_title),
         Icons.Rounded.Gesture, str(R.string.gestures_feedback_title),
         listOf("vibration", "haptique", "retour", "feedback")
     )

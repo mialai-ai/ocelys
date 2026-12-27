@@ -68,7 +68,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class ScrollPanelOverlayController(
-    private val service: AccessibilityService
+    private val service: AccessibilityService,
+    private val onOpenChanged: (Boolean) -> Unit = {}
 ) {
     private val windowManager =
         service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -96,6 +97,7 @@ class ScrollPanelOverlayController(
     private var pendingFraction: Float? = null
     private var injectGeneration: Int = 0
     private var lastInjectFinishedMs: Long = 0L
+    private var cursorRevealed: Boolean = false
 
     val isOpen: Boolean get() = panelView != null
 
@@ -138,6 +140,8 @@ class ScrollPanelOverlayController(
         dragging = false
         val view = panelView ?: return
         panelView = null
+        cursorRevealed = false
+        onOpenChanged(false)
         trackView = null
         positionLabel = null
         modeLabel = null
@@ -151,6 +155,7 @@ class ScrollPanelOverlayController(
         positionKnown = estimate != null
         fraction = (estimate ?: 0.5f).coerceIn(0f, 1f)
         lastInjectedFraction = fraction
+        cursorRevealed = false
 
         val density = service.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
@@ -264,6 +269,10 @@ class ScrollPanelOverlayController(
                 track.fraction = fraction
                 updatePositionLabel()
                 resetAutoClose()
+                // Les zones de bord sont retirées tant que le
+                // panneau est ouvert : notre geste injecté au bord
+                // ne doit jamais déclencher un geste de bord.
+                onOpenChanged(true)
             }
             .onFailure {
                 toast(service.getString(R.string.scroll_panel_blocked))
@@ -318,7 +327,12 @@ class ScrollPanelOverlayController(
         val from = lastInjectedFraction
         lastInjectedFraction = target
         injectInFlight = true
-        injectEdgeDrag(from, target, delta)
+        if (!cursorRevealed) {
+            cursorRevealed = true
+            revealCursorThenDrag(from, target, delta)
+        } else {
+            injectEdgeDrag(from, target, delta)
+        }
     }
 
     /**
@@ -333,6 +347,54 @@ class ScrollPanelOverlayController(
         val pending = pendingFraction ?: return
         pendingFraction = null
         if (isOpen) requestInject(pending)
+    }
+
+    /**
+     * Glissement intuitif demandé par Miai : d'abord un petit
+     * défilement dans le contenu pour faire apparaître le curseur
+     * de l'application, puis seulement le déplacement
+     * proportionnel du curseur au bord. Un seul geste à la fois ;
+     * les zones de bord sont retirées pendant toute l'ouverture.
+     */
+    private fun revealCursorThenDrag(from: Float, to: Float, delta: Float) {
+        val metrics = service.resources.displayMetrics
+        val density = metrics.density
+        // Centre-droit du contenu, loin du panneau et des bords.
+        val x = metrics.widthPixels * 0.42f
+        val centerY = metrics.heightPixels * 0.52f
+        val travel = 56f * density
+        val direction = if (delta >= 0f) -1f else 1f
+        val path = Path().apply {
+            moveTo(x, centerY)
+            lineTo(x, centerY + direction * travel)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 160L))
+            .build()
+        val generation = injectGeneration
+        val dispatched = runCatching {
+            service.dispatchGesture(
+                gesture,
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (generation != injectGeneration || !isOpen) return
+                        // Laisser le curseur apparaître, puis le
+                        // déplacer proportionnellement.
+                        handler.postDelayed({
+                            if (generation == injectGeneration && isOpen) {
+                                injectEdgeDrag(from, to, delta)
+                            }
+                        }, 90L)
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (generation != injectGeneration || !isOpen) return
+                        injectEdgeDrag(from, to, delta)
+                    }
+                },
+                handler
+            )
+        }.getOrDefault(false)
+        if (!dispatched) injectEdgeDrag(from, to, delta)
     }
 
     /**
@@ -374,7 +436,7 @@ class ScrollPanelOverlayController(
                         val moved = before != null && after != null &&
                             abs(after - before) >= 0.005f
                         if (!moved) {
-                            fallbackProportional(to, delta)
+                            fallbackProportional(to, delta, absoluteOnly = true)
                         } else {
                             positionKnown = true
                             if (!dragging && pendingFraction == null) {
@@ -392,7 +454,7 @@ class ScrollPanelOverlayController(
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
                         if (generation != injectGeneration || !isOpen) return
-                        fallbackProportional(to, delta)
+                        fallbackProportional(to, delta, absoluteOnly = true)
                         onInjectFinished(generation)
                     }
                 },
@@ -400,7 +462,7 @@ class ScrollPanelOverlayController(
             )
         }.getOrDefault(false)
         if (!dispatched) {
-            fallbackProportional(to, delta)
+            fallbackProportional(to, delta, absoluteOnly = true)
             onInjectFinished(generation)
         }
     }
@@ -410,7 +472,11 @@ class ScrollPanelOverlayController(
      * progression, sinon pas de défilement bornés. Dit dans le
      * panneau (« Repli proportionnel »), jamais silencieux.
      */
-    private fun fallbackProportional(to: Float, delta: Float) {
+    private fun fallbackProportional(
+        to: Float,
+        delta: Float,
+        absoluteOnly: Boolean = false
+    ) {
         modeLabel?.text =
             service.getString(R.string.scroll_panel_mode_fallback)
         val target = resolveScrollableTarget() ?: return
@@ -448,6 +514,7 @@ class ScrollPanelOverlayController(
                         }
                     )
                 }
+                absoluteOnly -> false
                 else -> {
                     val steps = (delta * 12f).roundToInt()
                         .coerceIn(-6, 6)

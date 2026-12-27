@@ -13,7 +13,14 @@
 package com.agupta07505.smartisland.ui.sections
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,7 +28,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,19 +76,8 @@ internal fun GestureMemoCard() {
             SettingsDescription(
                 stringResource(R.string.gesture_memo_desc)
             )
-            AppSwitchRow(
-                title = stringResource(R.string.gesture_memo_enable),
-                subtitle = stringResource(
-                    R.string.gesture_memo_enable_desc
-                ),
-                checked = tools.gestureMemoPanelEnabled,
-                onCheckedChange = {
-                    ToolsStore.save(
-                        context,
-                        tools.copy(gestureMemoPanelEnabled = it)
-                    )
-                },
-                searchKey = "edge.gestureMemo"
+            SettingsDescription(
+                stringResource(R.string.gesture_memo_panel_home_note)
             )
             if (memo.entries.isEmpty()) {
                 Text(
@@ -110,14 +110,13 @@ internal fun GestureMemoCard() {
                             R.string.gesture_memo_inactive
                         ) + ")"
                     }
-                    Text(
-                        text = "$source · $gesture → $action$inactive",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (entry.active) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                    GestureMemoVisualRow(
+                        section = section,
+                        source = source,
+                        gesture = gesture,
+                        action = action,
+                        active = entry.active,
+                        inactive = inactive
                     )
                 }
             }
@@ -126,6 +125,56 @@ internal fun GestureMemoCard() {
                     stringResource(R.string.gesture_memo_truncated)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun GestureMemoVisualRow(
+    section: GestureMemoSection,
+    source: String,
+    gesture: String,
+    action: String,
+    active: Boolean,
+    inactive: String
+) {
+    val (glyph, tint) = when (section) {
+        GestureMemoSection.EdgeZones -> "▥" to Color(0xFF67E8F9)
+        GestureMemoSection.Elements -> "◉" to Color(0xFFC4B5FD)
+        GestureMemoSection.TwoFinger -> "✌" to Color(0xFF86EFAC)
+        GestureMemoSection.Compound -> "⛓" to Color(0xFFFDE0AB)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (active) 1f else 0.48f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = glyph, color = tint, style = MaterialTheme.typography.titleMedium)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = source,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "$gesture  →  $action$inactive",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

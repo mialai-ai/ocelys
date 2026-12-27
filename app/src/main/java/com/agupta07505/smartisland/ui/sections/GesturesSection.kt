@@ -40,7 +40,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun GesturesSection(
     settings: SmartIslandSettings = SmartIslandSettings(),
-    repository: SmartIslandSettingsRepository? = null
+    repository: SmartIslandSettingsRepository? = null,
+    onOpenVibrations: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
     var showTour by rememberSaveable { mutableStateOf(false) }
@@ -60,7 +61,12 @@ fun GesturesSection(
             }
 
             SettingsCard {
-                HapticStrengthRow(settings = settings, repository = repository)
+                com.agupta07505.smartisland.ui.components.ClickableRowItem(
+                    label = stringResource(R.string.vibrations_menu_title),
+                    subtitle = stringResource(R.string.vibrations_menu_desc),
+                    icon = Icons.Rounded.Vibration,
+                    onClick = onOpenVibrations
+                )
             }
 
             SettingsCard {

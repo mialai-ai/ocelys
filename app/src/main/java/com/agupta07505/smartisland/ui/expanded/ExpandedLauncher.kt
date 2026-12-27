@@ -263,7 +263,7 @@ private fun LauncherPager(
             swipe = direction
             page = target
             if (com.agupta07505.smartisland.util.VibrationGate.shouldVibrate(context)) {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                com.agupta07505.smartisland.util.VibrationGate.performCompose(context, false, "lanceur")
             }
         }
     }

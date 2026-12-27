@@ -2798,4 +2798,10 @@
     <string name="stats_strip_per_app_reset_body">La bande repassera à la position globale (ou au bord choisi) dans %1$s seulement. Les positions des autres applications ne changent pas.</string>
     <string name="stats_strip_per_app_reset_confirm">Réinitialiser</string>
     <string name="stats_strip_per_app_reset_cancel">Annuler</string>
+    <string name="vibrations_menu_title">Vibrations</string>
+    <string name="vibrations_menu_desc">Strength, Do not disturb, silent mode, patterns and per-family switches — all in one place.</string>
+    <string name="vibrations_families_title">By family</string>
+    <string name="gesture_memo_panel_home_note">The floating panel switch lives in Tools → Panels, its single home. This list stays readable here.</string>
+    <string name="lyrics_rescan">Rescan folder</string>
+    <string name="lyrics_rescan_done">Folder will be rescanned on the next track.</string>
 </resources>

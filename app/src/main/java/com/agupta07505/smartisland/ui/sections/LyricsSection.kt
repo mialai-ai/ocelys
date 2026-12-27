@@ -106,7 +106,24 @@ internal fun LyricsCard(
             ) {
                 Text(stringResource(R.string.lyrics_folder_choose))
             }
+            if (MusicLyricsRepository.lastDiagnostic.isNotBlank()) {
+                SettingsDescription(MusicLyricsRepository.lastDiagnostic)
+            }
             if (tools.lyricsFolderUri.isNotBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        MusicLyricsRepository.rescan()
+                        refresh++
+                        Toast.makeText(
+                            context,
+                            R.string.lyrics_rescan_done,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.lyrics_rescan))
+                }
                 OutlinedButton(
                     onClick = {
                         MusicLyricsRepository.invalidate()

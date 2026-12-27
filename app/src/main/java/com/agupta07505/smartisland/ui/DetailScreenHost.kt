@@ -79,6 +79,7 @@ import com.agupta07505.smartisland.ui.sections.TimingSection
 import com.agupta07505.smartisland.ui.sections.MacrosAutomationSection
 import com.agupta07505.smartisland.ui.sections.ToolsSection
 import com.agupta07505.smartisland.ui.sections.UpdatesAndDownloadsSection
+import com.agupta07505.smartisland.ui.sections.VibrationsSection
 import com.agupta07505.smartisland.ui.sections.WeatherSettingsCard
 
 @Composable
@@ -191,6 +192,7 @@ private fun DetailHeader(
         FeatureDetailSection.IslandExtras -> stringResource(R.string.extras_title)
         FeatureDetailSection.Demos -> stringResource(R.string.detail_title_demos)
         FeatureDetailSection.BottomNav -> stringResource(R.string.bottom_nav_title)
+        FeatureDetailSection.Vibrations -> stringResource(R.string.vibrations_menu_title)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -303,7 +305,13 @@ private fun ColumnScope.DetailBody(
             CustomizationsSection(settings = settings, repository = repository)
         }
         FeatureDetailSection.GesturesGuide -> {
-            GesturesSection(settings = settings, repository = repository)
+            GesturesSection(
+                settings = settings,
+                repository = repository,
+                onOpenVibrations = {
+                    onNavigateTo(FeatureDetailSection.Vibrations)
+                }
+            )
         }
         FeatureDetailSection.PermissionsCenter -> {
             PermissionsDetail(
@@ -316,13 +324,28 @@ private fun ColumnScope.DetailBody(
             )
         }
         FeatureDetailSection.EdgeGestures -> {
-            EdgeGesturesSection()
+            EdgeGesturesSection(
+                onOpenVibrations = {
+                    onNavigateTo(FeatureDetailSection.Vibrations)
+                }
+            )
         }
         FeatureDetailSection.Elements -> {
-            ElementsSection()
+            ElementsSection(
+                onOpenVibrations = {
+                    onNavigateTo(FeatureDetailSection.Vibrations)
+                }
+            )
         }
         FeatureDetailSection.Tools -> {
-            ToolsSection()
+            ToolsSection(
+                onOpenVibrations = {
+                    onNavigateTo(FeatureDetailSection.Vibrations)
+                }
+            )
+        }
+        FeatureDetailSection.Vibrations -> {
+            VibrationsSection(settings = settings, repository = repository)
         }
         FeatureDetailSection.Pins -> {
             PinsSection()

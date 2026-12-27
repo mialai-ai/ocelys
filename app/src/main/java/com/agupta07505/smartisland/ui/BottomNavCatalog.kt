@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,6 +87,12 @@ internal val BOTTOM_NAV_CATALOG: List<BottomNavEntry> = listOf(
         BottomNav.detailId(FeatureDetailSection.EdgeGestures.name),
         R.string.detail_title_edge_gestures, Icons.Rounded.Gesture,
         section = FeatureDetailSection.EdgeGestures
+    ),
+    BottomNavEntry(
+        BottomNav.detailId(FeatureDetailSection.Vibrations.name),
+        R.string.vibrations_menu_title,
+        Icons.Rounded.Vibration,
+        section = FeatureDetailSection.Vibrations
     ),
     BottomNavEntry(
         BottomNav.detailId(FeatureDetailSection.Elements.name),

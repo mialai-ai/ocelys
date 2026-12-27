@@ -2765,10 +2765,10 @@
     <string name="idle_widget_steps_title">Pas</string>
     <string name="idle_widget_steps_desc">Pas du jour depuis le capteur du téléphone, si le compteur de pas est activé. Un appui ouvre le détail et l\'historique.</string>
     <string name="lyrics_title">Paroles défilantes</string>
-    <string name="lyrics_desc">Paroles locales seulement, sans réseau : import manuel .lrc d\'abord, puis .lrc du dossier choisi, puis paroles intégrées aux MP3 du dossier (SYLT synchronisé, USLT texte simple sans fausse synchronisation). Le réglage d\'affichage des paroles dans la carte musique reste inchangé.</string>
+    <string name="lyrics_desc">Paroles locales seulement, sans réseau : import manuel .lrc d\'abord, puis .lrc du dossier choisi, puis paroles intégrées aux MP3 et Opus du dossier et de ses sous-dossiers (SYLT/USLT et commentaires Vorbis, synchronisés seulement si horodatés). Le réglage d\'affichage des paroles dans la carte musique reste inchangé.</string>
     <string name="lyrics_folder_choose">Choisir le dossier musique / paroles</string>
     <string name="lyrics_folder_none">Aucun dossier choisi : seuls les imports manuels sont utilisés.</string>
-    <string name="lyrics_folder_set">Dossier choisi. Les .lrc et les MP3 à paroles intégrées y sont cherchés à chaque piste.</string>
+    <string name="lyrics_folder_set">Dossier choisi. Les .lrc, MP3 et Opus à paroles intégrées y sont cherchés récursivement à chaque piste.</string>
     <string name="lyrics_folder_clear">Retirer le dossier</string>
     <string name="lyrics_import">Importer des fichiers .lrc</string>
     <string name="lyrics_import_desc">Nommez-les « Artiste - Titre.lrc » : ils priment sur le dossier et les tags. %1$d importé(s).</string>
@@ -2797,4 +2797,10 @@
     <string name="stats_strip_per_app_reset_body">La bande repassera à la position globale (ou au bord choisi) dans %1$s seulement. Les positions des autres applications ne changent pas.</string>
     <string name="stats_strip_per_app_reset_confirm">Réinitialiser</string>
     <string name="stats_strip_per_app_reset_cancel">Annuler</string>
+    <string name="vibrations_menu_title">Vibrations</string>
+    <string name="vibrations_menu_desc">Force, Ne pas déranger, silencieux, motifs et interrupteurs par famille — tout au même endroit.</string>
+    <string name="vibrations_families_title">Par famille</string>
+    <string name="gesture_memo_panel_home_note">L’interrupteur du panneau flottant vit dans Outils → Panneaux, son seul domicile. Cette liste reste lisible ici.</string>
+    <string name="lyrics_rescan">Réanalyser le dossier</string>
+    <string name="lyrics_rescan_done">Le dossier sera réanalysé à la prochaine piste.</string>
 </resources>

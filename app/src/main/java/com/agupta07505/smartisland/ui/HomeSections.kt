@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Shield
@@ -67,6 +68,11 @@ private val HOME_SECTIONS = listOf(
     HomeSection(
         FeatureDetailSection.EdgeGestures,
         R.string.home_gestures_title, R.string.home_gestures_desc, Icons.Rounded.Gesture
+    ),
+    HomeSection(
+        FeatureDetailSection.Vibrations,
+        R.string.vibrations_menu_title, R.string.vibrations_menu_desc,
+        Icons.Rounded.Vibration
     ),
     HomeSection(
         FeatureDetailSection.Elements,
