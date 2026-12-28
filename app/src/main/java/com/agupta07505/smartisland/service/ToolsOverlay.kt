@@ -3265,7 +3265,7 @@ class ToolsPanelController(
             isFocusableInTouchMode = true
             isLongClickable = true
             isVerticalScrollBarEnabled = true
-            scrollbarFadingEnabled = false
+            isScrollbarFadingEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = ripplePill(Color.argb(52, 255, 255, 255), radiusDp = 18)
@@ -3326,7 +3326,11 @@ class ToolsPanelController(
         footer.addView(
             smallButton(R.string.copy_screen_select_all) {
                 field.requestFocus()
-                field.selectAll()
+                (field.text as? android.text.Spannable)?.let { spannable ->
+                    android.text.Selection.setSelection(
+                        spannable, 0, spannable.length
+                    )
+                }
             },
             LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
