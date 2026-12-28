@@ -98,6 +98,10 @@ class ScrollPanelOverlayController(
     private var injectGeneration: Int = 0
     private var lastInjectFinishedMs: Long = 0L
     private var cursorRevealed: Boolean = false
+    private val pendingFlush = Runnable {
+        val pending = pendingFraction ?: return@Runnable
+        if (isOpen && !injectInFlight) requestInject(pending)
+    }
 
     val isOpen: Boolean get() = panelView != null
 
@@ -134,6 +138,7 @@ class ScrollPanelOverlayController(
 
     fun close() {
         handler.removeCallbacks(autoClose)
+        handler.removeCallbacks(pendingFlush)
         injectGeneration++
         injectInFlight = false
         pendingFraction = null
@@ -303,9 +308,13 @@ class ScrollPanelOverlayController(
         resetAutoClose()
         val now = System.currentTimeMillis()
         if (!released && now - lastInjectMs < INJECT_THROTTLE_MS) {
-            // Cible gardée : elle partira à la fin du geste en
-            // cours ou au prochain pas du glissement, pas perdue.
+            // Cible gardée et minuteur de reprise : sans lui, un
+            // glissement lent dont les MOVE arrivent en rafale
+            // pouvait garder sa cible indéfiniment si aucun geste
+            // injecté ne se terminait pour la relancer.
             pendingFraction = fraction
+            handler.removeCallbacks(pendingFlush)
+            handler.postDelayed(pendingFlush, INJECT_THROTTLE_MS)
             return
         }
         requestInject(fraction)
@@ -323,9 +332,15 @@ class ScrollPanelOverlayController(
             return
         }
         pendingFraction = null
+        handler.removeCallbacks(pendingFlush)
         lastInjectMs = System.currentTimeMillis()
         val from = lastInjectedFraction
-        lastInjectedFraction = target
+        // Ne pas prétendre la cible atteinte avant la fin du
+        // geste : en glissement, chaque segment suivant partait
+        // d'une position supposée ; si le premier segment ne
+        // déplaçait rien, tous les suivants rataient le curseur.
+        // lastInjectedFraction n'avance qu'au succès mesuré ou
+        // au repli absolu réussi.
         injectInFlight = true
         if (!cursorRevealed) {
             cursorRevealed = true
@@ -436,7 +451,12 @@ class ScrollPanelOverlayController(
                         val moved = before != null && after != null &&
                             abs(after - before) >= 0.005f
                         if (!moved) {
-                            fallbackProportional(to, delta, absoluteOnly = true)
+                            val fallbackDone = fallbackProportional(
+                                to, delta, absoluteOnly = !dragging
+                            )
+                            if (fallbackDone) {
+                                lastInjectedFraction = to
+                            }
                         } else {
                             positionKnown = true
                             if (!dragging && pendingFraction == null) {
@@ -454,7 +474,12 @@ class ScrollPanelOverlayController(
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
                         if (generation != injectGeneration || !isOpen) return
-                        fallbackProportional(to, delta, absoluteOnly = true)
+                        if (fallbackProportional(
+                                to, delta, absoluteOnly = !dragging
+                            )
+                        ) {
+                            lastInjectedFraction = to
+                        }
                         onInjectFinished(generation)
                     }
                 },
@@ -462,7 +487,9 @@ class ScrollPanelOverlayController(
             )
         }.getOrDefault(false)
         if (!dispatched) {
-            fallbackProportional(to, delta, absoluteOnly = true)
+            if (fallbackProportional(to, delta, absoluteOnly = !dragging)) {
+                lastInjectedFraction = to
+            }
             onInjectFinished(generation)
         }
     }
@@ -476,10 +503,10 @@ class ScrollPanelOverlayController(
         to: Float,
         delta: Float,
         absoluteOnly: Boolean = false
-    ) {
+    ): Boolean {
         modeLabel?.text =
             service.getString(R.string.scroll_panel_mode_fallback)
-        val target = resolveScrollableTarget() ?: return
+        val target = resolveScrollableTarget() ?: return false
         val done = runCatching {
             val collection = target.collectionInfo
             val range = target.rangeInfo
@@ -543,6 +570,7 @@ class ScrollPanelOverlayController(
                 }
             }, 250L)
         }
+        return done
     }
 
     /** Position estimée 0..1, ou null si l'app ne la dit pas. */
@@ -723,7 +751,7 @@ class ScrollPanelOverlayController(
     companion object {
         private const val AUTO_CLOSE_MS = 30_000L
         private const val INJECT_THROTTLE_MS = 110L
-        private const val MIN_DELTA = 0.01f
+        private const val MIN_DELTA = 0.003f
         private const val MAX_NODES = 800
         private const val MAX_DEPTH = 40
     }
