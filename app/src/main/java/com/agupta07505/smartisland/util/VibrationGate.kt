@@ -35,6 +35,7 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.view.View
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.DndModes
@@ -60,7 +61,15 @@ object VibrationGate {
             context.getSystemService(NotificationManager::class.java)
                 ?.currentInterruptionFilter
         }
-        val dndActive = filter != null && DndModes.filterActive(filter)
+        val zenMode = quietly {
+            Settings.Global.getInt(context.contentResolver, "zen_mode", -1)
+        } ?: -1
+        // Sur certains appareils, le silencieux seul présente aussi
+        // un filtre d'interruption prioritaire. zen_mode distingue
+        // le vrai Ne pas déranger (1/2/3) du silencieux (0) quand
+        // il est lisible ; sinon repli sur le filtre.
+        val dndActive = filter != null && DndModes.filterActive(filter) &&
+            zenMode != 0
         return VibrationPolicy.shouldVibrate(
             noVibrationInSilentMode = tools.noVibrationInSilentMode,
             noVibrationInDndMode = tools.noVibrationInDndMode,
@@ -122,6 +131,10 @@ object VibrationGate {
      * la traite comme une notification ou une sonnerie.
      */
     fun vibrateTouch(context: Context, effect: VibrationEffect) {
+        // Défense en profondeur : même un appelant qui aurait
+        // vérifié trop tôt ou contourné la garde ne peut pas
+        // vibrer contre la coche silencieux/Ne pas déranger.
+        if (!shouldVibrate(context)) return
         runCatching {
             val vibrator = vibratorOf(context) ?: return
             if (!vibrator.hasVibrator()) return

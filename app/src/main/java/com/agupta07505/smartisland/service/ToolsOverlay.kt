@@ -1385,7 +1385,7 @@ class ToolsPanelController(
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setTextColor(Color.argb(alpha, 255, 255, 255))
                 })
-                addView(bodyText("$gesture  →  $action$inactive").apply {
+                addView(bodyText("$gesture\n→  $action$inactive").apply {
                     textSize = 13f
                     setTextColor(Color.argb(if (active) 205 else 115, 255, 255, 255))
                 })

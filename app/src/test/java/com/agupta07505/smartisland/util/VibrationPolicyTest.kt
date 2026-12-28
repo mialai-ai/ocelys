@@ -1,5 +1,6 @@
 package com.agupta07505.smartisland.util
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +28,34 @@ class VibrationPolicyTest {
                 dndActive = true
             )
         )
+    }
+
+    @Test
+    fun allCombinationsFollowMatrix() {
+        for (silentCheck in listOf(false, true)) {
+            for (dndCheck in listOf(false, true)) {
+                for (ringerSilent in listOf(false, true)) {
+                    for (dndActive in listOf(false, true)) {
+                        val expected = when {
+                            dndActive -> !dndCheck
+                            ringerSilent -> !silentCheck
+                            else -> true
+                        }
+                        assertEquals(
+                            "silentCheck=$silentCheck dndCheck=$dndCheck " +
+                                "ringerSilent=$ringerSilent dnd=$dndActive",
+                            expected,
+                            VibrationPolicy.shouldVibrate(
+                                noVibrationInSilentMode = silentCheck,
+                                noVibrationInDndMode = dndCheck,
+                                ringerSilent = ringerSilent,
+                                dndActive = dndActive
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Test

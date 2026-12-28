@@ -223,7 +223,7 @@ private fun GestureMemoVisualRow(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "$gesture  →  $action$inactive",
+                text = "$gesture\n→  $action$inactive",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

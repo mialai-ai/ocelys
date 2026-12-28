@@ -45,6 +45,9 @@ object EnvironmentDiagnostics {
             }
             append(" notificationsEnabled=").append(safe { notificationManager?.areNotificationsEnabled() })
             append(" dndFilter=").append(safe { notificationManager?.currentInterruptionFilter })
+            append(" zenMode=").append(safe {
+                Settings.Global.getInt(context.contentResolver, "zen_mode", -1)
+            })
             append(" audioMode=").append(safe { audioModeName(audio?.mode) })
             append(" ringerMode=").append(safe { audio?.ringerMode })
             append(" whatsapp=").append(whatsappStatus(context))
