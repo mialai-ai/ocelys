@@ -2730,6 +2730,9 @@
     <string name="gesture_memo_inactive">désactivé</string>
     <string name="gesture_memo_element_unnamed">Élément flottant</string>
     <string name="gesture_memo_compound_unnamed">Geste composé</string>
+    <string name="gesture_memo_search_hint">Rechercher un geste, une famille ou une action</string>
+    <string name="gesture_memo_search_clear">Effacer la recherche</string>
+    <string name="gesture_memo_search_empty">Aucun geste ne correspond à « %1$s ». Effacez la recherche pour tout réafficher.</string>
     <string name="gesture_memo_none">Aucune (désactivé ici)</string>
     <string name="gesture_preview_menu">Ouvrir le menu</string>
     <string name="tools_ocr_table_note">Si la capture contient un tableau, ses lignes et colonnes sont reconstruites (cellules séparées par |) ; sinon le texte brut est affiché tel quel.</string>

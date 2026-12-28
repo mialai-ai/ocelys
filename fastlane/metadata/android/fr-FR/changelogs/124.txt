@@ -1,0 +1,1 @@
+Mémo Mes gestes : filtre de recherche dans le panneau et les réglages, insensible à la casse et aux accents, sur les familles, les gestes et les actions. Bouton pour effacer la recherche et message clair si aucun geste ne correspond. Réglages conservés, installation par-dessus. Attention : Code généré par IA.

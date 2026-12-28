@@ -23,11 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,6 +47,7 @@ import com.agupta07505.smartisland.data.EdgeGestureStore
 import com.agupta07505.smartisland.data.ElementsStore
 import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.GestureMemoBuilder
+import com.agupta07505.smartisland.model.GestureMemoSearch
 import com.agupta07505.smartisland.model.GestureMemoSection
 import com.agupta07505.smartisland.service.GestureMemoLabels
 import com.agupta07505.smartisland.ui.SettingsDescription
@@ -63,6 +68,7 @@ internal fun GestureMemoCard() {
     val memo = remember(edge, elements, tools) {
         GestureMemoBuilder.build(edge, elements, tools)
     }
+    var query by remember { mutableStateOf("") }
     CollapsibleCard(
         title = stringResource(R.string.gesture_memo_title),
         stateKey = "edge.gestureMemo",
@@ -79,6 +85,28 @@ internal fun GestureMemoCard() {
             SettingsDescription(
                 stringResource(R.string.gesture_memo_panel_home_note)
             )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(80) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = {
+                    Text(stringResource(R.string.gesture_memo_search_hint))
+                },
+                trailingIcon = if (query.isEmpty()) {
+                    null
+                } else {
+                    {
+                        TextButton(onClick = { query = "" }) {
+                            Text(
+                                stringResource(
+                                    R.string.gesture_memo_search_clear
+                                )
+                            )
+                        }
+                    }
+                }
+            )
             if (memo.entries.isEmpty()) {
                 Text(
                     text = stringResource(R.string.gesture_memo_empty),
@@ -86,11 +114,25 @@ internal fun GestureMemoCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            var shown = 0
             for (section in GestureMemoSection.entries) {
-                val entries = memo.entriesOf(section)
+                val sectionLabel = GestureMemoLabels.section(context, section)
+                val entries = memo.entriesOf(section).filter { entry ->
+                    GestureMemoSearch.matches(
+                        query,
+                        sectionLabel,
+                        GestureMemoLabels.source(context, entry, elements),
+                        GestureMemoLabels.gesture(context, entry),
+                        GestureMemoLabels.action(context, entry.choice),
+                        if (entry.active) "" else context.getString(
+                            R.string.gesture_memo_inactive
+                        )
+                    )
+                }
                 if (entries.isEmpty()) continue
+                shown += entries.size
                 Text(
-                    text = GestureMemoLabels.section(context, section),
+                    text = sectionLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -119,6 +161,16 @@ internal fun GestureMemoCard() {
                         inactive = inactive
                     )
                 }
+            }
+            if (memo.entries.isNotEmpty() && shown == 0) {
+                Text(
+                    text = stringResource(
+                        R.string.gesture_memo_search_empty,
+                        query.trim()
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (memo.truncated) {
                 SettingsDescription(

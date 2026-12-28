@@ -46,6 +46,30 @@ data class GestureMemo(
         entries.filter { it.section == section }
 }
 
+/**
+ * Recherche du mémo : insensible à la casse et aux accents, mots
+ * combinés en ET. Logique pure et bornée, partagée réglages/panneau,
+ * aucun suivi ni coût quand le mémo est fermé.
+ */
+object GestureMemoSearch {
+    private val diacritics = Regex("\\p{Mn}+")
+    private val separators = Regex("[^\\p{L}\\p{N}]+")
+
+    fun normalize(text: String): String =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+            .replace(diacritics, "")
+            .lowercase(java.util.Locale.FRENCH)
+            .replace("œ", "oe")
+            .replace("æ", "ae")
+
+    fun matches(query: String, vararg fields: String): Boolean {
+        val tokens = normalize(query).split(separators).filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return true
+        val haystack = normalize(fields.joinToString(" "))
+        return tokens.all { token -> haystack.contains(token) }
+    }
+}
+
 object GestureMemoBuilder {
 
     const val MAX_ENTRIES = 240

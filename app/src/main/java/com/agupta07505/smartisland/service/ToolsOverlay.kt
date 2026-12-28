@@ -116,6 +116,8 @@ class ToolsPanelController(
      * récentes seulement si leur suivi opt-in est déjà actif.
      */
     private var drawerQuery: String = ""
+    /** Recherche mémo Mes gestes, mémoire seulement, effacée à la fermeture. */
+    private var gestureMemoQuery: String = ""
     private var drawerApps: List<com.agupta07505.smartisland.data.LaunchableApp>? = null
     private var drawerLoading: Boolean = false
     // Batterie (1.11.5) : caches tiroir (normalisation + icônes) et
@@ -312,7 +314,7 @@ class ToolsPanelController(
         // sauter la carte pendant son animation.
         val needsFocus = kind == PanelKind.Tasks || kind == PanelKind.Notes ||
             kind == PanelKind.Reminder || kind == PanelKind.History ||
-            kind == PanelKind.AppDrawer ||
+            kind == PanelKind.AppDrawer || kind == PanelKind.GestureMemo ||
             // BUG-060 : les poignées de sélection du grand champ
             // demandent une fenêtre focalisable ; le champ est en
             // lecture seule sans clavier (voir buildScreenTextCopy).
@@ -442,6 +444,9 @@ class ToolsPanelController(
             drawerApps = null
             drawerLoading = false
         }
+        if (currentKind == PanelKind.GestureMemo) {
+            gestureMemoQuery = ""
+        }
         if (currentKind == PanelKind.History) {
             historyEntries = null
             historyQuery = ""
@@ -474,7 +479,8 @@ class ToolsPanelController(
             (closingKind == PanelKind.Tasks || closingKind == PanelKind.Notes ||
                 closingKind == PanelKind.Reminder ||
                 closingKind == PanelKind.History ||
-                closingKind == PanelKind.AppDrawer)
+                closingKind == PanelKind.AppDrawer ||
+                closingKind == PanelKind.GestureMemo)
         ) {
             params.flags = params.flags or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -1199,8 +1205,9 @@ class ToolsPanelController(
      * Liste lisible des gestes configurés, construite depuis les
      * réglages réels à l'ouverture (aucune copie, aucun suivi).
      * Panneau borné habituel : carte 380 dp, défilement interne
-     * plafonné, non focalisable (aucune saisie), fermeture auto et
-     * au toucher extérieur comme les autres panneaux.
+     * plafonné, recherche focalisable seulement dans ce panneau,
+     * fermeture auto repoussée pendant la saisie et toucher
+     * extérieur comme les autres panneaux.
      */
     private fun buildGestureMemo(content: LinearLayout) {
         val edge = com.agupta07505.smartisland.data.EdgeGestureStore
@@ -1210,44 +1217,119 @@ class ToolsPanelController(
         val tools = ToolsStore.load(context)
         val memo = com.agupta07505.smartisland.model.GestureMemoBuilder
             .build(edge, elements, tools)
-        if (memo.entries.isEmpty()) {
-            content.addView(
-                label(context.getString(R.string.gesture_memo_empty))
-            )
-            return
+        val listContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        for (section in
-            com.agupta07505.smartisland.model.GestureMemoSection.entries) {
-            val entries = memo.entriesOf(section)
-            if (entries.isEmpty()) continue
-            content.addView(
-                sectionLabel(GestureMemoLabels.section(context, section))
-            )
-            for (entry in entries) {
-                val source = GestureMemoLabels.source(
-                    context, entry, elements
-                )
-                val gesture = GestureMemoLabels.gesture(context, entry)
-                val action = GestureMemoLabels.action(context, entry.choice)
-                val inactive = if (entry.active) {
-                    ""
-                } else {
-                    " (" + context.getString(
-                        R.string.gesture_memo_inactive
-                    ) + ")"
-                }
-                content.addView(gestureMemoRow(
-                    section, source, gesture, action, entry.active, inactive
-                ))
+        val searchRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val searchInput = editText(R.string.gesture_memo_search_hint).apply {
+            filters = arrayOf(InputFilter.LengthFilter(80))
+            maxLines = 1
+            setText(gestureMemoQuery)
+            setSelection(text.length)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { bottomMargin = dp(8) }
+        }
+        val clearButton = smallButton(R.string.gesture_memo_search_clear) {
+            searchInput.setText("")
+            searchInput.requestFocus()
+        }.apply {
+            visibility = if (gestureMemoQuery.isEmpty()) {
+                View.GONE
+            } else {
+                View.VISIBLE
             }
         }
-        if (memo.truncated) {
-            content.addView(
-                label(context.getString(R.string.gesture_memo_truncated))
-            )
+        fun render() {
+            listContainer.removeAllViews()
+            if (memo.entries.isEmpty()) {
+                listContainer.addView(
+                    label(context.getString(R.string.gesture_memo_empty))
+                )
+                return
+            }
+            var shown = 0
+            for (section in
+                com.agupta07505.smartisland.model.GestureMemoSection.entries) {
+                val sectionLabel = GestureMemoLabels.section(context, section)
+                val entries = memo.entriesOf(section).filter { entry ->
+                    com.agupta07505.smartisland.model.GestureMemoSearch.matches(
+                        gestureMemoQuery,
+                        sectionLabel,
+                        GestureMemoLabels.source(context, entry, elements),
+                        GestureMemoLabels.gesture(context, entry),
+                        GestureMemoLabels.action(context, entry.choice),
+                        if (entry.active) "" else context.getString(
+                            R.string.gesture_memo_inactive
+                        )
+                    )
+                }
+                if (entries.isEmpty()) continue
+                shown += entries.size
+                listContainer.addView(sectionLabel(sectionLabel))
+                for (entry in entries) {
+                    val source = GestureMemoLabels.source(
+                        context, entry, elements
+                    )
+                    val gesture = GestureMemoLabels.gesture(context, entry)
+                    val action = GestureMemoLabels.action(
+                        context, entry.choice
+                    )
+                    val inactive = if (entry.active) {
+                        ""
+                    } else {
+                        " (" + context.getString(
+                            R.string.gesture_memo_inactive
+                        ) + ")"
+                    }
+                    listContainer.addView(gestureMemoRow(
+                        section, source, gesture, action, entry.active, inactive
+                    ))
+                }
+            }
+            if (shown == 0) {
+                listContainer.addView(label(context.getString(
+                    R.string.gesture_memo_search_empty,
+                    gestureMemoQuery.trim()
+                )))
+            }
+            if (memo.truncated) {
+                listContainer.addView(
+                    label(context.getString(R.string.gesture_memo_truncated))
+                )
+            }
         }
-    }
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(
+                s: CharSequence?, start: Int, count: Int, after: Int
+            ) = Unit
 
+            override fun onTextChanged(
+                s: CharSequence?, start: Int, before: Int, count: Int
+            ) = Unit
+
+            override fun afterTextChanged(s: Editable?) {
+                gestureMemoQuery = s?.toString().orEmpty()
+                clearButton.visibility = if (gestureMemoQuery.isEmpty()) {
+                    View.GONE
+                } else {
+                    View.VISIBLE
+                }
+                // Saisie active : ne pas fermer sous les doigts.
+                autoCloseHandler.removeCallbacks(autoCloseRunnable)
+                autoCloseHandler.postDelayed(autoCloseRunnable, 90_000L)
+                render()
+            }
+        })
+        searchRow.addView(searchInput)
+        searchRow.addView(clearButton)
+        content.addView(searchRow)
+        content.addView(listContainer)
+        render()
+    }
 
     /**
      * Ligne mémo visuelle (retour Miai : « pas assez visuel ») :
