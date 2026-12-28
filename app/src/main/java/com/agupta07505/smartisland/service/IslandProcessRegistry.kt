@@ -49,6 +49,23 @@ object IslandProcessRegistry {
 
     private val current = AtomicReference<Generation?>(null)
     private val nextId = AtomicLong(0L)
+    private val windowLock = Any()
+    private val duplicateDetections = AtomicLong(0L)
+    @Volatile private var lastDuplicateReason: String? = null
+
+    /** Sérialise création/retrait des fenêtres île dans tout le processus. */
+    fun <T> withWindowLock(block: () -> T): T = synchronized(windowLock, block)
+
+    fun noteDuplicate(reason: String) {
+        val count = duplicateDetections.incrementAndGet()
+        lastDuplicateReason = reason
+        AppLogRecorder.w(TAG, "duplicate island window detected #$count: $reason")
+    }
+
+    fun duplicateDiagnostic(): String =
+        "doublons île détectés=${duplicateDetections.get()}" +
+            (lastDuplicateReason?.let { ", dernier=$it" } ?: "") +
+            ", orphelines=${orphanCount()}"
 
     /** Fenêtres dont le retrait a échoué : réessayées, bornées. */
     private val orphans = mutableListOf<WeakReference<View>>()

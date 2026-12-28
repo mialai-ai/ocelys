@@ -1842,7 +1842,10 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun ensureCollapsedWindow() {
+    private fun ensureCollapsedWindow() =
+        IslandProcessRegistry.withWindowLock { ensureCollapsedWindowLocked() }
+
+    private fun ensureCollapsedWindowLocked() {
         // BUG-076 (BadTokenException, journal du 2026-12-21) :
         // TYPE_ACCESSIBILITY_OVERLAY exige un service connecté ;
         // avant onServiceConnected, addView lève BadTokenException
@@ -1866,15 +1869,16 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (islandView != null && islandView?.isAttachedToWindow != true) {
             removeCollapsedWindow()
         }
-        if (islandView == null) {
-            IslandProcessRegistry.liveMain()?.let { orphan ->
-                AppLogRecorder.w(TAG, "live island window without owner reference, removing")
+        IslandProcessRegistry.liveMain()?.let { orphan ->
+            if (orphan !== islandView) {
+                IslandProcessRegistry.noteDuplicate("principale vivante distincte")
                 IslandProcessRegistry.removeConfirmed(orphan)
             }
-            IslandProcessRegistry.liveRelay()?.let { orphan ->
-                if (touchRelayView !== orphan) {
-                    IslandProcessRegistry.removeConfirmed(orphan)
-                }
+        }
+        IslandProcessRegistry.liveRelay()?.let { orphan ->
+            if (orphan !== touchRelayView) {
+                IslandProcessRegistry.noteDuplicate("relais vivant distinct")
+                IslandProcessRegistry.removeConfirmed(orphan)
             }
         }
         if (islandView != null) return
@@ -2299,7 +2303,10 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun updateTouchRelay(rect: Rect?) {
+    private fun updateTouchRelay(rect: Rect?) =
+        IslandProcessRegistry.withWindowLock { updateTouchRelayLocked(rect) }
+
+    private fun updateTouchRelayLocked(rect: Rect?) {
         if (rect == null || EmergencyStop.isStopped(this) || destroyed ||
             !::windowManager.isInitialized
         ) {
@@ -2377,7 +2384,10 @@ class SmartIslandOverlayService : AccessibilityService() {
         return removed
     }
 
-    private fun removeCollapsedWindow(): Boolean {
+    private fun removeCollapsedWindow(): Boolean =
+        IslandProcessRegistry.withWindowLock { removeCollapsedWindowLocked() }
+
+    private fun removeCollapsedWindowLocked(): Boolean {
         // Relais tactile d'abord (sécurité tactile), puis principale ;
         // chaque retrait confirmé avant oubli de la référence.
         val relayRemoved = removeTouchRelay()

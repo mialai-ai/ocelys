@@ -1,0 +1,1 @@
+Garde préventive contre une île dupliquée : une seule fenêtre principale et un seul relais tactile dans le processus, nettoyage confirmé de toute ancienne instance, diagnostic borné si un doublon est détecté.

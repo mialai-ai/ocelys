@@ -1,0 +1,1 @@
+Preventive guard against a duplicated island: one main window and one touch relay per process, confirmed cleanup of any old instance, bounded diagnostic if a duplicate is detected.
