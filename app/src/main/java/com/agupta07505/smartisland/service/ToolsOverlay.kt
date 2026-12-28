@@ -38,6 +38,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputFilter
+import android.text.method.ScrollingMovementMethod
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
@@ -3242,24 +3243,29 @@ class ToolsPanelController(
      * aligné en haut à gauche, fond contrasté, sélection aux
      * poignées, défilement vertical interne borné.
      */
-    private fun readableSelectableField(text: String, heightDp: Int): EditText =
-        EditText(context).apply {
-            setText(text)
+    private fun readableSelectableField(text: String, heightDp: Int): TextView =
+        TextView(context).apply {
+            this.text = text
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.argb(160, 255, 255, 255))
             textSize = 15f
             setLineSpacing(0f, 1.18f)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             setSingleLine(false)
             setHorizontallyScrolling(false)
             gravity = Gravity.TOP or Gravity.START
+            // Sélection système Android : appui long, deux
+            // poignées habituelles et barre d'actions système.
+            // TextView sélectionnable, pas EditText : aucun
+            // clavier, aucun curseur d'édition, texte en lecture
+            // seule. Le défilement vertical est interne au champ
+            // et le parent ne vole pas le geste pendant qu'on
+            // lit ou qu'on déplace une poignée.
+            setTextIsSelectable(true)
+            movementMethod = ScrollingMovementMethod.getInstance()
             isFocusable = true
             isFocusableInTouchMode = true
-            isCursorVisible = false
-            setTextIsSelectable(true)
-            showSoftInputOnFocus = false
+            isLongClickable = true
             isVerticalScrollBarEnabled = true
+            scrollbarFadingEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = ripplePill(Color.argb(52, 255, 255, 255), radiusDp = 18)
@@ -3267,8 +3273,16 @@ class ToolsPanelController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(heightDp)
             ).apply { bottomMargin = dp(8) }
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
         }
-
     private fun buildScreenTextCopy(content: LinearLayout) {
         val capture = ScreenTextCaptureStore.last
         if (capture == null) {
