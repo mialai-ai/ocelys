@@ -177,7 +177,9 @@ data class StepCounterState(
     /** Dernier total cumulé capteur ; -1 = inconnu. */
     val sensorTotal: Long = -1L,
     /** Écouteur actuellement armé écran allumé. */
-    val listening: Boolean = false
+    val listening: Boolean = false,
+    /** Dernières lectures bornées, diagnostic sans donnée personnelle. */
+    val diagnostic: String = ""
 ) {
     val ready: Boolean
         get() = availability == StepAvailability.Ready && todaySteps >= 0
@@ -202,6 +204,9 @@ data class StepCounterState(
  * dernière valeur connue avant bascule quand elle existe.
  */
 object StepDayMath {
+    /** Recul capteur ignoré comme lecture ancienne, en pas. */
+    const val STALE_REGRESSION_MAX = 20L
+
     data class Snapshot(
         val date: String = "",
         /** Total capteur au début du jour [date]. */
@@ -225,7 +230,10 @@ object StepDayMath {
         sensorTotal: Long
     ): Result {
         val total = sensorTotal.coerceAtLeast(0L)
-        if (previous.date.isEmpty() || previous.baselineTotal < 0L) {
+        if (previous.date.isEmpty() ||
+            (previous.baselineTotal < 0L && previous.lastTotal < 0L &&
+                previous.todaySteps < 0)
+        ) {
             // Première lecture : on compte à partir de maintenant,
             // sans inventer les pas d'avant l'activation.
             return Result(
@@ -261,6 +269,17 @@ object StepDayMath {
             )
         }
         if (total < previous.lastTotal) {
+            val regression = previous.lastTotal - total
+            if (regression <= STALE_REGRESSION_MAX) {
+                // Lecture groupée ancienne ou total capteur qui
+                // recule légèrement après un réarmement : ce n'est
+                // pas un redémarrage. Ignorer évite d'ajouter un
+                // delta partiel déjà compté (surcomptage variable
+                // signalé avec un écran système au premier plan).
+                return Result(
+                    previous, null, previous.todaySteps.coerceAtLeast(0)
+                )
+            }
             // Redémarrage : le total capteur repart de zéro, les
             // pas du jour connus sont conservés puis augmentés.
             val known = previous.todaySteps.coerceAtLeast(0)

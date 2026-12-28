@@ -379,6 +379,7 @@ object AppLogRecorder {
                         "stepSensorTotal=${steps.sensorTotal} " +
                         "stepLastReadingAt=${steps.lastReadingAt} " +
                         "stepListening=${steps.listening} " +
+                        "stepDiagnostic=[${steps.diagnostic}] " +
                         "lyricsEnabled=${settings.showMusicLyrics} " +
                         "lyricsFolderChosen=${tools.lyricsFolderUri.isNotBlank()} " +
                         "lyricsDiagnostic=${MusicLyricsRepository.lastDiagnostic} " +

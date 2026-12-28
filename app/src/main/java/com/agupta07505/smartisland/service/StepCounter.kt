@@ -46,6 +46,7 @@ object StepCounterController : SensorEventListener {
     private const val MAX_HISTORY_DAYS = 30
     private const val PREFS = "ocelys_step_counter"
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(StepCounterState())
     val state: StateFlow<StepCounterState> = _state
 
@@ -55,6 +56,9 @@ object StepCounterController : SensorEventListener {
     private var history: List<StepDay> = emptyList()
     private var loaded = false
     private var lastReadingAt: Long = 0L
+    private var lastEventTimestampNs: Long = 0L
+    private var registrationGeneration: Int = 0
+    private val diagnosticReadings = ArrayDeque<String>()
 
     /** Vrai si le téléphone a un capteur de pas matériel. */
     fun hasSensor(context: Context): Boolean {
@@ -87,7 +91,7 @@ object StepCounterController : SensorEventListener {
             unregister(context)
             _state.value = StepCounterState(
                 StepAvailability.Disabled, -1, history,
-                lastReadingAt, snapshot.lastTotal, false
+                lastReadingAt, snapshot.lastTotal, false, diagnosticSummary()
             )
             return
         }
@@ -95,7 +99,7 @@ object StepCounterController : SensorEventListener {
             unregister(context)
             _state.value = StepCounterState(
                 StepAvailability.NoSensor, -1, history,
-                lastReadingAt, snapshot.lastTotal, false
+                lastReadingAt, snapshot.lastTotal, false, diagnosticSummary()
             )
             return
         }
@@ -103,7 +107,7 @@ object StepCounterController : SensorEventListener {
             unregister(context)
             _state.value = StepCounterState(
                 StepAvailability.PermissionDenied, -1, history,
-                lastReadingAt, snapshot.lastTotal, false
+                lastReadingAt, snapshot.lastTotal, false, diagnosticSummary()
             )
             return
         }
@@ -134,10 +138,13 @@ object StepCounterController : SensorEventListener {
                 history,
                 lastReadingAt,
                 snapshot.lastTotal,
-                registered
+                registered,
+                diagnosticSummary()
             )
         } else if (_state.value.listening != registered) {
-            _state.value = _state.value.copy(listening = registered)
+            _state.value = _state.value.copy(
+                listening = registered, diagnostic = diagnosticSummary()
+            )
         }
     }
 
@@ -161,10 +168,11 @@ object StepCounterController : SensorEventListener {
                 this, sensor,
                 SensorManager.SENSOR_DELAY_NORMAL,
                 REPORT_LATENCY_US,
-                Handler(Looper.getMainLooper())
+                mainHandler
             )
         }.getOrDefault(false)
         if (registered) {
+            registrationGeneration += 1
             // Récupère tout de suite le total cumulé déjà en
             // attente dans le capteur (réveil, ouverture réglages),
             // sans sondage : un flush borné par réarmement.
@@ -174,11 +182,25 @@ object StepCounterController : SensorEventListener {
 
     @Synchronized
     private fun unregister(context: Context) {
-        if (!registered) return
+        val wasRegistered = registered
         registered = false
+        if (wasRegistered) registrationGeneration += 1
         val manager = context.getSystemService(Context.SENSOR_SERVICE)
             as? SensorManager ?: return
+        // Toujours désenregistrer, même si notre drapeau croyait
+        // l'écouteur absent : une seule écoute, jamais de doublon
+        // survivant à un réarmement.
         runCatching { manager.unregisterListener(this) }
+    }
+
+    private fun diagnosticSummary(): String =
+        diagnosticReadings.joinToString(" | ")
+
+    private fun recordDiagnostic(entry: String) {
+        diagnosticReadings.addLast(entry)
+        while (diagnosticReadings.size > 12) {
+            diagnosticReadings.removeFirst()
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -186,11 +208,35 @@ object StepCounterController : SensorEventListener {
         if (!value.isFinite() || value < 0f) return
         val context = appContext ?: return
         synchronized(this) {
+            val now = System.currentTimeMillis()
+            val total = value.toLong()
+            if (!registered) {
+                recordDiagnostic("$now total=$total ignore=desarme")
+                return
+            }
+            val eventTimestamp = event.timestamp
+            if (eventTimestamp > 0L &&
+                eventTimestamp <= lastEventTimestampNs
+            ) {
+                recordDiagnostic(
+                    "$now total=$total ignore=ancien-ou-doublon " +
+                        "gen=$registrationGeneration"
+                )
+                _state.value = _state.value.copy(
+                    diagnostic = diagnosticSummary()
+                )
+                return
+            }
+            if (eventTimestamp > 0L) {
+                lastEventTimestampNs = eventTimestamp
+            }
             ensureLoaded(context)
+            val beforeTotal = snapshot.lastTotal
+            val beforeSteps = snapshot.todaySteps
             val result = StepDayMath.onReading(
                 snapshot,
                 LocalDate.now().toString(),
-                value.toLong()
+                total
             )
             snapshot = result.snapshot
             result.closedDay?.let { closed ->
@@ -199,15 +245,21 @@ object StepCounterController : SensorEventListener {
                     .sortedByDescending { it.date }
                     .take(MAX_HISTORY_DAYS)
             }
-            lastReadingAt = System.currentTimeMillis()
+            lastReadingAt = now
+            recordDiagnostic(
+                "$now total=$total deltaTotal=" +
+                    "${if (beforeTotal >= 0) total - beforeTotal else 0} " +
+                    "pas=$beforeSteps->${result.todaySteps} " +
+                    "gen=$registrationGeneration"
+            )
             persist(context)
             _state.value = StepCounterState(
                 StepAvailability.Ready, result.todaySteps, history,
-                lastReadingAt, snapshot.lastTotal, registered
+                lastReadingAt, snapshot.lastTotal, registered,
+                diagnosticSummary()
             )
         }
     }
-
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun ensureLoaded(context: Context) {

@@ -71,6 +71,23 @@ class StepCounterTest {
     }
 
     @Test
+    fun staleSlightRegressionDoesNotDoubleCount() {
+        val before = StepDayMath.Snapshot(
+            date = "2026-12-28",
+            baselineTotal = 40_000L,
+            lastTotal = 40_100L,
+            todaySteps = 100
+        )
+        val stale = StepDayMath.onReading(before, "2026-12-28", 40_092L)
+        assertEquals(100, stale.todaySteps)
+        assertEquals(before, stale.snapshot)
+        val duplicate = StepDayMath.onReading(before, "2026-12-28", 40_100L)
+        assertEquals(100, duplicate.todaySteps)
+        val later = StepDayMath.onReading(before, "2026-12-28", 40_112L)
+        assertEquals(112, later.todaySteps)
+    }
+
+    @Test
     fun dayChangeClosesYesterday() {
         val before = StepDayMath.Snapshot(
             date = "2026-12-27",
