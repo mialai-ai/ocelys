@@ -203,8 +203,8 @@ class ScrollPanelOverlayController(
             gravity = Gravity.CENTER
             text = service.getString(R.string.scroll_panel_mode_edge)
         }
-        val track = TrackView(service) { newFraction, released, fingerY ->
-            onDrag(newFraction, released, fingerY)
+        val track = TrackView(service) { newFraction, released, fingerX, fingerY ->
+            onDrag(newFraction, released, fingerX, fingerY)
         }.apply {
             contentDescription =
                 service.getString(R.string.scroll_panel_track_desc)
@@ -320,16 +320,16 @@ class ScrollPanelOverlayController(
      * créée au premier toucher du panneau et retirée dès la fin du
      * flux. Aucun minuteur de dessin, invalidation bornée au rail.
      */
-    private fun showHaloRail(targetFraction: Float, fingerY: Float) {
+    private fun showHaloRail(targetFraction: Float, fingerX: Float, fingerY: Float) {
         handler.removeCallbacks(haloRailTimeout)
         handler.postDelayed(haloRailTimeout, HALO_RAIL_MAX_MS)
         val existing = haloRailView
         if (existing != null) {
-            existing.update(targetFraction, fingerY)
+            existing.update(targetFraction, fingerX, fingerY, positionKnown)
             return
         }
         val view = HaloRailView(service).apply {
-            update(targetFraction, fingerY)
+            update(targetFraction, fingerX, fingerY, positionKnown)
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -355,7 +355,12 @@ class ScrollPanelOverlayController(
         runCatching { windowManager.removeView(view) }
     }
 
-    private fun onDrag(newFraction: Float, released: Boolean, fingerY: Float) {
+    private fun onDrag(
+        newFraction: Float,
+        released: Boolean,
+        fingerX: Float,
+        fingerY: Float
+    ) {
         dragging = !released
         fraction = newFraction.coerceIn(0f, 1f)
         trackView?.fraction = fraction
@@ -367,7 +372,7 @@ class ScrollPanelOverlayController(
                 dragging = dragging
             )
         ) {
-            showHaloRail(fraction, fingerY)
+            showHaloRail(fraction, fingerX, fingerY)
         }
         if (positionKnown) updatePositionLabel()
         resetAutoClose()
@@ -713,7 +718,7 @@ class ScrollPanelOverlayController(
     /** Piste verticale + curseur estimé, saisissable au doigt. */
     private class TrackView(
         context: Context,
-        private val onDrag: (Float, Boolean, Float) -> Unit
+        private val onDrag: (Float, Boolean, Float, Float) -> Unit
     ) : View(context) {
         init {
             // Issue #25 : surface explicitement cliquable, le
@@ -757,6 +762,7 @@ class ScrollPanelOverlayController(
         // puis glisse de même. Relâchement et annulation envoient
         // la position finale une seule fois.
         private var grabOffsetY: Float = 0f
+        private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
 
         private companion object {
             const val GRAB_RADIUS_DP = 36f
@@ -766,6 +772,7 @@ class ScrollPanelOverlayController(
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     parent?.requestDisallowInterceptTouchEvent(true)
+                    activePointerId = event.getPointerId(0)
                     val thumbY = yFor(fraction)
                     grabOffsetY = if (
                         kotlin.math.abs(event.y - thumbY) <=
@@ -775,23 +782,48 @@ class ScrollPanelOverlayController(
                     } else {
                         0f
                     }
-                    onDrag(fractionFor(event.y - grabOffsetY), false, event.rawY)
+                    onDrag(
+                        fractionFor(event.y - grabOffsetY),
+                        false,
+                        event.rawX,
+                        event.rawY
+                    )
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    val index = event.findPointerIndex(activePointerId)
+                    if (index < 0) return true
                     parent?.requestDisallowInterceptTouchEvent(true)
-                    onDrag(fractionFor(event.y - grabOffsetY), false, event.rawY)
+                    onDrag(
+                        fractionFor(event.getY(index) - grabOffsetY),
+                        false,
+                        event.rawX + event.getX(index) - event.x,
+                        event.rawY + event.getY(index) - event.y
+                    )
                     return true
                 }
-                MotionEvent.ACTION_UP -> {
-                    performClick()
-                    onDrag(fractionFor(event.y - grabOffsetY), true, event.rawY)
-                    grabOffsetY = 0f
-                    return true
-                }
+                MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> {
-                    onDrag(fractionFor(event.y - grabOffsetY), true, event.rawY)
+                    val index = event.findPointerIndex(activePointerId)
+                    if (index >= 0) {
+                        if (event.actionMasked == MotionEvent.ACTION_UP) {
+                            performClick()
+                        }
+                        onDrag(
+                            fractionFor(event.getY(index) - grabOffsetY),
+                            true,
+                            event.rawX + event.getX(index) - event.x,
+                            event.rawY + event.getY(index) - event.y
+                        )
+                    }
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
                     grabOffsetY = 0f
+                    return true
+                }
+                MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    // Second doigt ignoré : le flux reste au pointeur
+                    // ayant reçu ACTION_DOWN, sans saut de position.
                     return true
                 }
             }
@@ -822,7 +854,9 @@ class ScrollPanelOverlayController(
     private class HaloRailView(context: Context) : View(context) {
         private val density = resources.displayMetrics.density
         private var fraction: Float = 0.5f
+        private var fingerX: Float = 0f
         private var fingerY: Float = 0f
+        private var positionKnown: Boolean = false
         private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(110, 255, 255, 255)
             strokeWidth = 4f * density
@@ -851,12 +885,19 @@ class ScrollPanelOverlayController(
             textAlign = Paint.Align.CENTER
         }
 
-        fun update(newFraction: Float, newFingerY: Float) {
+        fun update(
+            newFraction: Float,
+            newFingerX: Float,
+            newFingerY: Float,
+            known: Boolean
+        ) {
             val oldY = ScrollPanelHaloRailGeometry.thumbY(
                 fraction, height.toFloat()
             )
             fraction = newFraction.coerceIn(0f, 1f)
+            fingerX = newFingerX
             fingerY = newFingerY
+            positionKnown = known
             if (width <= 0 || height <= 0) {
                 invalidate()
                 return
@@ -867,7 +908,8 @@ class ScrollPanelOverlayController(
             val pad = (56f * density).toInt()
             invalidate(
                 Rect(
-                    (width - 112f * density).toInt().coerceAtLeast(0),
+                    (minOf(width - 112f * density, fingerX - pad)).toInt()
+                        .coerceAtLeast(0),
                     (minOf(oldY, newY, fingerY) - pad).toInt()
                         .coerceAtLeast(0),
                     width,
@@ -890,6 +932,9 @@ class ScrollPanelOverlayController(
             canvas.drawCircle(railX, thumbY, 13f * density, thumbPaint)
             canvas.drawCircle(railX, thumbY, 13f * density, thumbRingPaint)
 
+            canvas.drawCircle(fingerX, fingerY, 24f * density, thumbRingPaint)
+            canvas.drawCircle(fingerX, fingerY, 5f * density, thumbPaint)
+
             val bubbleCenterY = ScrollPanelHaloRailGeometry.bubbleCenterY(
                 fingerY, height.toFloat(), density
             )
@@ -905,7 +950,11 @@ class ScrollPanelOverlayController(
             canvas.drawRoundRect(
                 bubble, 20f * density, 20f * density, bubblePaint
             )
-            val label = "≈ ${(fraction * 100f).roundToInt()} %"
+            val label = if (positionKnown) {
+                "≈ ${(fraction * 100f).roundToInt()} %"
+            } else {
+                "?"
+            }
             val textY = bubbleCenterY -
                 (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(label, bubble.centerX(), textY, textPaint)

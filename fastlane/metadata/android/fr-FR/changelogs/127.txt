@@ -1,0 +1,1 @@
+Panneau de défilement : anneau sous le doigt dans le rail hors panneau, pourcentage seulement quand la position est connue, second doigt ignoré sans saut du curseur. Le panneau garde le flux tactile, le rail reste non tactile.

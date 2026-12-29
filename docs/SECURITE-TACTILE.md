@@ -18,7 +18,11 @@ clavier compris.
   plus large que la surface visible : fenêtre de dessin non
   tactile, relais tactile borné à la pilule, commençant sous le
   bord haut pour que le volet de notifications descende à gauche,
-  au centre et à droite, au repos, en pulse et déployée.
+  au centre et à droite, au repos, en pulse et déployée. Même
+  découplage pour le panneau de défilement : le panneau reçoit le
+  premier toucher et garde le flux, le rail/curseur hors panneau est
+  dessiné dans une fenêtre plein écran non tactile pendant le seul
+  glissement, retirée au relâchement ou à l'annulation.
 - Surfaces temporaires : fermeture automatique (menus d'éléments
   ~20 s, panneaux ~90 s), retrait si le service s'arrête ou plante.
 - Géométrie comme un seul invariant : contenu mesuré, bornes de

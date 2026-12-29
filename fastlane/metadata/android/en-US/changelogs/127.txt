@@ -1,0 +1,1 @@
+Scroll panel: ring under the finger in the rail outside the panel, percentage only when the position is known, second finger ignored without the cursor jumping. The panel keeps the touch stream, the rail stays non-touchable.
