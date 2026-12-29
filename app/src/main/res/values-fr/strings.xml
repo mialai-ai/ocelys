@@ -1063,8 +1063,8 @@
     <string name="app_face_id_unavailable">App Face ID nécessite le journal système, qu\'Ocelys ne lit pas. Ce n\'est pas disponible dans Ocelys.</string>
     <!-- Indépendance Orbit Touch (1.0.0-refonte.3) -->
     <string name="orbit_independent_title">Projet indépendant</string>
-    <string name="orbit_independent_body">Ocelys est un projet indépendant, développé par Miai avec l\'aide d\'une IA. Il n\'est ni affilié à Smart Island, Aura Island ou Side Dock, ni approuvé ou soutenu par ces projets ou leurs auteurs.</string>
-    <string name="orbit_credits_body">Le code dérivé de Smart Island (© Animesh Gupta, agupta07505) est utilisé sous licence GPL-3.0, en-têtes et crédits d\'origine conservés. Aura Island (pixelpulsegb, MIT) et Side Dock / Arc sont créditées comme inspirations. Aucune permission Internet dans Ocelys.</string>
+    <string name="orbit_independent_body">Ocelys est un projet indépendant, développé par Miai avec l\'aide d\'une IA. Il n\'est ni affilié à Smart Island, Aura Island, Side Dock ou Halo, ni approuvé ou soutenu par ces projets ou leurs auteurs.</string>
+    <string name="orbit_credits_body">Le code dérivé de Smart Island (© Animesh Gupta, agupta07505) est utilisé sous licence GPL-3.0, en-têtes et crédits d\'origine conservés. Aura Island (pixelpulsegb, MIT), Side Dock / Arc et Halo (Yogesh Paliyal, MIT, principe de flux tactile seulement, aucun code repris) sont crédités comme inspirations. Aucune permission Internet dans Ocelys.</string>
     <string name="orbit_ai_notice">Attention : Code généré par IA</string>
     <string name="support_independent_note">Ocelys est indépendant : l\'assistance et les rapports de bug vont au dépôt Ocelys, pas à Smart Island, Aura Island ou Side Dock.</string>
     <string name="about_orbit_repo">Dépôt Ocelys</string>
@@ -2650,6 +2650,8 @@
     <string name="scroll_panel_position_unknown">Position inconnue</string>
     <string name="scroll_panel_mode_edge">Barre de l\'app : essai au bord</string>
     <string name="scroll_panel_mode_fallback">Repli proportionnel</string>
+    <string name="scroll_panel_halo_rail">Rail curseur hors panneau</string>
+    <string name="scroll_panel_halo_rail_desc">Pendant le glissement, dessine le rail et le pourcentage au bord droit dans une fenêtre non tactile. Le panneau garde tout le flux tactile, les zones voisines ne reçoivent pas le geste.</string>
     <string name="scroll_panel_try">Essayer le panneau de défilement</string>
     <string name="scroll_panel_close">Fermer le panneau de défilement</string>
     <string name="scroll_panel_track_desc">Poignée de défilement : glisser verticalement</string>

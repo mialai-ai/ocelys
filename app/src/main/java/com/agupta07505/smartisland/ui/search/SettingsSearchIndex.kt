@@ -837,6 +837,12 @@ private fun SearchIndexBuilder.addOcelysEntries() {
         listOf("une main", "one hand", "pointeur", "pointer", "curseur", "cursor", "pave", "trackpad", "pouce", "thumb"), "tools.oneHand"
     )
     add(
+        "tools.scrollPanel", str(R.string.scroll_panel_title),
+        detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
+        Icons.Rounded.TouchApp, str(R.string.scroll_panel_desc),
+        listOf("defilement", "scroll", "scrollbar", "barre de defilement", "curseur", "rail", "halo"), "tools.scrollPanel"
+    )
+    add(
         "tools.profiles", str(R.string.tools_profiles_title),
         detail(FeatureDetailSection.Tools), str(R.string.home_tools_title),
         Icons.Rounded.PlaylistPlay, str(R.string.tools_profiles_desc),

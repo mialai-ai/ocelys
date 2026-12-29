@@ -1,5 +1,6 @@
 package com.agupta07505.smartisland.service
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,59 @@ class ScrollPanelOutsideTouchPolicyTest {
                 dragging = false, injectInFlight = false,
                 hasPending = false, msSinceInjectActivity = 300L
             )
+        )
+    }
+
+    @Test
+    fun haloRailOnlyWhilePanelDrags() {
+        assertTrue(
+            ScrollPanelHaloRailGeometry.shouldShow(
+                enabled = true, panelOpen = true, dragging = true
+            )
+        )
+        assertFalse(
+            ScrollPanelHaloRailGeometry.shouldShow(
+                enabled = false, panelOpen = true, dragging = true
+            )
+        )
+        assertFalse(
+            ScrollPanelHaloRailGeometry.shouldShow(
+                enabled = true, panelOpen = false, dragging = true
+            )
+        )
+        assertFalse(
+            ScrollPanelHaloRailGeometry.shouldShow(
+                enabled = true, panelOpen = true, dragging = false
+            )
+        )
+    }
+
+    @Test
+    fun haloRailGeometryStaysOnScreen() {
+        assertEquals(
+            80f,
+            ScrollPanelHaloRailGeometry.thumbY(0f, 1000f),
+            0.001f
+        )
+        assertEquals(
+            500f,
+            ScrollPanelHaloRailGeometry.thumbY(0.5f, 1000f),
+            0.001f
+        )
+        assertEquals(
+            920f,
+            ScrollPanelHaloRailGeometry.thumbY(1f, 1000f),
+            0.001f
+        )
+        assertEquals(
+            48f,
+            ScrollPanelHaloRailGeometry.bubbleCenterY(-100f, 1000f, 2f),
+            0.001f
+        )
+        assertEquals(
+            952f,
+            ScrollPanelHaloRailGeometry.bubbleCenterY(1200f, 1000f, 2f),
+            0.001f
         )
     }
 

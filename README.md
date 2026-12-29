@@ -150,7 +150,7 @@ Détail complet : [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) et [THIRD_PARTY_N
 >
 > Ce projet a été entièrement développé **avec l'aide d'une intelligence artificielle**. Le code, la documentation et les décisions de conception ont été générés ou assistés par IA.
 
-Ocelys est un projet indépendant, non affilié à Smart Island, Aura Island, Side Dock, Breezy Weather, Tasks.org, Kvaesitso ou Cuscon. Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les crédits complets.
+Ocelys est un projet indépendant, non affilié à Smart Island, Aura Island, Side Dock, Breezy Weather, Tasks.org, Kvaesitso, Cuscon ou Halo. Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les crédits complets.
 
 ---
 

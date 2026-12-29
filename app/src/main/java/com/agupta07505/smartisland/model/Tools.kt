@@ -367,6 +367,12 @@ data class ToolsSettings(
     val oneHandEnabled: Boolean = false,
     /** BUG-075 : panneau de défilement opt-in, désactivé par défaut. */
     val scrollPanelEnabled: Boolean = false,
+    /**
+     * Rail de défilement dessiné hors panneau pendant le glissement
+     * (principe de flux tactile inspiré de Halo, aucun code repris).
+     * Activé par défaut dans le panneau déjà opt-in, désactivable.
+     */
+    val scrollPanelHaloRailEnabled: Boolean = true,
     val oneHandSide: OneHandSide = OneHandSide.Right,
     /** Sensibilité du pavé : déplacement du curseur par rapport au pouce. */
     val oneHandSensitivity: Float = 1.6f,
@@ -638,6 +644,7 @@ data class ToolsSettings(
         put("noVibrationInDndMode", noVibrationInDndMode)
         put("oneHandEnabled", oneHandEnabled)
         put("scrollPanelEnabled", scrollPanelEnabled)
+        put("scrollPanelHaloRailEnabled", scrollPanelHaloRailEnabled)
         put("oneHandSide", oneHandSide.name)
         put("oneHandSensitivity", oneHandSensitivity.toDouble())
         put("oneHandSizeDp", oneHandSizeDp.toDouble())
@@ -837,6 +844,8 @@ data class ToolsSettings(
                     json.boolOr("noVibrationInDndMode", false),
                 oneHandEnabled = json.boolOr("oneHandEnabled", false),
                 scrollPanelEnabled = json.boolOr("scrollPanelEnabled", false),
+                scrollPanelHaloRailEnabled =
+                    json.boolOr("scrollPanelHaloRailEnabled", true),
                 oneHandSide = OneHandSide.entries.firstOrNull {
                     it.name == json.optString("oneHandSide", "")
                 } ?: OneHandSide.Right,

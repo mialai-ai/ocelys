@@ -6,7 +6,7 @@
 
 **Ocelys est un projet indépendant, développé par Mialai avec l'aide
 d'une IA. Il n'est ni affilié à Smart Island, Aura Island, Side Dock,
-Breezy Weather, Tasks.org, Kvaesitso ou Cuscon, ni approuvé ou soutenu
+Breezy Weather, Tasks.org, Kvaesitso, Cuscon ou Halo, ni approuvé ou soutenu
 par ces projets ou leurs auteurs.** Les crédits ci-dessous sont une
 attribution de licence et d'inspiration, pas un soutien de ces projets
 envers Ocelys. Leurs noms ne sont cités qu'à titre de crédit et de
@@ -39,6 +39,12 @@ aucun texte propriétaire n'est repris.
   repris.
 - **Morphix et Freefall** (MIT) — étudiés pour la sécurité tactile des
   fenêtres superposées ; aucun code repris.
+- **Halo** — Yogesh Paliyal, MIT. https://github.com/yogeshpaliyal/Halo
+  Principe de flux tactile seulement : la fenêtre ayant reçu
+  ACTION_DOWN garde le geste pendant qu’un menu/curseur est dessiné
+  dans une fenêtre non tactile. Réimplémentation indépendante pour
+  le rail de défilement Ocelys ; aucun code, texte ou asset repris,
+  crédit d’inspiration uniquement, projet non affilié.
 - AndroidX / Jetpack Compose / Material 3 / Hilt / DataStore — Apache-2.0.
 - Polices Inter Display, Lora, Poppins — SIL OFL 1.1 (voir
   `NOTICE.md` et `THIRD_PARTY_FONTS.md`).

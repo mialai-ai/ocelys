@@ -1064,8 +1064,8 @@
     <string name="app_face_id_unavailable">App Face ID needs the system log, which Ocelys does not read. It is not available in Ocelys.</string>
     <!-- Orbit Touch independence (1.0.0-refonte.3) -->
     <string name="orbit_independent_title">Independent project</string>
-    <string name="orbit_independent_body">Ocelys is an independent project, developed by Miai with the help of an AI. It is not affiliated with, endorsed by, or supported by Smart Island, Aura Island, Side Dock, or their authors.</string>
-    <string name="orbit_credits_body">Code derived from Smart Island (© Animesh Gupta, agupta07505) is used under the GPL-3.0 license, with original headers and credits kept. Aura Island (pixelpulsegb, MIT) and Side Dock / Arc are credited as inspiration. No Internet permission in Ocelys.</string>
+    <string name="orbit_independent_body">Ocelys is an independent project, developed by Miai with the help of an AI. It is not affiliated with, endorsed by, or supported by Smart Island, Aura Island, Side Dock, Halo, or their authors.</string>
+    <string name="orbit_credits_body">Code derived from Smart Island (© Animesh Gupta, agupta07505) is used under the GPL-3.0 license, with original headers and credits kept. Aura Island (pixelpulsegb, MIT), Side Dock / Arc, and Halo (Yogesh Paliyal, MIT, touch-stream principle only, no code reused) are credited as inspiration. No Internet permission in Ocelys.</string>
     <string name="orbit_ai_notice">Warning: AI-generated code</string>
     <string name="support_independent_note">Ocelys is independent: support and bug reports go to the Ocelys repository, not to Smart Island, Aura Island, or Side Dock.</string>
     <string name="about_orbit_repo">Ocelys repository</string>
@@ -2651,6 +2651,8 @@
     <string name="scroll_panel_position_unknown">Position unknown</string>
     <string name="scroll_panel_mode_edge">App scrollbar: edge try</string>
     <string name="scroll_panel_mode_fallback">Proportional fallback</string>
+    <string name="scroll_panel_halo_rail">Cursor rail outside the panel</string>
+    <string name="scroll_panel_halo_rail_desc">While dragging, draws the rail and percentage at the right edge in a non-touchable window. The panel keeps the whole touch stream, neighbouring zones do not receive the gesture.</string>
     <string name="scroll_panel_try">Try the scroll panel</string>
     <string name="scroll_panel_close">Fermer le panneau de défilement</string>
     <string name="scroll_panel_track_desc">Poignée de défilement : glisser verticalement</string>

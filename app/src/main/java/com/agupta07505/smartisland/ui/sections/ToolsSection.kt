@@ -904,6 +904,15 @@ private fun ScrollPanelCard(tools: ToolsSettings, update: (ToolsSettings) -> Uni
                 onCheckedChange = { update(tools.copy(scrollPanelEnabled = it)) },
                 searchKey = "tools.scrollPanel"
             )
+            AppSwitchRow(
+                title = stringResource(R.string.scroll_panel_halo_rail),
+                subtitle = stringResource(R.string.scroll_panel_halo_rail_desc),
+                checked = tools.scrollPanelHaloRailEnabled,
+                onCheckedChange = {
+                    update(tools.copy(scrollPanelHaloRailEnabled = it))
+                },
+                searchKey = "tools.scrollPanel.haloRail"
+            )
             Button(
                 onClick = {
                     sendDemoAction(

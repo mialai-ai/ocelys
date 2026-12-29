@@ -44,5 +44,6 @@ adaptées : pilule divisée, règles contextuelles, anti-marquage),
 Side Dock / Arc (menu en arc et dock, optionnels), Breezy Weather
 et Tasks.org (intégrations locales opt-in), Kvaesitso (principe
 d'intégrations locales), Morphix et Freefall (étudiés pour la
-sécurité tactile, mode sans accessibilité écarté). Détail des
+sécurité tactile, mode sans accessibilité écarté), Halo (MIT,
+principe de flux tactile du rail de défilement, aucun code repris). Détail des
 licences : `THIRD_PARTY_NOTICES.md` et `DEPENDENCIES.md`.

@@ -32,6 +32,15 @@
  * non focalisable, fermeture croix/extérieur/re-déclenchement/auto
  * 30 s, urgence et écran éteint coupent tout. Aucun sondage : l'arbre
  * n'est parcouru qu'à l'ouverture et pendant le glissement actif.
+ *
+ * Principe de flux tactile inspiré de Halo (Yogesh Paliyal, MIT,
+ * aucun code ni asset repris) : le panneau reçoit ACTION_DOWN et
+ * garde donc tout le flux, même si le doigt sort de sa fenêtre ;
+ * pendant le glissement, un rail/curseur est seulement dessiné hors
+ * panneau, au bord droit, dans une seconde fenêtre plein écran
+ * FLAG_NOT_TOUCHABLE. Elle ne reçoit aucun toucher, ne donne le
+ * geste à aucune zone voisine, et disparaît au relâchement, à
+ * l'annulation, à la fermeture ou après un délai maximal.
  */
 
 package com.agupta07505.smartisland.service
@@ -45,6 +54,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -78,6 +88,7 @@ class ScrollPanelOverlayController(
     private var settings: ToolsSettings = ToolsSettings.Default
     private var allowed: Boolean = true
     private var panelView: View? = null
+    private var haloRailView: HaloRailView? = null
     private var trackView: TrackView? = null
     private var positionLabel: TextView? = null
     private var modeLabel: TextView? = null
@@ -106,6 +117,7 @@ class ScrollPanelOverlayController(
     val isOpen: Boolean get() = panelView != null
 
     private val autoClose = Runnable { close() }
+    private val haloRailTimeout = Runnable { hideHaloRail() }
 
     fun toggle() {
         if (isOpen) {
@@ -129,6 +141,8 @@ class ScrollPanelOverlayController(
                 EmergencyStop.isStopped(service))
         ) {
             close()
+        } else if (!updated.scrollPanelHaloRailEnabled) {
+            hideHaloRail()
         }
     }
 
@@ -137,6 +151,7 @@ class ScrollPanelOverlayController(
     fun removeAll() = close()
 
     fun close() {
+        hideHaloRail()
         handler.removeCallbacks(autoClose)
         handler.removeCallbacks(pendingFlush)
         injectGeneration++
@@ -188,8 +203,8 @@ class ScrollPanelOverlayController(
             gravity = Gravity.CENTER
             text = service.getString(R.string.scroll_panel_mode_edge)
         }
-        val track = TrackView(service) { newFraction, released ->
-            onDrag(newFraction, released)
+        val track = TrackView(service) { newFraction, released, fingerY ->
+            onDrag(newFraction, released, fingerY)
         }.apply {
             contentDescription =
                 service.getString(R.string.scroll_panel_track_desc)
@@ -300,10 +315,60 @@ class ScrollPanelOverlayController(
         }
     }
 
-    private fun onDrag(newFraction: Float, released: Boolean) {
+    /**
+     * Dessin seul, hors panneau : fenêtre plein écran non tactile,
+     * créée au premier toucher du panneau et retirée dès la fin du
+     * flux. Aucun minuteur de dessin, invalidation bornée au rail.
+     */
+    private fun showHaloRail(targetFraction: Float, fingerY: Float) {
+        handler.removeCallbacks(haloRailTimeout)
+        handler.postDelayed(haloRailTimeout, HALO_RAIL_MAX_MS)
+        val existing = haloRailView
+        if (existing != null) {
+            existing.update(targetFraction, fingerY)
+            return
+        }
+        val view = HaloRailView(service).apply {
+            update(targetFraction, fingerY)
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        if (runCatching { windowManager.addView(view, params) }.isSuccess) {
+            haloRailView = view
+        } else {
+            handler.removeCallbacks(haloRailTimeout)
+        }
+    }
+
+    private fun hideHaloRail() {
+        handler.removeCallbacks(haloRailTimeout)
+        val view = haloRailView ?: return
+        haloRailView = null
+        runCatching { windowManager.removeView(view) }
+    }
+
+    private fun onDrag(newFraction: Float, released: Boolean, fingerY: Float) {
         dragging = !released
         fraction = newFraction.coerceIn(0f, 1f)
         trackView?.fraction = fraction
+        if (released) {
+            hideHaloRail()
+        } else if (ScrollPanelHaloRailGeometry.shouldShow(
+                enabled = settings.scrollPanelHaloRailEnabled,
+                panelOpen = isOpen,
+                dragging = dragging
+            )
+        ) {
+            showHaloRail(fraction, fingerY)
+        }
         if (positionKnown) updatePositionLabel()
         resetAutoClose()
         val now = System.currentTimeMillis()
@@ -648,7 +713,7 @@ class ScrollPanelOverlayController(
     /** Piste verticale + curseur estimé, saisissable au doigt. */
     private class TrackView(
         context: Context,
-        private val onDrag: (Float, Boolean) -> Unit
+        private val onDrag: (Float, Boolean, Float) -> Unit
     ) : View(context) {
         init {
             // Issue #25 : surface explicitement cliquable, le
@@ -710,22 +775,22 @@ class ScrollPanelOverlayController(
                     } else {
                         0f
                     }
-                    onDrag(fractionFor(event.y - grabOffsetY), false)
+                    onDrag(fractionFor(event.y - grabOffsetY), false, event.rawY)
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     parent?.requestDisallowInterceptTouchEvent(true)
-                    onDrag(fractionFor(event.y - grabOffsetY), false)
+                    onDrag(fractionFor(event.y - grabOffsetY), false, event.rawY)
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
                     performClick()
-                    onDrag(fractionFor(event.y - grabOffsetY), true)
+                    onDrag(fractionFor(event.y - grabOffsetY), true, event.rawY)
                     grabOffsetY = 0f
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    onDrag(fractionFor(event.y - grabOffsetY), true)
+                    onDrag(fractionFor(event.y - grabOffsetY), true, event.rawY)
                     grabOffsetY = 0f
                     return true
                 }
@@ -748,8 +813,108 @@ class ScrollPanelOverlayController(
         }
     }
 
+    /**
+     * Rail dessiné au bord droit, hors du panneau tactile. Cette vue
+     * vit dans une fenêtre FLAG_NOT_TOUCHABLE : elle ne peut ni
+     * recevoir le flux commencé dans le panneau, ni le transmettre
+     * aux zones de bord voisines.
+     */
+    private class HaloRailView(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private var fraction: Float = 0.5f
+        private var fingerY: Float = 0f
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(110, 255, 255, 255)
+            strokeWidth = 4f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(64, 224, 255)
+            strokeWidth = 4f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+        }
+        private val thumbRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(64, 224, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = 3f * density
+        }
+        private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(235, 18, 18, 22)
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 15f * density
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+
+        fun update(newFraction: Float, newFingerY: Float) {
+            val oldY = ScrollPanelHaloRailGeometry.thumbY(
+                fraction, height.toFloat()
+            )
+            fraction = newFraction.coerceIn(0f, 1f)
+            fingerY = newFingerY
+            if (width <= 0 || height <= 0) {
+                invalidate()
+                return
+            }
+            val newY = ScrollPanelHaloRailGeometry.thumbY(
+                fraction, height.toFloat()
+            )
+            val pad = (56f * density).toInt()
+            invalidate(
+                Rect(
+                    (width - 112f * density).toInt().coerceAtLeast(0),
+                    (minOf(oldY, newY, fingerY) - pad).toInt()
+                        .coerceAtLeast(0),
+                    width,
+                    (maxOf(oldY, newY, fingerY) + pad).toInt()
+                )
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (width <= 0 || height <= 0) return
+            val railX = width - 18f * density
+            val top = ScrollPanelHaloRailGeometry.railTop(height.toFloat())
+            val bottom = ScrollPanelHaloRailGeometry.railBottom(height.toFloat())
+            val thumbY = ScrollPanelHaloRailGeometry.thumbY(
+                fraction, height.toFloat()
+            )
+            canvas.drawLine(railX, top, railX, bottom, trackPaint)
+            canvas.drawLine(railX, top, railX, thumbY, progressPaint)
+            canvas.drawCircle(railX, thumbY, 13f * density, thumbPaint)
+            canvas.drawCircle(railX, thumbY, 13f * density, thumbRingPaint)
+
+            val bubbleCenterY = ScrollPanelHaloRailGeometry.bubbleCenterY(
+                fingerY, height.toFloat(), density
+            )
+            val bubbleWidth = 72f * density
+            val bubbleHeight = 40f * density
+            val bubbleRight = railX - 24f * density
+            val bubble = RectF(
+                bubbleRight - bubbleWidth,
+                bubbleCenterY - bubbleHeight / 2f,
+                bubbleRight,
+                bubbleCenterY + bubbleHeight / 2f
+            )
+            canvas.drawRoundRect(
+                bubble, 20f * density, 20f * density, bubblePaint
+            )
+            val label = "≈ ${(fraction * 100f).roundToInt()} %"
+            val textY = bubbleCenterY -
+                (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(label, bubble.centerX(), textY, textPaint)
+        }
+    }
+
     companion object {
         private const val AUTO_CLOSE_MS = 30_000L
+        private const val HALO_RAIL_MAX_MS = 15_000L
         private const val INJECT_THROTTLE_MS = 110L
         private const val MIN_DELTA = 0.003f
         private const val MAX_NODES = 800
@@ -774,4 +939,32 @@ internal object ScrollPanelOutsideTouchPolicy {
     ): Boolean =
         !dragging && !injectInFlight && !hasPending &&
             msSinceInjectActivity >= INJECT_GRACE_MS
+}
+
+/**
+ * Géométrie pure du rail dessiné hors panneau. Le rail suit les
+ * mêmes bornes verticales que le glissement injecté au bord
+ * (8 % à 92 % de la hauteur), la bulle suit le doigt sans sortir
+ * de l'écran. Aucune fenêtre tactile n'est créée ici.
+ */
+internal object ScrollPanelHaloRailGeometry {
+    fun shouldShow(enabled: Boolean, panelOpen: Boolean, dragging: Boolean): Boolean =
+        enabled && panelOpen && dragging
+
+    fun railTop(screenHeight: Float): Float = screenHeight * 0.08f
+
+    fun railBottom(screenHeight: Float): Float = screenHeight * 0.92f
+
+    fun thumbY(fraction: Float, screenHeight: Float): Float =
+        railTop(screenHeight) +
+            fraction.coerceIn(0f, 1f) *
+            (railBottom(screenHeight) - railTop(screenHeight))
+
+    fun bubbleCenterY(fingerY: Float, screenHeight: Float, density: Float): Float {
+        val halfBubble = 24f * density
+        return fingerY.coerceIn(
+            halfBubble,
+            maxOf(halfBubble, screenHeight - halfBubble)
+        )
+    }
 }
