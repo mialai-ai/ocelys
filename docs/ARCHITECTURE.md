@@ -91,7 +91,7 @@ refusées sans modifier les réglages. Les consentements sensibles
   complète dans `LICENSE`, source complète dans ce dépôt. Ocelys
   est distribué sous GPL-3.0, compatible avec cette reprise.
 - **Idées et inspiration, aucun code repris** : Aura Island (MIT),
-  Side Dock / Arc, Kvaesitso, Morphix, Freefall et Halo (MIT, principe de flux tactile du rail de défilement seulement, aucun code repris).
+  Side Dock / Arc, Kvaesitso, Morphix, Freefall et Halo (MIT, principe de flux tactile du rail de défilement et de la bulle orbitale seulement, aucun code repris).
 - **Intégrations locales via interfaces publiques** : Breezy
   Weather (LGPL-3.0, partage local Gadgetbridge) et Tasks.org
   (GPL-3.0, fournisseur de contenu OpenTasks, carte île en lecture

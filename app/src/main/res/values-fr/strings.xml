@@ -1319,7 +1319,7 @@
 
     <!-- Éléments flottants (1.0.0-refonte.9) -->
     <string name="home_elements_title">Éléments</string>
-    <string name="home_elements_desc">Boutons et barres flottants, menu en arc et dock</string>
+    <string name="home_elements_desc">Boutons et barres flottants, menu en arc, dock et bulle orbitale</string>
     <string name="detail_title_elements">Éléments</string>
     <string name="elements_desc">Boutons et barres flottants, menus en arc et docks. Tout est optionnel, chaque élément s\'active séparément, et rien ne s\'affiche tant que vous ne l\'activez pas. Les actions viennent du catalogue partagé.</string>
     <string name="elements_enable">Afficher les éléments flottants</string>
@@ -1331,12 +1331,16 @@
     <string name="elements_add_bar">Barre</string>
     <string name="elements_add_arc">Menu en arc</string>
     <string name="elements_add_dock">Dock</string>
-    <string name="elements_empty">Aucun élément pour l\'instant. Ajoutez un bouton, une barre, un menu en arc ou un dock ci-dessus ; il restera masqué tant que vous ne l\'activez pas.</string>
+    <string name="elements_add_orbit">Bulle orbitale</string>
+    <string name="elements_empty">Aucun élément pour l\'instant. Ajoutez un bouton, une barre, un menu en arc, un dock ou une bulle orbitale ci-dessus ; il restera masqué tant que vous ne l\'activez pas.</string>
     <string name="elements_max_reached">Nombre maximum d\'éléments atteint.</string>
     <string name="elements_type_button">Bouton flottant</string>
     <string name="elements_type_bar">Barre flottante</string>
     <string name="elements_type_arc">Menu en arc</string>
     <string name="elements_type_dock">Dock</string>
+    <string name="elements_type_orbit">Bulle orbitale</string>
+    <string name="elements_orbit_desc">Maintenez la bulle, glissez vers une entrée, relâchez pour l’exécuter. Relâcher près de la bulle annule. Glissez vite pour la déplacer ; elle se range au bord le plus proche. Les actions d’appui et de double appui restent réglables ci-dessous.</string>
+    <string name="elements_slider_orbit_hold">Maintien avant ouverture du menu</string>
     <string name="elements_unnamed">%1$s %2$d</string>
     <string name="elements_enabled">Activé</string>
     <string name="elements_edit">Modifier</string>

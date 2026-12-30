@@ -1319,7 +1319,7 @@
 
     <!-- Floating elements (1.0.0-refonte.9) -->
     <string name="home_elements_title">Elements</string>
-    <string name="home_elements_desc">Floating buttons and bars, arc menu and dock</string>
+    <string name="home_elements_desc">Floating buttons and bars, arc menu, dock and orbit bubble</string>
     <string name="detail_title_elements">Elements</string>
     <string name="elements_desc">Floating buttons and bars, arc menus and docks. Everything is optional, each element can be enabled separately, and nothing is shown until you enable it. Actions come from the shared catalog.</string>
     <string name="elements_enable">Show floating elements</string>
@@ -1331,12 +1331,16 @@
     <string name="elements_add_bar">Bar</string>
     <string name="elements_add_arc">Arc menu</string>
     <string name="elements_add_dock">Dock</string>
-    <string name="elements_empty">No element yet. Add a button, a bar, an arc menu or a dock above; it stays hidden until you enable it.</string>
+    <string name="elements_add_orbit">Orbit bubble</string>
+    <string name="elements_empty">No element yet. Add a button, a bar, an arc menu, a dock or an orbit bubble above; it stays hidden until you enable it.</string>
     <string name="elements_max_reached">Maximum number of elements reached.</string>
     <string name="elements_type_button">Floating button</string>
     <string name="elements_type_bar">Floating bar</string>
     <string name="elements_type_arc">Arc menu</string>
     <string name="elements_type_dock">Dock</string>
+    <string name="elements_type_orbit">Orbit bubble</string>
+    <string name="elements_orbit_desc">Hold the bubble, slide to an entry, release to run it. Release near the bubble to cancel. Drag quickly to move it; it snaps to the nearest edge. Tap and double-tap actions remain configurable below.</string>
+    <string name="elements_slider_orbit_hold">Hold before menu opens</string>
     <string name="elements_unnamed">%1$s %2$d</string>
     <string name="elements_enabled">Enabled</string>
     <string name="elements_edit">Edit</string>

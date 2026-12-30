@@ -193,7 +193,16 @@ object GestureMemoBuilder {
     /** Déclencheurs d'un élément, dans l'ordre des réglages. */
     fun elementTriggers(
         element: FloatingElement
-    ): List<Pair<GestureTrigger, GestureActionChoice>> = listOf(
+    ): List<Pair<GestureTrigger, GestureActionChoice>> = if (
+        element.isOrbitBubble
+    ) {
+        // Maintien-glisser-relâcher ouvre le menu : seuls appui et
+        // double appui sont des déclencheurs séparés.
+        listOf(
+            GestureTrigger.TAP to element.tap,
+            GestureTrigger.DOUBLE_TAP to element.doubleTap
+        )
+    } else listOf(
         GestureTrigger.TAP to element.tap,
         GestureTrigger.DOUBLE_TAP to element.doubleTap,
         GestureTrigger.LONG_PRESS to element.longPress,

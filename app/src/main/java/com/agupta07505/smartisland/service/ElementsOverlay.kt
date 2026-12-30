@@ -248,8 +248,9 @@ class ElementsOverlayController(
                 onOpenMenu = { anchorX, anchorY, arcDrag ->
                     openMenu(element, anchorX, anchorY, screenWidth, screenHeight, arcDrag)
                 },
-                onArcDrag = { rawX, rawY -> menuView?.arcDragTo(rawX, rawY) },
+                onArcDrag = { rawX, rawY -> menuView?.arcDragTo(rawX - menuOffsetX, rawY - menuOffsetY) },
                 onArcRelease = { menuView?.arcRelease() },
+                onArcCancel = { closeMenu() },
                 onPositionChanged = onPositionChanged
             )
             view.tag = element
@@ -359,16 +360,42 @@ class ElementsOverlayController(
                 closeMenu()
                 onAction(choice, null)
             },
-            onClose = { closeMenu() }
+            onClose = { closeMenu() },
+            vibration = { vibration },
+            onNeedTouch = {
+                // Sous-menu choisi au relâchement : le menu devient
+                // tactile, borné, pour le second choix.
+                menuView?.let { current ->
+                    val currentParams = current.layoutParams as?
+                        WindowManager.LayoutParams
+                    if (currentParams != null) {
+                        currentParams.flags = currentParams.flags and
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                        currentParams.flags = currentParams.flags or
+                            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                        runCatching {
+                            windowManager.updateViewLayout(current, currentParams)
+                        }
+                    }
+                }
+            }
         )
         val params = overlayParams(menuWidth, menuHeight, menuOffsetX, menuOffsetY)
-        params.flags = params.flags or
-            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        if (arcDrag) {
+            // Maintien-glisser-relâcher : la fenêtre de l'élément,
+            // qui a reçu ACTION_DOWN, garde tout le flux ; ce menu
+            // borné ne fait que dessiner, jamais tactile.
+            params.flags = params.flags or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            params.flags = params.flags or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        }
         runCatching { windowManager.addView(view, params) }
             .onSuccess {
                 BatteryDiagnostics.registerWindow(view, BatterySurface.Elements, params)
                 menuView = view
-                menuHandler.postDelayed(menuAutoClose, 20_000L)
+                menuHandler.postDelayed(menuAutoClose, if (arcDrag) 15_000L else 20_000L)
             }
     }
 
@@ -424,6 +451,7 @@ private class ElementView(
     private val onOpenMenu: (Float, Float, Boolean) -> Unit,
     private val onArcDrag: (Float, Float) -> Unit,
     private val onArcRelease: () -> Unit,
+    private val onArcCancel: () -> Unit = {},
     private val onPositionChanged: (FloatingElement, Float, Float) -> Unit
 ) : View(context) {
 
@@ -485,6 +513,7 @@ private class ElementView(
     private var longFired = false
     private var swipeFired = false
     private var arcOpened = false
+    private var orbitOpened = false
     private var snapped = false
     private var pendingTapAtMs = 0L
     private var swipeCandidate: GestureActionChoice? = null
@@ -503,7 +532,7 @@ private class ElementView(
     // Appui et double appui inchangés ; appui long montré avec sa
     // progression, déclenché à l'échéance comme avant.
     private val previewActive: Boolean
-        get() = previewEnabled && !element.isHandle
+        get() = previewEnabled && !element.isHandle && !element.isOrbitBubble
     private var previewBubble: GesturePreviewBubble? = null
     private var previewKey: String? = null
     private var previewTools:
@@ -865,6 +894,13 @@ private class ElementView(
     private val longPressRunnable = Runnable {
         if (dragging || swipeFired) return@Runnable
         dismissPreview()
+        if (element.isOrbitBubble && element.menuEntries.isNotEmpty()) {
+            orbitOpened = true
+            longFired = true
+            haptic()
+            openMenu(arcDrag = true)
+            return@Runnable
+        }
         if (element.menuTrigger == ElementMenuTrigger.LongPress &&
             element.menuEntries.isNotEmpty() && !element.isHandle
         ) {
@@ -1200,7 +1236,7 @@ private class ElementView(
             lastRawMoveY = event.rawY
         }
         val canEngageTwoFinger = !dragging && !longFired && !swipeFired &&
-            !arcOpened &&
+            !arcOpened && !orbitOpened &&
             hypot(lastRawMoveX - downRawX, lastRawMoveY - downRawY) <
             48f * density
         if (twoFinger.onTouch(event, canEngageTwoFinger)) {
@@ -1226,6 +1262,7 @@ private class ElementView(
                 longFired = false
                 swipeFired = false
                 arcOpened = false
+                orbitOpened = false
                 swipeCandidate = null
                 swipeCandidateTrigger = null
                 handler.removeCallbacks(swipeHoldRunnable)
@@ -1235,7 +1272,14 @@ private class ElementView(
                 holdConsumed = false
                 previewTools = null
                 dismissPreview()
-                handler.postDelayed(longPressRunnable, 420L)
+                handler.postDelayed(
+                    longPressRunnable,
+                    if (element.isOrbitBubble) {
+                        element.orbitHoldMs.toLong().coerceIn(120L, 800L)
+                    } else {
+                        420L
+                    }
+                )
                 if (previewActive && longPressWillFire()) {
                     handler.postDelayed(longPressPreviewTick, 180L)
                 }
@@ -1255,6 +1299,20 @@ private class ElementView(
                     }
                     if (arcOpened) onArcDrag(event.rawX, event.rawY)
                     return true
+                }
+                if (element.isOrbitBubble) {
+                    if (orbitOpened) {
+                        onArcDrag(event.rawX, event.rawY)
+                        return true
+                    }
+                    if (!dragging && element.movable && distance > 18f * density) {
+                        // Glisser avant le maintien : déplacer la
+                        // bulle. Rester immobile : menu radial.
+                        dragging = true
+                        handler.removeCallbacks(longPressRunnable)
+                        invalidate()
+                    }
+                    if (!dragging) return true
                 }
                 if (dragging) {
                     var nextX = (startParamsX + dx.toInt())
@@ -1453,15 +1511,36 @@ private class ElementView(
                 if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
                     dismissPreview()
                     holdReady = false
+                    if (arcOpened || orbitOpened) onArcCancel()
+                    arcOpened = false
+                    orbitOpened = false
                     return true
                 }
-                if (element.type == ElementType.ArcMenu && arcOpened) {
+                if ((element.type == ElementType.ArcMenu && arcOpened) ||
+                    (element.isOrbitBubble && orbitOpened)
+                ) {
+                    arcOpened = false
+                    orbitOpened = false
                     onArcRelease()
                     return true
                 }
                 if (dragging) {
                     dragging = false
                     snapped = false
+                    if (element.isOrbitBubble) {
+                        // La bulle se range au bord le plus proche.
+                        params.x = if (params.x + width / 2 < screenWidth / 2) {
+                            0
+                        } else {
+                            max(0, screenWidth - width)
+                        }
+                        runCatching {
+                            windowManager.updateViewLayout(this, params)
+                            BatteryDiagnostics.onWindowUpdateLayout(
+                                this, BatterySurface.Elements, params
+                            )
+                        }
+                    }
                     val xPercent = (params.x + width / 2f) / screenWidth * 100f
                     val yPercent = (params.y + height / 2f) / screenHeight * 100f
                     onPositionChanged(element, xPercent, yPercent)
@@ -1688,7 +1767,9 @@ private class ElementMenuView(
     private val anchorY: Float,
     private val arcDrag: Boolean,
     private val onAction: (GestureActionChoice) -> Unit,
-    private val onClose: () -> Unit
+    private val onClose: () -> Unit,
+    private val vibration: () -> Boolean = { true },
+    private val onNeedTouch: () -> Unit = {}
 ) : View(context) {
 
     private val density = resources.displayMetrics.density
@@ -1727,7 +1808,8 @@ private class ElementMenuView(
 
     private fun slots(): List<Slot> {
         val style = when (element.type) {
-            ElementType.ArcMenu -> ElementMenuStyle.Radial
+            ElementType.ArcMenu, ElementType.OrbitBubble ->
+                ElementMenuStyle.Radial
             ElementType.Dock -> ElementMenuStyle.Grid
             else -> element.menuStyle
         }
@@ -1741,9 +1823,13 @@ private class ElementMenuView(
                 val direction = when {
                     element.type == ElementType.ArcMenu && element.edge == ElementEdge.Left -> 0f
                     element.type == ElementType.ArcMenu -> Math.PI.toFloat()
+                    element.isOrbitBubble && anchorX < width / 2f -> 0f
+                    element.isOrbitBubble -> Math.PI.toFloat()
                     else -> -Math.PI.toFloat() / 2f
                 }
-                val spread = if (element.type == ElementType.ArcMenu) {
+                val spread = if (element.type == ElementType.ArcMenu ||
+                    element.isOrbitBubble
+                ) {
                     Math.PI.toFloat() * 0.92f
                 } else {
                     Math.PI.toFloat() * 1.5f
@@ -1752,11 +1838,16 @@ private class ElementMenuView(
                     val entry = if (index < backSlot) null else visible[index - backSlot]
                     val fraction = if (count == 1) 0.5f else index.toFloat() / (count - 1)
                     val angle = direction - spread / 2f + spread * fraction
+                    val slotRadius = 30f * density
                     Slot(
                         entry = entry,
-                        cx = anchorX + cos(angle) * radius,
-                        cy = anchorY + sin(angle) * radius,
-                        r = 30f * density
+                        cx = (anchorX + cos(angle) * radius).coerceIn(
+                            slotRadius, max(slotRadius, width - slotRadius)
+                        ),
+                        cy = (anchorY + sin(angle) * radius).coerceIn(
+                            slotRadius, max(slotRadius, height - slotRadius)
+                        ),
+                        r = slotRadius
                     )
                 }
             }
@@ -1864,11 +1955,26 @@ private class ElementMenuView(
                 best = index
             }
         }
-        val next = if (bestDistance <= 72f * density) best else -1
+        val nearAnchor = hypot(rawX - anchorX, rawY - anchorY) <
+            48f * density
+        val next = if (!nearAnchor && bestDistance <= 72f * density) {
+            best
+        } else {
+            -1
+        }
         // Batterie : redessin seulement si la surbrillance change,
         // pas à chaque événement de glisser.
         if (next != highlighted) {
             highlighted = next
+            if (next >= 0 && vibration() &&
+                !com.agupta07505.smartisland.util.HapticPatterns
+                    .enabled(context)
+            ) {
+                com.agupta07505.smartisland.util.VibrationGate.perform(
+                    this, HapticFeedbackConstants.CLOCK_TICK,
+                    "menu maintien-glisser"
+                )
+            }
             invalidate()
         }
     }
@@ -1889,12 +1995,14 @@ private class ElementMenuView(
                 entries = parentEntries ?: element.menuEntries
                 parentEntries = null
                 highlighted = -1
+                if (arcDrag) onNeedTouch()
                 invalidate()
             }
             entry.children.isNotEmpty() -> {
                 parentEntries = entries
                 entries = entry.children
                 highlighted = -1
+                if (arcDrag) onNeedTouch()
                 invalidate()
             }
             entry.choice.action != GestureAction.NONE -> onAction(entry.choice)

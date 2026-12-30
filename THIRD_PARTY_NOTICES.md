@@ -43,7 +43,7 @@ aucun texte propriétaire n'est repris.
   Principe de flux tactile seulement : la fenêtre ayant reçu
   ACTION_DOWN garde le geste pendant qu’un menu/curseur est dessiné
   dans une fenêtre non tactile. Réimplémentation indépendante pour
-  le rail de défilement Ocelys ; aucun code, texte ou asset repris,
+  le rail de défilement et la bulle orbitale Ocelys ; aucun code, texte ou asset repris,
   crédit d’inspiration uniquement, projet non affilié.
 - AndroidX / Jetpack Compose / Material 3 / Hilt / DataStore — Apache-2.0.
 - Polices Inter Display, Lora, Poppins — SIL OFL 1.1 (voir

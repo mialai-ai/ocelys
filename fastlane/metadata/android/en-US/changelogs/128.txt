@@ -1,0 +1,1 @@
+New “Orbit bubble” floating element, disabled by default: hold, slide to a catalog action, release to run it; release near the bubble to cancel. Tap, double-tap, entries, size, color, opacity, radius and hold delay are customizable. A quick drag moves the bubble, which snaps to the nearest edge.

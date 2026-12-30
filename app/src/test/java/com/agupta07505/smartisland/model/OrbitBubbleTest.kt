@@ -1,0 +1,45 @@
+package com.agupta07505.smartisland.model
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrbitBubbleTest {
+    @Test
+    fun newOrbitBubbleIsDisabledWithSafeCatalogEntries() {
+        val element = FloatingElement.newOfType(ElementType.OrbitBubble)
+        assertFalse(element.enabled)
+        assertTrue(element.isOrbitBubble)
+        assertEquals(6, element.menuEntries.size)
+        assertTrue(element.menuEntries.all { it.choice.action.supported })
+        assertEquals(GestureAction.PREVIOUS_APP, element.tap.action)
+    }
+
+    @Test
+    fun orbitBubbleJsonRoundTripAndBounds() {
+        val element = FloatingElement.newOfType(ElementType.OrbitBubble)
+            .copy(enabled = true, orbitHoldMs = 360f)
+        val restored = FloatingElement.fromJson(element.toJson())
+        assertEquals(ElementType.OrbitBubble, restored?.type)
+        assertEquals(360f, restored?.orbitHoldMs)
+        assertEquals(6, restored?.menuEntries?.size)
+
+        val bounded = FloatingElement.fromJson(
+            JSONObject("""{"type":"OrbitBubble","orbitHoldMs":5000}""")
+        )
+        assertEquals(800f, bounded?.orbitHoldMs)
+    }
+
+    @Test
+    fun memoOnlyListsTapAndDoubleTapForOrbitBubble() {
+        val triggers = GestureMemoBuilder.elementTriggers(
+            FloatingElement.newOfType(ElementType.OrbitBubble)
+        )
+        assertEquals(
+            listOf(GestureTrigger.TAP, GestureTrigger.DOUBLE_TAP),
+            triggers.map { it.first }
+        )
+    }
+}

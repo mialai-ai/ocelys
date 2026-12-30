@@ -1,0 +1,1 @@
+Nouvel élément flottant « Bulle orbitale », désactivé par défaut : maintenir, glisser vers une action du catalogue, relâcher pour l’exécuter ; relâcher près de la bulle annule. Appui, double appui, entrées, taille, couleur, opacité, rayon et délai de maintien personnalisables. Glisser vite déplace la bulle, qui se range au bord le plus proche.

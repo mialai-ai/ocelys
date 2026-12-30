@@ -123,6 +123,7 @@ internal fun elementTypeLabel(type: ElementType): String = stringResource(
         ElementType.FloatingBar -> R.string.elements_type_bar
         ElementType.ArcMenu -> R.string.elements_type_arc
         ElementType.Dock -> R.string.elements_type_dock
+        ElementType.OrbitBubble -> R.string.elements_type_orbit
     }
 )
 
@@ -322,7 +323,8 @@ fun ElementsSection(onOpenVibrations: () -> Unit = {}) {
                         ElementType.FloatingButton to R.string.elements_add_button,
                         ElementType.FloatingBar to R.string.elements_add_bar,
                         ElementType.ArcMenu to R.string.elements_add_arc,
-                        ElementType.Dock to R.string.elements_add_dock
+                        ElementType.Dock to R.string.elements_add_dock,
+                        ElementType.OrbitBubble to R.string.elements_add_orbit
                     ).forEach { (type, labelRes) ->
                         OutlinedButton(
                             onClick = {
@@ -708,7 +710,22 @@ private fun ElementCard(
                     value = element.yPercent, range = 0f..100f, suffix = "%",
                     onValueChange = { onUpdate(element.copy(yPercent = it)) }
                 )
-                if (element.type == ElementType.ArcMenu) {
+                if (element.isOrbitBubble) {
+                    SettingsDescription(
+                        stringResource(R.string.elements_orbit_desc)
+                    )
+                    SliderSettingItem(
+                        label = stringResource(
+                            R.string.elements_slider_orbit_hold
+                        ),
+                        value = element.orbitHoldMs, range = 120f..800f,
+                        suffix = "ms", step = 20f,
+                        onValueChange = {
+                            onUpdate(element.copy(orbitHoldMs = it))
+                        }
+                    )
+                }
+                if (element.type == ElementType.ArcMenu || element.isOrbitBubble) {
                     SliderSettingItem(
                         label = stringResource(R.string.elements_slider_arc_radius),
                         value = element.arcRadiusDp, range = 72f..220f,
@@ -774,6 +791,7 @@ private fun ElementCard(
                     TriggerRow(R.string.elements_trigger_double_tap, element.doubleTap, onPickAction) {
                         onUpdate(element.copy(doubleTap = it))
                     }
+                    if (!element.isOrbitBubble) {
                     TriggerRow(R.string.elements_trigger_long, element.longPress, onPickAction) {
                         onUpdate(element.copy(longPress = it))
                     }
@@ -815,14 +833,21 @@ private fun ElementCard(
                         R.string.gesture_trigger_swipe_hold_down,
                         element.swipeHoldDown, onPickAction
                     ) { onUpdate(element.copy(swipeHoldDown = it)) }
-                    SettingsDescription(
-                        stringResource(R.string.elements_long_swipe_desc)
-                    )
+                    }
+                    if (!element.isOrbitBubble) {
+                        SettingsDescription(
+                            stringResource(R.string.elements_long_swipe_desc)
+                        )
+                    }
                 }
 
                 SettingsGroupTitle(stringResource(R.string.elements_menu_title))
-                SettingsDescription(stringResource(R.string.elements_menu_desc))
-                if (!element.isHandle) {
+                if (!element.isOrbitBubble) {
+                    SettingsDescription(
+                        stringResource(R.string.elements_menu_desc)
+                    )
+                }
+                if (!element.isHandle && !element.isOrbitBubble) {
                     SettingsGroupTitle(
                         stringResource(R.string.elements_menu_trigger_title)
                     )

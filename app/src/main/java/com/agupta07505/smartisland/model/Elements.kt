@@ -17,7 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class ElementType { FloatingButton, FloatingBar, ArcMenu, Dock }
+enum class ElementType { FloatingButton, FloatingBar, ArcMenu, Dock, OrbitBubble }
 
 enum class ElementShape { Circle, Rounded, Pill, Square }
 
@@ -121,6 +121,8 @@ data class FloatingElement(
     val swipeHoldDown: GestureActionChoice = GestureActionChoice(),
     val menuTrigger: ElementMenuTrigger = ElementMenuTrigger.Auto,
     val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
+    /** Bulle orbitale : maintien avant ouverture du menu radial. */
+    val orbitHoldMs: Float = 280f,
     val menuEntries: List<ElementMenuEntry> = emptyList(),
     /** Surcharge d'animation pour cet élément ; null = comme le global. */
     val animationOverride: GestureAnimation? = null,
@@ -128,6 +130,7 @@ data class FloatingElement(
     val doubleTapAnimationOverride: DoubleTapAnimation? = null
 ) {
     val isHandle: Boolean get() = type == ElementType.ArcMenu || type == ElementType.Dock
+    val isOrbitBubble: Boolean get() = type == ElementType.OrbitBubble
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -171,6 +174,7 @@ data class FloatingElement(
         put("swipeHoldDown", swipeHoldDown.toJson())
         put("menuTrigger", menuTrigger.name)
         put("menuStyle", menuStyle.name)
+        put("orbitHoldMs", orbitHoldMs.toDouble())
         put("menuEntries", JSONArray().apply { menuEntries.forEach { put(it.toJson()) } })
         animationOverride?.let { put("animationOverride", it.name) }
         doubleTapAnimationOverride?.let {
@@ -194,6 +198,26 @@ data class FloatingElement(
                 type = type, shape = ElementShape.Pill,
                 widthDp = 26f, heightDp = 120f, xPercent = 100f, yPercent = 45f,
                 menuStyle = ElementMenuStyle.Grid
+            )
+            // Bulle orbitale : maintien, glisser, relâcher. Le
+            // principe de flux tactile est inspiré de Halo
+            // (Yogesh Paliyal, MIT) ; réimplémentation Ocelys,
+            // aucun code ni asset repris. Désactivée par défaut,
+            // entrées sûres et remplaçables par le catalogue.
+            ElementType.OrbitBubble -> FloatingElement(
+                type = type, shape = ElementShape.Circle,
+                widthDp = 56f, heightDp = 56f, xPercent = 96f, yPercent = 55f,
+                arcRadiusDp = 132f, menuStyle = ElementMenuStyle.Radial,
+                tap = GestureActionChoice(GestureAction.PREVIOUS_APP),
+                doubleTap = GestureActionChoice(GestureAction.RECENTS),
+                menuEntries = listOf(
+                    GestureAction.PREVIOUS_APP,
+                    GestureAction.APP_DRAWER_PANEL,
+                    GestureAction.FLASHLIGHT,
+                    GestureAction.VOLUME_PANEL,
+                    GestureAction.MEDIA_PLAY_PAUSE,
+                    GestureAction.NOTIFICATIONS
+                ).map { ElementMenuEntry(choice = GestureActionChoice(it)) }
             )
         }
 
@@ -265,6 +289,7 @@ data class FloatingElement(
                 menuStyle = ElementMenuStyle.entries.firstOrNull {
                     it.name == json.optString("menuStyle", "")
                 } ?: base.menuStyle,
+                orbitHoldMs = json.floatOr("orbitHoldMs", base.orbitHoldMs, 120f, 800f),
                 menuEntries = entries,
                 animationOverride = GestureAnimation.entries.firstOrNull {
                     it.name == json.optString("animationOverride", "")
