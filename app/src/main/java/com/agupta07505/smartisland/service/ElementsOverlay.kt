@@ -1848,6 +1848,15 @@ private class ElementMenuView(
         strokeJoin = Paint.Join.ROUND
         color = Color.WHITE
     }
+    private val entryIconPaint = Paint(
+        Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+    )
+    private val entryIconBitmaps =
+        mutableMapOf<String, android.graphics.Bitmap?>()
+
+    init {
+        updateMenuContentDescription()
+    }
 
     private data class Slot(val entry: ElementMenuEntry?, val cx: Float, val cy: Float, val r: Float)
 
@@ -1955,6 +1964,68 @@ private class ElementMenuView(
         else -> context.getString(gestureActionLabelRes(entry.choice.action))
     }
 
+    /**
+     * Description accessible du menu dessiné : même en icône seule,
+     * le texte conservé (ou le libellé d'action) reste annoncé.
+     */
+    private fun updateMenuContentDescription() {
+        contentDescription = entries.joinToString(", ") { labelOf(it) }
+    }
+
+    private fun entryIconBitmap(
+        entry: ElementMenuEntry
+    ): android.graphics.Bitmap? {
+        if (entry.labelIconPackPackage.isBlank() ||
+            entry.labelIconDrawableName.isBlank()
+        ) {
+            return null
+        }
+        val key = entry.labelIconPackPackage + "/" +
+            entry.labelIconDrawableName
+        if (key in entryIconBitmaps) return entryIconBitmaps[key]
+        val bitmap = com.agupta07505.smartisland.util.IconPacks.elementIcon(
+            context, ToolsStore.load(context),
+            entry.labelIconPackPackage,
+            entry.labelIconDrawableName
+        )?.let { drawable ->
+            runCatching {
+                val size = (72f * density).toInt().coerceIn(24, 192)
+                android.graphics.Bitmap.createBitmap(
+                    size, size, android.graphics.Bitmap.Config.ARGB_8888
+                ).also { created ->
+                    drawable.setBounds(0, 0, size, size)
+                    drawable.draw(android.graphics.Canvas(created))
+                }
+            }.getOrNull()
+        }
+        if (entryIconBitmaps.size >= 24) entryIconBitmaps.clear()
+        entryIconBitmaps[key] = bitmap
+        return bitmap
+    }
+
+    private fun drawEntryIcon(
+        canvas: Canvas,
+        entry: ElementMenuEntry,
+        cx: Float,
+        cy: Float,
+        halfSize: Float
+    ) {
+        val bitmap = entryIconBitmap(entry)
+        if (bitmap != null) {
+            canvas.drawBitmap(
+                bitmap,
+                null,
+                RectF(
+                    cx - halfSize, cy - halfSize,
+                    cx + halfSize, cy + halfSize
+                ),
+                entryIconPaint
+            )
+        } else {
+            drawGlyph(canvas, entry.labelIcon, cx, cy, halfSize)
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
@@ -1969,14 +2040,23 @@ private class ElementMenuView(
                 )
                 canvas.drawRoundRect(rect, 18f * density, 18f * density, paint)
                 canvas.drawRoundRect(rect, 18f * density, 18f * density, strokePaint)
-                textPaint.textAlign = Paint.Align.LEFT
-                textPaint.textSize = 15f * density
-                canvas.drawText(
-                    labelOf(slot.entry).take(28),
-                    rect.left + 18f * density,
-                    slot.cy - (textPaint.descent() + textPaint.ascent()) / 2f,
-                    textPaint
-                )
+                val entry = slot.entry
+                if (entry?.iconOnlyLabel == true) {
+                    drawEntryIcon(
+                        canvas, entry,
+                        rect.left + 34f * density, slot.cy,
+                        16f * density
+                    )
+                } else {
+                    textPaint.textAlign = Paint.Align.LEFT
+                    textPaint.textSize = 15f * density
+                    canvas.drawText(
+                        labelOf(slot.entry).take(28),
+                        rect.left + 18f * density,
+                        slot.cy - (textPaint.descent() + textPaint.ascent()) / 2f,
+                        textPaint
+                    )
+                }
                 if (slot.entry?.children?.isNotEmpty() == true) {
                     textPaint.textAlign = Paint.Align.RIGHT
                     canvas.drawText("›", rect.right - 16f * density, slot.cy + 6f * density, textPaint)
@@ -1984,12 +2064,22 @@ private class ElementMenuView(
             } else {
                 canvas.drawCircle(slot.cx, slot.cy, slot.r, paint)
                 canvas.drawCircle(slot.cx, slot.cy, slot.r, strokePaint)
-                textPaint.textAlign = Paint.Align.CENTER
-                textPaint.textSize = 11f * density
-                val label = labelOf(slot.entry)
-                val baseline = slot.cy - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(label.take(10), slot.cx, baseline, textPaint)
+                val entry = slot.entry
+                if (entry?.iconOnlyLabel == true) {
+                    drawEntryIcon(
+                        canvas, entry, slot.cx, slot.cy, slot.r * 0.48f
+                    )
+                } else {
+                    textPaint.textAlign = Paint.Align.CENTER
+                    textPaint.textSize = 11f * density
+                    val label = labelOf(slot.entry)
+                    val baseline = slot.cy -
+                        (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(label.take(10), slot.cx, baseline, textPaint)
+                }
                 if (slot.entry?.children?.isNotEmpty() == true) {
+                    textPaint.textAlign = Paint.Align.CENTER
+                    textPaint.textSize = 11f * density
                     canvas.drawText("›", slot.cx + slot.r * 0.62f, slot.cy - slot.r * 0.45f, textPaint)
                 }
             }
@@ -2018,6 +2108,9 @@ private class ElementMenuView(
         // pas à chaque événement de glisser.
         if (next != highlighted) {
             highlighted = next
+            contentDescription = slots.getOrNull(next)?.let {
+                labelOf(it.entry)
+            } ?: entries.joinToString(", ") { labelOf(it) }
             if (next >= 0 && vibration() &&
                 !com.agupta07505.smartisland.util.HapticPatterns
                     .enabled(context)
@@ -2047,6 +2140,7 @@ private class ElementMenuView(
                 entries = parentEntries ?: element.menuEntries
                 parentEntries = null
                 highlighted = -1
+                updateMenuContentDescription()
                 if (arcDrag) onNeedTouch()
                 invalidate()
             }
@@ -2054,6 +2148,7 @@ private class ElementMenuView(
                 parentEntries = entries
                 entries = entry.children
                 highlighted = -1
+                updateMenuContentDescription()
                 if (arcDrag) onNeedTouch()
                 invalidate()
             }

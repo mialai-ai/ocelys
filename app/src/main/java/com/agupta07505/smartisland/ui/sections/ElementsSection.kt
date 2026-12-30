@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,6 +101,8 @@ import com.agupta07505.smartisland.ui.actions.SharedActionPickerDialog
 import com.agupta07505.smartisland.ui.actions.rememberCatalogItems
 import com.agupta07505.smartisland.ui.components.AppSwitchRow
 import com.agupta07505.smartisland.ui.search.searchAnchor
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private val ELEMENT_COLORS = listOf(
     0xFF101418L, 0xFF000000L, 0xFF1D4ED8L, 0xFF0E7490L, 0xFF15803DL,
@@ -120,6 +123,24 @@ internal fun elementIconVector(icon: ElementIcon): ImageVector = when (icon) {
     ElementIcon.Camera -> Icons.Rounded.CameraAlt
     ElementIcon.Lock -> Icons.Rounded.Lock
 }
+
+@Composable
+internal fun elementIconLabel(icon: ElementIcon): String = stringResource(
+    when (icon) {
+        ElementIcon.Bolt -> R.string.elements_icon_bolt
+        ElementIcon.Home -> R.string.elements_icon_home
+        ElementIcon.Apps -> R.string.elements_icon_apps
+        ElementIcon.Flashlight -> R.string.elements_icon_flashlight
+        ElementIcon.Volume -> R.string.elements_icon_volume
+        ElementIcon.Play -> R.string.elements_icon_play
+        ElementIcon.Back -> R.string.elements_icon_back
+        ElementIcon.Notifications -> R.string.elements_icon_notifications
+        ElementIcon.Settings -> R.string.elements_icon_settings
+        ElementIcon.Star -> R.string.elements_icon_star
+        ElementIcon.Camera -> R.string.elements_icon_camera
+        ElementIcon.Lock -> R.string.elements_icon_lock
+    }
+)
 
 @Composable
 internal fun elementTypeLabel(element: FloatingElement): String =
@@ -493,6 +514,10 @@ private fun ElementCard(
     val title = element.name.ifBlank {
         stringResource(R.string.elements_unnamed, elementTypeLabel(element), index + 1)
     }
+    // Un mode peut imposer une géométrie : si le ratio est lié, il
+    // est refixé sur cette nouvelle géométrie au lieu de la casser.
+    fun updateMode(updated: FloatingElement) =
+        onUpdate(updated.refreezeAspectRatioIfLocked())
     SettingsCard {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -577,7 +602,7 @@ private fun ElementCard(
                         FilterChip(
                             selected = element.handleMode == ElementHandleMode.Arc,
                             onClick = {
-                                onUpdate(
+                                updateMode(
                                     element.copy(
                                         handleMode = ElementHandleMode.Arc,
                                         menuStyle = ElementMenuStyle.Radial,
@@ -596,7 +621,7 @@ private fun ElementCard(
                         FilterChip(
                             selected = element.handleMode == ElementHandleMode.Dock,
                             onClick = {
-                                onUpdate(
+                                updateMode(
                                     element.copy(
                                         handleMode = ElementHandleMode.Dock,
                                         menuStyle = ElementMenuStyle.Grid,
@@ -621,7 +646,7 @@ private fun ElementCard(
                         FilterChip(
                             selected = element.displayMode == ElementDisplayMode.Button,
                             onClick = {
-                                onUpdate(
+                                updateMode(
                                     element.copy(
                                         displayMode = ElementDisplayMode.Button,
                                         widthDp = if (element.widthDp > 80f) {
@@ -649,7 +674,7 @@ private fun ElementCard(
                         FilterChip(
                             selected = element.displayMode == ElementDisplayMode.Bar,
                             onClick = {
-                                onUpdate(
+                                updateMode(
                                     element.copy(
                                         displayMode = ElementDisplayMode.Bar,
                                         widthDp = maxOf(element.widthDp, 132f),
@@ -675,7 +700,7 @@ private fun ElementCard(
                             selected = element.interactionMode ==
                                 ElementInteractionMode.Standard,
                             onClick = {
-                                onUpdate(
+                                updateMode(
                                     element.copy(
                                         interactionMode =
                                             ElementInteractionMode.Standard
@@ -693,7 +718,7 @@ private fun ElementCard(
                                 val preset = FloatingElement.newOfPreset(
                                     ElementPreset.OrbitBubble
                                 )
-                                onUpdate(
+                                updateMode(
                                     element.copy(
                                         interactionMode =
                                             ElementInteractionMode.Orbit,
@@ -747,7 +772,7 @@ private fun ElementCard(
                             label = {
                                 Icon(
                                     imageVector = elementIconVector(icon),
-                                    contentDescription = icon.name,
+                                    contentDescription = elementIconLabel(icon),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -868,15 +893,65 @@ private fun ElementCard(
                     }
                 }
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            onUpdate(
+                                element.withAspectRatioLocked(
+                                    !element.lockAspectRatio
+                                )
+                            )
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = element.lockAspectRatio,
+                        onCheckedChange = {
+                            onUpdate(element.withAspectRatioLocked(it))
+                        }
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.elements_lock_aspect_ratio
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (element.lockAspectRatio) {
+                    SettingsDescription(
+                        stringResource(
+                            R.string.elements_lock_aspect_ratio_desc,
+                            String.format(
+                                Locale.getDefault(), "%.2f",
+                                element.effectiveAspectRatio
+                            ),
+                            element.widthDp.roundToInt(),
+                            element.heightDp.roundToInt()
+                        )
+                    )
+                } else {
+                    SettingsDescription(
+                        stringResource(
+                            R.string.elements_size_effective,
+                            element.widthDp.roundToInt(),
+                            element.heightDp.roundToInt()
+                        )
+                    )
+                }
                 SliderSettingItem(
                     label = stringResource(R.string.elements_slider_width),
                     value = element.widthDp, range = 20f..320f,
-                    onValueChange = { onUpdate(element.copy(widthDp = it)) }
+                    onValueChange = { onUpdate(element.withWidthDp(it)) }
                 )
                 SliderSettingItem(
                     label = stringResource(R.string.elements_slider_height),
                     value = element.heightDp, range = 20f..320f,
-                    onValueChange = { onUpdate(element.copy(heightDp = it)) }
+                    onValueChange = { onUpdate(element.withHeightDp(it)) }
                 )
                 SliderSettingItem(
                     label = stringResource(R.string.elements_slider_opacity),
@@ -1189,6 +1264,117 @@ private fun MenuEntryEditor(
                 Icon(
                     Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.elements_menu_delete_entry)
+                )
+            }
+        }
+        SettingsGroupTitle(
+            stringResource(R.string.elements_menu_entry_label_mode)
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !entry.iconOnlyLabel,
+                onClick = { onUpdate(entry.copy(iconOnlyLabel = false)) },
+                label = {
+                    Text(stringResource(R.string.elements_menu_entry_label_text))
+                }
+            )
+            FilterChip(
+                selected = entry.iconOnlyLabel,
+                onClick = { onUpdate(entry.copy(iconOnlyLabel = true)) },
+                label = {
+                    Text(
+                        stringResource(
+                            R.string.elements_menu_entry_label_icon_only
+                        )
+                    )
+                }
+            )
+        }
+        if (entry.iconOnlyLabel) {
+            SettingsDescription(
+                stringResource(R.string.elements_menu_entry_label_icon_desc)
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ElementIcon.entries.forEach { icon ->
+                    FilterChip(
+                        selected = entry.labelIcon == icon &&
+                            entry.labelIconDrawableName.isBlank(),
+                        onClick = {
+                            onUpdate(
+                                entry.copy(
+                                    labelIcon = icon,
+                                    labelIconPackPackage = "",
+                                    labelIconDrawableName = ""
+                                )
+                            )
+                        },
+                        label = {
+                            Icon(
+                                imageVector = elementIconVector(icon),
+                                contentDescription = elementIconLabel(icon),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
+                }
+            }
+            val tools by ToolsStore.settings.collectAsStateWithLifecycle()
+            var showPackPicker by remember(entry.id) { mutableStateOf(false) }
+            if (entry.labelIconDrawableName.isNotBlank()) {
+                SettingsDescription(
+                    stringResource(
+                        R.string.elements_menu_entry_icon_current,
+                        entry.labelIconDrawableName
+                    )
+                )
+                OutlinedButton(
+                    onClick = {
+                        onUpdate(
+                            entry.copy(
+                                labelIconPackPackage = "",
+                                labelIconDrawableName = ""
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        stringResource(R.string.elements_menu_entry_icon_reset)
+                    )
+                }
+            }
+            if (tools.customIconsEnabled &&
+                tools.customIconPackPackage.isNotBlank()
+            ) {
+                OutlinedButton(
+                    onClick = { showPackPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.elements_menu_entry_icon_pack))
+                }
+            } else if (entry.labelIconDrawableName.isBlank()) {
+                SettingsDescription(
+                    stringResource(R.string.elements_menu_entry_icon_hint)
+                )
+            }
+            if (showPackPicker) {
+                PackDrawablePickerDialog(
+                    packPackage = tools.customIconPackPackage,
+                    onPick = { drawableName ->
+                        showPackPicker = false
+                        onUpdate(
+                            entry.copy(
+                                iconOnlyLabel = true,
+                                labelIconPackPackage =
+                                    tools.customIconPackPackage,
+                                labelIconDrawableName = drawableName
+                            )
+                        )
+                    },
+                    onDismiss = { showPackPicker = false }
                 )
             }
         }

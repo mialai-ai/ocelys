@@ -1,0 +1,1 @@
+Entrées de menu affichables en icône seule, texte conservé pour l’accessibilité. Coche pour lier hauteur et largeur d’un élément en conservant son ratio.

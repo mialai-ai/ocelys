@@ -1,0 +1,1 @@
+Menu entries can show an icon only, with text kept for accessibility. Checkbox to link an element’s height and width while keeping its ratio.

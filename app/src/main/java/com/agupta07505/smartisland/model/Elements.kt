@@ -65,12 +65,31 @@ data class ElementMenuEntry(
     val id: String = UUID.randomUUID().toString(),
     val label: String = "",
     val choice: GestureActionChoice = GestureActionChoice(),
+    /**
+     * Icône seule comme libellé visible. Le texte [label] reste
+     * conservé et sert de description accessible ; s'il est vide,
+     * le libellé de l'action prend ce rôle.
+     */
+    val iconOnlyLabel: Boolean = false,
+    val labelIcon: ElementIcon = ElementIcon.Bolt,
+    val labelIconPackPackage: String = "",
+    val labelIconDrawableName: String = "",
     val children: List<ElementMenuEntry> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         if (label.isNotBlank()) put("label", label)
         put("choice", choice.toJson())
+        if (iconOnlyLabel) put("iconOnlyLabel", true)
+        if (iconOnlyLabel || labelIcon != ElementIcon.Bolt) {
+            put("labelIcon", labelIcon.name)
+        }
+        if (labelIconPackPackage.isNotBlank() &&
+            labelIconDrawableName.isNotBlank()
+        ) {
+            put("labelIconPackPackage", labelIconPackPackage)
+            put("labelIconDrawableName", labelIconDrawableName)
+        }
         if (children.isNotEmpty()) {
             put("children", JSONArray().apply { children.forEach { put(it.toJson()) } })
         }
@@ -89,6 +108,18 @@ data class ElementMenuEntry(
                 label = json.optString("label", "").take(80),
                 choice = GestureActionChoice.fromJson(json.optJSONObject("choice"))
                     .let { if (it.action.supported) it else GestureActionChoice() },
+                // Absent des anciennes sauvegardes : libellé texte,
+                // exactement comme avant.
+                iconOnlyLabel = json.boolOr("iconOnlyLabel", false),
+                labelIcon = ElementIcon.entries.firstOrNull {
+                    it.name == json.optString("labelIcon", "")
+                } ?: ElementIcon.Bolt,
+                labelIconPackPackage = json
+                    .optString("labelIconPackPackage", "").trim().take(200)
+                    .takeIf { CustomIconChoice.isValidPackageName(it) } ?: "",
+                labelIconDrawableName = json
+                    .optString("labelIconDrawableName", "").trim().take(120)
+                    .takeIf { CustomIconChoice.isValidDrawableName(it) } ?: "",
                 children = children
             )
         }
@@ -110,6 +141,9 @@ data class FloatingElement(
     val shape: ElementShape = ElementShape.Circle,
     val widthDp: Float = 56f,
     val heightDp: Float = 56f,
+    /** Coche « lier hauteur et largeur » : ratio figé à l'activation. */
+    val lockAspectRatio: Boolean = false,
+    val lockedAspectRatio: Float = 1f,
     val colorArgb: Long = 0xFF101418,
     val opacityPercent: Float = 92f,
     val xPercent: Float = 92f,
@@ -159,6 +193,63 @@ data class FloatingElement(
         get() = type == ElementType.FloatingButton &&
             displayMode == ElementDisplayMode.Bar
 
+    /** Ratio effectif largeur/hauteur, borné comme les dimensions. */
+    val effectiveAspectRatio: Float
+        get() = if (lockAspectRatio) {
+            lockedAspectRatio.takeIf { it.isFinite() && it > 0f }
+                ?.coerceIn(MIN_ASPECT_RATIO, MAX_ASPECT_RATIO)
+                ?: (widthDp / heightDp)
+        } else {
+            widthDp / heightDp
+        }
+
+    /** Après un préréglage de mode qui impose sa géométrie. */
+    fun refreezeAspectRatioIfLocked(): FloatingElement =
+        if (lockAspectRatio) withAspectRatioLocked(true) else this
+
+    fun withAspectRatioLocked(locked: Boolean): FloatingElement =
+        if (locked) {
+            copy(
+                lockAspectRatio = true,
+                lockedAspectRatio = (widthDp / heightDp)
+                    .coerceIn(MIN_ASPECT_RATIO, MAX_ASPECT_RATIO)
+            )
+        } else {
+            copy(lockAspectRatio = false)
+        }
+
+    /**
+     * Nouvelle largeur. Ratio lié : la hauteur suit dans le même
+     * objet, sans boucle de réglages, et les deux dimensions restent
+     * dans 20..320 dp sans casser le ratio aux bornes.
+     */
+    fun withWidthDp(newWidthDp: Float): FloatingElement {
+        val width = newWidthDp.takeIf { it.isFinite() } ?: widthDp
+        if (!lockAspectRatio) {
+            return copy(widthDp = width.coerceIn(MIN_SIZE_DP, MAX_SIZE_DP))
+        }
+        val ratio = effectiveAspectRatio
+        val boundedWidth = width.coerceIn(
+            maxOf(MIN_SIZE_DP, MIN_SIZE_DP * ratio),
+            minOf(MAX_SIZE_DP, MAX_SIZE_DP * ratio)
+        )
+        return copy(widthDp = boundedWidth, heightDp = boundedWidth / ratio)
+    }
+
+    /** Nouvelle hauteur, symétrique de [withWidthDp]. */
+    fun withHeightDp(newHeightDp: Float): FloatingElement {
+        val height = newHeightDp.takeIf { it.isFinite() } ?: heightDp
+        if (!lockAspectRatio) {
+            return copy(heightDp = height.coerceIn(MIN_SIZE_DP, MAX_SIZE_DP))
+        }
+        val ratio = effectiveAspectRatio
+        val boundedHeight = height.coerceIn(
+            maxOf(MIN_SIZE_DP, MIN_SIZE_DP / ratio),
+            minOf(MAX_SIZE_DP, MAX_SIZE_DP / ratio)
+        )
+        return copy(widthDp = boundedHeight * ratio, heightDp = boundedHeight)
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("type", type.name)
@@ -174,6 +265,10 @@ data class FloatingElement(
         put("shape", shape.name)
         put("widthDp", widthDp.toDouble())
         put("heightDp", heightDp.toDouble())
+        if (lockAspectRatio) {
+            put("lockAspectRatio", true)
+            put("lockedAspectRatio", effectiveAspectRatio.toDouble())
+        }
         put("colorArgb", colorArgb)
         put("opacityPercent", opacityPercent.toDouble())
         put("xPercent", xPercent.toDouble())
@@ -213,6 +308,11 @@ data class FloatingElement(
     }
 
     companion object {
+        const val MIN_SIZE_DP = 20f
+        const val MAX_SIZE_DP = 320f
+        const val MIN_ASPECT_RATIO = MIN_SIZE_DP / MAX_SIZE_DP
+        const val MAX_ASPECT_RATIO = MAX_SIZE_DP / MIN_SIZE_DP
+
         fun newOfPreset(preset: ElementPreset): FloatingElement =
             when (preset) {
                 ElementPreset.Button -> FloatingElement()
@@ -297,6 +397,19 @@ data class FloatingElement(
             } else {
                 ElementHandleMode.Arc
             }
+            val restoredWidth = json.floatOr(
+                "widthDp", base.widthDp, MIN_SIZE_DP, MAX_SIZE_DP
+            )
+            val restoredHeight = json.floatOr(
+                "heightDp", base.heightDp, MIN_SIZE_DP, MAX_SIZE_DP
+            )
+            val restoredLock = json.boolOr("lockAspectRatio", false)
+            val restoredRatio = json.floatOr(
+                "lockedAspectRatio",
+                restoredWidth / restoredHeight,
+                MIN_ASPECT_RATIO,
+                MAX_ASPECT_RATIO
+            )
             return base.copy(
                 id = json.optString("id", "").take(64).ifBlank { UUID.randomUUID().toString() },
                 type = migratedType,
@@ -314,8 +427,10 @@ data class FloatingElement(
                 shape = ElementShape.entries.firstOrNull {
                     it.name == json.optString("shape", "")
                 } ?: base.shape,
-                widthDp = json.floatOr("widthDp", base.widthDp, 20f, 320f),
-                heightDp = json.floatOr("heightDp", base.heightDp, 20f, 320f),
+                widthDp = restoredWidth,
+                heightDp = restoredHeight,
+                lockAspectRatio = restoredLock,
+                lockedAspectRatio = restoredRatio,
                 colorArgb = json.optLong("colorArgb", base.colorArgb),
                 opacityPercent = json.floatOr("opacityPercent", base.opacityPercent, 15f, 100f),
                 xPercent = json.floatOr("xPercent", base.xPercent, 0f, 100f),
@@ -367,7 +482,15 @@ data class FloatingElement(
                             "doubleTapAnimationOverride", ""
                         )
                     }
-            )
+            ).let { restored ->
+                // Sauvegarde incohérente : le ratio lié fait foi,
+                // largeur conservée autant que les bornes le permettent.
+                if (restored.lockAspectRatio) {
+                    restored.withWidthDp(restored.widthDp)
+                } else {
+                    restored
+                }
+            }
         }
     }
 }
