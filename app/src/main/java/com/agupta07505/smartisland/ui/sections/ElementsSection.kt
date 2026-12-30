@@ -3,8 +3,9 @@
  * Attention : Code généré par IA
  * Licensed under the GNU GPL v3 License (voir LICENSE et THIRD_PARTY_NOTICES.md).
  *
- * Écran Éléments (1.0.0-refonte.9) : boutons/barres flottants, menu en
- * arc et dock comme types d'éléments, plusieurs exemplaires, tout
+ * Écran Éléments (1.0.0-refonte.9, modes DEMANDE-024) : éléments
+ * libres (bouton/barre/bulle orbitale) et poignées de bord
+ * (arc/dock), plusieurs exemplaires, tout
  * désactivé par défaut. Déclencheurs et entrées de menu (sous-menus
  * inclus) assignés via le sélecteur d'actions mutualisé.
  */
@@ -75,6 +76,10 @@ import com.agupta07505.smartisland.data.ToolsStore
 import com.agupta07505.smartisland.model.FeedbackFamily
 import com.agupta07505.smartisland.model.ActionCatalog
 import com.agupta07505.smartisland.model.ElementEdge
+import com.agupta07505.smartisland.model.ElementPreset
+import com.agupta07505.smartisland.model.ElementInteractionMode
+import com.agupta07505.smartisland.model.ElementHandleMode
+import com.agupta07505.smartisland.model.ElementDisplayMode
 import com.agupta07505.smartisland.model.ElementIcon
 import com.agupta07505.smartisland.model.ElementMenuEntry
 import com.agupta07505.smartisland.model.ElementMenuStyle
@@ -117,15 +122,37 @@ internal fun elementIconVector(icon: ElementIcon): ImageVector = when (icon) {
 }
 
 @Composable
-internal fun elementTypeLabel(type: ElementType): String = stringResource(
-    when (type) {
-        ElementType.FloatingButton -> R.string.elements_type_button
-        ElementType.FloatingBar -> R.string.elements_type_bar
-        ElementType.ArcMenu -> R.string.elements_type_arc
-        ElementType.Dock -> R.string.elements_type_dock
-        ElementType.OrbitBubble -> R.string.elements_type_orbit
-    }
-)
+internal fun elementTypeLabel(element: FloatingElement): String =
+    stringResource(
+        when {
+            element.isHandle -> R.string.elements_type_handle
+            element.isOrbitBubble -> R.string.elements_type_orbit
+            element.isBar -> R.string.elements_type_bar
+            else -> R.string.elements_type_button
+        }
+    )
+
+@Composable
+private fun elementPresetDescription(preset: ElementPreset): String =
+    stringResource(
+        when (preset) {
+            ElementPreset.Button -> R.string.elements_preset_button_desc
+            ElementPreset.Bar -> R.string.elements_preset_bar_desc
+            ElementPreset.EdgeHandle -> R.string.elements_preset_handle_desc
+            ElementPreset.OrbitBubble -> R.string.elements_preset_orbit_desc
+        }
+    )
+
+@Composable
+private fun elementDescription(element: FloatingElement): String =
+    stringResource(
+        when {
+            element.isHandle -> R.string.elements_preset_handle_desc
+            element.isOrbitBubble -> R.string.elements_preset_orbit_desc
+            element.isBar -> R.string.elements_preset_bar_desc
+            else -> R.string.elements_preset_button_desc
+        }
+    )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -315,30 +342,28 @@ fun ElementsSection(onOpenVibrations: () -> Unit = {}) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SettingsGroupTitle(stringResource(R.string.elements_add_title))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        ElementType.FloatingButton to R.string.elements_add_button,
-                        ElementType.FloatingBar to R.string.elements_add_bar,
-                        ElementType.ArcMenu to R.string.elements_add_arc,
-                        ElementType.Dock to R.string.elements_add_dock,
-                        ElementType.OrbitBubble to R.string.elements_add_orbit
-                    ).forEach { (type, labelRes) ->
+                listOf(
+                    ElementPreset.Button to R.string.elements_add_button,
+                    ElementPreset.Bar to R.string.elements_add_bar,
+                    ElementPreset.EdgeHandle to R.string.elements_add_handle,
+                    ElementPreset.OrbitBubble to R.string.elements_add_orbit
+                ).forEach { (preset, labelRes) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         OutlinedButton(
                             onClick = {
                                 if (settings.elements.size < ElementsSettings.MAX_ELEMENTS) {
-                                    val created = FloatingElement.newOfType(type)
+                                    val created = FloatingElement.newOfPreset(preset)
                                     update(settings.copy(elements = settings.elements + created))
                                     selectedId = created.id
                                 }
                             },
-                            enabled = settings.elements.size < ElementsSettings.MAX_ELEMENTS
+                            enabled = settings.elements.size < ElementsSettings.MAX_ELEMENTS,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(stringResource(labelRes))
                         }
+                        SettingsDescription(elementPresetDescription(preset))
                     }
                 }
                 if (settings.elements.size >= ElementsSettings.MAX_ELEMENTS) {
@@ -466,7 +491,7 @@ private fun ElementCard(
     onPickAction: (GestureActionChoice, (GestureActionChoice) -> Unit) -> Unit
 ) {
     val title = element.name.ifBlank {
-        stringResource(R.string.elements_unnamed, elementTypeLabel(element.type), index + 1)
+        stringResource(R.string.elements_unnamed, elementTypeLabel(element), index + 1)
     }
     SettingsCard {
         Column(
@@ -505,7 +530,12 @@ private fun ElementCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = elementTypeLabel(element.type),
+                        text = elementTypeLabel(element),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = elementDescription(element),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -528,6 +558,173 @@ private fun ElementCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                SettingsGroupTitle(stringResource(R.string.elements_mode_title))
+                SettingsDescription(
+                    stringResource(
+                        if (element.isHandle) {
+                            R.string.elements_mode_desc_handle
+                        } else {
+                            R.string.elements_mode_desc_free
+                        }
+                    )
+                )
+                if (element.isHandle) {
+                    SettingsGroupTitle(
+                        stringResource(R.string.elements_mode_handle_title)
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = element.handleMode == ElementHandleMode.Arc,
+                            onClick = {
+                                onUpdate(
+                                    element.copy(
+                                        handleMode = ElementHandleMode.Arc,
+                                        menuStyle = ElementMenuStyle.Radial,
+                                        heightDp = if (element.heightDp < 72f) {
+                                            96f
+                                        } else {
+                                            element.heightDp
+                                        }
+                                    )
+                                )
+                            },
+                            label = {
+                                Text(stringResource(R.string.elements_mode_arc))
+                            }
+                        )
+                        FilterChip(
+                            selected = element.handleMode == ElementHandleMode.Dock,
+                            onClick = {
+                                onUpdate(
+                                    element.copy(
+                                        handleMode = ElementHandleMode.Dock,
+                                        menuStyle = ElementMenuStyle.Grid,
+                                        heightDp = if (element.heightDp < 96f) {
+                                            120f
+                                        } else {
+                                            element.heightDp
+                                        }
+                                    )
+                                )
+                            },
+                            label = {
+                                Text(stringResource(R.string.elements_mode_dock))
+                            }
+                        )
+                    }
+                } else {
+                    SettingsGroupTitle(
+                        stringResource(R.string.elements_mode_display_title)
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = element.displayMode == ElementDisplayMode.Button,
+                            onClick = {
+                                onUpdate(
+                                    element.copy(
+                                        displayMode = ElementDisplayMode.Button,
+                                        widthDp = if (element.widthDp > 80f) {
+                                            56f
+                                        } else {
+                                            element.widthDp
+                                        },
+                                        heightDp = if (element.widthDp > 80f) {
+                                            56f
+                                        } else {
+                                            element.heightDp
+                                        },
+                                        shape = if (element.widthDp > 80f) {
+                                            ElementShape.Circle
+                                        } else {
+                                            element.shape
+                                        }
+                                    )
+                                )
+                            },
+                            label = {
+                                Text(stringResource(R.string.elements_mode_button))
+                            }
+                        )
+                        FilterChip(
+                            selected = element.displayMode == ElementDisplayMode.Bar,
+                            onClick = {
+                                onUpdate(
+                                    element.copy(
+                                        displayMode = ElementDisplayMode.Bar,
+                                        widthDp = maxOf(element.widthDp, 132f),
+                                        heightDp = if (element.heightDp > 72f) {
+                                            52f
+                                        } else {
+                                            element.heightDp
+                                        },
+                                        shape = ElementShape.Pill
+                                    )
+                                )
+                            },
+                            label = {
+                                Text(stringResource(R.string.elements_mode_bar))
+                            }
+                        )
+                    }
+                    SettingsGroupTitle(
+                        stringResource(R.string.elements_mode_interaction_title)
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = element.interactionMode ==
+                                ElementInteractionMode.Standard,
+                            onClick = {
+                                onUpdate(
+                                    element.copy(
+                                        interactionMode =
+                                            ElementInteractionMode.Standard
+                                    )
+                                )
+                            },
+                            label = {
+                                Text(stringResource(R.string.elements_mode_standard))
+                            }
+                        )
+                        FilterChip(
+                            selected = element.interactionMode ==
+                                ElementInteractionMode.Orbit,
+                            onClick = {
+                                val preset = FloatingElement.newOfPreset(
+                                    ElementPreset.OrbitBubble
+                                )
+                                onUpdate(
+                                    element.copy(
+                                        interactionMode =
+                                            ElementInteractionMode.Orbit,
+                                        menuStyle = ElementMenuStyle.Radial,
+                                        menuEntries = element.menuEntries
+                                            .ifEmpty { preset.menuEntries },
+                                        tap = if (
+                                            element.tap.action ==
+                                            GestureAction.NONE
+                                        ) {
+                                            preset.tap
+                                        } else {
+                                            element.tap
+                                        },
+                                        doubleTap = if (
+                                            element.doubleTap.action ==
+                                            GestureAction.NONE
+                                        ) {
+                                            preset.doubleTap
+                                        } else {
+                                            element.doubleTap
+                                        }
+                                    )
+                                )
+                            },
+                            label = {
+                                Text(stringResource(R.string.elements_mode_orbit))
+                            }
+                        )
+                    }
+                }
 
                 SettingsGroupTitle(stringResource(R.string.elements_icon_title))
                 FlowRow(
@@ -725,7 +922,7 @@ private fun ElementCard(
                         }
                     )
                 }
-                if (element.type == ElementType.ArcMenu || element.isOrbitBubble) {
+                if ((element.isHandle && element.handleMode == ElementHandleMode.Arc) || element.isOrbitBubble) {
                     SliderSettingItem(
                         label = stringResource(R.string.elements_slider_arc_radius),
                         value = element.arcRadiusDp, range = 72f..220f,
@@ -880,9 +1077,7 @@ private fun ElementCard(
                         }
                     }
                 }
-                if (element.type == ElementType.FloatingButton ||
-                    element.type == ElementType.FloatingBar
-                ) {
+                if (!element.isHandle && !element.isOrbitBubble) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             ElementMenuStyle.None to R.string.elements_menu_style_none,

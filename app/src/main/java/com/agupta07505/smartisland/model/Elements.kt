@@ -17,7 +17,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class ElementType { FloatingButton, FloatingBar, ArcMenu, Dock, OrbitBubble }
+/**
+ * DEMANDE-024 : deux familles seulement. Les anciens types proches
+ * sont des modes de ces familles, pas des types séparés :
+ * bouton/barre/bulle orbitale = élément libre ; menu en arc/dock =
+ * poignée de bord. Les anciens noms JSON sont migrés à la lecture.
+ */
+enum class ElementType { FloatingButton, EdgeHandle }
+
+/** Présentation d'un élément libre : compacte ou barre avec libellé. */
+enum class ElementDisplayMode { Button, Bar }
+
+/** Interaction d'un élément libre : déclencheurs ou bulle orbitale. */
+enum class ElementInteractionMode { Standard, Orbit }
+
+/** Mode d'une poignée de bord : glisser en arc ou dock en grille. */
+enum class ElementHandleMode { Arc, Dock }
+
+/** Préréglages proposés à l'ajout, avec description dans l'interface. */
+enum class ElementPreset { Button, Bar, EdgeHandle, OrbitBubble }
 
 enum class ElementShape { Circle, Rounded, Pill, Square }
 
@@ -123,14 +141,23 @@ data class FloatingElement(
     val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
     /** Bulle orbitale : maintien avant ouverture du menu radial. */
     val orbitHoldMs: Float = 280f,
+    val displayMode: ElementDisplayMode = ElementDisplayMode.Button,
+    val interactionMode: ElementInteractionMode =
+        ElementInteractionMode.Standard,
+    val handleMode: ElementHandleMode = ElementHandleMode.Arc,
     val menuEntries: List<ElementMenuEntry> = emptyList(),
     /** Surcharge d'animation pour cet élément ; null = comme le global. */
     val animationOverride: GestureAnimation? = null,
     /** Surcharge d'animation double tap ; null = comme le global. */
     val doubleTapAnimationOverride: DoubleTapAnimation? = null
 ) {
-    val isHandle: Boolean get() = type == ElementType.ArcMenu || type == ElementType.Dock
-    val isOrbitBubble: Boolean get() = type == ElementType.OrbitBubble
+    val isHandle: Boolean get() = type == ElementType.EdgeHandle
+    val isOrbitBubble: Boolean
+        get() = type == ElementType.FloatingButton &&
+            interactionMode == ElementInteractionMode.Orbit
+    val isBar: Boolean
+        get() = type == ElementType.FloatingButton &&
+            displayMode == ElementDisplayMode.Bar
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -175,6 +202,9 @@ data class FloatingElement(
         put("menuTrigger", menuTrigger.name)
         put("menuStyle", menuStyle.name)
         put("orbitHoldMs", orbitHoldMs.toDouble())
+        put("displayMode", displayMode.name)
+        put("interactionMode", interactionMode.name)
+        put("handleMode", handleMode.name)
         put("menuEntries", JSONArray().apply { menuEntries.forEach { put(it.toJson()) } })
         animationOverride?.let { put("animationOverride", it.name) }
         doubleTapAnimationOverride?.let {
@@ -183,43 +213,49 @@ data class FloatingElement(
     }
 
     companion object {
-        fun newOfType(type: ElementType): FloatingElement = when (type) {
-            ElementType.FloatingButton -> FloatingElement(type = type)
-            ElementType.FloatingBar -> FloatingElement(
-                type = type, shape = ElementShape.Pill,
-                widthDp = 132f, heightDp = 52f, xPercent = 50f, yPercent = 88f
-            )
-            ElementType.ArcMenu -> FloatingElement(
-                type = type, shape = ElementShape.Pill,
-                widthDp = 26f, heightDp = 96f, xPercent = 100f, yPercent = 55f,
-                menuStyle = ElementMenuStyle.Radial
-            )
-            ElementType.Dock -> FloatingElement(
-                type = type, shape = ElementShape.Pill,
-                widthDp = 26f, heightDp = 120f, xPercent = 100f, yPercent = 45f,
-                menuStyle = ElementMenuStyle.Grid
-            )
-            // Bulle orbitale : maintien, glisser, relâcher. Le
-            // principe de flux tactile est inspiré de Halo
-            // (Yogesh Paliyal, MIT) ; réimplémentation Ocelys,
-            // aucun code ni asset repris. Désactivée par défaut,
-            // entrées sûres et remplaçables par le catalogue.
-            ElementType.OrbitBubble -> FloatingElement(
-                type = type, shape = ElementShape.Circle,
-                widthDp = 56f, heightDp = 56f, xPercent = 96f, yPercent = 55f,
-                arcRadiusDp = 132f, menuStyle = ElementMenuStyle.Radial,
-                tap = GestureActionChoice(GestureAction.PREVIOUS_APP),
-                doubleTap = GestureActionChoice(GestureAction.RECENTS),
-                menuEntries = listOf(
-                    GestureAction.PREVIOUS_APP,
-                    GestureAction.APP_DRAWER_PANEL,
-                    GestureAction.FLASHLIGHT,
-                    GestureAction.VOLUME_PANEL,
-                    GestureAction.MEDIA_PLAY_PAUSE,
-                    GestureAction.NOTIFICATIONS
-                ).map { ElementMenuEntry(choice = GestureActionChoice(it)) }
-            )
-        }
+        fun newOfPreset(preset: ElementPreset): FloatingElement =
+            when (preset) {
+                ElementPreset.Button -> FloatingElement()
+                ElementPreset.Bar -> FloatingElement(
+                    shape = ElementShape.Pill,
+                    widthDp = 132f, heightDp = 52f,
+                    xPercent = 50f, yPercent = 88f,
+                    displayMode = ElementDisplayMode.Bar
+                )
+                ElementPreset.EdgeHandle -> FloatingElement(
+                    type = ElementType.EdgeHandle,
+                    shape = ElementShape.Pill,
+                    widthDp = 26f, heightDp = 96f,
+                    xPercent = 100f, yPercent = 55f,
+                    menuStyle = ElementMenuStyle.Radial,
+                    handleMode = ElementHandleMode.Arc
+                )
+                // Bulle orbitale : maintien, glisser, relâcher. Le
+                // principe de flux tactile est inspiré de Halo
+                // (Yogesh Paliyal, MIT) ; réimplémentation Ocelys,
+                // aucun code ni asset repris. Désactivée par défaut,
+                // entrées sûres et remplaçables par le catalogue.
+                ElementPreset.OrbitBubble -> FloatingElement(
+                    shape = ElementShape.Circle,
+                    widthDp = 56f, heightDp = 56f,
+                    xPercent = 96f, yPercent = 55f,
+                    arcRadiusDp = 132f,
+                    menuStyle = ElementMenuStyle.Radial,
+                    interactionMode = ElementInteractionMode.Orbit,
+                    tap = GestureActionChoice(GestureAction.PREVIOUS_APP),
+                    doubleTap = GestureActionChoice(GestureAction.RECENTS),
+                    menuEntries = listOf(
+                        GestureAction.PREVIOUS_APP,
+                        GestureAction.APP_DRAWER_PANEL,
+                        GestureAction.FLASHLIGHT,
+                        GestureAction.VOLUME_PANEL,
+                        GestureAction.MEDIA_PLAY_PAUSE,
+                        GestureAction.NOTIFICATIONS
+                    ).map {
+                        ElementMenuEntry(choice = GestureActionChoice(it))
+                    }
+                )
+            }
 
         fun fromJson(json: JSONObject?): FloatingElement? {
             if (json == null) return null
@@ -231,11 +267,39 @@ data class FloatingElement(
             val entries = if (entriesArray == null) emptyList() else
                 (0 until minOf(entriesArray.length(), 16))
                     .mapNotNull { ElementMenuEntry.fromJson(entriesArray.optJSONObject(it)) }
+            // DEMANDE-024 : migration sans perte des anciens types.
+            // Toutes les autres valeurs (position, taille, actions,
+            // entrées, réglages) sont relues telles quelles ci-dessous.
+            val legacyType = json.optString("type", "")
+            val migratedType = when (legacyType) {
+                "EdgeHandle", "ArcMenu", "Dock" -> ElementType.EdgeHandle
+                else -> ElementType.FloatingButton
+            }
+            val migratedDisplay = ElementDisplayMode.entries.firstOrNull {
+                it.name == json.optString("displayMode", "")
+            } ?: if (legacyType == "FloatingBar") {
+                ElementDisplayMode.Bar
+            } else {
+                ElementDisplayMode.Button
+            }
+            val migratedInteraction =
+                ElementInteractionMode.entries.firstOrNull {
+                    it.name == json.optString("interactionMode", "")
+                } ?: if (legacyType == "OrbitBubble") {
+                    ElementInteractionMode.Orbit
+                } else {
+                    ElementInteractionMode.Standard
+                }
+            val migratedHandle = ElementHandleMode.entries.firstOrNull {
+                it.name == json.optString("handleMode", "")
+            } ?: if (legacyType == "Dock") {
+                ElementHandleMode.Dock
+            } else {
+                ElementHandleMode.Arc
+            }
             return base.copy(
                 id = json.optString("id", "").take(64).ifBlank { UUID.randomUUID().toString() },
-                type = ElementType.entries.firstOrNull {
-                    it.name == json.optString("type", "")
-                } ?: base.type,
+                type = migratedType,
                 name = json.optString("name", "").take(80),
                 enabled = json.boolOr("enabled", false),
                 icon = ElementIcon.entries.firstOrNull {
@@ -290,6 +354,9 @@ data class FloatingElement(
                     it.name == json.optString("menuStyle", "")
                 } ?: base.menuStyle,
                 orbitHoldMs = json.floatOr("orbitHoldMs", base.orbitHoldMs, 120f, 800f),
+                displayMode = migratedDisplay,
+                interactionMode = migratedInteraction,
+                handleMode = migratedHandle,
                 menuEntries = entries,
                 animationOverride = GestureAnimation.entries.firstOrNull {
                     it.name == json.optString("animationOverride", "")

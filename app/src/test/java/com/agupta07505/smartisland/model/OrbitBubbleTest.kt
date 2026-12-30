@@ -9,7 +9,7 @@ import org.junit.Test
 class OrbitBubbleTest {
     @Test
     fun newOrbitBubbleIsDisabledWithSafeCatalogEntries() {
-        val element = FloatingElement.newOfType(ElementType.OrbitBubble)
+        val element = FloatingElement.newOfPreset(ElementPreset.OrbitBubble)
         assertFalse(element.enabled)
         assertTrue(element.isOrbitBubble)
         assertEquals(6, element.menuEntries.size)
@@ -19,10 +19,11 @@ class OrbitBubbleTest {
 
     @Test
     fun orbitBubbleJsonRoundTripAndBounds() {
-        val element = FloatingElement.newOfType(ElementType.OrbitBubble)
+        val element = FloatingElement.newOfPreset(ElementPreset.OrbitBubble)
             .copy(enabled = true, orbitHoldMs = 360f)
         val restored = FloatingElement.fromJson(element.toJson())
-        assertEquals(ElementType.OrbitBubble, restored?.type)
+        assertEquals(ElementType.FloatingButton, restored?.type)
+        assertEquals(ElementInteractionMode.Orbit, restored?.interactionMode)
         assertEquals(360f, restored?.orbitHoldMs)
         assertEquals(6, restored?.menuEntries?.size)
 
@@ -35,7 +36,7 @@ class OrbitBubbleTest {
     @Test
     fun memoOnlyListsTapAndDoubleTapForOrbitBubble() {
         val triggers = GestureMemoBuilder.elementTriggers(
-            FloatingElement.newOfType(ElementType.OrbitBubble)
+            FloatingElement.newOfPreset(ElementPreset.OrbitBubble)
         )
         assertEquals(
             listOf(GestureTrigger.TAP, GestureTrigger.DOUBLE_TAP),

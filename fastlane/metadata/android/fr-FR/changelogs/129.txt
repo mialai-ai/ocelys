@@ -1,0 +1,1 @@
+Élément rétractable au bord de nouveau cliquable. Types d’éléments décrits et fusionnés en modes, réglages existants migrés sans perte.

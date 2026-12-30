@@ -30,6 +30,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import com.agupta07505.smartisland.model.ElementEdge
+import com.agupta07505.smartisland.model.ElementHandleMode
+import com.agupta07505.smartisland.model.RetractableElementRules
 import com.agupta07505.smartisland.model.ElementIcon
 import com.agupta07505.smartisland.model.ElementMenuEntry
 import com.agupta07505.smartisland.model.ElementMenuStyle
@@ -138,8 +140,13 @@ class ElementsOverlayController(
                 val (xDp, yDp) = OcelysIslandRules.burnInOffsetForEdge(
                     burnInStep, burnIn.amplitudeDp, edge
                 )
-                view.translationX = xDp * density
-                view.translationY = yDp * density
+                // BUG-085 : ne pas décaler la bande rétractée, elle
+                // doit rester exactement là où le doigt la voit.
+                val retracted = element?.autoHideEdge == true &&
+                    view.width > 0 &&
+                    view.width < (element.widthDp * density).toInt() - 1
+                view.translationX = if (retracted) 0f else xDp * density
+                view.translationY = if (retracted) 0f else yDp * density
             }
         }
     }
@@ -920,6 +927,7 @@ private class ElementView(
                 trigger = com.agupta07505.smartisland.model.GestureTrigger.LONG_PRESS
             )
         } else if (element.movable && !element.isHandle) {
+            revealFromRetracted()
             dragging = true
             haptic()
             invalidate()
@@ -937,36 +945,64 @@ private class ElementView(
         }
     }
 
-    private var homeX: Int = -1
+    // BUG-085 (élément rétractable au bord, bouton impossible à
+    // cliquer) : la fenêtre rétractée reste entièrement à l'écran,
+    // bornée à une bande tactile de 28 dp dont 18 dp dessinés.
+    // Elle ne bouge jamais pendant un toucher : le dépliage attend
+    // le relâchement ou l'annulation, donc le clic arrive entier.
+    private val fullWidthPx: Int = params.width
+    private var homeX: Int = params.x
+    private var retracted: Boolean = false
+    private var retractedDrawOffsetX: Int = 0
+
+    private fun updateWindowLayout() {
+        runCatching {
+            windowManager.updateViewLayout(this, params)
+            BatteryDiagnostics.onWindowUpdateLayout(
+                this, BatterySurface.Elements, params
+            )
+        }
+    }
+
     private val autoHideRunnable = Runnable {
         // BUG-006 : rétractable au bord ET semi-transparent, combinables.
         if (element.autoHideFade || element.autoHide) {
             alpha = (element.autoHideOpacityPercent / 100f).coerceIn(0.05f, 0.9f)
         }
-        if (element.autoHideEdge && !element.isHandle) {
-            if (homeX < 0) homeX = params.x
-            val peek = (14f * density).toInt()
-            params.x = if (params.x + width / 2 < screenWidth / 2) {
-                -(width - peek).coerceAtLeast(0)
-            } else {
-                screenWidth - peek
-            }
-            runCatching {
-                windowManager.updateViewLayout(this, params)
-                BatteryDiagnostics.onWindowUpdateLayout(this, BatterySurface.Elements, params)
-            }
+        if (element.autoHideEdge && !element.isHandle && !retracted) {
+            homeX = params.x
+            val geometry = RetractableElementRules.geometry(
+                screenWidth = screenWidth,
+                fullWidth = fullWidthPx,
+                homeX = homeX,
+                density = density
+            )
+            params.x = geometry.windowX
+            params.width = geometry.windowWidth
+            retractedDrawOffsetX = geometry.drawOffsetX
+            retracted = true
+            translationX = 0f
+            translationY = 0f
+            updateWindowLayout()
+            invalidate()
         }
     }
 
+    /** Réveil visuel seul, sans toucher à la géométrie. */
     private fun wakeFromAutoHide() {
         alpha = 1f
-        if (homeX >= 0 && params.x != homeX) {
-            params.x = homeX
-            runCatching {
-                windowManager.updateViewLayout(this, params)
-                BatteryDiagnostics.onWindowUpdateLayout(this, BatterySurface.Elements, params)
-            }
-        }
+    }
+
+    /** Déplie après la fin du toucher, jamais pendant. */
+    private fun revealFromRetracted() {
+        alpha = 1f
+        if (!retracted) return
+        retracted = false
+        retractedDrawOffsetX = 0
+        params.width = fullWidthPx
+        params.x = homeX.coerceIn(0, max(0, screenWidth - fullWidthPx))
+        updateWindowLayout()
+        invalidate()
     }
 
     init {
@@ -1009,7 +1045,7 @@ private class ElementView(
     private fun openMenu(arcDrag: Boolean) {
         dismissPreview()
         onOpenMenu(
-            params.x + width / 2f,
+            (if (retracted) homeX else params.x) + fullWidthPx / 2f,
             params.y + height / 2f,
             arcDrag
         )
@@ -1161,15 +1197,17 @@ private class ElementView(
         fillPaint.color = element.colorArgb.toInt()
         fillPaint.alpha = (255 * opacity).toInt()
         strokePaint.alpha = (140 * opacity).toInt()
+        val drawWidth = if (retracted) fullWidthPx else width
+        val drawOffset = if (retracted) retractedDrawOffsetX.toFloat() else 0f
         val rect = RectF(
+            drawOffset + strokePaint.strokeWidth,
             strokePaint.strokeWidth,
-            strokePaint.strokeWidth,
-            width - strokePaint.strokeWidth,
+            drawOffset + drawWidth - strokePaint.strokeWidth,
             height - strokePaint.strokeWidth
         )
         val radius = when (element.shape) {
-            ElementShape.Circle -> min(width, height) / 2f
-            ElementShape.Pill -> min(width, height) / 2f
+            ElementShape.Circle -> min(drawWidth, height) / 2f
+            ElementShape.Pill -> min(drawWidth, height) / 2f
             ElementShape.Rounded -> 16f * density
             ElementShape.Square -> 6f * density
         }
@@ -1191,11 +1229,12 @@ private class ElementView(
             drawChevron(canvas)
             return
         }
-        val showLabel = element.type == ElementType.FloatingBar && element.name.isNotBlank()
-        val iconCx = if (showLabel) 26f * density else width / 2f
+        val showLabel = element.isBar && element.name.isNotBlank()
+        val iconCx = drawOffset +
+            if (showLabel) 26f * density else drawWidth / 2f
         val customBitmap = customIconBitmap
         if (customBitmap != null) {
-            val side = min(width, height) * 0.72f
+            val side = min(drawWidth, height) * 0.72f
             iconPaint.alpha = (255 * opacity).toInt()
             canvas.drawBitmap(
                 customBitmap, null,
@@ -1206,10 +1245,10 @@ private class ElementView(
                 iconPaint
             )
         } else {
-            drawGlyph(canvas, element.icon, iconCx, height / 2f, min(width, height) * 0.30f)
+            drawGlyph(canvas, element.icon, iconCx, height / 2f, min(drawWidth, height) * 0.30f)
         }
         if (showLabel) {
-            val labelX = (width + 34f * density) / 2f
+            val labelX = drawOffset + (drawWidth + 34f * density) / 2f
             val baseline = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(element.name.take(18), labelX, baseline, textPaint)
         }
@@ -1243,6 +1282,7 @@ private class ElementView(
             if (event.actionMasked == MotionEvent.ACTION_UP ||
                 event.actionMasked == MotionEvent.ACTION_CANCEL
             ) {
+                revealFromRetracted()
                 scheduleAutoHide()
             }
             return true
@@ -1256,7 +1296,7 @@ private class ElementView(
                 lastRawMoveX = event.rawX
                 lastRawMoveY = event.rawY
                 downTime = event.eventTime
-                startParamsX = params.x
+                startParamsX = if (retracted) homeX else params.x
                 startParamsY = params.y
                 dragging = false
                 longFired = false
@@ -1289,7 +1329,7 @@ private class ElementView(
                 val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
                 val distance = hypot(dx, dy)
-                if (element.type == ElementType.ArcMenu) {
+                if (element.isHandle && element.handleMode == ElementHandleMode.Arc) {
                     val inward = if (element.edge == ElementEdge.Left) dx else -dx
                     if (!arcOpened && inward > 18f * density) {
                         arcOpened = true
@@ -1308,6 +1348,7 @@ private class ElementView(
                     if (!dragging && element.movable && distance > 18f * density) {
                         // Glisser avant le maintien : déplacer la
                         // bulle. Rester immobile : menu radial.
+                        revealFromRetracted()
                         dragging = true
                         handler.removeCallbacks(longPressRunnable)
                         invalidate()
@@ -1316,7 +1357,7 @@ private class ElementView(
                 }
                 if (dragging) {
                     var nextX = (startParamsX + dx.toInt())
-                        .coerceIn(0, max(0, screenWidth - width))
+                        .coerceIn(0, max(0, screenWidth - fullWidthPx))
                     var nextY = (startParamsY + dy.toInt())
                         .coerceIn(0, max(0, screenHeight - height))
                     snapped = false
@@ -1338,7 +1379,7 @@ private class ElementView(
                                 value
                             }
                         }
-                        nextX = snapAxis(nextX, width, screenWidth)
+                        nextX = snapAxis(nextX, fullWidthPx, screenWidth)
                         nextY = snapAxis(nextY, height, screenHeight)
                     }
                     params.x = nextX
@@ -1501,6 +1542,9 @@ private class ElementView(
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                // BUG-085 : le toucher est terminé, on peut déplier
+                // sans risquer de perdre le clic.
+                revealFromRetracted()
                 handler.removeCallbacks(longPressRunnable)
                 handler.removeCallbacks(swipeHoldRunnable)
                 handler.removeCallbacks(holdPreviewTick)
@@ -1516,7 +1560,7 @@ private class ElementView(
                     orbitOpened = false
                     return true
                 }
-                if ((element.type == ElementType.ArcMenu && arcOpened) ||
+                if ((element.isHandle && element.handleMode == ElementHandleMode.Arc && arcOpened) ||
                     (element.isOrbitBubble && orbitOpened)
                 ) {
                     arcOpened = false
@@ -1529,10 +1573,10 @@ private class ElementView(
                     snapped = false
                     if (element.isOrbitBubble) {
                         // La bulle se range au bord le plus proche.
-                        params.x = if (params.x + width / 2 < screenWidth / 2) {
+                        params.x = if (params.x + fullWidthPx / 2 < screenWidth / 2) {
                             0
                         } else {
-                            max(0, screenWidth - width)
+                            max(0, screenWidth - fullWidthPx)
                         }
                         runCatching {
                             windowManager.updateViewLayout(this, params)
@@ -1541,7 +1585,8 @@ private class ElementView(
                             )
                         }
                     }
-                    val xPercent = (params.x + width / 2f) / screenWidth * 100f
+                    homeX = params.x
+                    val xPercent = (params.x + fullWidthPx / 2f) / screenWidth * 100f
                     val yPercent = (params.y + height / 2f) / screenHeight * 100f
                     onPositionChanged(element, xPercent, yPercent)
                     invalidate()
@@ -1704,7 +1749,7 @@ private class ElementView(
                     }
                     return true
                 }
-                if (distance > 64f * density && element.type == ElementType.Dock) {
+                if (distance > 64f * density && element.isHandle && element.handleMode == ElementHandleMode.Dock) {
                     val inward = if (element.edge == ElementEdge.Left) {
                         event.rawX - downRawX
                     } else {
@@ -1808,10 +1853,18 @@ private class ElementMenuView(
 
     private fun slots(): List<Slot> {
         val style = when (element.type) {
-            ElementType.ArcMenu, ElementType.OrbitBubble ->
-                ElementMenuStyle.Radial
-            ElementType.Dock -> ElementMenuStyle.Grid
-            else -> element.menuStyle
+            ElementType.EdgeHandle ->
+                if (element.handleMode == ElementHandleMode.Dock) {
+                    ElementMenuStyle.Grid
+                } else {
+                    ElementMenuStyle.Radial
+                }
+            ElementType.FloatingButton ->
+                if (element.isOrbitBubble) {
+                    ElementMenuStyle.Radial
+                } else {
+                    element.menuStyle
+                }
         }
         val visible = entries.take(12)
         val backSlot = if (parentEntries != null) 1 else 0
@@ -1821,13 +1874,13 @@ private class ElementMenuView(
             ElementMenuStyle.Radial, ElementMenuStyle.None -> {
                 val radius = element.arcRadiusDp * density
                 val direction = when {
-                    element.type == ElementType.ArcMenu && element.edge == ElementEdge.Left -> 0f
-                    element.type == ElementType.ArcMenu -> Math.PI.toFloat()
+                    element.isHandle && element.handleMode == ElementHandleMode.Arc && element.edge == ElementEdge.Left -> 0f
+                    element.isHandle && element.handleMode == ElementHandleMode.Arc -> Math.PI.toFloat()
                     element.isOrbitBubble && anchorX < width / 2f -> 0f
                     element.isOrbitBubble -> Math.PI.toFloat()
                     else -> -Math.PI.toFloat() / 2f
                 }
-                val spread = if (element.type == ElementType.ArcMenu ||
+                val spread = if ((element.isHandle && element.handleMode == ElementHandleMode.Arc) ||
                     element.isOrbitBubble
                 ) {
                     Math.PI.toFloat() * 0.92f
@@ -1858,9 +1911,9 @@ private class ElementMenuView(
                 val panelW = columns * cell
                 val panelH = rows * cell
                 val left = when {
-                    element.type == ElementType.Dock && element.edge == ElementEdge.Left ->
+                    element.isHandle && element.handleMode == ElementHandleMode.Dock && element.edge == ElementEdge.Left ->
                         34f * density
-                    element.type == ElementType.Dock -> width - panelW - 34f * density
+                    element.isHandle && element.handleMode == ElementHandleMode.Dock -> width - panelW - 34f * density
                     else -> (anchorX - panelW / 2f).coerceIn(8f * density, width - panelW - 8f * density)
                 }
                 val top = (anchorY - panelH / 2f)
@@ -1905,8 +1958,7 @@ private class ElementMenuView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
-        val isList = element.type != ElementType.ArcMenu &&
-            element.type != ElementType.Dock &&
+        val isList = !element.isHandle &&
             element.menuStyle == ElementMenuStyle.List
         slots().forEachIndexed { index, slot ->
             val paint = if (index == highlighted) highlightPaint else fillPaint
@@ -2017,8 +2069,7 @@ private class ElementMenuView(
         }
         if (arcDrag) return true
         if (event.actionMasked == MotionEvent.ACTION_UP) {
-            val isList = element.type != ElementType.ArcMenu &&
-                element.type != ElementType.Dock &&
+            val isList = !element.isHandle &&
                 element.menuStyle == ElementMenuStyle.List
             val slot = slots().firstOrNull { candidate ->
                 if (isList) {

@@ -1,0 +1,1 @@
+Edge-retractable element is clickable again. Element types are described and merged into modes, existing settings migrated without loss.
