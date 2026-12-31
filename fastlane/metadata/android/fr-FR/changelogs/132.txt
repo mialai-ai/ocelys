@@ -1,0 +1,1 @@
+Menu des éléments : suppression du grand rectangle sombre derrière le menu radial ; le fond est transparent et seuls les boutons sont dessinés. Les libellés longs passent sur plusieurs lignes au lieu d'être coupés.

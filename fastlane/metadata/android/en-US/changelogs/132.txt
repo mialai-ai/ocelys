@@ -1,0 +1,1 @@
+Element menu: removed the large dark rectangle behind the radial menu; the background is transparent and only the buttons are drawn. Long labels now wrap over several lines instead of being cut off.
