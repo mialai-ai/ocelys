@@ -1358,8 +1358,9 @@
     <string name="elements_mode_dock">Dock</string>
     <string name="elements_mode_desc_free">Button, bar and orbit bubble are the same free element: only display and interaction mode change. Settings for the other modes are kept.</string>
     <string name="elements_mode_desc_handle">Arc and dock are the same edge handle: only how the menu opens and is shown changes. Entries and settings are kept.</string>
-    <string name="elements_orbit_desc">Hold the bubble, slide to an entry, release to run it. Release near the bubble to cancel. Drag quickly to move it; it snaps to the nearest edge. Tap and double-tap actions remain configurable below.</string>
+    <string name="elements_orbit_desc">Slide from the bubble to open the radial menu, or hold still to open it, then slide to an entry and release to run it. Release near the bubble to cancel. To move the bubble, keep holding still until the menu closes, the bubble is outlined and vibrates, then drag; it snaps to the nearest edge. Tap and double-tap actions remain configurable below.</string>
     <string name="elements_slider_orbit_hold">Hold before menu opens</string>
+    <string name="elements_slider_orbit_move_hold">Still hold before dragging moves the bubble</string>
     <string name="elements_unnamed">%1$s %2$d</string>
     <string name="elements_enabled">Enabled</string>
     <string name="elements_edit">Edit</string>

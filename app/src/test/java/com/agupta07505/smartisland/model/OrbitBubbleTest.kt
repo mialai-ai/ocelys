@@ -20,17 +20,19 @@ class OrbitBubbleTest {
     @Test
     fun orbitBubbleJsonRoundTripAndBounds() {
         val element = FloatingElement.newOfPreset(ElementPreset.OrbitBubble)
-            .copy(enabled = true, orbitHoldMs = 360f)
+            .copy(enabled = true, orbitHoldMs = 360f, orbitMoveHoldMs = 1250f)
         val restored = FloatingElement.fromJson(element.toJson())
         assertEquals(ElementType.FloatingButton, restored?.type)
         assertEquals(ElementInteractionMode.Orbit, restored?.interactionMode)
         assertEquals(360f, restored?.orbitHoldMs)
+        assertEquals(1250f, restored?.orbitMoveHoldMs)
         assertEquals(6, restored?.menuEntries?.size)
 
         val bounded = FloatingElement.fromJson(
-            JSONObject("""{"type":"OrbitBubble","orbitHoldMs":5000}""")
+            JSONObject("""{"type":"OrbitBubble","orbitHoldMs":5000,"orbitMoveHoldMs":9000}""")
         )
         assertEquals(800f, bounded?.orbitHoldMs)
+        assertEquals(2200f, bounded?.orbitMoveHoldMs)
     }
 
     @Test

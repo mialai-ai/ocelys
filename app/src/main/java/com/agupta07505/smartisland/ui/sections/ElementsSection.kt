@@ -996,6 +996,19 @@ private fun ElementCard(
                             onUpdate(element.copy(orbitHoldMs = it))
                         }
                     )
+                    if (element.movable) {
+                        SliderSettingItem(
+                            label = stringResource(
+                                R.string.elements_slider_orbit_move_hold
+                            ),
+                            value = element.orbitMoveHoldMs,
+                            range = 700f..2200f,
+                            suffix = "ms", step = 50f,
+                            onValueChange = {
+                                onUpdate(element.copy(orbitMoveHoldMs = it))
+                            }
+                        )
+                    }
                 }
                 if ((element.isHandle && element.handleMode == ElementHandleMode.Arc) || element.isOrbitBubble) {
                     SliderSettingItem(

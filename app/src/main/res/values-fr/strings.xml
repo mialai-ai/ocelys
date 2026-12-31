@@ -1358,8 +1358,9 @@
     <string name="elements_mode_dock">Dock</string>
     <string name="elements_mode_desc_free">Bouton, barre et bulle orbitale sont le même élément libre : seuls la présentation et le mode d’interaction changent. Les réglages des autres modes sont conservés.</string>
     <string name="elements_mode_desc_handle">Arc et dock sont la même poignée de bord : seul le mode d’ouverture et d’affichage du menu change. Les entrées et réglages sont conservés.</string>
-    <string name="elements_orbit_desc">Maintenez la bulle, glissez vers une entrée, relâchez pour l’exécuter. Relâcher près de la bulle annule. Glissez vite pour la déplacer ; elle se range au bord le plus proche. Les actions d’appui et de double appui restent réglables ci-dessous.</string>
+    <string name="elements_orbit_desc">Glissez depuis la bulle pour ouvrir le menu radial, ou maintenez immobile pour l’ouvrir, puis glissez vers une entrée et relâchez pour l’exécuter. Relâcher près de la bulle annule. Pour déplacer la bulle, continuez à maintenir immobile jusqu’à la fermeture du menu, au contour visible et à la vibration, puis glissez ; elle se range au bord le plus proche. Les actions d’appui et de double appui restent réglables ci-dessous.</string>
     <string name="elements_slider_orbit_hold">Maintien avant ouverture du menu</string>
+    <string name="elements_slider_orbit_move_hold">Maintien immobile avant déplacement au glisser</string>
     <string name="elements_unnamed">%1$s %2$d</string>
     <string name="elements_enabled">Activé</string>
     <string name="elements_edit">Modifier</string>

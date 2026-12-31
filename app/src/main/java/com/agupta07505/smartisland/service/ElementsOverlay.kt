@@ -521,6 +521,10 @@ private class ElementView(
     private var swipeFired = false
     private var arcOpened = false
     private var orbitOpened = false
+    // BUG-086 : déplacement de la bulle armé seulement après un
+    // maintien immobile plus long que celui du menu.
+    private var orbitMoveArmed = false
+    private var orbitMaxDistanceDp = 0f
     private var snapped = false
     private var pendingTapAtMs = 0L
     private var swipeCandidate: GestureActionChoice? = null
@@ -877,6 +881,8 @@ private class ElementView(
         actions = { twoFingerActions },
         onEngage = {
             handler.removeCallbacks(longPressRunnable)
+            handler.removeCallbacks(orbitMoveRunnable)
+            orbitMoveArmed = false
             handler.removeCallbacks(swipeHoldRunnable)
             handler.removeCallbacks(pendingTapRunnable)
             pendingTapAtMs = 0L
@@ -902,10 +908,34 @@ private class ElementView(
         if (dragging || swipeFired) return@Runnable
         dismissPreview()
         if (element.isOrbitBubble && element.menuEntries.isNotEmpty()) {
-            orbitOpened = true
-            longFired = true
-            haptic()
-            openMenu(arcDrag = true)
+            val (_, action) =
+                com.agupta07505.smartisland.model.OrbitBubbleGestureRules
+                    .onMenuHoldElapsed(
+                        com.agupta07505.smartisland.model
+                            .OrbitBubbleGestureRules.State(
+                                menuOpened = orbitOpened,
+                                moveArmed = orbitMoveArmed,
+                                dragging = dragging,
+                                maxDistanceDp = orbitMaxDistanceDp
+                            ),
+                        hasMenuEntries = true
+                    )
+            if (action ==
+                com.agupta07505.smartisland.model.OrbitBubbleGestureRules
+                    .Action.OpenMenu
+            ) {
+                orbitOpened = true
+                longFired = true
+                haptic()
+                openMenu(arcDrag = true)
+            }
+            return@Runnable
+        }
+        if (element.isOrbitBubble && element.movable &&
+            element.menuEntries.isEmpty()
+        ) {
+            // Pas de menu à ouvrir : le déplacement attend quand
+            // même le délai long armé par orbitMoveRunnable.
             return@Runnable
         }
         if (element.menuTrigger == ElementMenuTrigger.LongPress &&
@@ -943,6 +973,47 @@ private class ElementView(
             haptic()
             openMenu(arcDrag = false)
         }
+    }
+
+    /**
+     * BUG-086 : le maintien immobile a duré assez longtemps pour
+     * dépasser le menu. On ferme le menu, on signale l'armement par
+     * contour + vibration, et seul le glisser suivant déplace.
+     */
+    private val orbitMoveRunnable = Runnable {
+        if (!element.isOrbitBubble || !element.movable) return@Runnable
+        val (_, action) =
+            com.agupta07505.smartisland.model.OrbitBubbleGestureRules
+                .onMoveHoldElapsed(
+                    com.agupta07505.smartisland.model
+                        .OrbitBubbleGestureRules.State(
+                            menuOpened = orbitOpened,
+                            moveArmed = orbitMoveArmed,
+                            dragging = dragging,
+                            maxDistanceDp = orbitMaxDistanceDp
+                        ),
+                    movable = true
+                )
+        if (action !=
+            com.agupta07505.smartisland.model.OrbitBubbleGestureRules
+                .Action.ArmMove
+        ) {
+            return@Runnable
+        }
+        orbitOpened = false
+        orbitMoveArmed = true
+        longFired = true
+        onArcCancel()
+        revealFromRetracted()
+        // Nouvelle ancre : le déplacement part d'ici, sans saut dû
+        // aux micro-mouvements du maintien.
+        downRawX = lastRawMoveX
+        downRawY = lastRawMoveY
+        startParamsX = params.x
+        startParamsY = params.y
+        orbitMaxDistanceDp = 0f
+        haptic()
+        invalidate()
     }
 
     // BUG-085 (élément rétractable au bord, bouton impossible à
@@ -1012,6 +1083,7 @@ private class ElementView(
 
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(orbitMoveRunnable)
         handler.removeCallbacks(autoHideRunnable)
         handler.removeCallbacks(pendingTapRunnable)
         handler.removeCallbacks(swipeHoldRunnable)
@@ -1212,11 +1284,19 @@ private class ElementView(
             ElementShape.Square -> 6f * density
         }
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
-        if (snapped) {
+        if (snapped || orbitMoveArmed ||
+            (element.isOrbitBubble && dragging)
+        ) {
             val snapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2.4f * density
-                color = Color.rgb(64, 224, 255)
+                // Orange = déplacement armé, en attente du glisser ;
+                // cyan = déplacement en cours ou aimantation.
+                color = if (orbitMoveArmed) {
+                    Color.rgb(255, 176, 64)
+                } else {
+                    Color.rgb(64, 224, 255)
+                }
             }
             canvas.drawRoundRect(rect, radius, radius, snapPaint)
         } else {
@@ -1275,7 +1355,7 @@ private class ElementView(
             lastRawMoveY = event.rawY
         }
         val canEngageTwoFinger = !dragging && !longFired && !swipeFired &&
-            !arcOpened && !orbitOpened &&
+            !arcOpened && !orbitOpened && !orbitMoveArmed &&
             hypot(lastRawMoveX - downRawX, lastRawMoveY - downRawY) <
             48f * density
         if (twoFinger.onTouch(event, canEngageTwoFinger)) {
@@ -1303,6 +1383,8 @@ private class ElementView(
                 swipeFired = false
                 arcOpened = false
                 orbitOpened = false
+                orbitMoveArmed = false
+                orbitMaxDistanceDp = 0f
                 swipeCandidate = null
                 swipeCandidateTrigger = null
                 handler.removeCallbacks(swipeHoldRunnable)
@@ -1312,14 +1394,28 @@ private class ElementView(
                 holdConsumed = false
                 previewTools = null
                 dismissPreview()
+                handler.removeCallbacks(longPressRunnable)
+                handler.removeCallbacks(orbitMoveRunnable)
                 handler.postDelayed(
                     longPressRunnable,
                     if (element.isOrbitBubble) {
-                        element.orbitHoldMs.toLong().coerceIn(120L, 800L)
+                        com.agupta07505.smartisland.model
+                            .OrbitBubbleGestureRules
+                            .menuHoldDelayMs(element.orbitHoldMs)
                     } else {
                         420L
                     }
                 )
+                if (element.isOrbitBubble && element.movable) {
+                    handler.postDelayed(
+                        orbitMoveRunnable,
+                        com.agupta07505.smartisland.model
+                            .OrbitBubbleGestureRules.moveHoldDelayMs(
+                                element.orbitHoldMs,
+                                element.orbitMoveHoldMs
+                            )
+                    )
+                }
                 if (previewActive && longPressWillFire()) {
                     handler.postDelayed(longPressPreviewTick, 180L)
                 }
@@ -1340,18 +1436,59 @@ private class ElementView(
                     if (arcOpened) onArcDrag(event.rawX, event.rawY)
                     return true
                 }
-                if (element.isOrbitBubble) {
-                    if (orbitOpened) {
-                        onArcDrag(event.rawX, event.rawY)
-                        return true
-                    }
-                    if (!dragging && element.movable && distance > 18f * density) {
-                        // Glisser avant le maintien : déplacer la
-                        // bulle. Rester immobile : menu radial.
-                        revealFromRetracted()
-                        dragging = true
-                        handler.removeCallbacks(longPressRunnable)
-                        invalidate()
+                if (element.isOrbitBubble && !dragging) {
+                    val (nextState, action) =
+                        com.agupta07505.smartisland.model
+                            .OrbitBubbleGestureRules.onMove(
+                                com.agupta07505.smartisland.model
+                                    .OrbitBubbleGestureRules.State(
+                                        menuOpened = orbitOpened,
+                                        moveArmed = orbitMoveArmed,
+                                        dragging = false,
+                                        maxDistanceDp = orbitMaxDistanceDp
+                                    ),
+                                distanceDp = distance / density,
+                                hasMenuEntries =
+                                    element.menuEntries.isNotEmpty()
+                            )
+                    orbitMaxDistanceDp = nextState.maxDistanceDp
+                    when (action) {
+                        com.agupta07505.smartisland.model
+                            .OrbitBubbleGestureRules.Action.OpenMenu -> {
+                            // Glissé simple : menu radial, jamais
+                            // déplacement de la bulle.
+                            orbitOpened = true
+                            longFired = true
+                            handler.removeCallbacks(longPressRunnable)
+                            handler.removeCallbacks(orbitMoveRunnable)
+                            haptic()
+                            openMenu(arcDrag = true)
+                            onArcDrag(event.rawX, event.rawY)
+                        }
+                        com.agupta07505.smartisland.model
+                            .OrbitBubbleGestureRules.Action.DragMenu -> {
+                            if (orbitMaxDistanceDp >
+                                com.agupta07505.smartisland.model
+                                    .OrbitBubbleGestureRules.MENU_SLOP_DP
+                            ) {
+                                // Geste parti vers le menu : il ne
+                                // se convertira pas en déplacement.
+                                handler.removeCallbacks(orbitMoveRunnable)
+                            }
+                            onArcDrag(event.rawX, event.rawY)
+                        }
+                        com.agupta07505.smartisland.model
+                            .OrbitBubbleGestureRules.Action.StartMove -> {
+                            orbitMoveArmed = false
+                            dragging = true
+                            // Compense le seuil franchi : la bulle
+                            // ne saute pas de 18 dp au premier pas.
+                            startParamsX -= dx.toInt()
+                            startParamsY -= dy.toInt()
+                            invalidate()
+                            // Tombe dans le déplacement ci-dessous.
+                        }
+                        else -> return true
                     }
                     if (!dragging) return true
                 }
@@ -1546,6 +1683,11 @@ private class ElementView(
                 // sans risquer de perdre le clic.
                 revealFromRetracted()
                 handler.removeCallbacks(longPressRunnable)
+                handler.removeCallbacks(orbitMoveRunnable)
+                if (orbitMoveArmed) {
+                    orbitMoveArmed = false
+                    invalidate()
+                }
                 handler.removeCallbacks(swipeHoldRunnable)
                 handler.removeCallbacks(holdPreviewTick)
                 handler.removeCallbacks(longPressPreviewTick)
@@ -1558,6 +1700,7 @@ private class ElementView(
                     if (arcOpened || orbitOpened) onArcCancel()
                     arcOpened = false
                     orbitOpened = false
+                    orbitMoveArmed = false
                     return true
                 }
                 if ((element.isHandle && element.handleMode == ElementHandleMode.Arc && arcOpened) ||

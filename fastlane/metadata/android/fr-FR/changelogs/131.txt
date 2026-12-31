@@ -1,0 +1,1 @@
+Bulle orbitale : le glissé simple actionne le menu radial sans déplacer la bulle. Le déplacement demande un maintien immobile plus long, réglable séparément, signalé par un contour et une vibration avant de glisser.

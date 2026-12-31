@@ -175,6 +175,11 @@ data class FloatingElement(
     val menuStyle: ElementMenuStyle = ElementMenuStyle.Radial,
     /** Bulle orbitale : maintien avant ouverture du menu radial. */
     val orbitHoldMs: Float = 280f,
+    /**
+     * Bulle orbitale : maintien immobile, plus long, avant que le
+     * glisser déplace la bulle au lieu d'actionner le menu radial.
+     */
+    val orbitMoveHoldMs: Float = 1000f,
     val displayMode: ElementDisplayMode = ElementDisplayMode.Button,
     val interactionMode: ElementInteractionMode =
         ElementInteractionMode.Standard,
@@ -297,6 +302,7 @@ data class FloatingElement(
         put("menuTrigger", menuTrigger.name)
         put("menuStyle", menuStyle.name)
         put("orbitHoldMs", orbitHoldMs.toDouble())
+        put("orbitMoveHoldMs", orbitMoveHoldMs.toDouble())
         put("displayMode", displayMode.name)
         put("interactionMode", interactionMode.name)
         put("handleMode", handleMode.name)
@@ -469,6 +475,9 @@ data class FloatingElement(
                     it.name == json.optString("menuStyle", "")
                 } ?: base.menuStyle,
                 orbitHoldMs = json.floatOr("orbitHoldMs", base.orbitHoldMs, 120f, 800f),
+                orbitMoveHoldMs = json.floatOr(
+                    "orbitMoveHoldMs", base.orbitMoveHoldMs, 700f, 2200f
+                ),
                 displayMode = migratedDisplay,
                 interactionMode = migratedInteraction,
                 handleMode = migratedHandle,

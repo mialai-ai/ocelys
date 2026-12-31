@@ -1,0 +1,1 @@
+Orbit bubble: a simple drag now operates the radial menu without moving the bubble. Moving it requires a longer still hold, adjustable separately, signalled by an outline and vibration before dragging.
