@@ -551,6 +551,7 @@ class SmartIslandOverlayService : AccessibilityService() {
             it.type == AccessibilityWindowInfo.TYPE_APPLICATION
         }
         var picked: String? = null
+        var ownAppForeground = false
         var emptyFocusedOrActive = false
         runCatchingLogged(TAG, "Reading windows for the foreground app failed") {
             val ordered = appTypeWindows.filter { it.isFocused } +
@@ -559,6 +560,14 @@ class SmartIslandOverlayService : AccessibilityService() {
                 val pkg = windowPackage(w)
                 if (pkg.isNullOrEmpty()) {
                     emptyFocusedOrActive = true
+                } else if (pkg == packageName) {
+                    // BUG-088 : notre propre écran (réglages) est
+                    // au premier plan. L'ignorer puis retomber sur
+                    // l'ancien paquet repoussait l'application
+                    // précédente vers l'hôte, qui appliquait sa
+                    // position par application dans les réglages.
+                    ownAppForeground = true
+                    break
                 } else if (!ignoredPackage(pkg)) {
                     picked = pkg
                     break
@@ -572,7 +581,13 @@ class SmartIslandOverlayService : AccessibilityService() {
             fromUsage = picked != null
         }
         if (picked == null && !locked && emptyFocusedOrActive) return false
-        val next = picked ?: if (locked) null else viewModel.foregroundPackage.value
+        val next = picked ?: if (ownAppForeground && !locked) {
+            packageName
+        } else if (locked) {
+            null
+        } else {
+            viewModel.foregroundPackage.value
+        }
         // Bande de stats (retours Miai 2026-12-27 et BUG-088) :
         // pousser le premier plan résolu par les fenêtres à
         // l'hôte, qui ne voyait que les événements d'état et
@@ -591,7 +606,9 @@ class SmartIslandOverlayService : AccessibilityService() {
             ForegroundPackageStore.update(next)
             updateForegroundKind(next)
             // Récents locaux opt-in : aucun usage-stats, voir Integrations.kt.
-            if (!locked) RecentAppsStore.record(this, next)
+            if (!locked && next != packageName) {
+                RecentAppsStore.record(this, next)
+            }
             applyWindowLayout()
         }
         return true

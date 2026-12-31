@@ -72,4 +72,45 @@ class StatsStripPositionTest {
             perApp.positionFor("com.autre.app")
         )
     }
+
+    @Test
+    fun `en bas a gauche dans les reglages malgre position autre app`() {
+        // BUG-088 rouvert : En bas + À gauche, une position par
+        // application existe pour une autre application, bande
+        // visible en haut à droite dans les réglages d'Ocelys.
+        val settings = StatsStripSettings(
+            edge = StatsStripEdge.Bottom,
+            alignment = StatsStripAlignment.Start,
+            perAppPosition = true,
+            appPositions = mapOf(
+                "com.exemple.autre" to StatsStripPosition(100f, 0f)
+            )
+        )
+        // Dans Ocelys, le paquet effectif est global (null).
+        val layout = settings.layoutFor(
+            packageName = null,
+            screenWidthPx = 1080,
+            screenHeightPx = 2400,
+            bandWidthPx = 300,
+            bandHeightPx = 180,
+            edgeOffsetPx = 36,
+            sideOffsetPx = 24
+        )
+        assertEquals(StatsStripAnchor.BottomStart, layout.anchor)
+        assertEquals(24, layout.xPx)
+        assertEquals(36, layout.yPx)
+        // L'autre application garde sa position propre.
+        val other = settings.layoutFor(
+            packageName = "com.exemple.autre",
+            screenWidthPx = 1080,
+            screenHeightPx = 2400,
+            bandWidthPx = 300,
+            bandHeightPx = 180,
+            edgeOffsetPx = 36,
+            sideOffsetPx = 24
+        )
+        assertEquals(StatsStripAnchor.TopStart, other.anchor)
+        assertEquals(780, other.xPx)
+        assertEquals(0, other.yPx)
+    }
 }

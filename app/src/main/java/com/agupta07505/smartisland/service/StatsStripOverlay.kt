@@ -76,6 +76,13 @@ object StatsStripMoveBridge {
 
 class StatsStripOverlayController(private val context: Context) {
 
+    companion object {
+        /** BUG-088 : dernière position effective et sa source, diagnostic borné. */
+        @Volatile
+        var lastPositionDiagnostic: String? = null
+            private set
+    }
+
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     // Batterie : service système en cache, pas de getSystemService par tick.
@@ -258,7 +265,7 @@ class StatsStripOverlayController(private val context: Context) {
                 measuredSize(band)
             else -> band.width to band.height
         }
-        return strip.layoutFor(
+        val layout = strip.layoutFor(
             packageName = effectivePackage(),
             screenWidthPx = metrics.widthPixels,
             screenHeightPx = metrics.heightPixels,
@@ -267,6 +274,26 @@ class StatsStripOverlayController(private val context: Context) {
             edgeOffsetPx = dp(strip.edgeOffsetDp),
             sideOffsetPx = dp(strip.sideOffsetDp)
         )
+        val effective = effectivePackage()
+        val source = when {
+            strip.perAppPosition && effective != null &&
+                effective in strip.appPositions ->
+                "position par application"
+            strip.hasFreePosition -> "position libre globale"
+            else -> "bord/alignement"
+        }
+        val diagnostic = "position bande de statistiques : source=" + source +
+            " premierPlan=" + (foregroundPackage ?: "inconnu") +
+            " paquetEffectif=" + (effective ?: "global") +
+            " bord=" + strip.edge + " alignement=" + strip.alignment +
+            " ancrage=" + layout.anchor +
+            " x=" + layout.xPx + " y=" + layout.yPx +
+            " libreGlobale=" + strip.freeXPercent + "/" + strip.freeYPercent +
+            " positionsParApp=" + strip.appPositions.size
+        if (diagnostic != lastPositionDiagnostic) {
+            lastPositionDiagnostic = diagnostic
+        }
+        return layout
     }
 
     /**

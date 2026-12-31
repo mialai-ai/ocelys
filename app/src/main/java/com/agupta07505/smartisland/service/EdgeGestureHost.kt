@@ -585,6 +585,13 @@ class EdgeGestureHost(
             if (!inApp) {
                 inApp = true
                 refresh()
+            } else {
+                // BUG-088 : même déjà dans Ocelys, réaffirmer le
+                // paquet propre à la bande ; un ancien paquet
+                // repoussé par la lecture des fenêtres ne doit pas
+                // garder sa position par application dans les
+                // réglages (En bas + À gauche écrasés).
+                statsStrip.setForegroundPackage(service.packageName)
             }
             return
         }
@@ -661,6 +668,8 @@ class EdgeGestureHost(
             if (!inApp) {
                 inApp = true
                 refresh()
+            } else {
+                statsStrip.setForegroundPackage(service.packageName)
             }
             return
         }

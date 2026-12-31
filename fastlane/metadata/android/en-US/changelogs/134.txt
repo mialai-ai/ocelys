@@ -1,0 +1,1 @@
+Vibrations: when silent mode and Do Not Disturb are active at the same time, each checkbox can now stop vibrations on its own. Stats strip: in Ocelys settings it again follows the chosen edge and alignment instead of the previous app's position.

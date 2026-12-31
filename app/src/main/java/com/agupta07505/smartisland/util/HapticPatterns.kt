@@ -59,7 +59,14 @@ object HapticPatterns {
         intensityPercent: Float,
         source: String
     ) {
-        if (!VibrationGate.shouldVibrate(context)) return
+        if (!VibrationGate.shouldVibrate(context)) {
+            VibrationHistory.recordSuppressed(
+                source,
+                VibrationGate.lastDecision?.reason
+                    ?: "refusée par la porte vibrations"
+            )
+            return
+        }
         // Issue #44 : historique + regroupement des doubles.
         if (!VibrationHistory.claim(source)) return
         val (timings, amplitudes) = waveform(pattern, intensityPercent)

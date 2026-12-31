@@ -3183,6 +3183,22 @@ object BatteryDiagnostics {
      */
     private fun StringBuilder.appendVibrationSection(fmt: SimpleDateFormat) {
         appendLine("Vibrations récentes (source, de la plus récente à la plus ancienne) :")
+        VibrationGate.lastDecision?.let { d ->
+            appendLine(
+                "- dernière décision porte vibrations : " + d.reason +
+                    " ; ringerMode=" + d.ringerMode +
+                    " modeRingerInterne=" + d.internalRingerMode +
+                    " zenMode=" + d.zenMode +
+                    " dndFilter=" + d.dndFilter +
+                    " zenRingerLevel=" + d.zenRingerLevel +
+                    " silencieuxActif=" + d.silentActive +
+                    " dndActif=" + d.dndActive +
+                    " cocheSilencieux=" + d.noVibrationInSilentMode +
+                    " cocheDnd=" + d.noVibrationInDndMode
+            )
+        }
+        com.agupta07505.smartisland.service.StatsStripOverlayController
+            .lastPositionDiagnostic?.let { appendLine("- $it") }
         val entries = VibrationHistory.snapshot()
         if (entries.isEmpty()) {
             appendLine("- aucune depuis le démarrage du processus")

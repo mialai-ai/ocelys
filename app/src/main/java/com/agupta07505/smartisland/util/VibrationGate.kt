@@ -42,21 +42,48 @@ import com.agupta07505.smartisland.model.DndModes
 
 object VibrationGate {
 
+    /** Dernière décision, diagnostic borné sans donnée privée. */
+    data class Decision(
+        val atMs: Long,
+        val allowed: Boolean,
+        val ringerMode: Int,
+        val internalRingerMode: Int,
+        val zenMode: Int,
+        val dndFilter: Int?,
+        val zenRingerLevel: Int?,
+        val silentActive: Boolean,
+        val dndActive: Boolean,
+        val noVibrationInSilentMode: Boolean,
+        val noVibrationInDndMode: Boolean,
+        val reason: String
+    )
+
+    @Volatile
+    var lastDecision: Decision? = null
+        private set
+
     /**
-     * Vrai si Ocelys peut vibrer maintenant. Les deux coches sont
-     * indépendantes : chacune ne lit l'état du téléphone que si
-     * elle est cochée, et chacune peut couper seule.
+     * Vrai si Ocelys peut vibrer maintenant. BUG-089 : les deux
+     * conditions sont indépendantes et cumulables. Si le
+     * silencieux ET Ne pas déranger sont actifs, chaque coche
+     * peut couper seule ; l'ancienne précédence « Ne pas
+     * déranger décide seul » laissait vibrer en silencieux quand
+     * seule la coche silencieux était cochée (logs 2026-12-31 :
+     * ringerMode=0, zenMode=1, dndFilter=2).
+     *
+     * Distinction DND seul / silencieux sous-jacent : certains
+     * appareils présentent Ne pas déranger comme un mode sonore
+     * silencieux externe. Le mode interne (`mode_ringer`, sinon
+     * `zen_mode_ringer_level`, valeur d'avant l'entrée en zen)
+     * dit si le silencieux est réellement posé dessous : interne
+     * vibration/normal = silencieux seulement présenté par le
+     * DND, donc la coche silencieux ne coupe pas ; interne
+     * silencieux ou inconnu = silencieux actif.
      */
     fun shouldVibrate(context: Context): Boolean {
         val tools = ToolsStore.load(context)
-        // Toujours lire les deux états : certains constructeurs
-        // présentent Ne pas déranger comme un mode sonore
-        // silencieux. Sans cette distinction, la seule coche
-        // « silencieux » coupait aussi en Ne pas déranger, contre
-        // le choix explicite de l'utilisateur (retour 2026-12-27).
         val audio = context.getSystemService(AudioManager::class.java)
-        val ringerSilent = audio?.ringerMode ==
-            AudioManager.RINGER_MODE_SILENT
+        val ringerMode = audio?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
         val filter = quietly {
             context.getSystemService(NotificationManager::class.java)
                 ?.currentInterruptionFilter
@@ -64,18 +91,51 @@ object VibrationGate {
         val zenMode = quietly {
             Settings.Global.getInt(context.contentResolver, "zen_mode", -1)
         } ?: -1
-        // Sur certains appareils, le silencieux seul présente aussi
-        // un filtre d'interruption prioritaire. zen_mode distingue
-        // le vrai Ne pas déranger (1/2/3) du silencieux (0) quand
-        // il est lisible ; sinon repli sur le filtre.
+        val internalRingerMode = quietly {
+            Settings.System.getInt(context.contentResolver, "mode_ringer", -1)
+        } ?: -1
+        val zenRingerLevel = quietly {
+            Settings.Global.getString(
+                context.contentResolver, "zen_mode_ringer_level"
+            )?.toIntOrNull()
+        }
         val dndActive = filter != null && DndModes.filterActive(filter) &&
             zenMode != 0
-        return VibrationPolicy.shouldVibrate(
+        val silentActive = VibrationPolicy.silentActive(
+            ringerMode = ringerMode,
+            internalRingerMode = internalRingerMode,
+            zenRingerLevel = zenRingerLevel
+        )
+        val allowed = VibrationPolicy.shouldVibrate(
             noVibrationInSilentMode = tools.noVibrationInSilentMode,
             noVibrationInDndMode = tools.noVibrationInDndMode,
-            ringerSilent = ringerSilent,
+            silentActive = silentActive,
             dndActive = dndActive
         )
+        val reason = when {
+            allowed -> "autorisée"
+            silentActive && tools.noVibrationInSilentMode &&
+                dndActive && tools.noVibrationInDndMode ->
+                "refusée : silencieux et Ne pas déranger cochés"
+            silentActive && tools.noVibrationInSilentMode ->
+                "refusée : silencieux coché"
+            else -> "refusée : Ne pas déranger coché"
+        }
+        lastDecision = Decision(
+            atMs = System.currentTimeMillis(),
+            allowed = allowed,
+            ringerMode = ringerMode,
+            internalRingerMode = internalRingerMode,
+            zenMode = zenMode,
+            dndFilter = filter,
+            zenRingerLevel = zenRingerLevel,
+            silentActive = silentActive,
+            dndActive = dndActive,
+            noVibrationInSilentMode = tools.noVibrationInSilentMode,
+            noVibrationInDndMode = tools.noVibrationInDndMode,
+            reason = reason
+        )
+        return allowed
     }
 
     /**
@@ -84,7 +144,12 @@ object VibrationGate {
      * (issue #44) ; regroupement des doubles vibrations inclus.
      */
     fun perform(view: View, constant: Int, source: String = "retour haptique") {
-        if (!shouldVibrate(view.context)) return
+        if (!shouldVibrate(view.context)) {
+            VibrationHistory.recordSuppressed(
+                source, lastDecision?.reason ?: "refusée par la porte vibrations"
+            )
+            return
+        }
         if (!VibrationHistory.claim(source)) return
         // Ne pas passer par View.performHapticFeedback : Android
         // peut l'ignorer en Ne pas déranger même quand
@@ -103,7 +168,12 @@ object VibrationGate {
 
     /** Retour Compose, même règle que [perform]. */
     fun performCompose(context: Context, longPress: Boolean, source: String) {
-        if (!shouldVibrate(context)) return
+        if (!shouldVibrate(context)) {
+            VibrationHistory.recordSuppressed(
+                source, lastDecision?.reason ?: "refusée par la porte vibrations"
+            )
+            return
+        }
         if (!VibrationHistory.claim(source)) return
         vibrateTouch(
             context,
@@ -118,7 +188,12 @@ object VibrationGate {
      * vibrations qui doivent toujours partir.
      */
     fun vibrate(context: Context, effect: VibrationEffect, source: String = "vibration directe") {
-        if (!shouldVibrate(context)) return
+        if (!shouldVibrate(context)) {
+            VibrationHistory.recordSuppressed(
+                source, lastDecision?.reason ?: "refusée par la porte vibrations"
+            )
+            return
+        }
         VibrationHistory.recordUrgent(source)
         runCatching {
             vibrateTouch(context, effect)
@@ -164,14 +239,35 @@ object VibrationGate {
 
 /** Décision pure des deux coches, testable sans Android. */
 internal object VibrationPolicy {
+    /**
+     * Silencieux réellement actif, pas seulement présenté par
+     * Ne pas déranger : mode externe silencieux et mode interne
+     * silencieux ou inconnu. Interne vibration (1) / normal (2)
+     * prouve que le silencieux externe vient du DND seul.
+     */
+    fun silentActive(
+        ringerMode: Int,
+        internalRingerMode: Int,
+        zenRingerLevel: Int?
+    ): Boolean {
+        if (ringerMode != AudioManager.RINGER_MODE_SILENT) return false
+        val internal = when {
+            internalRingerMode in 0..2 -> internalRingerMode
+            zenRingerLevel != null && zenRingerLevel in 0..2 -> zenRingerLevel
+            else -> -1
+        }
+        return internal == AudioManager.RINGER_MODE_SILENT || internal == -1
+    }
+
+    /** Toute condition active dont la coche est cochée bloque. */
     fun shouldVibrate(
         noVibrationInSilentMode: Boolean,
         noVibrationInDndMode: Boolean,
-        ringerSilent: Boolean,
+        silentActive: Boolean,
         dndActive: Boolean
     ): Boolean {
-        if (dndActive) return !noVibrationInDndMode
-        if (ringerSilent) return !noVibrationInSilentMode
+        if (silentActive && noVibrationInSilentMode) return false
+        if (dndActive && noVibrationInDndMode) return false
         return true
     }
 }

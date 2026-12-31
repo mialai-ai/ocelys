@@ -1,0 +1,1 @@
+Vibrations : si le silencieux et Ne pas déranger sont actifs en même temps, chaque coche peut maintenant couper les vibrations de son côté. Barre de statistiques : dans les réglages d'Ocelys, elle suit à nouveau le bord et l'alignement choisis au lieu de la position de l'application précédente.

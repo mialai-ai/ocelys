@@ -19,7 +19,14 @@ import com.agupta07505.smartisland.model.enumById
 object IslandHaptics {
     fun play(context: Context, strength: HapticStrength, kind: HapticKind) {
         // Deux coches vibrations (Ne pas déranger / silencieux) : VibrationGate décide.
-        if (!VibrationGate.shouldVibrate(context)) return
+        if (!VibrationGate.shouldVibrate(context)) {
+            VibrationHistory.recordSuppressed(
+                "île " + kind.name,
+                VibrationGate.lastDecision?.reason
+                    ?: "refusée par la porte vibrations"
+            )
+            return
+        }
         // Motifs haptiques (idée 37) : si la fonctionnalité est active
         // et qu'un motif non classique est effectif pour cet événement
         // de l'île, il remplace le retour habituel. Force « désactivé »
