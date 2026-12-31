@@ -1,0 +1,1 @@
+Stats strip: the per-app position is now applied as soon as the foreground app changes, even when fullscreen detection already had the right app. Detector resync and retry if the system refuses the move.

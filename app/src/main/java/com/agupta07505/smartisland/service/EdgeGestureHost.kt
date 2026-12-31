@@ -615,6 +615,12 @@ class EdgeGestureHost(
             // Retour d'Ocelys vers la même application qu'avant :
             // la visibilité des zones change, reconstruction utile.
             refresh()
+        } else {
+            // BUG-088 : même application, pas de reconstruction,
+            // mais la position par app de la bande est réassertée
+            // (comparaison seule si déjà en place) au cas où un
+            // déplacement précédent n'aurait pas été pris.
+            statsStrip.setForegroundPackage(eventPackage)
         }
         // BUG-020 (batterie, 2026-12-19) : avant, refresh() tournait
         // à chaque événement d'état de fenêtre d'une autre app
@@ -671,6 +677,12 @@ class EdgeGestureHost(
             refresh()
         } else if (wasInApp) {
             refresh()
+        } else {
+            // BUG-088 : resynchronisation service -> hôte même
+            // sans changement côté service (les deux détecteurs
+            // pouvaient diverger sans jamais se recaler) ;
+            // réassertion de la position, sans reconstruction.
+            statsStrip.setForegroundPackage(packageName)
         }
     }
 

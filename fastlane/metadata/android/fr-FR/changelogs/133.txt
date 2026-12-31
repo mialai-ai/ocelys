@@ -1,0 +1,1 @@
+Barre de statistiques : la position définie par application est maintenant appliquée dès le changement d'application, même quand la détection plein écran avait déjà la bonne application. Resynchronisation des détecteurs et réessai si le déplacement est refusé par le système.

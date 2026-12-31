@@ -37,6 +37,19 @@ enum class StatsStripAlignment { Start, Center, End }
 /** Sens d'affichage des statistiques (DEMANDE-016). */
 enum class StatsStripOrientation { Row, Column }
 
+/** Ancrage fenêtre résolu, sans type Android (testable en JVM). */
+enum class StatsStripAnchor {
+    TopStart, TopCenter, TopEnd,
+    BottomStart, BottomCenter, BottomEnd
+}
+
+/** Position fenêtre effective : ancrage + décalages en pixels. */
+data class StatsStripLayout(
+    val anchor: StatsStripAnchor,
+    val xPx: Int,
+    val yPx: Int
+)
+
 /** Position libre : bord gauche/haut en pourcentage d'écran (0 à 100). */
 data class StatsStripPosition(val xPercent: Float, val yPercent: Float) {
 
@@ -150,7 +163,11 @@ data class StatsStripSettings(
      * (bord/alignement/écarts).
      */
     fun positionFor(packageName: String?): StatsStripPosition? {
-        if (perAppPosition && !packageName.isNullOrBlank()) {
+        // BUG-088 : même validation qu'à l'enregistrement. Un
+        // paquet null/« null »/SystemUI/clavier hérité d'un ancien
+        // réglage ne doit jamais capter la position d'une vraie
+        // application ; repli global ou bord/alignement.
+        if (perAppPosition && isValidPackage(packageName)) {
             appPositions[packageName]?.let { return it }
         }
         return if (hasFreePosition) {
@@ -158,6 +175,54 @@ data class StatsStripSettings(
         } else {
             null
         }
+    }
+
+    /**
+     * BUG-088 : résolution complète réglage -> fenêtre, pure et
+     * testée. Position libre de l'application (ou globale) en
+     * ancrage haut/gauche ; sinon bord + alignement + écarts.
+     * Le contrôleur n'a plus qu'à appliquer ce résultat, et le
+     * réapplique tel quel si la fenêtre a dérivé ou si un
+     * déplacement précédent n'a pas été pris par le système.
+     */
+    fun layoutFor(
+        packageName: String?,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        bandWidthPx: Int,
+        bandHeightPx: Int,
+        edgeOffsetPx: Int,
+        sideOffsetPx: Int
+    ): StatsStripLayout {
+        positionFor(packageName)?.let { free ->
+            return StatsStripLayout(
+                anchor = StatsStripAnchor.TopStart,
+                xPx = free.leftPx(screenWidthPx, bandWidthPx),
+                yPx = free.topPx(screenHeightPx, bandHeightPx)
+            )
+        }
+        val anchor = when (edge to alignment) {
+            StatsStripEdge.Top to StatsStripAlignment.Start ->
+                StatsStripAnchor.TopStart
+            StatsStripEdge.Top to StatsStripAlignment.Center ->
+                StatsStripAnchor.TopCenter
+            StatsStripEdge.Top to StatsStripAlignment.End ->
+                StatsStripAnchor.TopEnd
+            StatsStripEdge.Bottom to StatsStripAlignment.Start ->
+                StatsStripAnchor.BottomStart
+            StatsStripEdge.Bottom to StatsStripAlignment.End ->
+                StatsStripAnchor.BottomEnd
+            else -> StatsStripAnchor.BottomCenter
+        }
+        return StatsStripLayout(
+            anchor = anchor,
+            xPx = if (alignment == StatsStripAlignment.Center) {
+                0
+            } else {
+                sideOffsetPx
+            },
+            yPx = edgeOffsetPx
+        )
     }
 
     /** Mémorise une position posée au doigt, bornée et plafonnée. */

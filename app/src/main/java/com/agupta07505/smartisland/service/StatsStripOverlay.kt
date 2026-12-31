@@ -50,9 +50,9 @@ import android.widget.TextView
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.model.BurnInSurfaceConfig
 import com.agupta07505.smartisland.model.OcelysIslandRules
-import com.agupta07505.smartisland.model.StatsStripAlignment
-import com.agupta07505.smartisland.model.StatsStripEdge
+import com.agupta07505.smartisland.model.StatsStripAnchor
 import com.agupta07505.smartisland.model.StatsStripItem
+import com.agupta07505.smartisland.model.StatsStripLayout
 import com.agupta07505.smartisland.model.StatsStripOrientation
 import com.agupta07505.smartisland.model.StatsStripPosition
 import com.agupta07505.smartisland.data.ToolsStore
@@ -218,41 +218,88 @@ class StatsStripOverlayController(private val context: Context) {
             }
             if (textChanged) {
                 BatteryDiagnostics.onStatsTextChanged()
-                clampFreePositionToText()
             }
+            // BUG-088 : réassertion bornée au rythme déjà choisi
+            // (2 à 30 s, bande visible et écran allumé seulement).
+            // Si le déplacement au changement d'application n'a
+            // pas été déclenché ou pas pris par le système, la
+            // fenêtre est replacée ici ; déjà en place = simple
+            // comparaison, aucun updateViewLayout.
+            applyDesiredPosition(measure = textChanged)
             handler.postDelayed(this, refreshDelayMs())
         }
     }
 
+    /** Ancrage modèle -> gravité fenêtre. */
+    private fun gravityFor(anchor: StatsStripAnchor): Int = when (anchor) {
+        StatsStripAnchor.TopStart -> Gravity.TOP or Gravity.START
+        StatsStripAnchor.TopCenter -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        StatsStripAnchor.TopEnd -> Gravity.TOP or Gravity.END
+        StatsStripAnchor.BottomStart -> Gravity.BOTTOM or Gravity.START
+        StatsStripAnchor.BottomCenter ->
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        StatsStripAnchor.BottomEnd -> Gravity.BOTTOM or Gravity.END
+    }
+
     /**
-     * Issue #42 : le texte vient de changer de largeur. En position
-     * libre collée à droite (ou devenue trop large pour son
-     * ancrage), on recale la fenêtre pour que la bande reste
-     * entièrement visible ; sinon on ne touche à rien. Au plus un
-     * updateViewLayout par changement de texte, au rythme déjà
-     * choisi pour la bande.
+     * Position fenêtre effective pour l'application courante
+     * (BUG-088, résolution pure dans le modèle). [measure] vrai
+     * quand le texte vient de changer de taille (issue #42 :
+     * collage au bord droit recalculé sur la nouvelle largeur) ;
+     * sinon la taille déjà posée suffit, aucun travail en plus.
      */
-    private fun clampFreePositionToText() {
-        if (moveMode) return
-        val band = view ?: return
-        val layout = params ?: return
-        if (band.parent == null) return
-        val freePosition = tools.statsStrip.positionFor(effectivePackage())
-            ?: return
+    private fun desiredLayout(band: TextView, measure: Boolean): StatsStripLayout {
         val metrics = context.resources.displayMetrics
-        val (bandWidth, bandHeight) = measuredSize(band)
-        val x = freePosition.leftPx(metrics.widthPixels, bandWidth)
-        val y = freePosition.topPx(metrics.heightPixels, bandHeight)
-        if (x == layout.x && y == layout.y) return
-        layout.gravity = Gravity.TOP or Gravity.START
-        layout.x = x
-        layout.y = y
-        runCatching {
+        val strip = tools.statsStrip
+        val needsSize = strip.positionFor(effectivePackage()) != null
+        val (bandWidth, bandHeight) = when {
+            !needsSize -> 0 to 0
+            measure || band.width <= 0 || band.height <= 0 ->
+                measuredSize(band)
+            else -> band.width to band.height
+        }
+        return strip.layoutFor(
+            packageName = effectivePackage(),
+            screenWidthPx = metrics.widthPixels,
+            screenHeightPx = metrics.heightPixels,
+            bandWidthPx = bandWidth,
+            bandHeightPx = bandHeight,
+            edgeOffsetPx = dp(strip.edgeOffsetDp),
+            sideOffsetPx = dp(strip.sideOffsetDp)
+        )
+    }
+
+    /**
+     * Applique la position effective si la fenêtre n'y est pas
+     * déjà. Retourne faux si le système refuse le déplacement :
+     * la clé de cache est alors effacée pour que le prochain
+     * refresh/tick réessaie au lieu de croire la bande en place
+     * (BUG-088 : échec silencieux mis en cache, jamais réessayé).
+     */
+    private fun applyDesiredPosition(measure: Boolean = false): Boolean {
+        if (moveMode) return true
+        val band = view ?: return true
+        val layout = params ?: return true
+        if (band.parent == null) return true
+        if (!tools.statsStrip.enabled || !lastAllowed) return true
+        val desired = desiredLayout(band, measure)
+        val gravity = gravityFor(desired.anchor)
+        if (layout.gravity == gravity &&
+            layout.x == desired.xPx && layout.y == desired.yPx
+        ) {
+            return true
+        }
+        layout.gravity = gravity
+        layout.x = desired.xPx
+        layout.y = desired.yPx
+        val applied = runCatching {
             windowManager.updateViewLayout(band, layout)
             BatteryDiagnostics.onWindowUpdateLayout(
                 band, BatterySurface.StatsStrip, layout
             )
-        }
+        }.isSuccess
+        if (!applied) lastKey = null
+        return applied
     }
 
     private fun refreshDelayMs(): Long =
@@ -316,33 +363,14 @@ class StatsStripOverlayController(private val context: Context) {
             layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
         refreshText()
-        val freePosition = strip.positionFor(effectivePackage())
-        if (freePosition != null) {
-            // Position posée au doigt : bord gauche/haut ancré en
-            // pourcentage d'écran (issue #42), bornée à l'écran
-            // quelle que soit la largeur du texte du moment.
-            val (bandWidth, bandHeight) = measuredSize(band)
-            layout.gravity = Gravity.TOP or Gravity.START
-            layout.x = freePosition.leftPx(metrics.widthPixels, bandWidth)
-            layout.y = freePosition.topPx(metrics.heightPixels, bandHeight)
-        } else {
-            val vertical = when (strip.edge) {
-                StatsStripEdge.Top -> Gravity.TOP
-                StatsStripEdge.Bottom -> Gravity.BOTTOM
-            }
-            val horizontal = when (strip.alignment) {
-                StatsStripAlignment.Start -> Gravity.START
-                StatsStripAlignment.Center -> Gravity.CENTER_HORIZONTAL
-                StatsStripAlignment.End -> Gravity.END
-            }
-            layout.gravity = vertical or horizontal
-            layout.x = if (strip.alignment == StatsStripAlignment.Center) {
-                0
-            } else {
-                dp(strip.sideOffsetDp)
-            }
-            layout.y = dp(strip.edgeOffsetDp)
-        }
+        // BUG-088 : même résolution pure que la réassertion au
+        // tick et au changement d'application, une seule chaîne
+        // réglage -> fenêtre (position libre par app/globale en
+        // pourcentage d'écran, issue #42, ou bord/alignement).
+        val desired = desiredLayout(band, measure = true)
+        layout.gravity = gravityFor(desired.anchor)
+        layout.x = desired.xPx
+        layout.y = desired.yPx
         if (band.parent == null) {
             if (!runCatching { windowManager.addView(band, layout) }.isSuccess) {
                 view = null
@@ -351,11 +379,14 @@ class StatsStripOverlayController(private val context: Context) {
                 return
             }
             BatteryDiagnostics.registerWindow(band, BatterySurface.StatsStrip, layout)
-        } else {
-            runCatching {
+        } else if (!runCatching {
                 windowManager.updateViewLayout(band, layout)
                 BatteryDiagnostics.onWindowUpdateLayout(band, BatterySurface.StatsStrip, layout)
-            }
+            }.isSuccess
+        ) {
+            // BUG-088 : déplacement refusé par le système, ne pas
+            // le mettre en cache comme fait ; le tick réessaiera.
+            lastKey = null
         }
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, refreshDelayMs())
@@ -370,10 +401,18 @@ class StatsStripOverlayController(private val context: Context) {
      * Paquet au premier plan à jour même quand le refresh de
      * l'hôte est court-circuité (même position effective) : un
      * déplacement au double clic doit sauvegarder pour la bonne
-     * application. Simple affectation, aucun travail.
+     * application.
+     *
+     * BUG-088 : l'affectation seule ne déplaçait rien quand le
+     * refresh complet était court-circuité ou n'avait pas été
+     * déclenché. La position effective de la nouvelle
+     * application est donc appliquée ici, immédiatement ;
+     * déjà en place = simple comparaison, aucun déplacement.
      */
     fun setForegroundPackage(packageName: String?) {
-        if (!moveMode) foregroundPackage = packageName
+        if (moveMode) return
+        foregroundPackage = packageName
+        applyDesiredPosition()
     }
 
     /** Retrait immédiat et arrêt du minuteur (urgence, écran éteint…). */

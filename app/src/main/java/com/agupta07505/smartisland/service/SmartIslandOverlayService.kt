@@ -479,6 +479,12 @@ class SmartIslandOverlayService : AccessibilityService() {
             // et vérifie l'opt-in.
             if (!locked) RecentAppsStore.record(this, openedPackage)
         }
+        // BUG-088 : ce chemin posait le premier plan de l'île
+        // sans jamais le pousser à l'hôte gestes/stats ; si
+        // l'événement d'état avait été filtré ou manqué côté
+        // hôte, la bande restait à la position de l'ancienne
+        // application. Poussée idempotente, dédupliquée là-bas.
+        if (!locked) edgeGestures?.onForegroundPackageResolved(openedPackage)
         applyWindowLayout()
         // Dialogs also trigger window changes, so leave notification dismissal to explicit actions.
     }
@@ -567,14 +573,21 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         if (picked == null && !locked && emptyFocusedOrActive) return false
         val next = picked ?: if (locked) null else viewModel.foregroundPackage.value
+        // Bande de stats (retours Miai 2026-12-27 et BUG-088) :
+        // pousser le premier plan résolu par les fenêtres à
+        // l'hôte, qui ne voyait que les événements d'état et
+        // plaçait la bande seulement à la première interaction.
+        // Poussé même sans changement côté île : le chemin
+        // « app ouverte » ci-dessous posait le premier plan de
+        // l'île sans pousser à l'hôte, les deux détecteurs
+        // pouvaient alors diverger définitivement et la bande
+        // gardait la position d'une autre application alors que
+        // la sonde plein écran affichait la bonne. L'hôte
+        // déduplique et réaffirme la position sans reconstruire. Même
+        // lecture, aucun sondage.
+        if (!locked) edgeGestures?.onForegroundPackageResolved(next)
         if (next != viewModel.foregroundPackage.value) {
             viewModel.foregroundPackage.value = next
-            // Bande de stats (retour Miai 2026-12-27) : pousser le
-            // premier plan résolu par les fenêtres à l'hôte, qui ne
-            // voyait que les événements d'état et plaçait la bande
-            // seulement à la première interaction. Même lecture,
-            // aucun sondage.
-            edgeGestures?.onForegroundPackageResolved(next)
             ForegroundPackageStore.update(next)
             updateForegroundKind(next)
             // Récents locaux opt-in : aucun usage-stats, voir Integrations.kt.
@@ -690,6 +703,12 @@ class SmartIslandOverlayService : AccessibilityService() {
         val list = runCatchingLogged(TAG, "Reading the window list failed") {
             BatteryDiagnostics.timed(BatteryDiagnostics.windowListIpcTime) { windows.toList() }
         } ?: return false
+        // BUG-088 : purger le cache paquet par fenêtre des
+        // fenêtres disparues. Un id de fenêtre réutilisé par une
+        // autre application relisait sinon l'ancien paquet en
+        // cache, pendant que la sonde plein écran, qui relit la
+        // racine, affichait la bonne application.
+        windowPackageCache.keys.retainAll(list.map { it.id }.toSet())
         val beforeForeground = viewModel.foregroundPackage.value
         val beforeShade = shade.shadeOpen
         val beforeIme = imeTopPx
