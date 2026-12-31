@@ -11,9 +11,9 @@ class OrbitBubbleGestureRulesTest {
     @Test
     fun simpleDragOpensMenuAndNeverArmsMove() {
         val (opened, action) = rules.onMove(
-            rules.State(), distanceDp = 30f, hasMenuEntries = true
+            OrbitBubbleGestureRules.State(), distanceDp = 30f, hasMenuEntries = true
         )
-        assertEquals(rules.Action.OpenMenu, action)
+        assertEquals(OrbitBubbleGestureRules.Action.OpenMenu, action)
         assertTrue(opened.menuOpened)
         assertFalse(opened.dragging)
 
@@ -22,9 +22,9 @@ class OrbitBubbleGestureRulesTest {
         val (back, backAction) = rules.onMove(
             opened, distanceDp = 2f, hasMenuEntries = true
         )
-        assertEquals(rules.Action.DragMenu, backAction)
+        assertEquals(OrbitBubbleGestureRules.Action.DragMenu, backAction)
         val (still, armAction) = rules.onMoveHoldElapsed(back, movable = true)
-        assertEquals(rules.Action.Wait, armAction)
+        assertEquals(OrbitBubbleGestureRules.Action.Wait, armAction)
         assertFalse(still.moveArmed)
         assertTrue(still.menuOpened)
     }
@@ -32,45 +32,45 @@ class OrbitBubbleGestureRulesTest {
     @Test
     fun stillHoldOpensMenuThenLongerStillHoldArmsMove() {
         val (opened, openAction) =
-            rules.onMenuHoldElapsed(rules.State(), hasMenuEntries = true)
-        assertEquals(rules.Action.OpenMenu, openAction)
+            rules.onMenuHoldElapsed(OrbitBubbleGestureRules.State(), hasMenuEntries = true)
+        assertEquals(OrbitBubbleGestureRules.Action.OpenMenu, openAction)
         assertTrue(opened.menuOpened)
 
         val (armed, armAction) =
             rules.onMoveHoldElapsed(opened, movable = true)
-        assertEquals(rules.Action.ArmMove, armAction)
+        assertEquals(OrbitBubbleGestureRules.Action.ArmMove, armAction)
         assertFalse(armed.menuOpened)
         assertTrue(armed.moveArmed)
         assertFalse(armed.dragging)
 
         val (waiting, waitAction) =
             rules.onMove(armed, distanceDp = 10f, hasMenuEntries = true)
-        assertEquals(rules.Action.Wait, waitAction)
+        assertEquals(OrbitBubbleGestureRules.Action.Wait, waitAction)
         assertTrue(waiting.moveArmed)
 
         val (dragging, startAction) =
             rules.onMove(waiting, distanceDp = 30f, hasMenuEntries = true)
-        assertEquals(rules.Action.StartMove, startAction)
+        assertEquals(OrbitBubbleGestureRules.Action.StartMove, startAction)
         assertTrue(dragging.dragging)
         assertFalse(dragging.menuOpened)
 
         val (_, moveAction) =
             rules.onMove(dragging, distanceDp = 80f, hasMenuEntries = true)
-        assertEquals(rules.Action.Move, moveAction)
+        assertEquals(OrbitBubbleGestureRules.Action.Move, moveAction)
     }
 
     @Test
     fun moveDoesNotArmWhenNotMovableOrFingerAlreadyMoved() {
         val (_, notMovable) = rules.onMoveHoldElapsed(
-            rules.State(menuOpened = true), movable = false
+            OrbitBubbleGestureRules.State(menuOpened = true), movable = false
         )
-        assertEquals(rules.Action.Wait, notMovable)
+        assertEquals(OrbitBubbleGestureRules.Action.Wait, notMovable)
 
         val (_, moved) = rules.onMoveHoldElapsed(
-            rules.State(menuOpened = true, maxDistanceDp = 19f),
+            OrbitBubbleGestureRules.State(menuOpened = true, maxDistanceDp = 19f),
             movable = true
         )
-        assertEquals(rules.Action.Wait, moved)
+        assertEquals(OrbitBubbleGestureRules.Action.Wait, moved)
     }
 
     @Test
@@ -90,9 +90,9 @@ class OrbitBubbleGestureRulesTest {
     @Test
     fun emptyMenuDragWaitsForLongHold() {
         val (state, action) = rules.onMove(
-            rules.State(), distanceDp = 60f, hasMenuEntries = false
+            OrbitBubbleGestureRules.State(), distanceDp = 60f, hasMenuEntries = false
         )
-        assertEquals(rules.Action.Wait, action)
+        assertEquals(OrbitBubbleGestureRules.Action.Wait, action)
         assertFalse(state.menuOpened)
         assertFalse(state.dragging)
     }
