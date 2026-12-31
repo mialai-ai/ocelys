@@ -1263,73 +1263,6 @@ private class ElementView(
             element.menuTrigger == ElementMenuTrigger.SwipeLong ||
             element.menuTrigger == ElementMenuTrigger.SwipeHold
 
-    /**
-     * Libellé radial complet sur plusieurs lignes, taille réduite
-     * seulement si nécessaire. L'ancien découpage à dix caractères
-     * rendait les entrées illisibles (« Panneau cu », « Lampe torc »).
-     */
-    private fun drawCircularLabel(canvas: Canvas, label: String, slot: Slot) {
-        textPaint.textAlign = Paint.Align.CENTER
-        val maxWidth = slot.r * 1.62f
-        var textSize = 11f * density
-        var lines: List<String>
-        while (true) {
-            textPaint.textSize = textSize
-            lines = wrapLabel(label, maxWidth)
-            if (lines.size <= 3 || textSize <= 8.5f * density) break
-            textSize -= 0.5f * density
-        }
-        if (lines.size > 3) {
-            lines = lines.take(2) + lines.drop(2).joinToString(" ")
-            while (lines.last().length > 1 &&
-                textPaint.measureText(lines.last() + "…") > maxWidth
-            ) {
-                lines = lines.dropLast(1) +
-                    lines.last().dropLast(1).trimEnd()
-            }
-            if (lines.last() != label) {
-                lines = lines.dropLast(1) + (lines.last() + "…")
-            }
-        }
-        val lineHeight = textPaint.fontSpacing
-        val firstBaseline = slot.cy - lineHeight * (lines.size - 1) / 2f -
-            (textPaint.descent() + textPaint.ascent()) / 2f
-        lines.forEachIndexed { index, line ->
-            canvas.drawText(
-                line, slot.cx, firstBaseline + index * lineHeight, textPaint
-            )
-        }
-    }
-
-    private fun wrapLabel(label: String, maxWidth: Float): List<String> {
-        if (label.isBlank()) return listOf(label)
-        val lines = mutableListOf<String>()
-        var current = ""
-        fun addWord(word: String) {
-            var rest = word
-            while (rest.isNotEmpty()) {
-                val candidate = if (current.isEmpty()) rest else "$current $rest"
-                if (textPaint.measureText(candidate) <= maxWidth) {
-                    current = candidate
-                    return
-                }
-                if (current.isNotEmpty()) {
-                    lines += current
-                    current = ""
-                    continue
-                }
-                val count = textPaint.breakText(rest, true, maxWidth, null)
-                    .coerceAtLeast(1)
-                lines += rest.take(count)
-                rest = rest.drop(count)
-            }
-        }
-        label.split(Regex("\\s+")).filter { it.isNotEmpty() }
-            .forEach(::addWord)
-        if (current.isNotEmpty() || lines.isEmpty()) lines += current
-        return lines
-    }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val opacity = (element.opacityPercent / 100f).coerceIn(0.15f, 1f)
@@ -2236,6 +2169,73 @@ private class ElementMenuView(
         } else {
             drawGlyph(canvas, entry.labelIcon, cx, cy, halfSize)
         }
+    }
+
+    /**
+     * Libellé radial complet sur plusieurs lignes, taille réduite
+     * seulement si nécessaire. L'ancien découpage à dix caractères
+     * rendait les entrées illisibles (« Panneau cu », « Lampe torc »).
+     */
+    private fun drawCircularLabel(canvas: Canvas, label: String, slot: Slot) {
+        textPaint.textAlign = Paint.Align.CENTER
+        val maxWidth = slot.r * 1.62f
+        var textSize = 11f * density
+        var lines: List<String>
+        while (true) {
+            textPaint.textSize = textSize
+            lines = wrapLabel(label, maxWidth)
+            if (lines.size <= 3 || textSize <= 8.5f * density) break
+            textSize -= 0.5f * density
+        }
+        if (lines.size > 3) {
+            lines = lines.take(2) + lines.drop(2).joinToString(" ")
+            while (lines.last().length > 1 &&
+                textPaint.measureText(lines.last() + "…") > maxWidth
+            ) {
+                lines = lines.dropLast(1) +
+                    lines.last().dropLast(1).trimEnd()
+            }
+            if (lines.last() != label) {
+                lines = lines.dropLast(1) + (lines.last() + "…")
+            }
+        }
+        val lineHeight = textPaint.fontSpacing
+        val firstBaseline = slot.cy - lineHeight * (lines.size - 1) / 2f -
+            (textPaint.descent() + textPaint.ascent()) / 2f
+        lines.forEachIndexed { index, line ->
+            canvas.drawText(
+                line, slot.cx, firstBaseline + index * lineHeight, textPaint
+            )
+        }
+    }
+
+    private fun wrapLabel(label: String, maxWidth: Float): List<String> {
+        if (label.isBlank()) return listOf(label)
+        val lines = mutableListOf<String>()
+        var current = ""
+        fun addWord(word: String) {
+            var rest = word
+            while (rest.isNotEmpty()) {
+                val candidate = if (current.isEmpty()) rest else "$current $rest"
+                if (textPaint.measureText(candidate) <= maxWidth) {
+                    current = candidate
+                    return
+                }
+                if (current.isNotEmpty()) {
+                    lines += current
+                    current = ""
+                    continue
+                }
+                val count = textPaint.breakText(rest, true, maxWidth, null)
+                    .coerceAtLeast(1)
+                lines += rest.take(count)
+                rest = rest.drop(count)
+            }
+        }
+        label.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            .forEach(::addWord)
+        if (current.isNotEmpty() || lines.isEmpty()) lines += current
+        return lines
     }
 
     override fun onDraw(canvas: Canvas) {
