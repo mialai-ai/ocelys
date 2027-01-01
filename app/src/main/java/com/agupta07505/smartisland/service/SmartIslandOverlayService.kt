@@ -190,6 +190,9 @@ class SmartIslandOverlayService : AccessibilityService() {
                     faceUnlock.onUserPresent()
                     statusBarReapplier.trigger("unlock")
                     applyWindowLayout()
+                    // BUG-091 : déverrouillage = réévaluation unique
+                    // plein écran/jeu, aucun sondage.
+                    scheduleVisibilityReevaluation("déverrouillage")
                 }
             }
         }
@@ -244,8 +247,11 @@ class SmartIslandOverlayService : AccessibilityService() {
         shade.shadeOpen = false
         viewModel.setShadeOpen(false)
         setLocked(true)
+        // BUG-091 : le type jeu/vidéo ne survit pas à l'extinction ;
+        // il est relu au premier plan réel à la reprise.
+        if (viewModelHolder.ready) updateForegroundKind(null)
         runCatchingLogged(TAG, "screen off face unlock failed") { faceUnlock.onScreenOff() }
-        runCatchingLogged(TAG, "screen off hide refresh failed") { fullscreenHide?.refresh() }
+        runCatchingLogged(TAG, "screen off hide refresh failed") { fullscreenHide?.forceRefresh() }
         runCatchingLogged(TAG, "screen off gestures failed") { edgeGestures?.onScreenOff() }
         // 1.8.0 : ACTION_BATTERY_CHANGED (sticky, fréquent) ne réveille
         // plus le processus écran éteint ; ré-enregistré à l'allumage,
@@ -293,6 +299,30 @@ class SmartIslandOverlayService : AccessibilityService() {
             ensureCollapsedWindow()
         }
         applyWindowLayout()
+        // BUG-091 : allumage = une relecture fenêtres bornée pour
+        // réévaluer plein écran et jeu sur l'app réellement devant,
+        // au lieu d'attendre un événement d'une autre application.
+        scheduleVisibilityReevaluation("allumage écran")
+    }
+
+    private val visibilityReevaluationRunnable = Runnable {
+        if (destroyed || !screenOn || !viewModelHolder.ready) return@Runnable
+        runCatchingLogged(TAG, "Visibility reevaluation failed") {
+            val locked = isKeyguardLocked()
+            setLocked(locked)
+            refreshWindowsNow(locked)
+            fullscreenHide?.forceRefresh()
+        }
+    }
+
+    /** Une seule relecture différée, jamais un sondage continu. */
+    private fun scheduleVisibilityReevaluation(reason: String) {
+        windowHandler.removeCallbacks(visibilityReevaluationRunnable)
+        windowHandler.postDelayed(
+            visibilityReevaluationRunnable,
+            VISIBILITY_REEVALUATION_DELAY_MS
+        )
+        AppLogRecorder.i("IslandVisibility", "réévaluation programmée : $reason")
     }
 
     // Fallback sync: check if keyguard locked state changed on window changes
@@ -376,7 +406,29 @@ class SmartIslandOverlayService : AccessibilityService() {
             val ownWindowEvent = event?.packageName?.toString() == packageName &&
                 (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
                     eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
-            if (ownWindowEvent) return@runCatchingLogged
+            if (ownWindowEvent) {
+                // BUG-091 : nos overlays restent ignorés (anti-boucle),
+                // mais ouvrir un écran Ocelys est une sortie
+                // d'application : premier plan propre, type jeu/vidéo
+                // effacé et une relecture plein écran. Avant, sortir
+                // d'un jeu/plein écran vers les réglages ne réévaluait
+                // rien et l'île restait masquée dans nos propres écrans.
+                val eventClass = event?.className?.toString().orEmpty()
+                val ownScreen = eventType ==
+                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                    (eventClass.endsWith("MainActivity") ||
+                        eventClass.endsWith("PickerActivity"))
+                if (ownScreen) {
+                    if (viewModel.foregroundPackage.value != packageName) {
+                        viewModel.foregroundPackage.value = packageName
+                        ForegroundPackageStore.update(packageName)
+                    }
+                    updateForegroundKind(packageName)
+                    edgeGestures?.onForegroundPackageResolved(packageName)
+                    scheduleVisibilityReevaluation("ouverture d'un écran Ocelys")
+                }
+                return@runCatchingLogged
+            }
             if ((eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
                     eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) &&
                 event?.packageName?.toString()?.contains("settings", ignoreCase = true) == true &&
@@ -466,11 +518,17 @@ class SmartIslandOverlayService : AccessibilityService() {
             }, SILENT_BACK_DELAY_MS)
             return
         }
+        // BUG-091 : sortie d'application = type jeu/vidéo relu pour
+        // la nouvelle app et plein écran réévalué, même si la lecture
+        // des fenêtres avait déjà posé le même paquet (avant, le type
+        // n'était relu qu'au changement de paquet sur ce chemin et un
+        // ancien « jeu » pouvait survivre à la sortie du jeu).
+        updateForegroundKind(openedPackage)
+        if (!locked) fullscreenHide?.forceRefresh()
         if (!foregroundFromWindows) {
             if (viewModel.foregroundPackage.value != openedPackage) {
                 viewModel.foregroundPackage.value = openedPackage
                 ForegroundPackageStore.update(openedPackage)
-                updateForegroundKind(openedPackage)
             }
             // Récents locaux opt-in (BUG-017) : ce chemin pose le
             // premier plan sans passer par refreshForegroundApp, qui
@@ -601,6 +659,13 @@ class SmartIslandOverlayService : AccessibilityService() {
         // déduplique et réaffirme la position sans reconstruire. Même
         // lecture, aucun sondage.
         if (!locked) edgeGestures?.onForegroundPackageResolved(next)
+        // BUG-091 : type jeu/vidéo réaffirmé à chaque lecture
+        // tranchée (cache borné, aucun IPC si déjà connu). Premier
+        // plan inconnu ou verrouillé : aucun jeu prouvé, le type
+        // retombe à Other au lieu de garder l'ancien jeu et de
+        // masquer l'île indéfiniment ; le paquet gardé pour la
+        // bande de stats, lui, ne change pas.
+        updateForegroundKind(if (picked == null && !ownAppForeground) null else next)
         if (next != viewModel.foregroundPackage.value) {
             viewModel.foregroundPackage.value = next
             ForegroundPackageStore.update(next)
@@ -884,6 +949,37 @@ class SmartIslandOverlayService : AccessibilityService() {
         AppLogRecorder.w("EmergencyStop", "overlays coupés par la séquence volume d'urgence")
     }
 
+    /**
+     * BUG-091 (île ne s'affiche plus, même après urgence et
+     * redémarrage) : réactivation explicite = état transitoire de
+     * visibilité réinitialisé sans perdre les réglages, fenêtre île
+     * retirée puis recréée, signature de layout invalidée. Avant,
+     * la réactivation retrouvait bascule/plein écran/jeu coincés et
+     * une fenêtre existante invisible, et ne recréait rien.
+     */
+    private fun recoverIslandVisibility(reason: String) {
+        if (destroyed || !viewModelHolder.ready) return
+        viewModel.resetTransientVisibility(reason)
+        lastLayoutSignature = null
+        removeCollapsedWindow()
+        IslandProcessRegistry.retryOrphans()
+        if (screenOn && !EmergencyStop.isStopped(this) &&
+            viewModel.displaySettings.value.enabled
+        ) {
+            foreground.ensureStarted()
+            ensureCollapsedWindow()
+            islandView?.visibility = View.VISIBLE
+            applyWindowLayout()
+            scheduleVisibilityReevaluation(reason)
+        }
+        com.agupta07505.smartisland.model.IslandVisibilityDiagnostic.recordWindow(
+            "après réactivation ($reason) : attachée=${islandView?.isAttachedToWindow} " +
+                "visibilité=${islandView?.visibility} alpha=${islandView?.alpha} " +
+                (fullscreenHide?.diagnostic() ?: "")
+        )
+        AppLogRecorder.w("IslandVisibility", "île réactivée et recréée : $reason")
+    }
+
     private fun registerReactivateReceiver() {
         if (reactivateReceiver != null) return
         val receiver = object : BroadcastReceiver() {
@@ -899,12 +995,9 @@ class SmartIslandOverlayService : AccessibilityService() {
                 // caches d'état d'avant l'urgence et ne rien recréer.
                 edgeGestures?.reactivateOverlays()
                 installIslandControlBridge()
-                if (!destroyed && viewModelHolder.ready &&
-                    viewModel.displaySettings.value.enabled
-                ) {
-                    ensureCollapsedWindow()
-                    applyWindowLayout()
-                }
+                // BUG-091 : réactivation explicite recrée l'île et
+                // réinitialise l'état de visibilité coincé.
+                recoverIslandVisibility("réactivation explicite après urgence")
             }
         }
         reactivateReceiver = receiver
@@ -948,6 +1041,10 @@ class SmartIslandOverlayService : AccessibilityService() {
             rotation.refreshOrientation()
             edgeGestures?.onConfigurationChanged()
             applyWindowLayout()
+            // BUG-091 : après rotation, une relecture bornée une fois
+            // la liste des fenêtres stabilisée (le hold plein écran
+            // couvre l'intervalle), jamais un sondage.
+            if (turned) scheduleVisibilityReevaluation("rotation")
             // The same settling delay applies after a configuration change.
             rotation.scheduleOrientationRefresh()
         }
@@ -1314,7 +1411,15 @@ class SmartIslandOverlayService : AccessibilityService() {
                     if (destroyed) return@collect
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     reconcileSystemEventReceiver(settings)
+                    // BUG-091 : réactiver l'île dans les réglages est
+                    // une réactivation explicite : état transitoire
+                    // réinitialisé et fenêtre recréée, réglages gardés.
+                    val wasEnabled = lastIslandEnabled
+                    lastIslandEnabled = settings.enabled
                     updateOverlaySession(settings.enabled)
+                    if (settings.enabled && wasEnabled == false) {
+                        recoverIslandVisibility("île réactivée dans les réglages")
+                    }
                     updateAccessibilityEventTypes(force = true)
                     OcelysExtrasCards.onSettings(applicationContext, notificationRepository, settings)
                 }
@@ -1669,6 +1774,29 @@ class SmartIslandOverlayService : AccessibilityService() {
             runSuspendCatchingLogged(TAG, "Service reconnect failed") {
                 val settings = repository.settingsNow()
                 updateOverlaySession(settings.enabled)
+                // BUG-091 : migration unique de l'état de visibilité.
+                // Un état bascule/plein écran/jeu coincé d'avant la
+                // 1.12.17 est réinitialisé une fois, fenêtre recréée,
+                // réglages conservés ; ensuite, seules les
+                // réactivations explicites réinitialisent.
+                val prefs = getSharedPreferences(
+                    "ocelys_visibility_recovery", MODE_PRIVATE
+                )
+                if (prefs.getInt("version", 0) < 1) {
+                    prefs.edit().putInt("version", 1).apply()
+                    if (settings.enabled && !EmergencyStop.isStopped(
+                            this@SmartIslandOverlayService
+                        )
+                    ) {
+                        recoverIslandVisibility(
+                            "migration unique état de visibilité 1.12.17"
+                        )
+                    } else if (viewModelHolder.ready) {
+                        viewModel.resetTransientVisibility(
+                            "migration unique état de visibilité 1.12.17"
+                        )
+                    }
+                }
             }
         }
     }
@@ -1859,6 +1987,10 @@ class SmartIslandOverlayService : AccessibilityService() {
     }
 
     private var shadeSyncRequested = false
+
+    // BUG-091 : transition d'activation de l'île, null avant la
+    // première lecture (pas une réactivation).
+    private var lastIslandEnabled: Boolean? = null
 
     private fun stopOverlaySession() {
         shadeSyncRequested = false
@@ -2126,6 +2258,14 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (view.visibility != targetVisibility) {
             view.visibility = targetVisibility
         }
+        // BUG-091 : état fenêtre au diagnostic, layout déjà borné
+        // par signature, aucun coût au repos.
+        com.agupta07505.smartisland.model.IslandVisibilityDiagnostic.recordWindow(
+            "attachée=${view.isAttachedToWindow} visibilité=${view.visibility} " +
+                "alpha=${view.alpha} fenêtreMasquée=$isHidden " +
+                "urgence=${EmergencyStop.isStopped(this)} " +
+                (fullscreenHide?.diagnostic() ?: "")
+        )
 
         val isSplitMode = !isStatic && (hasSecondaryCutout(
             cutoutCardCount(
@@ -2535,5 +2675,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         private const val WINDOW_PACKAGE_CACHE_MAX = 96
         // BUG-046 : vérification unique après fermeture depuis les récents.
         private const val TASK_REMOVED_RECOVERY_DELAY_MS = 700L
+        // BUG-091 : une relecture de reprise, après stabilisation.
+        private const val VISIBILITY_REEVALUATION_DELAY_MS = 400L
     }
 }

@@ -388,6 +388,12 @@ object AppLogRecorder {
                         "vibrationAllowedNow=${VibrationGate.shouldVibrate(context)}"
                 )
             }
+            // BUG-091 : raison de masquage de l'île, dernière bascule
+            // widgets/notifications et dernière réactivation.
+            appendLine(
+                com.agupta07505.smartisland.model.IslandVisibilityDiagnostic
+                    .reportLine()
+            )
             appendLine()
             appendLine("--- 4. SMART ISLAND SETTINGS SNAPSHOT ---")
             appendLine(settings.toJson(appVersion = BuildConfig.VERSION_NAME))

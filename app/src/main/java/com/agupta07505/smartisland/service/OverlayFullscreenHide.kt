@@ -84,11 +84,15 @@ internal class OverlayFullscreenHide(
         }
         scope.launch {
             runSuspendCatchingLogged(TAG, "Fullscreen setting collector failed") {
-                // the switch turned off: the island comes back at once, without waiting for the next poll
+                // BUG-091 : île coupée puis réactivée, ou réglage de
+                // masquage changé : relecture immédiate. Avant,
+                // l'activation de l'île n'était pas écoutée et un
+                // signal plein écran coincé survivait à la bascule
+                // jusqu'au filet lent ou à un événement d'une autre app.
                 viewModel.displaySettings.map {
-                    it.hideInFullscreen to it.ocelysIslandExtrasJson
+                    Triple(it.enabled, it.hideInFullscreen, it.ocelysIslandExtrasJson)
                 }.distinctUntilChanged().collect {
-                    detector.refresh()
+                    detector.forceRefresh()
                 }
             }
         }
@@ -98,6 +102,13 @@ internal class OverlayFullscreenHide(
     fun refresh() {
         detector?.refresh()
     }
+
+    /** BUG-091 : relecture immédiate bornée aux événements de reprise. */
+    fun forceRefresh() {
+        detector?.forceRefresh()
+    }
+
+    fun diagnostic(): String = detector?.diagnostic() ?: "détecteurPleinÉcran=[absent]"
 
     /** 1.8.0 : même lecture que premier plan/volet, aucun IPC en plus. */
     fun refreshFrom(windows: List<android.view.accessibility.AccessibilityWindowInfo>) {

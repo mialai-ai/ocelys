@@ -199,7 +199,11 @@ class IslandViewModel(
 
     fun setPillHidden(hidden: Boolean) = feed.setPillHidden(hidden)
 
-    fun togglePillHidden() = setPillHidden(!pillHidden.value)
+    fun togglePillHidden() = feed.togglePillHidden()
+
+    /** BUG-091 : réactivation explicite, état transitoire réinitialisé. */
+    fun resetTransientVisibility(reason: String) =
+        feed.resetTransientVisibility(reason)
 
     private fun keepEmptyPillAfterLauncher() {
         if (appsLauncherOpen.value) feed.refreshEmptyPill()

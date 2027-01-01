@@ -38,7 +38,16 @@ internal fun HiddenPillTouchTarget(
                     translationX = layout.collapsedMainOffset.toPx()
                 }
                 .pointerInput(Unit) {
-                    detectTapGestures {
+                    detectTapGestures(
+                        // BUG-091 : appui long sur la cible invisible =
+                        // bascule de retour, comme sur la pilule visible.
+                        // Sans lui, une pilule masquée sans carte
+                        // survivante ne pouvait pas être rétablie au
+                        // geste même qui l'avait masquée.
+                        onLongPress = {
+                            wiring.actions.idle.togglePillHidden()
+                        }
+                    ) {
                         if (settings.autoHidePill && ui.isAutoHidden) {
                             ui.isAutoHidden = false
                             ui.touch()

@@ -43,6 +43,12 @@ class FullscreenDetector(
     private var appKey: Int? = null
     private var panelPresent = false
 
+    // BUG-091 : dernière lecture, pour le diagnostic de raison.
+    private var lastBarPresent: Boolean? = null
+    private var lastReadElapsedMs = 0L
+    private var lastEligible = false
+    private var lastWanted = false
+
     private val exitCheck = Runnable { refreshNow() }
 
     // BUG-020 (batterie, 2026-12-19) : refresh() est appelé à chaque
@@ -101,6 +107,26 @@ class FullscreenDetector(
         tracker.hold(SystemClock.elapsedRealtime() + FullscreenRules.ROTATION_HOLD_MS)
     }
 
+    /**
+     * BUG-091 : relecture immédiate, hors coalescence, aux seuls
+     * événements de reprise (sortie d'application, écran, rotation,
+     * réglage, réactivation). Bornée par l'appelant, aucun sondage
+     * ajouté : le filet lent existant reste le seul minuteur.
+     */
+    fun forceRefresh() {
+        if (!running) return
+        handler.removeCallbacks(trailing)
+        trailingPending = false
+        refreshNow()
+    }
+
+    /** Dernière lecture plein écran, pour le rapport diagnostic. */
+    fun diagnostic(): String =
+        "détecteurPleinÉcran=[voulu=$lastWanted éligible=$lastEligible " +
+            "barrePrésente=$lastBarPresent panneauSystème=$panelPresent " +
+            "fenêtreApp=$appKey signal=$reported " +
+            "dernièreLectureElapsed=${lastReadElapsedMs}ms]"
+
     /** Called when the window list changed; coalesced, see [lastReadMs]. */
     fun refresh() {
         if (!running) return
@@ -118,7 +144,9 @@ class FullscreenDetector(
     private fun refreshNow() {
         if (!running) return
         lastReadMs = SystemClock.elapsedRealtime()
-        if (!wanted() || !eligible()) {
+        lastWanted = wanted()
+        lastEligible = eligible()
+        if (!lastWanted || !lastEligible) {
             handler.removeCallbacks(tick)
             tracker.reset()
             report(false)
@@ -155,7 +183,9 @@ class FullscreenDetector(
         lastReadMs = SystemClock.elapsedRealtime()
         handler.removeCallbacks(trailing)
         trailingPending = false
-        if (!wanted() || !eligible()) {
+        lastWanted = wanted()
+        lastEligible = eligible()
+        if (!lastWanted || !lastEligible) {
             handler.removeCallbacks(tick)
             tracker.reset()
             report(false)
@@ -174,6 +204,8 @@ class FullscreenDetector(
 
     private fun applyReading(present: Boolean?) {
         val now = SystemClock.elapsedRealtime()
+        lastBarPresent = present
+        lastReadElapsedMs = now
         report(tracker.update(present, now, appKey, panelPresent))
         // the exit wait ends at a known moment: check then, not at the next poll
         handler.removeCallbacks(exitCheck)

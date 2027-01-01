@@ -550,8 +550,17 @@ fun IslandOverlayView(
     // peek / la sortie plein écran recomposent immédiatement à la
     // même géométrie. Seule la cible tactile invisible de
     // réapparition de la pilule reste, hors plein écran.
+    // BUG-091 (île ne s'affiche plus) : pilule active masquée par
+    // appui long, les widgets au repos portrait doivent rester
+    // dessinés à la place (c'est le sens de la bascule). Avant, les
+    // notifications filtrées par pillHidden étant vides, tout le
+    // contenu était suspendu, widgets compris : disparition totale,
+    // seule une cible invisible restait.
+    val idleWidgetsShown = !isLandscape && settings.idleWidgetsEnabled &&
+        settings.idleWidgetIds.isNotBlank() && !idleWidgetsSuppressed
     val contentSuspended = fullscreenHidden ||
-        (pillHidden && notifications.isEmpty() && !expanded && !widgetIslandOpen)
+        (pillHidden && notifications.isEmpty() && !expanded && !widgetIslandOpen &&
+            !idleWidgetsShown)
     if (contentSuspended) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             if (!fullscreenHidden && !edgeLayoutOn) {

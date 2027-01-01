@@ -62,8 +62,36 @@ object ContextHideRules {
         ) {
             return emptySet()
         }
-        val contexts = extras.contextHideContexts
-        val active = contexts.any { context ->
+        val active = activeContexts(
+            extras, foregroundPackage, foregroundKind,
+            fullscreen, keyboardOpen, landscape, locked
+        )
+        return if (active.isNotEmpty()) extras.contextHideSurfaces else emptySet()
+    }
+
+    /**
+     * BUG-091 (île ne s'affiche plus) : contextes réellement actifs
+     * maintenant, pour nommer la raison du masquage dans le
+     * diagnostic au lieu de deviner entre plein écran et jeu.
+     * Vide si la fonction est coupée, sans surface, ou app exceptée.
+     */
+    fun activeContexts(
+        extras: OcelysIslandExtras,
+        foregroundPackage: String?,
+        foregroundKind: ForegroundAppKind,
+        fullscreen: Boolean,
+        keyboardOpen: Boolean,
+        landscape: Boolean,
+        locked: Boolean
+    ): Set<ContextHideContext> {
+        if (!extras.contextHideEnabled) return emptySet()
+        if (extras.contextHideSurfaces.isEmpty()) return emptySet()
+        if (!foregroundPackage.isNullOrBlank() &&
+            foregroundPackage in extras.contextHideExemptPackages
+        ) {
+            return emptySet()
+        }
+        return extras.contextHideContexts.filter { context ->
             when (context) {
                 ContextHideContext.Fullscreen -> fullscreen
                 ContextHideContext.Keyboard -> keyboardOpen
@@ -75,8 +103,18 @@ object ContextHideRules {
                 ContextHideContext.Game -> foregroundKind == ForegroundAppKind.Game
                 ContextHideContext.Video -> foregroundKind == ForegroundAppKind.Video
             }
-        }
-        return if (active) extras.contextHideSurfaces else emptySet()
+        }.toSet()
+    }
+
+    /** Libellé français court d'un contexte, pour le diagnostic. */
+    fun label(context: ContextHideContext): String = when (context) {
+        ContextHideContext.Fullscreen -> "plein écran"
+        ContextHideContext.Keyboard -> "clavier"
+        ContextHideContext.Landscape -> "paysage"
+        ContextHideContext.Locked -> "verrouillé"
+        ContextHideContext.ChosenApps -> "application choisie"
+        ContextHideContext.Game -> "jeu"
+        ContextHideContext.Video -> "vidéo"
     }
 
     /** Le détecteur plein écran doit-il tourner pour la seule idée 58 ? */

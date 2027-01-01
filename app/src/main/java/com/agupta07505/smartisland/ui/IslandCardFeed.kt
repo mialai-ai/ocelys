@@ -33,7 +33,10 @@ import com.agupta07505.smartisland.model.IslandExemption
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 import com.agupta07505.smartisland.model.IslandPriority
+import com.agupta07505.smartisland.model.IslandVisibilityDiagnostic
 import com.agupta07505.smartisland.model.LandscapeLayoutStyle
+import com.agupta07505.smartisland.model.PillToggleOutcome
+import com.agupta07505.smartisland.model.PillToggleRules
 import com.agupta07505.smartisland.model.landscapeWidgetPillWanted
 import com.agupta07505.smartisland.model.pillOnIsland
 import com.agupta07505.smartisland.util.AnimationSpeed
@@ -401,6 +404,112 @@ internal class IslandCardFeed(
         }
     }
 
+    /**
+     * BUG-091 (île ne s'affiche plus) : appui long de bascule.
+     * Depuis les widgets au repos, il révèle les notifications
+     * rangées ; sans notification rangée, il reste sur les widgets
+     * au lieu de poser pillHidden sur une île sans carte visible
+     * (contenu suspendu, widgets compris, disparition totale).
+     * Depuis les cartes, il masque la pilule active ; pilule déjà
+     * masquée, il la rétablit. État avant/après au diagnostic.
+     */
+    fun togglePillHidden() {
+        val beforeHidden = _pillHidden.value
+        val beforeVisible = visibleNotifications.value.size
+        val stored = hasIdleStoredCards.value
+        val outcome = PillToggleRules.decide(beforeHidden, beforeVisible, stored)
+        when (outcome) {
+            PillToggleOutcome.RestorePill -> setPillHidden(false)
+            PillToggleOutcome.HideActivePill -> setPillHidden(true)
+            PillToggleOutcome.RevealStoredCards -> revealIdleCards()
+            PillToggleOutcome.StayOnWidgets -> Unit
+        }
+        val label = when (outcome) {
+            PillToggleOutcome.RestorePill -> "pilule rétablie"
+            PillToggleOutcome.HideActivePill -> "pilule active masquée, widgets à la place"
+            PillToggleOutcome.RevealStoredCards -> "notifications rangées révélées depuis les widgets"
+            PillToggleOutcome.StayOnWidgets -> "widgets conservés, aucune notification rangée"
+        }
+        IslandVisibilityDiagnostic.recordToggle(
+            "à ${elapsedMs()} ms (elapsed) : $label ; " +
+                "avant piluleMasquée=$beforeHidden cartesVisibles=$beforeVisible " +
+                "cartesRangées=$stored ; après piluleMasquée=${_pillHidden.value} " +
+                "cartesVisibles=${visibleNotifications.value.size} " +
+                "cartesRangées=${hasIdleStoredCards.value} " +
+                "widgetsSupprimés=${idleWidgetsSuppressed.value} " +
+                "pleinÉcranMasqué=${fullscreenHidden.value} " +
+                "exemption=${exemptionNow()}"
+        )
+        refreshVisibilityDiagnostic()
+    }
+
+    /**
+     * BUG-091 : réinitialisation sûre de l'état transitoire de
+     * visibilité (bascule, plein écran, jeu, clavier), sans toucher
+     * aux réglages. Réactivation explicite, bascule d'activation de
+     * l'île, reconnexion du service et migration unique passent ici :
+     * un état coincé ne survit pas à une réactivation.
+     */
+    fun resetTransientVisibility(reason: String) {
+        hiddenByOrientation[0] = false
+        hiddenByOrientation[1] = false
+        _pillHidden.value = false
+        _idleClosedByTap.value = false
+        _fullscreen.value = false
+        _fullscreenPeek.value = false
+        fullscreenPeekJob?.cancel()
+        _foregroundKind.value = ForegroundAppKind.Other
+        _keyboardOpen.value = false
+        IslandVisibilityDiagnostic.recordRecovery(
+            "à ${elapsedMs()} ms (elapsed) : $reason ; " +
+                "bascule/plein écran/jeu/clavier réinitialisés, réglages conservés"
+        )
+        refreshVisibilityDiagnostic()
+    }
+
+    /** Raison de masquage actuelle, pour le rapport diagnostic. */
+    fun refreshVisibilityDiagnostic() {
+        val raw = rawSettings.value
+        val extras = raw.ocelysExtras()
+        val activeContexts = ContextHideRules.activeContexts(
+            extras = extras,
+            foregroundPackage = foregroundPackage.value,
+            foregroundKind = _foregroundKind.value,
+            fullscreen = _fullscreen.value,
+            keyboardOpen = _keyboardOpen.value,
+            landscape = orientation.value.isLandscape,
+            locked = isLocked.value
+        )
+        val reasons = mutableListOf<String>()
+        if (!raw.enabled) reasons += "île désactivée dans les réglages"
+        if (fullscreenHidden.value) reasons += "plein écran (hideInFullscreen=${raw.hideInFullscreen})"
+        if (ContextHideSurface.Island in contextHiddenSurfaces.value) {
+            reasons += "masquage contextuel île (" +
+                activeContexts.joinToString(", ") { ContextHideRules.label(it) } + ")"
+        }
+        if (_pillHidden.value) reasons += "pilule masquée par appui long"
+        if (exemptionNow() == ExemptMode.Off) reasons += "exemption application (île coupée)"
+        if (shadeOpen.value) reasons += "volet ouvert"
+        if (isLocked.value && !raw.showOnLockScreen) reasons += "verrouillé sans affichage"
+        if (orientation.value.isLandscape && !raw.showInLandscape) {
+            reasons += "paysage sans affichage"
+        }
+        IslandVisibilityDiagnostic.update(
+            "raison=" + (if (reasons.isEmpty()) "aucune, île attendue visible"
+            else reasons.joinToString(" + ")) +
+                " ; premierPlan=${foregroundPackage.value} type=${_foregroundKind.value} " +
+                "signalPleinÉcran=${_fullscreen.value} pleinÉcranMasqué=${fullscreenHidden.value} " +
+                "contextesActifs=[${activeContexts.joinToString(", ") { ContextHideRules.label(it) }}] " +
+                "surfacesContextuelles=${contextHiddenSurfaces.value} " +
+                "piluleMasquée=${_pillHidden.value} cartesVisibles=${visibleNotifications.value.size} " +
+                "cartesRangées=${hasIdleStoredCards.value} " +
+                "widgetsSupprimés=${idleWidgetsSuppressed.value} " +
+                "développée=${expanded.value} volet=${shadeOpen.value} " +
+                "verrouillé=${isLocked.value} paysage=${orientation.value.isLandscape} " +
+                "exemption=${exemptionNow()}"
+        )
+    }
+
     private val _emptyPillShown = MutableStateFlow(false)
 
     private var emptyPillJob: Job? = null
@@ -619,6 +728,30 @@ internal class IslandCardFeed(
     }.distinctUntilChanged().stateIn(scope = scope, started = SharingStarted.Eagerly, initialValue = false)
 
     init {
+        // BUG-091 : diagnostic de visibilité rafraîchi aux seuls
+        // changements d'état qui peuvent masquer l'île, aucun sondage.
+        scope.launch {
+            runSuspendCatchingLogged(TAG, "Visibility diagnostic collector failed") {
+                combine(
+                    combine(_fullscreen, _pillHidden, contextHiddenSurfaces) { a, b, c ->
+                        Triple(a, b, c)
+                    },
+                    combine(foregroundPackage, _foregroundKind, shadeOpen) { a, b, c ->
+                        Triple(a, b, c)
+                    },
+                    combine(
+                        visibleNotifications.map { it.size }.distinctUntilChanged(),
+                        hasIdleStoredCards,
+                        idleWidgetsSuppressed
+                    ) { a, b, c -> Triple(a, b, c) },
+                    combine(expanded, isLocked, islandExemption) { a, b, c ->
+                        Triple(a, b, c)
+                    }
+                ) { a, b, c, d -> listOf(a, b, c, d).toString() }
+                    .distinctUntilChanged()
+                    .collect { refreshVisibilityDiagnostic() }
+            }
+        }
         scope.launch {
             runSuspendCatchingLogged(TAG, "Fullscreen event collector failed") {
                 baseVisible.collect { list ->
