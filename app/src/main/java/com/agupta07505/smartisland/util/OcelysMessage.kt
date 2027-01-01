@@ -104,7 +104,11 @@ object OcelysMessage {
             setLineSpacing(0f, 1.15f)
         }
         val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = true
+            // BUG-090 : même garde que les panneaux, pas de
+            // barre native depuis un contexte service (drawable
+            // possiblement absent, crash onDrawScrollBars).
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
             addView(textView)
         }
         val close = TextView(context).apply {

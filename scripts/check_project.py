@@ -485,6 +485,12 @@ for _f, _t in _code.items():
         errors.append(f"Transition infinie interdite partout : {_rel} (BUG-020)")
     if "basicMarquee" in _t:
         errors.append(f"basicMarquee interdit (vsync non enregistré) : {_rel} (BUG-020)")
+    # BUG-090 : barre de défilement native interdite, le thème
+    # du contexte service peut ne fournir aucun drawable et
+    # View.onDrawScrollBars plante sur mutate() null.
+    if "isVerticalScrollBarEnabled = true" in _t or \
+            "isHorizontalScrollBarEnabled = true" in _t:
+        errors.append(f"Barre de défilement native activée : {_rel} (BUG-090)")
     if "infiniteRepeatable" in _t and _f.name != "FaceIdCutoutLayer.kt":
         errors.append(f"infiniteRepeatable hors FaceIdCutoutLayer : {_rel} (BUG-020)")
     if "REPEAT_INFINITE" in _t and not (

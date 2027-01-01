@@ -1,0 +1,1 @@
+Fixed a crash when opening the OCR result: the text field's native scrollbar, missing its drawable in the service theme, crashed drawing. Text still scrolls and system selection with both handles is kept.

@@ -1,0 +1,1 @@
+Correction d'un crash à l'ouverture du résultat OCR : la barre de défilement native du champ de texte, sans drawable dans le thème du service, faisait planter le dessin. Le texte défile toujours et la sélection système aux deux poignées est conservée.

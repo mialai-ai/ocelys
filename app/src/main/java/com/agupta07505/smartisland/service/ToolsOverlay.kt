@@ -1010,7 +1010,13 @@ class ToolsPanelController(
             }
             content.addView(
                 android.widget.ScrollView(context).apply {
-                    isVerticalScrollBarEnabled = true
+                    // BUG-090 : jamais de barre native sur une vue
+                    // créée depuis le contexte service, le thème
+                    // peut ne fournir aucun drawable et Android
+                    // plante dans onDrawScrollBars (mutate null).
+                    // Le défilement tactile reste entier.
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
                     addView(inner)
                 },
                 LinearLayout.LayoutParams(
@@ -3264,8 +3270,15 @@ class ToolsPanelController(
             isFocusable = true
             isFocusableInTouchMode = true
             isLongClickable = true
-            isVerticalScrollBarEnabled = true
-            isScrollbarFadingEnabled = false
+            // BUG-090 : pas de barre de défilement native ici.
+            // Vue créée depuis le contexte service : le thème
+            // peut ne fournir aucun ScrollBarDrawable, et
+            // View.onDrawScrollBars plante sur mutate() null
+            // (crash OCR du 2027-01-01). Le défilement interne
+            // (ScrollingMovementMethod) et la sélection système
+            // aux deux poignées ne dépendent pas de la barre.
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = ripplePill(Color.argb(52, 255, 255, 255), radiusDp = 18)
