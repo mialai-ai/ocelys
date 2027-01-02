@@ -27,7 +27,9 @@ enum class IdleWidgetKind(override val id: String) : StableId {
     Notifications("notifications"),
     Modes("modes"),
     /** Compteur de pas (#29) : seulement si activé dans les outils. */
-    Steps("steps");
+    Steps("steps"),
+    /** Musique en cours ou en pause, plaçable au milieu de la rotation des widgets au repos. */
+    Music("music");
 
     companion object {
         fun fromId(id: String?): IdleWidgetKind? = enumByIdOrNull(id)

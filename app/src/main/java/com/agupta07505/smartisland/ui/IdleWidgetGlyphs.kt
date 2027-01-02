@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -119,6 +120,7 @@ internal fun IdleWidgetIcon(kind: IdleWidgetKind, frame: IdleWidgetFrame, size: 
         IdleWidgetKind.Notifications -> Icons.Rounded.Notifications to SOFT_WHITE
         IdleWidgetKind.Modes -> modeFallbackIcon(data.mode.kind) to SOFT_WHITE
         IdleWidgetKind.Steps -> Icons.Rounded.DirectionsWalk to GREEN
+        IdleWidgetKind.Music -> Icons.Rounded.MusicNote to Color(0xFFEC4899)
     }
     val snapshot = data.weather
     if (kind == IdleWidgetKind.Weather && snapshot != null) {
@@ -405,6 +407,7 @@ internal fun IdleWidgetValue(kind: IdleWidgetKind, frame: IdleWidgetFrame, compa
         // The small circle has no room for a name, so the mode's glyph is drawn instead ([IdleWidgetCompact])
         IdleWidgetKind.Modes -> text = ""
         IdleWidgetKind.Steps -> text = stepIslandText(data)
+        IdleWidgetKind.Music -> text = if (data.music?.isPlaying == true) "\u25B6" else "\u275A\u275A"
     }
     if (monochrome) color = Color.White
     val size = if (!compact) (11f * frame.glyphScale).sp else when (kind) {

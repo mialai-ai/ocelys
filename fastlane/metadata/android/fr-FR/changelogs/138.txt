@@ -1,0 +1,1 @@
+Nouveau widget au repos « Musique », plaçable au milieu de la rotation (ordre réglable par glisser) : titre en cours ou en pause, appui pour titre, artiste et contrôles. Temps estimé avant charge complète affiché seulement si Android fournit une estimation fiable, sinon « estimation indisponible », sans temps inventé.

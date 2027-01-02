@@ -8,6 +8,8 @@
 package com.agupta07505.smartisland.util
 
 import android.Manifest
+import android.content.ComponentName
+import android.media.session.MediaSession
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationManager
@@ -148,6 +150,10 @@ class IdleWidgetData internal constructor() {
     )
         internal set
 
+    /** Session musicale réelle pour le widget Musique, null sans lecture ni pause connue. */
+    var music by mutableStateOf<MediaSnapshot?>(null)
+        internal set
+
     companion object {
         const val NO_TEMPERATURE = Int.MIN_VALUE
     }
@@ -181,10 +187,12 @@ fun rememberIdleWidgetData(
     val wantsNotifications = active && IdleWidgetKind.Notifications in kinds
     val wantsMode = active && IdleWidgetKind.Modes in kinds
     val wantsSteps = active && IdleWidgetKind.Steps in kinds
+    val wantsMusic = active && IdleWidgetKind.Music in kinds
 
     NotificationSummaryEffect(data, wantsNotifications)
     ModeEffects(context, data, wantsMode, live = IdleWidgetKind.Modes in liveKinds)
     StepEffects(context, data, wantsSteps)
+    MusicEffect(context, data, wantsMusic)
     ClockBatteryAlarmEffect(context, data, wantsTime, wantsBattery, wantsAlarm)
     CalendarEffect(
         context, data,
@@ -648,5 +656,64 @@ private fun StepEffects(context: Context, data: IdleWidgetData, wantsSteps: Bool
         }
         com.agupta07505.smartisland.service.StepCounterController.state
             .collect { data.stepState = it }
+    }
+}
+
+/**
+ * Choix de la session du widget Musique : une lecture en cours
+ * d'abord, sinon la session en pause la plus récente. Les
+ * sessions terminées ou sans titre ne sont jamais choisies.
+ */
+internal fun chooseIdleMusic(sessions: Collection<MediaSnapshot>): MediaSnapshot? {
+    val usable = sessions.filter { !it.isSessionInactive && !it.title.isNullOrBlank() }
+    return usable.lastOrNull { it.isPlaying } ?: usable.lastOrNull()
+}
+
+/**
+ * Widget Musique : écoute événementielle des sessions média,
+ * seulement widget sélectionné et surface active (écran allumé,
+ * voir rememberIdleWidgetFrame). Aucun sondage, aucune animation ;
+ * écran éteint, l'écoute est retirée et l'état effacé.
+ */
+@Composable
+@NonRestartableComposable
+private fun MusicEffect(context: Context, data: IdleWidgetData, wantsMusic: Boolean) {
+    DisposableEffect(context, wantsMusic) {
+        if (!wantsMusic) {
+            data.music = null
+            return@DisposableEffect onDispose { }
+        }
+        val sessions = LinkedHashMap<MediaSession.Token, MediaSnapshot>()
+        val listener = ComponentName(
+            context,
+            com.agupta07505.smartisland.service.SmartIslandNotificationListenerService::class.java
+        )
+        val watcher = MediaSessionWatcher(
+            context = context,
+            listener = listener,
+            onSnapshot = { snapshot ->
+                val token = snapshot.sessionToken
+                if (token != null) {
+                    if (snapshot.isSessionInactive || snapshot.title.isNullOrBlank()) {
+                        sessions.remove(token)
+                    } else {
+                        // Réinsertion : la plus récente passe en dernier.
+                        sessions.remove(token)
+                        sessions[token] = snapshot
+                    }
+                    data.music = chooseIdleMusic(sessions.values)
+                }
+            },
+            onSessionEnded = { token, _ ->
+                sessions.remove(token)
+                data.music = chooseIdleMusic(sessions.values)
+            }
+        )
+        watcher.start()
+        onDispose {
+            watcher.stop()
+            sessions.clear()
+            data.music = null
+        }
     }
 }

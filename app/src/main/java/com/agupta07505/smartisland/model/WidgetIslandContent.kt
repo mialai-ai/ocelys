@@ -27,7 +27,8 @@ object WidgetIslandContent {
         nowMs: Long,
         hasWeather: Boolean,
         notificationCount: Int = 0,
-        modeActive: Boolean = false
+        modeActive: Boolean = false,
+        hasMusic: Boolean = false
     ): Boolean = when (kind) {
         IdleWidgetKind.Clock, IdleWidgetKind.DayMoments -> false
         IdleWidgetKind.Date, IdleWidgetKind.NetSpeed, IdleWidgetKind.LiveClock -> true
@@ -37,6 +38,7 @@ object WidgetIslandContent {
         IdleWidgetKind.Notifications -> notificationCount > 0
         IdleWidgetKind.Modes -> modeActive
         IdleWidgetKind.Steps -> true
+        IdleWidgetKind.Music -> hasMusic
     }
 
     fun alarmInWindow(nextAlarmMs: Long, nowMs: Long): Boolean =
@@ -57,6 +59,31 @@ object WidgetIslandContent {
         "$weekdayName $day${ordinalSuffix(day)} of $monthName $year"
 
     fun usesEnglishOrdinalDate(language: String): Boolean = language.equals("en", ignoreCase = true)
+
+    /**
+     * Estimation Android du temps avant charge complète, seulement
+     * si le système en fournit une plausible. Aucun calcul maison :
+     * -1, 0, une valeur absurde ou une batterie déjà pleine donnent
+     * null, et l'interface dit alors que l'estimation est
+     * indisponible au lieu d'inventer un temps.
+     */
+    fun reliableChargeEstimateMs(rawMs: Long, percent: Float, charging: Boolean): Long? =
+        rawMs.takeIf { charging && percent < 100f && it in 1..MAX_CHARGE_ESTIMATE_MS }
+
+    /** « 45 min », « 1 h 05 », « moins d'1 min » pour l'estimation de charge. */
+    fun chargeEstimateText(ms: Long): String {
+        val totalMinutes = (ms.coerceAtLeast(0L) + 30_000L) / 60_000L
+        if (totalMinutes < 1L) return "moins d'1 min"
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return when {
+            hours <= 0L -> "$minutes min"
+            minutes <= 0L -> "$hours h"
+            else -> "$hours h ${minutes.toString().padStart(2, '0')}"
+        }
+    }
+
+    private const val MAX_CHARGE_ESTIMATE_MS = 24L * 60L * 60L * 1000L
 
     fun durationText(ms: Long): String {
         val totalMinutes = (ms.coerceAtLeast(0L) / 60_000L)

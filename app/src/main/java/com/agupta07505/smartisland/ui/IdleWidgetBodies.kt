@@ -8,7 +8,10 @@
 package com.agupta07505.smartisland.ui
 
 import android.text.format.DateFormat
+import android.media.session.MediaController
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +32,12 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SettingsEthernet
@@ -298,7 +306,15 @@ internal fun WindIslandBody(frame: IdleWidgetFrame) {
 @Composable
 internal fun BatteryIslandBody(frame: IdleWidgetFrame, metric: String) {
     val data = frame.data
-    val toFull = if (data.chargeTimeRemainingMs > 0L) WidgetIslandContent.durationText(data.chargeTimeRemainingMs) + " to full" else null
+    val chargeEstimate = WidgetIslandContent.reliableChargeEstimateMs(
+        data.chargeTimeRemainingMs, data.batteryPercent.toFloat(), data.charging
+    )
+    val toFull = when {
+        chargeEstimate != null ->
+            "\u2248 " + WidgetIslandContent.chargeEstimateText(chargeEstimate) + " avant charge compl\u00e8te"
+        data.charging && data.batteryPercent in 0..99 -> "Estimation de charge indisponible"
+        else -> null
+    }
     val power = if (metric == WidgetIslandContent.BATTERY_VOLT) {
         data.batteryVoltageMv.takeIf { it > 0 }?.let { WidgetIslandContent.voltsText(it) }
     } else {
@@ -613,5 +629,106 @@ internal fun StepsIslandBody(frame: IdleWidgetFrame) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Widget Musique déplié : pochette ou icône de l'application,
+ * titre, artiste et contrôles existants de la session média
+ * (précédent, lecture/pause, suivant). Aucune animation propre :
+ * l'état vient des événements de session, écran allumé seulement.
+ */
+@Composable
+internal fun MusicIslandBody(frame: IdleWidgetFrame) {
+    val snapshot = frame.data.music ?: return
+    val context = LocalContext.current
+    val controller = remember(snapshot.sessionToken) {
+        snapshot.sessionToken?.let { token ->
+            com.agupta07505.smartisland.util.runCatchingLogged("IdleWidgetBodies", "MediaController failed") {
+                MediaController(context, token)
+            }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val artwork = snapshot.artwork
+        if (artwork != null) {
+            val bitmap = remember(artwork) { artwork.asImageBitmap() }
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                modifier = Modifier.size(34.dp).clip(CircleShape)
+            )
+        } else {
+            AppIcon(snapshot.packageName, size = 34.dp)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = snapshot.title.orEmpty(),
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val artist = snapshot.artist?.takeIf { it.isNotBlank() }
+            if (artist != null) {
+                Text(
+                    text = artist,
+                    color = SOFT_WHITE,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (controller != null) {
+            MusicControlButton(Icons.Rounded.SkipPrevious, R.string.idle_widget_music_previous) {
+                controller.transportControls.skipToPrevious()
+            }
+            MusicControlButton(
+                if (snapshot.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (snapshot.isPlaying) R.string.idle_widget_music_pause else R.string.idle_widget_music_play
+            ) {
+                if (snapshot.isPlaying) controller.transportControls.pause()
+                else controller.transportControls.play()
+            }
+            MusicControlButton(Icons.Rounded.SkipNext, R.string.idle_widget_music_next) {
+                controller.transportControls.skipToNext()
+            }
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = Color(0xFFEC4899),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MusicControlButton(icon: ImageVector, descriptionRes: Int, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .clickable {
+                com.agupta07505.smartisland.util.runCatchingLogged("IdleWidgetBodies", "Music control failed") {
+                    onClick()
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = stringResource(descriptionRes),
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

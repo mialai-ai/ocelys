@@ -10,8 +10,6 @@ package com.agupta07505.smartisland.ui.expanded
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.BatteryManager
-import android.os.Build
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -115,7 +113,7 @@ fun BatteryExpanded(
     // sinon la carte est strictement celle d'avant.
     val tempBig = settings.ocelysExtras().batteryTempBig && temp != null
 
-    val timeText = rememberBatteryTimeText(context, pct, visual)
+    val timeText = rememberBatteryTimeText(context, pct, visual, live)
 
     val charging = visual == BatteryVisual.PluggedIn || visual == BatteryVisual.Full
     val title = notification.title.takeIf { it.isNotBlank() } ?: when (visual) {
@@ -204,43 +202,33 @@ private fun rememberLiveBattery(context: Context): IdleWidgetData {
 }
 
 @Composable
-private fun rememberBatteryTimeText(context: Context, pct: Float, visual: BatteryVisual): String {
-    val timeText = remember(pct, visual) {
-        if (visual == BatteryVisual.PluggedIn) {
-            "Charger connected"
-        } else if (visual == BatteryVisual.PluggedOut) {
-            "Running on battery"
-        } else if (visual == BatteryVisual.Full) {
-            "Battery full"
-        } else if (visual == BatteryVisual.Saver) {
-            "Power Saver active"
-        } else if (visual == BatteryVisual.Low) {
-            "Connect charger"
-        } else if (visual == BatteryVisual.Hot) {
-            context.getString(R.string.expanded_battery_hot_hint)
+private fun rememberBatteryTimeText(
+    context: Context,
+    pct: Float,
+    visual: BatteryVisual,
+    live: IdleWidgetData
+): String {
+    // Estimation seulement si Android en fournit une fiable
+    // (BatteryManager.computeChargeTimeRemaining, lu dans
+    // readBattery). Sinon on le dit, sans temps inventé : l'ancien
+    // repli « 1,5 min par pour-cent » est supprimé.
+    val estimate = WidgetIslandContent.reliableChargeEstimateMs(
+        live.chargeTimeRemainingMs, pct, live.charging
+    )
+    return when (visual) {
+        BatteryVisual.PluggedIn -> estimate?.let {
+            "\u2248 " + WidgetIslandContent.chargeEstimateText(it) + " avant charge compl\u00e8te"
+        } ?: "Chargeur branch\u00e9 \u00b7 estimation indisponible"
+        BatteryVisual.Full -> "Charge compl\u00e8te"
+        BatteryVisual.PluggedOut -> "Sur batterie"
+        BatteryVisual.Saver -> "\u00c9conomiseur actif"
+        BatteryVisual.Low -> "Branchez le chargeur"
+        BatteryVisual.Hot -> if (live.charging && estimate != null) {
+            "\u2248 " + WidgetIslandContent.chargeEstimateText(estimate) + " avant charge compl\u00e8te"
         } else {
-            val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-            val remainingMs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                runCatchingLogged(TAG, "computeChargeTimeRemaining failed") {
-                    batteryManager?.computeChargeTimeRemaining() ?: -1L
-                } ?: -1L
-            } else {
-                -1L
-            }
-            if (remainingMs > 0L) {
-                val totalMins = remainingMs / 60000L
-                val h = totalMins / 60L
-                val m = totalMins % 60L
-                if (h > 0) "${h} h ${m} m until full" else "${m} m until full"
-            } else {
-                val totalMins = ((100f - pct) * 1.5f).toInt()
-                val h = totalMins / 60
-                val m = totalMins % 60
-                if (h > 0) "${h} h ${m} m until full" else "${m} m until full"
-            }
+            context.getString(R.string.expanded_battery_hot_hint)
         }
     }
-    return timeText
 }
 
 @Composable

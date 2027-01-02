@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -165,7 +167,7 @@ private fun SideTickBox(
     // BUG-020 : battement impossible (changement seul + clé nulle,
     // NetSpeed, pas de tick latéral) = aucune boucle de réveil
     // toutes les 2,5 s ni ligne « visible » trompeuse au registre.
-    val beatPossible = kind != IdleWidgetKind.NetSpeed &&
+    val beatPossible = kind != IdleWidgetKind.NetSpeed && kind != IdleWidgetKind.Music &&
         !(frame.beatOnlyOnChange && beatKey(kind, frame) == null)
     val beatRuns = beatRequested && beatPossible &&
         LocalAmbientAnimationsEnabled.current
@@ -303,6 +305,16 @@ private fun IdleWidgetSlotBody(kind: IdleWidgetKind, frame: IdleWidgetFrame, rig
         IdleWidgetKind.Notifications -> if (right) NotificationCountText(frame) else NotificationTopAppGlyph(frame)
         IdleWidgetKind.LiveClock -> ClockTimeText(frame, right)
         IdleWidgetKind.Modes -> if (!right) ModeGlyph(frame)
+        IdleWidgetKind.Music -> if (right) {
+            Icon(
+                imageVector = if (data.music?.isPlaying == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size((15f * frame.glyphScale).dp)
+            )
+        } else {
+            IdleWidgetIcon(kind, frame)
+        }
         else -> if (right) IdleWidgetValue(kind, frame, compact = false, monochrome = true) else IdleWidgetIcon(kind,
             frame)
     }

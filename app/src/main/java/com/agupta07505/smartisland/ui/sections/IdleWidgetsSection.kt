@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
@@ -217,6 +218,7 @@ internal fun kindIcon(kind: IdleWidgetKind): ImageVector = when (kind) {
     IdleWidgetKind.Notifications -> Icons.Rounded.Notifications
     IdleWidgetKind.Modes -> Icons.Rounded.DoNotDisturbOn
     IdleWidgetKind.Steps -> Icons.Rounded.DirectionsWalk
+    IdleWidgetKind.Music -> Icons.Rounded.MusicNote
 }
 
 internal fun kindTint(kind: IdleWidgetKind): Color = when (kind) {
@@ -232,6 +234,7 @@ internal fun kindTint(kind: IdleWidgetKind): Color = when (kind) {
     IdleWidgetKind.Notifications -> Color(0xFF3B82F6)
     IdleWidgetKind.Modes -> Color(0xFF8B5CF6)
     IdleWidgetKind.Steps -> Color(0xFF34C759)
+    IdleWidgetKind.Music -> Color(0xFFEC4899)
 }
 
 internal fun kindTitle(kind: IdleWidgetKind): Int = when (kind) {
@@ -247,6 +250,7 @@ internal fun kindTitle(kind: IdleWidgetKind): Int = when (kind) {
     IdleWidgetKind.Notifications -> R.string.idle_widget_notifications_title
     IdleWidgetKind.Modes -> R.string.idle_widget_modes_title
     IdleWidgetKind.Steps -> R.string.idle_widget_steps_title
+    IdleWidgetKind.Music -> R.string.idle_widget_music_title
 }
 
 internal fun kindDesc(kind: IdleWidgetKind): Int = when (kind) {
@@ -262,6 +266,7 @@ internal fun kindDesc(kind: IdleWidgetKind): Int = when (kind) {
     IdleWidgetKind.Notifications -> R.string.idle_widget_notifications_desc
     IdleWidgetKind.Modes -> R.string.idle_widget_modes_desc
     IdleWidgetKind.Steps -> R.string.idle_widget_steps_desc
+    IdleWidgetKind.Music -> R.string.idle_widget_music_desc
 }
 
 @Composable

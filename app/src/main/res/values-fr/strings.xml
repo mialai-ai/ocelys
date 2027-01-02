@@ -2816,6 +2816,12 @@
     <string name="step_counter_widget_label">Pas</string>
     <string name="idle_widget_steps_title">Pas</string>
     <string name="idle_widget_steps_desc">Pas du jour depuis le capteur du téléphone, si le compteur de pas est activé. Un appui ouvre le détail et l\'historique.</string>
+    <string name="idle_widget_music_title">Musique</string>
+    <string name="idle_widget_music_desc">Titre en cours ou en pause, au milieu de la rotation si vous le placez là. Glissez pour changer son ordre. Ignoré sans session musicale. Un appui ouvre titre, artiste et contrôles.</string>
+    <string name="idle_widget_music_previous">Morceau précédent</string>
+    <string name="idle_widget_music_next">Morceau suivant</string>
+    <string name="idle_widget_music_play">Lecture</string>
+    <string name="idle_widget_music_pause">Pause</string>
     <string name="lyrics_title">Paroles défilantes</string>
     <string name="lyrics_desc">Paroles locales seulement, sans réseau : import manuel .lrc d\'abord, puis .lrc du dossier choisi, puis paroles intégrées aux MP3 et Opus du dossier et de ses sous-dossiers (SYLT/USLT et commentaires Vorbis, synchronisés seulement si horodatés). Le réglage d\'affichage des paroles dans la carte musique reste inchangé.</string>
     <string name="lyrics_folder_choose">Choisir le dossier musique / paroles</string>

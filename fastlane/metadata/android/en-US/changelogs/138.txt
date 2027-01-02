@@ -1,0 +1,1 @@
+New “Music” idle widget, placeable in the middle of the rotation (drag to reorder): current or paused track, tap for title, artist and controls. Estimated time to full charge shown only when Android provides a reliable estimate, otherwise “estimate unavailable”, with no invented time.

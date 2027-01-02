@@ -160,6 +160,7 @@ internal fun IdleWidgetIslandContent(
                 IdleWidgetKind.Notifications -> NotificationsIslandBody(shown)
                 IdleWidgetKind.Modes -> ModesIslandBody(shown)
                 IdleWidgetKind.Steps -> StepsIslandBody(shown)
+                IdleWidgetKind.Music -> MusicIslandBody(shown)
                 IdleWidgetKind.LiveClock -> ClockIslandBody(shown)
                 IdleWidgetKind.Clock, IdleWidgetKind.DayMoments -> Unit
             }
@@ -429,7 +430,8 @@ private fun idleSwipeHook(
                     nowMs = System.currentTimeMillis(),
                     hasWeather = data.weather != null,
                     notificationCount = data.notificationSummary.total,
-                    modeActive = data.mode.active
+                    modeActive = data.mode.active,
+                    hasMusic = data.music != null
                 )
             }
         } else {
@@ -521,5 +523,8 @@ private fun isAvailable(
     IdleWidgetKind.Wind -> (data.weather?.windKmh ?: -1f) >= 0f
     IdleWidgetKind.Battery -> data.batteryPercent >= 0 && (data.charging || !batteryOnlyWhenCharging)
     IdleWidgetKind.NetSpeed -> netShown
+    // Seulement avec une session musicale réelle (lecture ou
+    // pause) ; sinon le widget saute son tour, rien d'inventé.
+    IdleWidgetKind.Music -> data.music != null
     else -> true
 }

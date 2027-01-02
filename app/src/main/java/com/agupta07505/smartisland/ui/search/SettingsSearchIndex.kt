@@ -381,7 +381,7 @@ private fun SearchIndexBuilder.addIdleWidgetEntries() {
     add(
         "idle.select", str(R.string.idle_select_title), idle, idleScreen, Icons.Rounded.Timer,
         str(R.string.idle_select_desc),
-            listOf("select", "choose", "pick", "all", "widgets", "order", "reorder", "drag", "pin", "first"), "idle.select"
+            listOf("select", "choose", "pick", "all", "widgets", "order", "reorder", "drag", "pin", "first", "musique", "music", "milieu"), "idle.select"
     )
     add(
         "idle.tick_timer", str(R.string.idle_tick_timer_title), idle, idleScreen, Icons.Rounded.Timer,

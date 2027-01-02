@@ -91,7 +91,8 @@ private fun WidgetIslandAutoClose(
         nowMs = source.data.nowMs,
         hasWeather = source.data.weather != null,
         notificationCount = source.data.notificationSummary.total,
-        modeActive = source.data.mode.active
+        modeActive = source.data.mode.active,
+        hasMusic = source.data.music != null
     )
     // Only calls and live events close it ([cardClosesWidgetIsland]), other cards wait behind the island and the idle
     // widget leaving the pill for them does not count as losing the widget
@@ -426,7 +427,8 @@ internal fun WidgetIslandWiring(
                     nowMs = System.currentTimeMillis(),
                     hasWeather = data.weather != null,
                     notificationCount = data.notificationSummary.total,
-                    modeActive = data.mode.active
+                    modeActive = data.mode.active,
+                    hasMusic = data.music != null
                 )
             ) return@toggle
         }
