@@ -1,0 +1,1 @@
+Correction du grand pourcentage de la carte chargeur, coupé en deux couleurs par le remplissage proportionnel (par exemple la moitié du 0 de 60 % sombre) : le pourcentage s'affiche maintenant entier, d'une seule couleur lisible.

@@ -1,0 +1,1 @@
+Fixed the large percentage on the charger card being split into two colours by the proportional fill (for example half of the 0 in 60% dark): the percentage now shows whole, in a single readable colour.

@@ -44,9 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -160,7 +158,6 @@ fun BatteryExpanded(
                     percentFont = percentFont,
                     unitFont = unitFont,
                     batteryColor = batteryColor,
-                    animatedProgress = animatedProgress,
                     live = live,
                     temp = temp,
                     tempBig = tempBig,
@@ -315,14 +312,12 @@ private fun ChargingBody(
     percentFont: TextUnit,
     unitFont: TextUnit,
     batteryColor: Color,
-    animatedProgress: Animatable<Float, AnimationVector1D>,
     live: IdleWidgetData,
     temp: String?,
     tempBig: Boolean,
     timeText: String
 ) {
     val palette = LocalIslandPalette.current
-    val dim = batteryColor.copy(alpha = 0.38f)
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -335,16 +330,12 @@ private fun ChargingBody(
             val (digits, unit) = splitTempText(temp)
             BigDigits(digits, unit, batteryColor, percentFont, unitFont)
         } else {
-            Box {
-                BatteryDigits(pct, dim, percentFont, unitFont)
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .drawWithContent {
-                            clipRect(right = size.width * animatedProgress.value) { this@drawWithContent.drawContent() }
-                        }
-                ) { BatteryDigits(pct, batteryColor, percentFont, unitFont) }
-            }
+            // BUG-092 : pourcentage entier d'une seule couleur.
+            // L'ancien remplissage proportionnel clippait les
+            // chiffres vifs à pct % de leur largeur et coupait un
+            // chiffre en deux (60 % : moitié du 0 vive, moitié
+            // sombre). Aucun clip ne traverse plus le texte.
+            BatteryDigits(pct, batteryColor, percentFont, unitFont)
         }
         val watts = WidgetIslandContent.batteryWatts(live.batteryCurrentRaw, live.batteryVoltageMv)
             ?.let { WidgetIslandContent.wattsText(it) }
